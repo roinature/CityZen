@@ -191,7 +191,15 @@
         "tour_amusement",
         "waterfront_marina",
         "waterfront_ferry",
-        "waterfront_port"
+        "waterfront_port",
+        "water_treatment",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "edu_library",
+        "art_gallery",
+        "art_concert_hall",
+        "police_jail"
       ],
       "toolbar": {
         "categories": {
@@ -228,8 +236,7 @@
             "types": [
               "utility_water_pipe",
               "water_pump_station",
-              "water_tower",
-              "water_treatment"
+              "water_tower"
             ]
           },
           {
@@ -238,9 +245,7 @@
             "icon": "icons/woven-shield.svg",
             "types": [
               "police_station",
-              "police_hq",
-              "police_jail",
-              "police_academy"
+              "police_hq"
             ]
           },
           {
@@ -397,14 +402,30 @@
           "icon": "icons/voyaging-canoe.svg"
         },
         "waterfront_dock": {
-          "label": "Canoe Landing",
-          "description": "Coral-stone and timber landing for outrigger canoes.",
+          "label": "Lagoon Pier",
+          "description": "Bamboo and koa outrigger landing pier.",
           "icon": "icons/voyaging-canoe.svg"
         },
         "trans_harbor": {
-          "label": "Lagoon Harbor",
-          "description": "Sheltered lagoon harbor for voyaging catamarans and outrigger canoes.",
+          "label": "Wayfinder Harbor",
+          "description": "Twin thatched canoe sheds and star-compass quay.",
           "icon": "icons/voyaging-canoe.svg"
+        },
+        "gov_parliament": {
+          "label": "Grand Fale Fono",
+          "description": "Island council pavilion on a basalt terrace."
+        },
+        "gov_monument": {
+          "label": "Sacred Moai Shrine",
+          "description": "Basalt ahu platform with carved monoliths."
+        },
+        "health_cemetery": {
+          "label": "Ancestral Marae",
+          "description": "Sacred basalt and coral ancestral court."
+        },
+        "art_sculpture_park": {
+          "label": "Tiki Terrace",
+          "description": "Coral courtyard ringed with carved koa totems."
         }
       },
       "exclusiveResidentialModels": true,
@@ -572,6 +593,118 @@
           "file": "models/palm-tiki-grove.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "grand-fale-fono",
+          "name": "Grand Fale Fono",
+          "description": "Monumental open-sided island council pavilion on a basalt terrace.",
+          "file": "models/grand-fale-fono.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "moai-monument",
+          "name": "Sacred Moai Shrine",
+          "description": "Stepped basalt ahu platform with carved monolithic statues.",
+          "file": "models/moai-monument.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "wayfinder-harbor",
+          "name": "Wayfinder Canoe Harbor",
+          "description": "Twin thatched halau boathouses and star-compass quay.",
+          "file": "models/wayfinder-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "ancestral-marae",
+          "name": "Ancestral Marae",
+          "description": "Stepped basalt and coral ceremonial platform for ancestors.",
+          "file": "models/ancestral-marae.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "tiki-terrace",
+          "name": "Tiki Carving Terrace",
+          "description": "Coral courtyard ringed with carved koa tiki totems.",
+          "file": "models/tiki-terrace.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "lagoon-dock",
+          "name": "Lagoon Outrigger Pier",
+          "description": "Bamboo and koa landing pier with thatched shade pavilion.",
+          "file": "models/lagoon-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "island-market-hale",
+          "name": "Island Market Hale",
+          "description": "Open-air thatched trading pavilion with woven stalls.",
+          "file": "models/island-market-hale.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "feast-pavilion",
+          "name": "Feast & Craft Pavilion",
+          "description": "Grand thatched market hall with tapa banners and trade tables.",
+          "file": "models/feast-pavilion.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "tapa-workshop",
+          "name": "Tapa & Weaving Shed",
+          "description": "Barkcloth beating workshop with painted tapa drying racks.",
+          "file": "models/tapa-workshop.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "canoe-yard",
+          "name": "Canoe Carving Yard",
+          "description": "Shipwright halau and carved double-hull voyaging canoes.",
+          "file": "models/canoe-yard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

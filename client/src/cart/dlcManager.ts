@@ -5,6 +5,7 @@ import {
   validateCultureConfig,
   type BillboardAdEntry,
   type CultureConfig,
+  type CultureZoneKind,
 } from '@cityzen/shared';
 import type { GalleryModel } from '../ui/ModelGalleryCatalog.js';
 import {
@@ -67,8 +68,12 @@ export interface DLCBuildingSpec {
   file: string;
   /** Lot footprint in CityZen grid cells (defaults to 3x3). */
   footprint?: { w: number; d: number };
-  /** "residential" (default) or "building" (replaces a specific BuildingType). */
-  kind?: 'residential' | 'building';
+  /** "residential" (default), "zone", or "building" (replaces a specific BuildingType). */
+  kind?: 'residential' | 'zone' | 'building';
+  /** Zone category when kind is "residential" or "zone". */
+  zoneType?: CultureZoneKind;
+  /** Optional zone densities this model spawns in. */
+  densities?: Array<'low' | 'medium' | 'high'>;
   /** When kind is "building", the BuildingType this GLB replaces. */
   buildingType?: BuildingType;
   /** Optional culture id this building belongs to (defaults to global). */
@@ -259,8 +264,8 @@ export class DLCManager {
       if (b.kind === 'building' && b.buildingType) {
         registerDLCBuildingModel(fullId, b.buildingType, url, scopedCulture);
         buildingModelIds.push(fullId);
-      } else if (!b.kind || b.kind === 'residential') {
-        registerDLCResidentialModel(fullId, url, footprint, scopedCulture);
+      } else if (!b.kind || b.kind === 'residential' || b.kind === 'zone') {
+        registerDLCResidentialModel(fullId, url, footprint, scopedCulture, b.zoneType ?? 'residential', b.densities);
         residentialIds.push(fullId);
       }
       galleryModels.push({
@@ -291,8 +296,8 @@ export class DLCManager {
         if (b.kind === 'building' && b.buildingType) {
           registerDLCBuildingModel(fullModelId, b.buildingType, url, fullCultureId);
           buildingModelIds.push(fullModelId);
-        } else if (!b.kind || b.kind === 'residential') {
-          registerDLCResidentialModel(fullModelId, url, footprint, fullCultureId);
+        } else if (!b.kind || b.kind === 'residential' || b.kind === 'zone') {
+          registerDLCResidentialModel(fullModelId, url, footprint, fullCultureId, b.zoneType ?? 'residential', b.densities);
           residentialIds.push(fullModelId);
         }
         galleryModels.push({

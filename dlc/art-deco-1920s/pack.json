@@ -198,7 +198,10 @@
         "stunt_turn_right",
         "stunt_loop",
         "stunt_corkscrew",
-        "stunt_wall_ride"
+        "stunt_wall_ride",
+        "police_academy",
+        "fire_training",
+        "waterfront_port"
       ],
       "waterworksModels": {
         "pump": "models/deco-water-tower.glb",
@@ -320,7 +323,6 @@
             "types": [
               "waterfront_dock",
               "waterfront_ferry",
-              "waterfront_port",
               "waterfront_marina",
               "trans_harbor"
             ]

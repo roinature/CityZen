@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CultureZoneKind } from '@cityzen/shared';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL } from './JuniperCourt.js';
 import { simplifyGlass } from './Glass.js';
 import { METRES_PER_CELL } from './explore/PascalInterior.js';
@@ -22,6 +23,8 @@ interface DLCResidentialSpec {
   footprint: { w: number; d: number };
   /** When set, this model only spawns when the matching culture is active. */
   cultureId?: string;
+  zoneType: CultureZoneKind;
+  densities?: readonly ('low' | 'medium' | 'high')[];
 }
 
 const dlcResidentialModels = new Map<string, DLCResidentialSpec>();
@@ -34,9 +37,11 @@ export function registerDLCResidentialModel(
   url: string,
   footprint = { w: 3, d: 3 },
   cultureId?: string,
+  zoneType: CultureZoneKind = 'residential',
+  densities?: readonly ('low' | 'medium' | 'high')[],
 ): void {
   pending.delete(id);
-  dlcResidentialModels.set(id, { id, url, footprint, cultureId });
+  dlcResidentialModels.set(id, { id, url, footprint, cultureId, zoneType, densities });
   for (const fn of residentialChangeListeners) fn({ type: 'added', id });
 }
 
@@ -60,7 +65,28 @@ export function isExclusiveCultureResidentialMode(): boolean {
  * Culture-scoped models only appear when their culture is active, so historical DLCs
  * do not leak into modern cities (and vice versa).
  */
-export function getDLCResidentialModelIds(cultureId: string | undefined = activeCultureFilter): string[] {
+export function getDLCResidentialModelIds(
+  cultureId: string | undefined = activeCultureFilter,
+  zoneType: CultureZoneKind = 'residential',
+  density?: 'low' | 'medium' | 'high',
+): string[] {
+  const ids: string[] = [];
+  for (const spec of dlcResidentialModels.values()) {
+    if (spec.zoneType !== zoneType) continue;
+    if (density && spec.densities && spec.densities.length > 0 && !spec.densities.includes(density)) continue;
+    if (cultureId) {
+      if (spec.cultureId === cultureId || (!exclusiveCultureMode && !spec.cultureId)) {
+        ids.push(spec.id);
+      }
+    } else if (!spec.cultureId) {
+      ids.push(spec.id);
+    }
+  }
+  return ids;
+}
+
+/** Returns all DLC zone models (residential, commercial, industrial) eligible for a culture. */
+export function getAllDLCZoneModelIds(cultureId: string | undefined = activeCultureFilter): string[] {
   const ids: string[] = [];
   for (const spec of dlcResidentialModels.values()) {
     if (cultureId) {

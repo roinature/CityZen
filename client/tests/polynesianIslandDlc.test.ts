@@ -73,7 +73,7 @@ describe('Polynesian Island (1350) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
-    assert.equal(glbs.length, 24, 'expected 24 Polynesian Island GLB models');
+    assert.equal(glbs.length, 34, 'expected 34 Polynesian Island GLB models');
     assert.equal(svgs.length, 10, 'expected 10 custom Polynesian Island SVG icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 

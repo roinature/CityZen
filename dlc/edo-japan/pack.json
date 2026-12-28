@@ -190,7 +190,14 @@
         "tour_amusement",
         "waterfront_marina",
         "waterfront_ferry",
-        "waterfront_port"
+        "waterfront_port",
+        "water_treatment",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_concert_hall"
       ],
       "buildingOverrides": {
         "road_dirt": {
@@ -307,6 +314,50 @@
           "label": "Sumida Boat Landing",
           "description": "Wooden river jetty for Wasen sampans and coastal Sengokubune.",
           "icon": "icons/sampan.svg"
+        },
+        "police_station": {
+          "label": "Watchpost",
+          "description": "Machi-bugyō neighborhood samurai watchpost."
+        },
+        "police_hq": {
+          "label": "Magistrate HQ",
+          "description": "Fortified Edo magistrate yashiki."
+        },
+        "police_jail": {
+          "label": "Denmachō Prison",
+          "description": "Walled Edo timber-lattice prison."
+        },
+        "edu_library": {
+          "label": "Woodblock Archive",
+          "description": "Fireproof kura manuscript library."
+        },
+        "gov_parliament": {
+          "label": "Shogunate Hall",
+          "description": "Three-tiered Edo council palace."
+        },
+        "gov_monument": {
+          "label": "Grand Torii",
+          "description": "Monumental vermilion Torii gate."
+        },
+        "trans_harbor": {
+          "label": "Edo Bay Harbor",
+          "description": "Rice-bale warehouses and harbor beacon."
+        },
+        "health_clinic": {
+          "label": "Kampō Clinic",
+          "description": "Herbal apothecary clinic."
+        },
+        "health_cemetery": {
+          "label": "Temple Graveyard",
+          "description": "Mossy temple cemetery and bell pavilion."
+        },
+        "art_gallery": {
+          "label": "Ukiyo-e Pavilion",
+          "description": "Vermilion Edo woodblock print gallery."
+        },
+        "waterfront_dock": {
+          "label": "Cedar Wharf",
+          "description": "Cedar canal pier and boathouse."
         }
       },
       "toolbar": {
@@ -520,6 +571,158 @@
           "file": "models/sakura-garden.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "edo-watchpost",
+          "name": "Machi-bugyō Watchpost",
+          "description": "Neighborhood samurai watchpost with indigo noren and street lantern.",
+          "file": "models/edo-watchpost.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "edo-magistrate-hq",
+          "name": "Magistrate Yashiki HQ",
+          "description": "Two-tiered Edo magistrate compound with nagayamon gatehouse.",
+          "file": "models/edo-magistrate-hq.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "edo-prison",
+          "name": "Denmachō Prison",
+          "description": "Walled timber-lattice Edo detention compound.",
+          "file": "models/edo-prison.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "edo-library",
+          "name": "Woodblock Archive",
+          "description": "Whitewashed fireproof kura library for scrolls and woodblocks.",
+          "file": "models/edo-library.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "shogunate-hall",
+          "name": "Shogunate Council Hall",
+          "description": "Three-tiered Edo castle palace hall with gilded ridge finials.",
+          "file": "models/shogunate-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "grand-torii",
+          "name": "Grand Vermilion Torii",
+          "description": "Monumental vermilion shrine gate flanked by blossoming sakura.",
+          "file": "models/grand-torii.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "edo-harbor",
+          "name": "Edo Bay Harbor",
+          "description": "Rice-bale kura warehouses and wooden harbor beacon lantern.",
+          "file": "models/edo-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "kampo-clinic",
+          "name": "Kampō Clinic",
+          "description": "Herbal apothecary clinic with glowing shoji screens and moss court.",
+          "file": "models/kampo-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "temple-cemetery",
+          "name": "Temple Graveyard",
+          "description": "Mossy temple grounds with bell pavilion and stone markers.",
+          "file": "models/temple-cemetery.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "ukiyoe-gallery",
+          "name": "Ukiyo-e Pavilion",
+          "description": "Vermilion-trimmed Edo art gallery overlooking a moss garden.",
+          "file": "models/ukiyoe-gallery.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "edo-dock",
+          "name": "Cedar Canal Wharf",
+          "description": "Cedar landing pier with tiled boathouse and indigo banner.",
+          "file": "models/edo-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "edo-machiya-shop",
+          "name": "Edo Machiya Shop",
+          "description": "Two-story cedar townhouse shop with shoji screens and indigo noren.",
+          "file": "models/edo-machiya-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "edo-market-hall",
+          "name": "Nihonbashi Arcade",
+          "description": "Grand merchant hall with vermilion and indigo street stalls.",
+          "file": "models/edo-market-hall.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "edo-workshop",
+          "name": "Artisan Craft Workshop",
+          "description": "Cedar swordsmith and lacquer workshop with tall smoke vent.",
+          "file": "models/edo-workshop.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "edo-kura-brewery",
+          "name": "Sake Brewery & Kura",
+          "description": "Whitewashed kura storehouse and cedar sake cask yard.",
+          "file": "models/edo-kura-brewery.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "vehicles": [

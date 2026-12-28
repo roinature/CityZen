@@ -55,6 +55,7 @@ export type {
   CultureToolbar,
   CultureToolbarGroup,
   CultureModelSpec,
+  CultureZoneKind,
   BillboardAdEntry,
   CultureEnvironmentMode,
   CultureEnvironmentConfig,

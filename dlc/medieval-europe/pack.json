@@ -194,7 +194,14 @@
         "tour_amusement",
         "waterfront_marina",
         "waterfront_ferry",
-        "waterfront_port"
+        "waterfront_port",
+        "water_treatment",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_gallery",
+        "art_concert_hall",
+        "art_sculpture_park"
       ],
       "toolbar": {
         "categories": {
@@ -231,8 +238,7 @@
             "types": [
               "utility_water_pipe",
               "water_pump_station",
-              "water_tower",
-              "water_treatment"
+              "water_tower"
             ]
           },
           {
@@ -242,8 +248,7 @@
             "types": [
               "police_station",
               "police_hq",
-              "police_jail",
-              "police_academy"
+              "police_jail"
             ]
           },
           {
@@ -400,14 +405,34 @@
           "icon": "icons/gothic-cathedral.svg"
         },
         "waterfront_dock": {
-          "label": "River Quay & Landing",
-          "description": "Stone-and-oak quay welcoming Hanseatic merchant cogs and wine-cask river barges.",
+          "label": "Timber Quay",
+          "description": "Medieval timber landing pier and wharf house.",
           "icon": "icons/wooden-cog.svg"
         },
         "trans_harbor": {
-          "label": "Hanseatic Cog Harbor",
-          "description": "Fortified medieval trading port handling wool, timber, and spice cargoes.",
+          "label": "Hanseatic Harbor",
+          "description": "Merchant warehouse and treadwheel harbor crane.",
           "icon": "icons/wooden-cog.svg"
+        },
+        "police_jail": {
+          "label": "Dungeon Keep",
+          "description": "Battlemented limestone gaol tower."
+        },
+        "edu_library": {
+          "label": "Abbey Scriptorium",
+          "description": "Cloistered stone manuscript library."
+        },
+        "gov_parliament": {
+          "label": "Royal Estates Hall",
+          "description": "Gothic assembly hall and belfry."
+        },
+        "gov_monument": {
+          "label": "Market Cross",
+          "description": "Stepped octagonal medieval market cross."
+        },
+        "health_cemetery": {
+          "label": "Churchyard",
+          "description": "Stone-walled parish graveyard and chapel."
         }
       },
       "exclusiveResidentialModels": true,
@@ -575,6 +600,126 @@
           "file": "models/tournament-green.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "dungeon-keep",
+          "name": "Stone Dungeon Keep",
+          "description": "Battlemented limestone gaol tower with corner turrets and iron portcullis.",
+          "file": "models/dungeon-keep.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "abbey-scriptorium",
+          "name": "Abbey Scriptorium",
+          "description": "Cloistered stone manuscript library with slate bellcote.",
+          "file": "models/abbey-scriptorium.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "estates-hall",
+          "name": "Royal Estates Hall",
+          "description": "Gothic assembly hall with soaring belfry spire and heraldic banners.",
+          "file": "models/estates-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "market-cross",
+          "name": "Market Cross",
+          "description": "Stepped octagonal medieval market cross spire.",
+          "file": "models/market-cross.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "hanseatic-harbor",
+          "name": "Hanseatic Cog Harbor",
+          "description": "Stepped-gable merchant warehouse and treadwheel harbor crane.",
+          "file": "models/hanseatic-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "churchyard-cemetery",
+          "name": "Churchyard Cemetery",
+          "description": "Stone-walled parish graveyard with mortuary chapel.",
+          "file": "models/churchyard-cemetery.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "medieval-dock",
+          "name": "Medieval Timber Quay",
+          "description": "Timber landing pier with half-timbered wharf house.",
+          "file": "models/medieval-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "medieval-shop",
+          "name": "Half-Timbered Shop",
+          "description": "Overhanging medieval merchant house with crimson market awning.",
+          "file": "models/medieval-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "guild-market",
+          "name": "Guild Market Hall",
+          "description": "Timber-framed market hall with linen merchant stalls.",
+          "file": "models/guild-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "medieval-smithy",
+          "name": "Blacksmith & Cooperage",
+          "description": "Stone forge workshop with tall chimney and anvil yard.",
+          "file": "models/medieval-smithy.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "medieval-windmill",
+          "name": "Stone Windmill & Granary",
+          "description": "Tower windmill with linen sails and thatched grain barn.",
+          "file": "models/medieval-windmill.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

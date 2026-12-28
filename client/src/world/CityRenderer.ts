@@ -86,7 +86,7 @@ export class CityRenderer {
   private surface: THREE.Mesh | null = null;
   private roadSurface = new RoadSurface();
   /** Building types whose lots are bare while their model is fetched. */
-  private modelsLoading = new Set<BuildingType>();
+  private modelsLoading = new Set<string>();
   private townCultureId: string | undefined;
   private townEraRules: import('@cityzen/shared').CultureEraRules | undefined;
   readonly airTraffic = new AirTraffic((x, z, radius) => this.topNear(x, z, radius));
@@ -897,6 +897,7 @@ export class CityRenderer {
       style, skyline: look.skyline, featuredApartment: true, ground: this.ground, grid: state.grid, cropSeason: this.cropSeason,
       constructionCells,
       eraRules: activeRules,
+      cultureId: townCulture.id,
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);
@@ -928,7 +929,12 @@ export class CityRenderer {
    */
   async whenModelsReady(): Promise<void> {
     await Promise.all([
-      ...[...this.modelsLoading].map(type => loadBuildingModel(type)),
+      ...[...this.modelsLoading].map(key => {
+        const idx = key.indexOf(':');
+        const type = (idx >= 0 ? key.slice(0, idx) : key) as BuildingType;
+        const cid = idx >= 0 && idx + 1 < key.length ? key.slice(idx + 1) : undefined;
+        return loadBuildingModel(type, cid);
+      }),
       this.buildings.whenModelsLoaded(),
       this.furniture.whenModelsReady(),
     ]);
@@ -968,17 +974,19 @@ export class CityRenderer {
   }
 
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {
+    const cultureId = this.townCultureId;
     for (const type of new Set(buildings.map(b => b.type))) {
-      if (isBuildingModelReady(type) || this.modelsLoading.has(type)) continue;
-      this.modelsLoading.add(type);
-      void loadBuildingModel(type).then(() => {
-        this.modelsLoading.delete(type);
-        if (isBuildingModelReady(type)) this.needsSync = true;
+      const loadKey = `${type}:${cultureId ?? ''}`;
+      if (isBuildingModelReady(type, cultureId) || this.modelsLoading.has(loadKey)) continue;
+      this.modelsLoading.add(loadKey);
+      void loadBuildingModel(type, cultureId).then(() => {
+        this.modelsLoading.delete(loadKey);
+        if (isBuildingModelReady(type, cultureId)) this.needsSync = true;
       });
     }
     const current = new Set<string>();
     for (const building of buildings) {
-      const custom = hasServiceModel(building.type);
+      const custom = hasServiceModel(building.type, cultureId);
       const civicBay = !custom && isFleetBuilding(building.type);
       if (!custom && !civicBay) continue;
       current.add(building.id);
@@ -990,8 +998,8 @@ export class CityRenderer {
       const superyachtAccess = grid && hasMarinaSuperyachtAccess(grid, building);
       const eraRules = this.townEraRules;
       const waterVariant = `${Number(Boolean(eraRules?.aqueducts))}${Number(Boolean(eraRules?.waterWheels))}`;
-      const dlcOverrideId = getActiveDLCBuildingModel(building.type, this.townCultureId)?.id ?? '';
-      const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}:${dlcOverrideId}`;
+      const dlcOverrideId = getActiveDLCBuildingModel(building.type, cultureId)?.id ?? '';
+      const variant = `${isBuildingModelReady(building.type, cultureId) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}:${dlcOverrideId}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {

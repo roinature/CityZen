@@ -194,7 +194,15 @@
         "tour_amusement",
         "waterfront_marina",
         "waterfront_ferry",
-        "waterfront_port"
+        "waterfront_port",
+        "water_treatment",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "edu_library",
+        "art_gallery",
+        "art_concert_hall",
+        "art_sculpture_park"
       ],
       "toolbar": {
         "categories": {
@@ -231,8 +239,7 @@
             "types": [
               "utility_water_pipe",
               "water_pump_station",
-              "water_tower",
-              "water_treatment"
+              "water_tower"
             ]
           },
           {
@@ -242,8 +249,7 @@
             "types": [
               "police_station",
               "police_hq",
-              "police_jail",
-              "police_academy"
+              "police_jail"
             ]
           },
           {
@@ -400,14 +406,30 @@
           "icon": "icons/runestone.svg"
         },
         "waterfront_dock": {
-          "label": "Timber Brygge",
-          "description": "Log-and-plank brygge landing for longships and trading knarrs.",
+          "label": "Fjord Timber Pier",
+          "description": "Timber landing pier with fish-drying racks.",
           "icon": "icons/dragon-longship.svg"
         },
         "trans_harbor": {
           "label": "Longship Harbor",
-          "description": "Sheltered fjord harbor for dragon longships and broad-beamed knarrs.",
+          "description": "Naust boathouses and fjord beacon quay.",
           "icon": "icons/dragon-longship.svg"
+        },
+        "police_jail": {
+          "label": "Timber Stockade",
+          "description": "Palisaded Norse holding compound."
+        },
+        "gov_parliament": {
+          "label": "Althing Assembly",
+          "description": "Great Norse assembly longhall and Law Rock."
+        },
+        "gov_monument": {
+          "label": "Runestone Circle",
+          "description": "Monumental carved runestone circle."
+        },
+        "health_cemetery": {
+          "label": "Ship Burial Mound",
+          "description": "Sacred Viking tumuli and stone ship setting."
         }
       },
       "exclusiveResidentialModels": true,
@@ -575,6 +597,118 @@
           "file": "models/runestone-grove.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "timber-stockade",
+          "name": "Timber Stockade",
+          "description": "Palisaded Norse holding yard with corner watchtowers.",
+          "file": "models/timber-stockade.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "althing-hall",
+          "name": "Althing Assembly Hall",
+          "description": "Great Norse assembly longhall and stone Law Rock court.",
+          "file": "models/althing-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "runestone-circle",
+          "name": "Great Runestone Circle",
+          "description": "Monumental carved runestone encircled by standing monoliths.",
+          "file": "models/runestone-circle.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "longship-harbor",
+          "name": "Longship Harbor",
+          "description": "Twin turf-roofed naust boathouses and fjord beacon quay.",
+          "file": "models/longship-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "burial-mound",
+          "name": "Ship Burial Mound",
+          "description": "Turf burial tumuli encircled by a stone ship setting.",
+          "file": "models/burial-mound.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "fjord-dock",
+          "name": "Fjord Timber Pier",
+          "description": "Timber landing pier with boathouse and fish-drying racks.",
+          "file": "models/fjord-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "norse-trading-post",
+          "name": "Norse Trading Booth",
+          "description": "Thatched merchant booth with striped sailcloth awning.",
+          "file": "models/norse-trading-post.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "norse-mead-market",
+          "name": "Mead Hall & Market",
+          "description": "Norse guildhall with timber market stalls out front.",
+          "file": "models/norse-mead-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "norse-smithy",
+          "name": "Norse Iron Smithy",
+          "description": "Stone-and-timber blacksmith forge with glowing hearth.",
+          "file": "models/norse-smithy.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "norse-boatyard",
+          "name": "Longship Boatyard",
+          "description": "Shipwright shed and timber stocks for clinker-built hulls.",
+          "file": "models/norse-boatyard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

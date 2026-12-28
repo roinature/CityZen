@@ -149,7 +149,18 @@
         "trans_small_airport",
         "trans_airport",
         "health_research_center",
-        "tour_amusement"
+        "tour_amusement",
+        "water_treatment",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "edu_university",
+        "tour_museum",
+        "art_gallery",
+        "art_concert_hall",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "waterfront_port"
       ],
       "buildingOverrides": {
         "road_dirt": {
@@ -169,8 +180,8 @@
           "description": "Stone-lined irrigation channel carrying fresh Nile water across the city."
         },
         "water_tower": {
-          "label": "Stone Cistern",
-          "description": "Limestone reservoir storing Nile water for surrounding quarters."
+          "label": "Nile Cistern",
+          "description": "Sandstone reservoir tower and shaduf."
         },
         "water_pump_station": {
           "label": "Nile Water Wheel (Sakia)",
@@ -189,12 +200,12 @@
           "description": "Desert watch fortress keeping Pharaoh's peace."
         },
         "fire_station": {
-          "label": "Nile Water-Bearers",
-          "description": "Bucket-brigade station guarding mudbrick quarters from fire."
+          "label": "Water-Bearer Post",
+          "description": "Fire watchtower and water reservoir."
         },
         "edu_elementary": {
-          "label": "Scribe's Courtyard",
-          "description": "Primary school teaching hieroglyphs and reed-pen reckoning."
+          "label": "Scribe School",
+          "description": "Colonnaded schoolhouse for young scribes."
         },
         "edu_library": {
           "label": "House of Life (Per-Ankh)",
@@ -241,8 +252,28 @@
           "description": "Open-air solar sanctuary crowned by a towering golden benben obelisk."
         },
         "waterfront_dock": {
-          "label": "Papyrus Landing",
-          "description": "Stone river landing for solar barques and limestone barges."
+          "label": "Nile Pier",
+          "description": "Sandstone river quay with linen canopy."
+        },
+        "police_hq": {
+          "label": "Medjay Citadel",
+          "description": "Fortified Medjay garrison and twin pylons."
+        },
+        "police_jail": {
+          "label": "Holding Vault",
+          "description": "Mudbrick detention compound."
+        },
+        "fire_hq": {
+          "label": "Grand Bucket Brigade",
+          "description": "Central fire lookout and twin cisterns."
+        },
+        "health_clinic": {
+          "label": "House of Herbs",
+          "description": "Limestone apothecary and herbal clinic."
+        },
+        "art_sculpture_park": {
+          "label": "Avenue of Sphinxes",
+          "description": "Processional walkway of sphinxes and obelisks."
         }
       },
       "exclusiveResidentialModels": true,
@@ -383,6 +414,142 @@
           "file": "models/palm-oasis.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "nile-cistern",
+          "name": "Nile Shaduf Cistern",
+          "description": "Sandstone reservoir tower fed by a cedar shaduf lift.",
+          "file": "models/nile-cistern.glb",
+          "kind": "building",
+          "buildingType": "water_tower"
+        },
+        {
+          "id": "medjay-citadel",
+          "name": "Medjay Citadel",
+          "description": "Fortified mudbrick garrison with twin gilded pylon towers.",
+          "file": "models/medjay-citadel.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "egypt-prison",
+          "name": "Holding Vault",
+          "description": "Battered mudbrick detention compound with corner watchtowers.",
+          "file": "models/egypt-prison.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "nile-fire-post",
+          "name": "Water-Bearer Post",
+          "description": "Fire watchtower with a sandstone water-jar reservoir basin.",
+          "file": "models/nile-fire-post.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "nile-fire-hq",
+          "name": "Grand Bucket Brigade",
+          "description": "Central fire lookout with gilded pyramidion and twin water basins.",
+          "file": "models/nile-fire-hq.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "scribe-school",
+          "name": "Scribe Tablet School",
+          "description": "Limestone colonnaded schoolhouse for young royal scribes.",
+          "file": "models/scribe-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "healing-clinic",
+          "name": "House of Herbs",
+          "description": "Limestone apothecary clinic marked with a golden ankh.",
+          "file": "models/healing-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "sphinx-avenue",
+          "name": "Avenue of Sphinxes",
+          "description": "Processional limestone walkway flanked by seated sphinxes and obelisks.",
+          "file": "models/sphinx-avenue.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "nile-dock",
+          "name": "Nile Reed Pier",
+          "description": "Sandstone river quay with linen shade pavilion.",
+          "file": "models/nile-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "egypt-bazaar",
+          "name": "Nile Bazaar Stall",
+          "description": "Mudbrick merchant house with linen sun canopy.",
+          "file": "models/egypt-bazaar.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "egypt-souk",
+          "name": "Colonnaded Souk",
+          "description": "Sandstone courtyard market with crimson and turquoise awnings.",
+          "file": "models/egypt-souk.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "egypt-kiln",
+          "name": "Mudbrick Kiln & Pottery",
+          "description": "Twin domed beehive kilns and mudbrick workshop.",
+          "file": "models/egypt-kiln.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "egypt-quarry",
+          "name": "Royal Stoneworks",
+          "description": "Stepped limestone cutting yard with cedar A-frame lifting gantry.",
+          "file": "models/egypt-quarry.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

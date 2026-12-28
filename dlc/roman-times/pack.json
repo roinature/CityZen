@@ -153,7 +153,9 @@
         "tour_amusement",
         "waterfront_marina",
         "waterfront_ferry",
-        "waterfront_port"
+        "waterfront_port",
+        "police_academy",
+        "fire_training"
       ],
       "toolbar": {
         "categories": {
@@ -243,8 +245,7 @@
             "types": [
               "police_station",
               "police_hq",
-              "police_jail",
-              "police_academy"
+              "police_jail"
             ]
           },
           {
@@ -253,8 +254,7 @@
             "icon": "bucket",
             "types": [
               "fire_station",
-              "fire_hq",
-              "fire_training"
+              "fire_hq"
             ]
           },
           {
@@ -346,14 +346,14 @@
           "description": "Vaulted stone drainage channel carrying waste away from the streets."
         },
         "sewage_pump_station": {
-          "label": "Cloaca Outfall",
+          "label": "Cloaca Cistern",
           "icon": "outfall",
-          "description": "Stone outfall conduit flushing city drains into the river."
+          "description": "Vaulted Roman drainage pump house."
         },
         "water_sewage_plant": {
           "label": "Cloaca Maxima",
           "icon": "vault",
-          "description": "Monumental vaulted sewer network keeping dense Roman quarters clean."
+          "description": "Triple-arched imperial sewer outfall and settling basins."
         },
         "park": {
           "label": "Horti & Piazza",
@@ -491,9 +491,9 @@
           "description": "Open marble plaza adorned with civic statuary."
         },
         "waterfront_dock": {
-          "label": "River Quay",
+          "label": "Navalia Pier",
           "icon": "amphora",
-          "description": "Stone mooring quay for river barges and galleys."
+          "description": "Roman travertine quay and covered boat-shed."
         }
       },
       "exclusiveResidentialModels": true,
@@ -730,6 +730,94 @@
           "file": "models/forum-statues.glb",
           "kind": "building",
           "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "cloaca-pump",
+          "name": "Cloaca Cistern",
+          "description": "Vaulted Roman stone drainage pump house feeding the Cloaca Maxima.",
+          "file": "models/cloaca-pump.glb",
+          "kind": "building",
+          "buildingType": "sewage_pump_station"
+        },
+        {
+          "id": "cloaca-outfall",
+          "name": "Cloaca Maxima Outfall",
+          "description": "Triple-arched travertine sewer outfall and settling basins.",
+          "file": "models/cloaca-outfall.glb",
+          "kind": "building",
+          "buildingType": "water_sewage_plant"
+        },
+        {
+          "id": "navalia-dock",
+          "name": "Navalia Pier",
+          "description": "Roman timber and travertine quay with covered boat-shed and crane.",
+          "file": "models/navalia-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "roman-taberna",
+          "name": "Roman Taberna",
+          "description": "Two-story streetfront shop with terracotta roof and crimson awning.",
+          "file": "models/taberna.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "roman-macellum",
+          "name": "Macellum Market",
+          "description": "Colonnaded Roman courtyard market with central tholos pavilion.",
+          "file": "models/macellum.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "roman-fabrica",
+          "name": "Roman Fabrica",
+          "description": "Artisan smithy, brick kiln, and timber workshop.",
+          "file": "models/fabrica.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "roman-horreum",
+          "name": "Horreum Granary",
+          "description": "Buttressed brick warehouse and grain depot with loading portico.",
+          "file": "models/horreum.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

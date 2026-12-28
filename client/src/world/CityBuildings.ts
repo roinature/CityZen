@@ -49,6 +49,7 @@ import { planStuntRamp, stuntRampFacing, stuntRampHeading, stuntRampMesh, stuntR
 import { planStuntTrack, stuntTrackMesh, stuntTrackObstacles, StuntTrackMap } from './StuntTrack.js';
 import {
   RESIDENTIAL_MODELS,
+  getAllDLCZoneModelIds,
   getAllResidentialModelIds,
   getDLCResidentialModelIds,
   getResidentialModelFootprint,
@@ -411,6 +412,7 @@ export interface CityBuildingsOptions {
   cropSeason?: CropSeason;
   constructionCells?: ReadonlySet<string>;
   eraRules?: CultureEraRules;
+  cultureId?: string;
 }
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
@@ -481,8 +483,8 @@ function drapedLotGeometry(lots: PlacedBuilding[], size: number, lift: number, g
  * The imported complex a medium-density lot may anchor: two lots in five, as before the brick corner block
  * joined the other two, which gives up a third of their sites to it rather than taking any from the courtyards.
  */
-function complexCandidate(x: number, z: number): ResidentialModelId | undefined {
-  const dlcIds = getDLCResidentialModelIds();
+function complexCandidate(x: number, z: number, cultureId?: string): ResidentialModelId | undefined {
+  const dlcIds = getDLCResidentialModelIds(cultureId, 'residential', ZoneDensity.MEDIUM);
   const pick = Math.floor(hash(x, z, 43) * 5);
   if (pick > 1) return undefined;
   if (dlcIds.length > 0) {
@@ -492,6 +494,34 @@ function complexCandidate(x: number, z: number): ResidentialModelId | undefined 
     return pool[Math.floor(hash(x, z, 44) * pool.length)];
   }
   return hash(x, z, 44) < 1 / 3 ? 'brick-block' : RESIDENTIAL_MODELS[pick];
+}
+
+function zoneCandidate(
+  type: BuildingType,
+  density: ZoneDensity,
+  x: number,
+  z: number,
+  cultureId?: string,
+): { id: ResidentialModelId; eraExclusive: boolean } | undefined {
+  if (type === BuildingType.ZONE_RESIDENTIAL) {
+    const dlcIds = getDLCResidentialModelIds(cultureId, 'residential', density);
+    if (isExclusiveCultureResidentialMode() && dlcIds.length > 0) {
+      return { id: dlcIds[Math.floor(hash(x, z, 44) * dlcIds.length)], eraExclusive: true };
+    }
+    if (density === ZoneDensity.MEDIUM) {
+      const id = complexCandidate(x, z, cultureId);
+      return id ? { id, eraExclusive: false } : undefined;
+    }
+    return undefined;
+  }
+  if (type === BuildingType.ZONE_COMMERCIAL || type === BuildingType.ZONE_INDUSTRIAL) {
+    const zoneKind = type === BuildingType.ZONE_COMMERCIAL ? 'commercial' : 'industrial';
+    const dlcIds = getDLCResidentialModelIds(cultureId, zoneKind, density);
+    if (dlcIds.length > 0) {
+      return { id: dlcIds[Math.floor(hash(x, z, 44) * dlcIds.length)], eraExclusive: true };
+    }
+  }
+  return undefined;
 }
 
 function hash(x: number, z: number, salt = 0): number {
@@ -918,10 +948,10 @@ export class CityBuildings {
   revision = 0;
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
-  private requestResidentialModels(featuredApartment = false): void {
+  private requestResidentialModels(featuredApartment = false, cultureId?: string): void {
     // Node-side procedural previews and tests do not fetch browser assets.
     if (typeof window === 'undefined') return;
-    const dlcIds = getDLCResidentialModelIds();
+    const dlcIds = getAllDLCZoneModelIds(cultureId);
     const ids: readonly ResidentialModelId[] = featuredApartment
       ? [...RESIDENTIAL_MODELS, JUNIPER_COURT_MODEL, ...dlcIds]
       : [...RESIDENTIAL_MODELS, ...dlcIds];
@@ -1082,9 +1112,12 @@ export class CityBuildings {
 
   rebuild(buildings: readonly PlacedBuilding[], roads: RoadMap, options: CityBuildingsOptions): void {
     this.latestBuild = { buildings, roads, options };
-    if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
-      && (b.developmentLevel ?? 0) > 0 && (b.density ?? ZoneDensity.MEDIUM) === ZoneDensity.MEDIUM)) {
-      this.requestResidentialModels(options.featuredApartment);
+    const hasEraZoneModels = getAllDLCZoneModelIds(options.cultureId).length > 0;
+    if (buildings.some(b => (b.developmentLevel ?? 0) > 0 && (
+      (b.type === BuildingType.ZONE_RESIDENTIAL && (hasEraZoneModels || (b.density ?? ZoneDensity.MEDIUM) === ZoneDensity.MEDIUM))
+      || (hasEraZoneModels && (b.type === BuildingType.ZONE_COMMERCIAL || b.type === BuildingType.ZONE_INDUSTRIAL))
+    ))) {
+      this.requestResidentialModels(options.featuredApartment, options.cultureId);
     }
     if (buildings.some(b => b.type === BuildingType.ZONE_RESIDENTIAL
       && (b.developmentLevel ?? 0) > 0 && b.density === ZoneDensity.HIGH)) this.requestHaussmannKit();
@@ -1094,7 +1127,7 @@ export class CityBuildings {
     const units = planned.filter(unit => !unit.awaitingModel);
     this.awaitingModels = units.length < planned.length;
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
-    const modelSites = buildings.filter(b => hasServiceModel(b.type))
+    const modelSites = buildings.filter(b => hasServiceModel(b.type, options.cultureId))
       .map(b => ({ ...buildingFootprint(b), ...options.modelFront?.(b) }));
     const foundations = this.placeOnGround(units, options.ground, modelSites);
     const massing: Massing[] = [];
@@ -1512,7 +1545,7 @@ export class CityBuildings {
   // ── Layout ────────────────────────────────────────────────
 
   /** Neighbouring dense lots of the same kind and level share one building. */
-  private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment, modelFront }: CityBuildingsOptions): Unit[] {
+  private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment, modelFront, cultureId }: CityBuildingsOptions): Unit[] {
     const lots = new Map<string, PlacedBuilding>();
     for (const b of buildings) {
       if (isZone(b.type) && b.type !== BuildingType.ZONE_AGRICULTURE && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
@@ -1524,8 +1557,10 @@ export class CityBuildings {
     const taken = new Set<string>();
     const units: Unit[] = [];
 
+    const skipModernHighRes = isExclusiveCultureResidentialMode()
+      && getDLCResidentialModelIds(cultureId, 'residential', ZoneDensity.HIGH).length > 0;
     // A mixed-use corner requires both street frontages and an entire developed high-density site.
-    const dense = [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL && lot.density === ZoneDensity.HIGH)
+    const dense = skipModernHighRes ? [] : [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL && lot.density === ZoneDensity.HIGH)
       .sort((a, b) => a.position.z - b.position.z || a.position.x - b.position.x);
     for (const lot of dense) {
       const { x, z } = lot.position;
@@ -1568,15 +1603,17 @@ export class CityBuildings {
       keys.forEach(key => taken.add(key));
     }
 
+    const skipModernCourtyard = isExclusiveCultureResidentialMode()
+      && getDLCResidentialModelIds(cultureId, 'residential', ZoneDensity.MEDIUM).length > 0;
     // Claim 2×2 courtyard sites before same-level apartment merging. A single
     // tile upgrading can never change the site's anchor, footprint or seed.
-    const candidates = [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL
+    const candidates = skipModernCourtyard ? [] : [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL
       && (lot.density ?? ZoneDensity.MEDIUM) === ZoneDensity.MEDIUM)
       .sort((a, b) => a.position.z - b.position.z || a.position.x - b.position.x);
     const medium = new Map(candidates.map(lot => [`${lot.position.x},${lot.position.z}`, lot]));
     for (const lot of candidates) {
       const { x, z } = lot.position;
-      if (complexCandidate(x, z)) continue; // Keep the imported complex candidates.
+      if (complexCandidate(x, z, cultureId)) continue; // Keep the imported complex candidates.
       const keys = [`${x},${z}`, `${x + 1},${z}`, `${x},${z + 1}`, `${x + 1},${z + 1}`];
       const site = keys.map(key => medium.get(key));
       if (site.some((cell, i) => !cell || taken.has(keys[i]) || this.liveDesigns.has(cell.id))) continue;
@@ -1625,11 +1662,13 @@ export class CityBuildings {
         : density === ZoneDensity.HIGH ? [[2, 2], [2, 1], [1, 2]]
         : density === ZoneDensity.MEDIUM
           ? (roll < 0.5 ? [[2, 1], [1, 2]] : [[1, 2], [2, 1]]) : [];
-      const candidate = lot.type === BuildingType.ZONE_RESIDENTIAL && density === ZoneDensity.MEDIUM
-        ? complexCandidate(x, z) : undefined;
-      const footprint = candidate && (this.residentialModels.has(candidate) || this.loading.has(candidate)) ? getResidentialModelFootprint(candidate) : undefined;
-      const imported = footprint && matches(footprint.w, footprint.d) ? candidate : undefined;
-      const [w, d] = imported ? [footprint!.w, footprint!.d]
+      const zc = zoneCandidate(lot.type, density, x, z, cultureId);
+      const candidate = zc?.id;
+      const candidateReady = candidate !== undefined && (this.residentialModels.has(candidate) || this.loading.has(candidate));
+      const footprint = candidateReady ? getResidentialModelFootprint(candidate) : undefined;
+      const fitsFullFootprint = Boolean(footprint && matches(footprint.w, footprint.d));
+      const imported = candidateReady && (fitsFullFootprint || zc?.eraExclusive) ? candidate : undefined;
+      const [w, d] = fitsFullFootprint && imported ? [footprint!.w, footprint!.d]
         : shapes.find(([sw, sd]) => matches(sw, sd)) ?? [1, 1];
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) taken.add(`${x + dx},${z + dz}`);
       const rowFacing = lowLots.has(key) ? SIDES.findIndex(([fx, fz]) =>
@@ -1655,7 +1694,7 @@ export class CityBuildings {
       }
     }
     for (const b of buildings) {
-      if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type)
+      if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type, cultureId)
         || b.type === BuildingType.PARK || b.type === BuildingType.PARKING || isStuntPiece(b.type)) continue;
       // Fleet depots and forecourts open onto the road, as do public doors drawn from a floor plan.
       const forecourt = b.type === BuildingType.AUTO_GARAGE || b.type === BuildingType.GAS_STATION;
@@ -1913,10 +1952,10 @@ export class CityBuildings {
       if (maxH !== undefined && maxH > 0) h = Math.min(h, maxH);
     }
     // Low-density shops start out as one modelled shop, the same height in every city.
-    const cornerShop = kind === SHOP && density === ZoneDensity.LOW && level === 1;
+    const cornerShop = !imported && kind === SHOP && density === ZoneDensity.LOW && level === 1;
     if (cornerShop) h = CORNER_SHOP_HEIGHT;
     // Likewise the three-storey block that medium-density commerce starts out as.
-    const commercialBlock = lot.type === BuildingType.ZONE_COMMERCIAL && density === ZoneDensity.MEDIUM && level === 1;
+    const commercialBlock = !imported && lot.type === BuildingType.ZONE_COMMERCIAL && density === ZoneDensity.MEDIUM && level === 1;
     if (commercialBlock) h = COMMERCIAL_BLOCK_HEIGHT;
 
     let residential: ResidentialDesign | undefined;
@@ -1929,7 +1968,7 @@ export class CityBuildings {
       };
     }
 
-    if (rowFacing >= 0 && !liveDesign) {
+    if (rowFacing >= 0 && !liveDesign && !imported) {
       const [fx, fz] = SIDES[rowFacing];
       const span = 0.98 - (front[(rowFacing + 1) % 4] ? SIDEWALK : 0) - (front[(rowFacing + 3) % 4] ? SIDEWALK : 0);
       const design = planRowhouse(Math.floor(hash(x, z, 89) * 0x100000000), span);
@@ -1946,7 +1985,7 @@ export class CityBuildings {
         pascalTarget: { id: lot.id, key, cottage: false, office: false, initialFloors: level + 1, name: 'Brick rowhouse' },
       };
     }
-    if (residential?.family === 'cottage' && !liveDesign) {
+    if (residential?.family === 'cottage' && !liveDesign && !imported) {
       const [fx, fz] = SIDES[residential.facing];
       const design = planCottage(channel => hash(x, z, 100 + channel));
       // Reserve space for the eventual wing before the first cottage is built.
@@ -1963,7 +2002,8 @@ export class CityBuildings {
       };
     }
     const id = imported;
-    const facing = residential?.facing ?? 1;
+    const streetsForImported = front.flatMap((onStreet, side) => onStreet ? [side] : []);
+    const facing = residential?.facing ?? (streetsForImported.length ? streetsForImported[Math.floor(hash(x, z, 32) * streetsForImported.length)] : 1);
     const model = liveDesign?.models[facing] ?? (id && this.residentialModels.get(id)?.[facing]);
     const importedResidential = model && !liveDesign ? id : undefined;
     let doorOffset: number | undefined;
@@ -1982,7 +2022,7 @@ export class CityBuildings {
 
     // High-density homes are Paris blocks: ground floor, a few storeys and a mansard.
     let haussmann: Unit['haussmann'];
-    if (isResidential && density === ZoneDensity.HIGH && !liveDesign && this.haussmannKit) {
+    if (isResidential && density === ZoneDensity.HIGH && !liveDesign && !imported && this.haussmannKit) {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
       const maxH = (this.latestBuild?.options.eraRules ?? getActiveCulture().rules)?.maxBuildingHeight;
       const floorCap = maxH !== undefined && maxH > 0 ? Math.max(2, Math.min(9, Math.round(maxH * 3.4))) : 9;
@@ -2018,7 +2058,7 @@ export class CityBuildings {
 
     let works: WorksPart[] | undefined;
     let sawmill: SawmillDesign | undefined;
-    const family = kind === WORKS ? worksFamily(x, z) : 'classic';
+    const family = !imported && kind === WORKS ? worksFamily(x, z) : 'classic';
     if (family !== 'classic') {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
       const side = streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1;

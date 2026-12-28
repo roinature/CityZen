@@ -163,7 +163,16 @@
       },
       "disabledBuildings": [
         "trans_airport",
-        "trans_small_airport"
+        "trans_small_airport",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "fire_helicopter",
+        "gas_station",
+        "parking",
+        "tour_amusement",
+        "health_cemetery",
+        "waterfront_marina"
       ],
       "waterworksModels": {
         "pump": "models/desalination-hydro-core.glb",
@@ -262,9 +271,81 @@
           "icon": "icons/kelp-coral.svg"
         },
         "trans_harbor": {
-          "label": "Submersible Terminal",
+          "label": "Submersible Harbor",
           "description": "Deep-sea docking terminal for research submersibles and heavy cargo subs.",
           "icon": "icons/sub-harbor.svg"
+        },
+        "rail_depot": {
+          "label": "Mag-Tube Rail Depot"
+        },
+        "rail_freight_yard": {
+          "label": "Abyssal Freight Yard"
+        },
+        "auto_garage": {
+          "label": "Submersible Repair Bay"
+        },
+        "energy_substation": {
+          "label": "Hydro-Grid Relay"
+        },
+        "energy_nuclear_plant": {
+          "label": "Deep-Sea Fusion Core"
+        },
+        "sewage_pump_station": {
+          "label": "Waste Pressure Pump"
+        },
+        "water_sewage_plant": {
+          "label": "Kelp Bio-Recycler"
+        },
+        "police_jail": {
+          "label": "Containment Pod"
+        },
+        "police_academy": {
+          "label": "Reef Security Academy"
+        },
+        "fire_training": {
+          "label": "Hull-Breach Training Dome"
+        },
+        "edu_high_school": {
+          "label": "Oceanic Lyceum Dome"
+        },
+        "edu_library": {
+          "label": "Hydro-Data Archive"
+        },
+        "gov_parliament": {
+          "label": "Abyssal Council Dome"
+        },
+        "gov_monument": {
+          "label": "Bioluminescent Spire"
+        },
+        "trans_bus_depot": {
+          "label": "Bathysphere Shuttle Depot"
+        },
+        "trans_taxi_station": {
+          "label": "Transit Pod Rank"
+        },
+        "trans_train_station": {
+          "label": "Mag-Tube Station"
+        },
+        "health_research_center": {
+          "label": "Marine Biotech Lab"
+        },
+        "art_gallery": {
+          "label": "Coral & Light Gallery"
+        },
+        "art_concert_hall": {
+          "label": "Hydro-Acoustic Concert Dome"
+        },
+        "art_sculpture_park": {
+          "label": "Bioluminescent Reef Garden"
+        },
+        "waterfront_dock": {
+          "label": "Submersible Airlock Dock"
+        },
+        "waterfront_ferry": {
+          "label": "Deep-Sea Ferry Terminal"
+        },
+        "waterfront_port": {
+          "label": "Abyssal Cargo Sub-Port"
         }
       },
       "toolbar": {
@@ -292,7 +373,6 @@
               "waterfront_dock",
               "waterfront_ferry",
               "waterfront_port",
-              "waterfront_marina",
               "trans_harbor"
             ]
           },
@@ -538,6 +618,241 @@
           "file": "models/bioluminescent-kelp-garden.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "abyssal-magrail-depot",
+          "name": "Mag-Tube Rail Depot",
+          "file": "models/abyssal-magrail-depot.glb",
+          "kind": "building",
+          "buildingType": "rail_depot"
+        },
+        {
+          "id": "abyssal-freight-bay",
+          "name": "Abyssal Freight Yard",
+          "file": "models/abyssal-freight-bay.glb",
+          "kind": "building",
+          "buildingType": "rail_freight_yard"
+        },
+        {
+          "id": "abyssal-sub-garage",
+          "name": "Submersible Repair Bay",
+          "file": "models/abyssal-sub-garage.glb",
+          "kind": "building",
+          "buildingType": "auto_garage"
+        },
+        {
+          "id": "abyssal-substation",
+          "name": "Hydro-Grid Relay",
+          "file": "models/abyssal-substation.glb",
+          "kind": "building",
+          "buildingType": "energy_substation"
+        },
+        {
+          "id": "abyssal-fusion-core",
+          "name": "Deep-Sea Fusion Core",
+          "file": "models/abyssal-fusion-core.glb",
+          "kind": "building",
+          "buildingType": "energy_nuclear_plant"
+        },
+        {
+          "id": "abyssal-sewage-pump",
+          "name": "Waste Pressure Pump",
+          "file": "models/abyssal-sewage-pump.glb",
+          "kind": "building",
+          "buildingType": "sewage_pump_station"
+        },
+        {
+          "id": "abyssal-bio-recycler",
+          "name": "Kelp Bio-Recycler",
+          "file": "models/abyssal-bio-recycler.glb",
+          "kind": "building",
+          "buildingType": "water_sewage_plant"
+        },
+        {
+          "id": "abyssal-detention-pod",
+          "name": "Containment Pod",
+          "file": "models/abyssal-detention-pod.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "abyssal-security-academy",
+          "name": "Reef Security Academy",
+          "file": "models/abyssal-security-academy.glb",
+          "kind": "building",
+          "buildingType": "police_academy"
+        },
+        {
+          "id": "abyssal-breach-training",
+          "name": "Hull-Breach Training Dome",
+          "file": "models/abyssal-breach-training.glb",
+          "kind": "building",
+          "buildingType": "fire_training"
+        },
+        {
+          "id": "abyssal-high-school",
+          "name": "Oceanic Lyceum Dome",
+          "file": "models/abyssal-high-school.glb",
+          "kind": "building",
+          "buildingType": "edu_high_school"
+        },
+        {
+          "id": "abyssal-data-archive",
+          "name": "Hydro-Data Archive",
+          "file": "models/abyssal-data-archive.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "abyssal-council-dome",
+          "name": "Abyssal Council Dome",
+          "file": "models/abyssal-council-dome.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "abyssal-beacon-monument",
+          "name": "Bioluminescent Spire",
+          "file": "models/abyssal-beacon-monument.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "abyssal-shuttle-depot",
+          "name": "Bathysphere Shuttle Depot",
+          "file": "models/abyssal-shuttle-depot.glb",
+          "kind": "building",
+          "buildingType": "trans_bus_depot"
+        },
+        {
+          "id": "abyssal-pod-rank",
+          "name": "Transit Pod Rank",
+          "file": "models/abyssal-pod-rank.glb",
+          "kind": "building",
+          "buildingType": "trans_taxi_station"
+        },
+        {
+          "id": "abyssal-magrail-station",
+          "name": "Mag-Tube Station",
+          "file": "models/abyssal-magrail-station.glb",
+          "kind": "building",
+          "buildingType": "trans_train_station"
+        },
+        {
+          "id": "abyssal-sub-harbor",
+          "name": "Submersible Harbor",
+          "file": "models/abyssal-sub-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "abyssal-bio-research",
+          "name": "Marine Biotech Lab",
+          "file": "models/abyssal-bio-research.glb",
+          "kind": "building",
+          "buildingType": "health_research_center"
+        },
+        {
+          "id": "abyssal-coral-gallery",
+          "name": "Coral & Light Gallery",
+          "file": "models/abyssal-coral-gallery.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "abyssal-sonar-hall",
+          "name": "Hydro-Acoustic Concert Dome",
+          "file": "models/abyssal-sonar-hall.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
+        },
+        {
+          "id": "abyssal-reef-sculpture",
+          "name": "Bioluminescent Reef Garden",
+          "file": "models/abyssal-reef-sculpture.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "abyssal-sub-dock",
+          "name": "Submersible Airlock Dock",
+          "file": "models/abyssal-sub-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "abyssal-sub-ferry",
+          "name": "Deep-Sea Ferry Terminal",
+          "file": "models/abyssal-sub-ferry.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "abyssal-sub-port",
+          "name": "Abyssal Cargo Sub-Port",
+          "file": "models/abyssal-sub-port.glb",
+          "kind": "building",
+          "buildingType": "waterfront_port"
+        },
+        {
+          "id": "abyssal-arcade",
+          "name": "Reef Arcade Dome",
+          "file": "models/abyssal-arcade.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "abyssal-concourse",
+          "name": "Colony Market Concourse",
+          "file": "models/abyssal-concourse.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "abyssal-refinery",
+          "name": "Mineral & Kelp Refinery",
+          "file": "models/abyssal-refinery.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "abyssal-hydro-fab",
+          "name": "Deep-Sea Hydro-Fab",
+          "file": "models/abyssal-hydro-fab.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

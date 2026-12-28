@@ -592,7 +592,7 @@
           "name": "Mag Shuttle",
           "description": "Maglev-styled city shuttle bus with a cyan window band.",
           "file": "models/mag-shuttle.glb",
-          "lengthMeters": 9.0,
+          "lengthMeters": 9,
           "speedFactor": 0.85,
           "serviceRole": "bus",
           "hasLights": true
@@ -602,7 +602,7 @@
           "name": "Cargo Hauler",
           "description": "Armoured autonomous freight truck hauling a neon-striped container.",
           "file": "models/cargo-hauler.glb",
-          "lengthMeters": 8.0,
+          "lengthMeters": 8,
           "speedFactor": 0.8,
           "hasLights": true
         },
@@ -651,6 +651,9 @@
             "fishing"
           ]
         }
+      ],
+      "disabledBuildings": [
+        "energy_coal_plant"
       ]
     }
   ]

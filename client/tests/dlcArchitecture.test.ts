@@ -36,6 +36,14 @@ const { DLCManager, validateDLCPack } = await import('../src/cart/dlcManager.ts'
 const { eraIcon, getCultureBuildingIcon } = await import('../src/ui/cultureToolbar.ts');
 const { packTownCart, readTownCart } = await import('../src/cart/townCart.ts');
 const { LocalCityHost } = await import('../src/network/p2p/LocalCityHost.ts');
+const { registerDLCBuildingModel, unregisterDLCBuildingModel } = await import('../src/world/DLCBuildingModels.ts');
+const {
+  getAllDLCZoneModelIds,
+  getDLCResidentialModelIds,
+  registerDLCResidentialModel,
+  unregisterDLCResidentialModel,
+} = await import('../src/world/ResidentialModels.ts');
+const { hasServiceModel } = await import('../src/world/ServiceModels.ts');
 
 const ROME = JSON.parse(readFileSync(new URL('../../dlc/roman-times/pack.json', import.meta.url), 'utf8')).cultures[0] as CultureConfig;
 const EGYPT = JSON.parse(readFileSync(new URL('../../dlc/age-of-pyramids/pack.json', import.meta.url), 'utf8')).cultures[0] as CultureConfig;
@@ -273,5 +281,38 @@ describe('DLC Architecture Refactor', () => {
     assert.equal(host.getCityState('rom')?.cultureId, ROME.id);
     assert.equal(host.getCityState('mod')?.cultureId, undefined);
     host.stop();
+  });
+
+  it('routes all DLC kind=building overrides through hasServiceModel for that culture', () => {
+    const id = 'test-roman-city-hall';
+    assert.equal(hasServiceModel(BuildingType.GOV_CITY_HALL, 'modern'), false);
+    assert.equal(hasServiceModel(BuildingType.PARK, 'modern'), false);
+    registerDLCBuildingModel(id, BuildingType.GOV_CITY_HALL, '/fake/senate.glb', 'imperial-rome');
+    registerDLCBuildingModel('test-roman-park', BuildingType.PARK, '/fake/piazza.glb', 'imperial-rome');
+    try {
+      assert.equal(hasServiceModel(BuildingType.GOV_CITY_HALL, 'imperial-rome'), true);
+      assert.equal(hasServiceModel(BuildingType.PARK, 'imperial-rome'), true);
+      assert.equal(hasServiceModel(BuildingType.GOV_CITY_HALL, 'modern'), false);
+      assert.equal(hasServiceModel(BuildingType.PARK, 'modern'), false);
+    } finally {
+      unregisterDLCBuildingModel(id);
+      unregisterDLCBuildingModel('test-roman-park');
+    }
+  });
+
+  it('registers and filters DLC zone models across residential, commercial, and industrial zones', () => {
+    registerDLCResidentialModel('test-rome-shop', '/fake/taberna.glb', { w: 2, d: 2 }, 'imperial-rome', 'commercial', ['low', 'medium']);
+    registerDLCResidentialModel('test-rome-forge', '/fake/fabrica.glb', { w: 2, d: 2 }, 'imperial-rome', 'industrial');
+    try {
+      assert.deepEqual(getDLCResidentialModelIds('imperial-rome', 'commercial', 'low'), ['test-rome-shop']);
+      assert.deepEqual(getDLCResidentialModelIds('imperial-rome', 'commercial', 'high'), []);
+      assert.deepEqual(getDLCResidentialModelIds('imperial-rome', 'industrial', 'high'), ['test-rome-forge']);
+      assert.deepEqual(getDLCResidentialModelIds('modern', 'commercial', 'low'), []);
+      assert.ok(getAllDLCZoneModelIds('imperial-rome').includes('test-rome-shop'));
+      assert.ok(getAllDLCZoneModelIds('imperial-rome').includes('test-rome-forge'));
+    } finally {
+      unregisterDLCResidentialModel('test-rome-shop');
+      unregisterDLCResidentialModel('test-rome-forge');
+    }
   });
 });

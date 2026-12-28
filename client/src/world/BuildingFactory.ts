@@ -21,6 +21,7 @@ import { CITY_STYLES, type CityStyle } from './CityStyle.js';
 import { createDirtRoadModel } from './DirtRoad.js';
 import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
+import { getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 import { getActiveCulture } from '../cart/cultureRegistry.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
 import { planStuntRamp, stuntRampMesh } from './StuntRamps.js';
@@ -445,8 +446,8 @@ export class BuildingFactory {
 
   /** Opaque standalone geometry for the collection viewer, without placement overlays. */
   createGalleryModel(type: BuildingType, style: CityStyle = CITY_STYLES.classic): THREE.Group {
-    if (type === BuildingType.PARK) return buildParkPreview(style);
-    if (type === BuildingType.PARKING) return buildParkingPreview(style);
+    if (type === BuildingType.PARK && !getActiveDLCBuildingModel(type)) return buildParkPreview(style);
+    if (type === BuildingType.PARKING && !getActiveDLCBuildingModel(type)) return buildParkingPreview(style);
     if (type === BuildingType.STUNT_RAMP) return buildStuntRampPreview();
     if (isStuntPiece(type)) return buildStuntPiecePreview(type);
     if (isRoundabout(type)) return buildRoundaboutPreview(style, type);
@@ -573,11 +574,11 @@ export class BuildingFactory {
       return styleAsGhostPreview(buildConduitPreview(type, orientation, conduitConnections), valid, w, d);
     }
 
-    if (type === BuildingType.PARK) {
+    if (type === BuildingType.PARK && !getActiveDLCBuildingModel(type)) {
       return styleAsGhostPreview(buildParkPreview(style), valid, w, d);
     }
 
-    if (type === BuildingType.PARKING) {
+    if (type === BuildingType.PARKING && !getActiveDLCBuildingModel(type)) {
       return styleAsGhostPreview(buildParkingPreview(style), valid, w, d);
     }
 

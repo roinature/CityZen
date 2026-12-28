@@ -647,11 +647,12 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
   },
 };
 
-export function hasServiceModel(type: BuildingType): boolean {
-  return type === BuildingType.WATERFRONT_MARINA || type in MODELS;
+export function hasServiceModel(type: BuildingType, cultureId?: string): boolean {
+  return type === BuildingType.WATERFRONT_MARINA || type in MODELS || Boolean(getActiveDLCBuildingModel(type, cultureId));
 }
 
 const GREEN = new Set<BuildingType>([
+  BuildingType.PARK,
   BuildingType.GOV_MONUMENT, BuildingType.HEALTH_CEMETERY, BuildingType.ART_SCULPTURE_PARK,
   BuildingType.TOUR_AMUSEMENT, BuildingType.TOUR_LANDMARK, BuildingType.ENERGY_SOLAR_FARM,
   BuildingType.ENERGY_WIND_TURBINE,
@@ -1025,6 +1026,8 @@ export function createServiceModel(
   const group = buildServiceModelMesh(
     building.type, style, building.orientation, facing, drivewayFacing, building.upgradeLevel ?? 0, building.flipped,
     !grid || hasMarinaSuperyachtAccess(grid, building),
+    eraRules,
+    cultureId,
   );
   group.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
   group.userData.entrance = planEntrance(building, group.rotation.y);

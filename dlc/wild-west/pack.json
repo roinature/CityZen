@@ -184,7 +184,15 @@
         "trans_airport",
         "health_research_center",
         "tour_amusement",
-        "waterfront_marina"
+        "waterfront_marina",
+        "water_treatment",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_gallery",
+        "art_concert_hall",
+        "art_sculpture_park",
+        "waterfront_port"
       ],
       "toolbar": {
         "categories": {
@@ -210,7 +218,6 @@
             "types": [
               "waterfront_dock",
               "waterfront_ferry",
-              "waterfront_port",
               "trans_harbor"
             ]
           },
@@ -227,8 +234,7 @@
             "types": [
               "utility_water_pipe",
               "water_pump_station",
-              "water_tower",
-              "water_treatment"
+              "water_tower"
             ]
           },
           {
@@ -238,8 +244,7 @@
             "types": [
               "police_station",
               "police_hq",
-              "police_jail",
-              "police_academy"
+              "police_jail"
             ]
           },
           {
@@ -286,7 +291,6 @@
               "health_hospital",
               "health_cemetery",
               "edu_elementary",
-              "edu_high_school",
               "edu_university",
               "edu_library"
             ]
@@ -318,8 +322,8 @@
           "icon": "icons/steam-train.svg"
         },
         "trans_train_station": {
-          "label": "Frontier Rail Depot",
-          "description": "Timber railroad station welcoming steam locomotives and settlers.",
+          "label": "Steam Depot",
+          "description": "Western clapboard railway station.",
           "icon": "icons/steam-train.svg"
         },
         "park": {
@@ -408,14 +412,46 @@
           "icon": "icons/church-steeple.svg"
         },
         "waterfront_dock": {
-          "label": "Riverboat Landing",
-          "description": "Timber levee wharf for sternwheel paddle steamers and cargo flatboats.",
+          "label": "Timber Pier",
+          "description": "Frontier river landing.",
           "icon": "icons/riverboat.svg"
         },
         "trans_harbor": {
-          "label": "Mississippi River Wharf",
-          "description": "Busy riverboat terminal handling freight barges and passenger steamers.",
+          "label": "Riverboat Harbor",
+          "description": "Timber levee cargo harbor.",
           "icon": "icons/riverboat.svg"
+        },
+        "rail_depot": {
+          "label": "Steam Roundhouse",
+          "description": "Brick locomotive shed and water tank."
+        },
+        "rail_freight_yard": {
+          "label": "Rail Freight Yard",
+          "description": "Timber loading dock and cattle pens."
+        },
+        "police_jail": {
+          "label": "Territorial Jail",
+          "description": "Stone jailhouse with barred windows."
+        },
+        "edu_library": {
+          "label": "Reading Room",
+          "description": "Clapboard town library."
+        },
+        "gov_parliament": {
+          "label": "Territorial Capitol",
+          "description": "Brick capitol hall with gilded cupola."
+        },
+        "gov_monument": {
+          "label": "Pioneer Monument",
+          "description": "Adobe mission bell arch."
+        },
+        "health_cemetery": {
+          "label": "Boot Hill",
+          "description": "Fenced frontier cemetery."
+        },
+        "waterfront_ferry": {
+          "label": "Riverboat Ferry",
+          "description": "Paddlewheel passenger landing."
         }
       },
       "exclusiveResidentialModels": true,
@@ -583,6 +619,158 @@
           "file": "models/corral-windmill-park.glb",
           "kind": "building",
           "buildingType": "park"
+        },
+        {
+          "id": "steam-roundhouse",
+          "name": "Steam Roundhouse",
+          "description": "Brick locomotive shed with twin smoke jacks and timber water tank.",
+          "file": "models/steam-roundhouse.glb",
+          "kind": "building",
+          "buildingType": "rail_depot"
+        },
+        {
+          "id": "frontier-freight-yard",
+          "name": "Rail Freight Yard",
+          "description": "Timber loading dock, freight warehouse, and stockyard.",
+          "file": "models/frontier-freight-yard.glb",
+          "kind": "building",
+          "buildingType": "rail_freight_yard"
+        },
+        {
+          "id": "frontier-jailhouse",
+          "name": "Territorial Jailhouse",
+          "description": "Thick stone frontier jail with barred cells and boardwalk porch.",
+          "file": "models/frontier-jailhouse.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "frontier-library",
+          "name": "Frontier Reading Room",
+          "description": "False-front clapboard library and town archive.",
+          "file": "models/frontier-library.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "territorial-capitol",
+          "name": "Territorial Capitol",
+          "description": "Brick capitol hall with white portico and gilded clock cupola.",
+          "file": "models/territorial-capitol.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "pioneer-monument",
+          "name": "Pioneer Bell Monument",
+          "description": "Adobe mission bell arch honoring frontier settlers.",
+          "file": "models/pioneer-monument.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "frontier-train-station",
+          "name": "Timber Steam Depot",
+          "description": "Clapboard western railway station with overhanging eaves.",
+          "file": "models/frontier-train-station.glb",
+          "kind": "building",
+          "buildingType": "trans_train_station"
+        },
+        {
+          "id": "riverboat-harbor",
+          "name": "Riverboat Harbor",
+          "description": "Timber levee warehouse stacked with cotton bales.",
+          "file": "models/riverboat-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "boot-hill-cemetery",
+          "name": "Boot Hill Cemetery",
+          "description": "Fenced frontier graveyard with arched timber gate.",
+          "file": "models/boot-hill-cemetery.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "frontier-dock",
+          "name": "Frontier Timber Pier",
+          "description": "Weathered timber river landing and wharf shed.",
+          "file": "models/frontier-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "riverboat-ferry",
+          "name": "Paddlewheel Ferry Landing",
+          "description": "Riverboat passenger landing with crimson-roofed ticket pavilion.",
+          "file": "models/riverboat-ferry.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "frontier-general-store",
+          "name": "General Store",
+          "description": "False-front wooden general store with covered boardwalk.",
+          "file": "models/frontier-general-store.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "frontier-saloon-hotel",
+          "name": "Grand Saloon & Hotel",
+          "description": "Two-story crimson false-front saloon and frontier hotel.",
+          "file": "models/frontier-saloon-hotel.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "frontier-blacksmith",
+          "name": "Livery & Blacksmith",
+          "description": "Timber smithy and livery stable with brick forge chimney.",
+          "file": "models/frontier-blacksmith.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "frontier-sawmill",
+          "name": "Timber Sawmill",
+          "description": "Steam-powered frontier lumber mill with iron smokestack.",
+          "file": "models/frontier-sawmill.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "exclusiveVehicles": true,

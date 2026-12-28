@@ -130,7 +130,11 @@
         "stunt_loop",
         "stunt_corkscrew",
         "stunt_wall_ride",
-        "tour_amusement"
+        "tour_amusement",
+        "police_academy",
+        "fire_training",
+        "waterfront_marina",
+        "art_sculpture_park"
       ],
       "buildingOverrides": {
         "energy_coal_plant": {

@@ -126,6 +126,8 @@ export interface CultureToolbar {
   layers?: Partial<Record<'power' | 'water' | 'sewage', string>>;
 }
 
+export type CultureZoneKind = 'residential' | 'commercial' | 'industrial';
+
 export interface CultureModelSpec {
   id: string;
   name?: string;
@@ -134,8 +136,15 @@ export interface CultureModelSpec {
   file: string;
   /** Lot footprint in CityZen grid cells (defaults to 3x3 for residential). */
   footprint?: { w: number; d: number };
-  /** "residential" (default) spawns in residential zones; "building" replaces a specific BuildingType. */
-  kind?: 'residential' | 'building';
+  /**
+   * "residential" (default) or "zone" spawns in zoned lots;
+   * "building" replaces a specific BuildingType.
+   */
+  kind?: 'residential' | 'zone' | 'building';
+  /** Zone category when kind is "residential" or "zone" (defaults to "residential"). */
+  zoneType?: CultureZoneKind;
+  /** Optional zone densities this model spawns in (defaults to all densities for that zone). */
+  densities?: Array<'low' | 'medium' | 'high'>;
   /** When kind is "building", the BuildingType this model replaces (e.g. "tour_stadium"). */
   buildingType?: BuildingType;
 }
@@ -510,11 +519,21 @@ export function validateCultureConfig(
     }
   };
 
+  const validZoneTypes = new Set(['residential', 'commercial', 'industrial']);
+  const validDensities = new Set(['low', 'medium', 'high']);
   for (const b of culture.buildings ?? []) {
     if (!b.id || !b.file) errors.push(`Culture "${tag}": building entry missing id or file`);
     if (b.kind === 'building') {
       if (!b.buildingType) errors.push(`Culture "${tag}": building "${b.id}" with kind="building" is missing buildingType`);
       else checkBuildingType(b.buildingType, `building "${b.id}"`);
+    }
+    if (b.zoneType !== undefined && !validZoneTypes.has(b.zoneType)) {
+      errors.push(`Culture "${tag}": building "${b.id}" has invalid zoneType "${b.zoneType}"`);
+    }
+    if (b.densities !== undefined) {
+      if (!Array.isArray(b.densities) || b.densities.some(d => !validDensities.has(d))) {
+        errors.push(`Culture "${tag}": building "${b.id}" has invalid densities`);
+      }
     }
     checkFile(b.file, `building "${b.id}"`);
   }

@@ -19,15 +19,15 @@ const LAST_RETRY_MS = 60_000;
 const requests = new Map<BuildingType, Promise<void>>();
 
 /** Whether all imported parts of a building are ready. */
-export const isBuildingModelReady = (type: BuildingType): boolean => {
-  if (getActiveDLCBuildingModel(type)) return hasLoadedDLCBuildingModel(type);
+export const isBuildingModelReady = (type: BuildingType, cultureId?: string): boolean => {
+  if (getActiveDLCBuildingModel(type, cultureId)) return hasLoadedDLCBuildingModel(type, cultureId);
   return IMPORTED[type]?.ready() ?? true;
 };
 
 /** Fetch a building's imported model, retrying until it arrives. */
-export function loadBuildingModel(type: BuildingType): Promise<void> {
-  if (getActiveDLCBuildingModel(type)) {
-    return loadDLCBuildingModel(type).then(() => undefined);
+export function loadBuildingModel(type: BuildingType, cultureId?: string): Promise<void> {
+  if (getActiveDLCBuildingModel(type, cultureId)) {
+    return loadDLCBuildingModel(type, cultureId).then(() => undefined);
   }
   const model = IMPORTED[type];
   // Node-side tests do not fetch browser assets.
