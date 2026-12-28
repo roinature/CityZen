@@ -145,4 +145,119 @@ describe('Historical facts, missions, scenarios & story events engine', () => {
       ['rome-m1-aqueducts', 'rome-m3-vigiles', 'rome-m4-forum'],
     );
   });
+
+  it('lets the Imperial Rome Great Fire challenge scenario be played through to completion', () => {
+    const roman = loadRomanCulture();
+    const scenario = roman.scenarios?.find(s => s.id === 'rome-great-fire-64');
+    assert.ok(scenario, 'Great Fire scenario exists');
+    // The scenario intentionally omits the Cloaca mission, which the Forum mission lists as a prerequisite.
+    assert.ok(!scenario!.missionIds.includes('rome-m2-cloaca'));
+    assert.deepEqual(
+      roman.missions?.find(m => m.id === 'rome-m4-forum')?.prerequisiteMissionIds,
+      ['rome-m2-cloaca'],
+    );
+
+    const scenarioMissionIds = getApplicableMissions(roman, 'rome-great-fire-64').map(m => m.id);
+    let progress = createInitialHistoryProgress(roman, 'rome-great-fire-64');
+
+    // Stage 1: aqueducts, water pipes, and insulae. The Vigiles mission still waits on the aqueducts.
+    const stage1 = makeCity({
+      buildings: [
+        b('wp1', BuildingType.WATER_PUMP_STATION, 1, 1),
+        b('p1', BuildingType.UTILITY_WATER_PIPE, 2, 1),
+        b('p2', BuildingType.UTILITY_WATER_PIPE, 3, 1),
+        b('p3', BuildingType.UTILITY_WATER_PIPE, 4, 1),
+        b('p4', BuildingType.UTILITY_WATER_PIPE, 5, 1),
+        b('r1', BuildingType.ZONE_RESIDENTIAL, 2, 2),
+        b('r2', BuildingType.ZONE_RESIDENTIAL, 3, 2),
+        b('r3', BuildingType.ZONE_RESIDENTIAL, 4, 2),
+      ],
+    });
+    const beforeM1 = evaluateAllMissions(makeCity(), roman, progress);
+    assert.equal(beforeM1.find(e => e.mission.id === 'rome-m3-vigiles')?.status, 'locked');
+
+    let step = stepCityHistory(stage1, roman, progress);
+    progress = step.progress;
+    assert.ok(progress.completedMissionIds.includes('rome-m1-aqueducts'));
+
+    // Prerequisites inside the scenario still gate: the Forum is not built yet.
+    const afterM1 = evaluateAllMissions(stage1, roman, progress);
+    assert.equal(afterM1.find(e => e.mission.id === 'rome-m3-vigiles')?.status, 'active');
+    assert.ok(!progress.completedMissionIds.includes('rome-m4-forum'));
+
+    // Stage 2: Vigiles station and 60 citizens.
+    const stage2 = makeCity({
+      buildings: [
+        ...stage1.buildings,
+        b('fs1', BuildingType.FIRE_STATION, 6, 1),
+      ],
+      resources: { ...structuredClone(stage1.resources), population: 60 },
+    });
+    step = stepCityHistory(stage2, roman, progress);
+    progress = step.progress;
+    assert.ok(progress.completedMissionIds.includes('rome-m3-vigiles'));
+
+    // Stage 3: Curia & Forum and Thermae, with no Cloaca ever built.
+    const stage3 = makeCity({
+      buildings: [
+        ...stage2.buildings,
+        b('ch1', BuildingType.GOV_CITY_HALL, 7, 1),
+        b('th1', BuildingType.HEALTH_HOSPITAL, 8, 1),
+      ],
+      resources: { ...structuredClone(stage2.resources), population: 60 },
+    });
+    const forumEval = evaluateAllMissions(stage3, roman, progress).find(e => e.mission.id === 'rome-m4-forum');
+    assert.notEqual(forumEval?.status, 'locked', 'Forum mission must not stay locked behind the omitted Cloaca mission');
+
+    step = stepCityHistory(stage3, roman, progress);
+    progress = step.progress;
+
+    assert.ok(!progress.completedMissionIds.includes('rome-m2-cloaca'));
+    for (const id of scenarioMissionIds) {
+      assert.ok(progress.completedMissionIds.includes(id), `scenario mission ${id} completed`);
+    }
+    const finalEvals = evaluateAllMissions(stage3, roman, progress);
+    assert.equal(finalEvals.length, scenarioMissionIds.length);
+    assert.ok(finalEvals.every(e => e.status === 'completed'), 'every Great Fire scenario mission is completed');
+
+    // Re-stepping a finished scenario changes nothing.
+    const again = stepCityHistory(stage3, roman, progress);
+    assert.equal(again.newlyCompletedMissions.length, 0);
+  });
+
+  it('still requires in-scenario prerequisites and keeps free-play chains intact', () => {
+    const roman = loadRomanCulture();
+    // Free play (no scenario): the Forum still waits for the Cloaca.
+    const freeInit = createInitialHistoryProgress(roman);
+    const city = makeCity({
+      buildings: [
+        b('wp1', BuildingType.WATER_PUMP_STATION, 1, 1),
+        b('p1', BuildingType.UTILITY_WATER_PIPE, 2, 1),
+        b('p2', BuildingType.UTILITY_WATER_PIPE, 3, 1),
+        b('p3', BuildingType.UTILITY_WATER_PIPE, 4, 1),
+        b('p4', BuildingType.UTILITY_WATER_PIPE, 5, 1),
+        b('r1', BuildingType.ZONE_RESIDENTIAL, 2, 2),
+        b('r2', BuildingType.ZONE_RESIDENTIAL, 3, 2),
+        b('r3', BuildingType.ZONE_RESIDENTIAL, 4, 2),
+        b('ch1', BuildingType.GOV_CITY_HALL, 7, 1),
+        b('th1', BuildingType.HEALTH_HOSPITAL, 8, 1),
+      ],
+    });
+    const freeStep = stepCityHistory(city, roman, freeInit);
+    assert.ok(freeStep.progress.completedMissionIds.includes('rome-m1-aqueducts'));
+    assert.ok(!freeStep.progress.completedMissionIds.includes('rome-m4-forum'));
+    const freeEvals = evaluateAllMissions(city, roman, freeStep.progress);
+    assert.equal(freeEvals.find(e => e.mission.id === 'rome-m4-forum')?.status, 'locked');
+
+    // Pax Romana includes every mission, so the Cloaca prerequisite still applies there.
+    const paxInit = createInitialHistoryProgress(roman, 'rome-pax-romana');
+    const paxStep = stepCityHistory(city, roman, paxInit);
+    assert.ok(!paxStep.progress.completedMissionIds.includes('rome-m4-forum'));
+  });
+
+  it('accepts scenarios that omit a prerequisite mission, since the engine scopes prerequisites', () => {
+    const roman = loadRomanCulture();
+    const validTypes = new Set<string>(Object.values(BuildingType));
+    assert.deepEqual(validateCultureConfig(roman, validTypes), []);
+  });
 });
