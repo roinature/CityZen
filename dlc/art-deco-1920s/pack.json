@@ -1,0 +1,666 @@
+{
+  "cultures": [
+    {
+      "id": "art-deco-1920s",
+      "name": "1920s Art Deco Metropolis",
+      "eraLabel": "Roaring Twenties",
+      "description": "Build a soaring 1925 Art Deco metropolis of stepped limestone and brass skyscrapers, glowing jazz palaces, vintage touring sedans, yellow Checker cabs, and four-funnel transatlantic ocean liners.",
+      "startYear": 1925,
+      "currencySymbol": "$",
+      "baseStyle": "classic",
+      "townNames": [
+        "Gotham Bay",
+        "Metropolis",
+        "Empire City",
+        "Jazz Harbor",
+        "Hudson Heights",
+        "Lakeview",
+        "Sterling Point",
+        "Chrysler Falls",
+        "Astoria",
+        "Beacon Hill",
+        "Grandview",
+        "Liberty Harbor"
+      ],
+      "streetNames": {
+        "roots": [
+          "Park",
+          "Lexington",
+          "Broadway",
+          "Jazz",
+          "Grand",
+          "Deco",
+          "Fifth",
+          "Mercer",
+          "Madison",
+          "Vanderbilt",
+          "Astor",
+          "Sterling",
+          "Empire",
+          "Chrysler",
+          "Hudson",
+          "Savoy",
+          "Biltmore",
+          "Carnegie",
+          "Gramercy",
+          "Delancey"
+        ],
+        "xSuffixes": [
+          "Avenue",
+          "Boulevard",
+          "Concourse",
+          "Plaza"
+        ],
+        "zSuffixes": [
+          "Street",
+          "Way",
+          "Place",
+          "Terrace"
+        ],
+        "separator": " "
+      },
+      "palette": {
+        "asphalt": "#34373d",
+        "dirt": "#8c7a62",
+        "walk": "#d9d1c1",
+        "kerb": "#b8ae9c",
+        "concrete": "#cfc6b4",
+        "lawn": "#4c7852",
+        "paint": "#f2e5c2",
+        "centreLine": "#d9a94a",
+        "downtown": [
+          "#e4d9c3",
+          "#d4c3a3",
+          "#c8b392",
+          "#b8a68b",
+          "#3d424a"
+        ],
+        "apartments": [
+          "#dccbb0",
+          "#c99b72",
+          "#b56a52",
+          "#d8c7a8"
+        ],
+        "shops": [
+          "#e2d4b7",
+          "#c4a373",
+          "#8a363c",
+          "#2f5d54"
+        ],
+        "houses": [
+          "#dfd3bc",
+          "#c8a982",
+          "#a86b52",
+          "#d2c3aa"
+        ],
+        "industry": [
+          "#7d5144",
+          "#5c5752",
+          "#8a7b6a"
+        ],
+        "flatRoof": "#464a52",
+        "houseRoofs": [
+          "#3a4c49",
+          "#4f555e",
+          "#6d453b"
+        ],
+        "leaves": [
+          "#416b48",
+          "#517a52",
+          "#355a3d"
+        ],
+        "pines": [
+          "#2b4d38",
+          "#355c42"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#2b2d33",
+          "#f0e7d5",
+          "#245c4b",
+          "#7a2634",
+          "#24344d",
+          "#d4af5a"
+        ],
+        "bottoms": [
+          "#222429",
+          "#363840",
+          "#1e2a3b",
+          "#4a3b2e",
+          "#5e2430"
+        ]
+      },
+      "rules": {
+        "requiresPower": true,
+        "requiresWater": true,
+        "requiresSewage": true,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": true,
+        "airTraffic": true,
+        "billboards": true,
+        "roadMarkings": true,
+        "trafficSignals": true,
+        "maxBuildingHeight": 12,
+        "pitchedRoofs": false,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/deco-globe-lamp.glb",
+          "hideModernProps": false
+        }
+      },
+      "exclusiveBillboardAds": true,
+      "billboardAds": [
+        {
+          "id": "jazz-palace",
+          "file": "billboards/jazz-palace.png"
+        },
+        {
+          "id": "atlantic-liner",
+          "file": "billboards/atlantic-liner.png"
+        },
+        {
+          "id": "sterling-motors",
+          "file": "billboards/sterling-motors.png"
+        },
+        {
+          "id": "grand-cinema",
+          "file": "billboards/grand-cinema.png"
+        },
+        {
+          "id": "radiola-airwaves",
+          "file": "billboards/radiola-airwaves.png"
+        },
+        {
+          "id": "sparkling-tonic",
+          "file": "billboards/sparkling-tonic.png"
+        },
+        {
+          "id": "hotel-astoria",
+          "file": "billboards/hotel-astoria.png"
+        }
+      ],
+      "disabledBuildings": [
+        "energy_nuclear_plant",
+        "energy_solar_farm",
+        "energy_wind_turbine",
+        "fire_helicopter",
+        "trans_airport",
+        "health_research_center",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride"
+      ],
+      "waterworksModels": {
+        "pump": "models/deco-water-tower.glb",
+        "tower": "models/deco-water-tower.glb"
+      },
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Municipal Building",
+          "description": "Monumental stepped limestone Art Deco City Hall with brass pilasters and gilded roof lantern.",
+          "icon": "icons/city-hall.svg"
+        },
+        "gov_courthouse": {
+          "label": "Hall of Justice",
+          "description": "Granite Art Deco municipal courthouse with stepped portico and bronze reliefs.",
+          "icon": "icons/city-hall.svg"
+        },
+        "tour_landmark": {
+          "label": "Empire Spire",
+          "description": "Soaring crowned Art Deco skyscraper with gleaming brass sunburst arches and needle spire.",
+          "icon": "icons/deco-spire.svg"
+        },
+        "art_theater": {
+          "label": "Jazz Palace & Cinema",
+          "description": "Dazzling 1920s Art Deco picture palace and swing club with glowing golden marquee.",
+          "icon": "icons/jazz-marquee.svg"
+        },
+        "tour_museum": {
+          "label": "Fine Arts Museum",
+          "description": "Beaux-Arts and Art Deco gallery with grand steps, bronze doors, and verdigris copper roof.",
+          "icon": "icons/city-hall.svg"
+        },
+        "tour_stadium": {
+          "label": "Municipal Ballpark",
+          "description": "Double-deck red-brick and green-steel 1920s baseball stadium with manual scoreboard.",
+          "icon": "icons/ballpark.svg"
+        },
+        "police_station": {
+          "label": "Police Precinct House",
+          "description": "Limestone and onyx 1920s precinct with signature emerald entrance globe lamps.",
+          "icon": "icons/brass-badge.svg"
+        },
+        "police_hq": {
+          "label": "Metropolitan Police HQ",
+          "description": "Central precinct headquarters dispatching 1920s patrol wagons across the city.",
+          "icon": "icons/brass-badge.svg"
+        },
+        "fire_station": {
+          "label": "Engine Company Firehouse",
+          "description": "Two-bay red-brick and limestone firehouse with arched engine doors and brass hose tower.",
+          "icon": "icons/fire-engine.svg"
+        },
+        "fire_hq": {
+          "label": "Fire Department HQ",
+          "description": "Metropolitan fire brigade headquarters housing brass hook-and-ladder engines.",
+          "icon": "icons/fire-engine.svg"
+        },
+        "health_hospital": {
+          "label": "General Hospital",
+          "description": "Cream-and-terracotta Art Deco municipal hospital with stepped wings.",
+          "icon": "icons/city-hall.svg"
+        },
+        "health_clinic": {
+          "label": "Dispensary & Clinic",
+          "description": "Neighborhood 1920s medical clinic and pharmacy.",
+          "icon": "icons/city-hall.svg"
+        },
+        "edu_elementary": {
+          "label": "Public Academy",
+          "description": "Limestone collegiate schoolhouse with clock tower and arched windows.",
+          "icon": "icons/city-hall.svg"
+        },
+        "edu_university": {
+          "label": "Collegiate Library & Hall",
+          "description": "Grand limestone university hall and clock-tower library.",
+          "icon": "icons/city-hall.svg"
+        },
+        "water_tower": {
+          "label": "Art Deco Water Tower",
+          "description": "Ornate octagonal limestone and copper-domed municipal water tower.",
+          "icon": "icons/waterworks.svg"
+        },
+        "water_pump_station": {
+          "label": "Municipal Pumping House",
+          "description": "Art Deco limestone waterworks station supplying pressurized city mains.",
+          "icon": "icons/waterworks.svg"
+        },
+        "park": {
+          "label": "Deco Fountain Plaza",
+          "description": "Geometric sunken plaza with tiered bronze fountain, trimmed hedges, and globe lamps.",
+          "icon": "icons/deco-fountain.svg"
+        },
+        "trans_harbor": {
+          "label": "Transatlantic Pier",
+          "description": "Grand passenger pier welcoming four-funnel ocean liners and mahogany runabouts.",
+          "icon": "icons/ocean-liner.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Avenues & Boulevards",
+            "icon": "icons/vintage-roadster.svg"
+          },
+          "Rail": {
+            "label": "Grand Rail",
+            "icon": "icons/deco-spire.svg"
+          },
+          "Zones": {
+            "label": "Metropolis Zones",
+            "icon": "icons/deco-spire.svg"
+          },
+          "Parks": {
+            "label": "Plazas & Fountains",
+            "icon": "icons/deco-fountain.svg"
+          },
+          "Waterfront": {
+            "label": "Transatlantic Harbor",
+            "icon": "icons/ocean-liner.svg",
+            "types": [
+              "waterfront_dock",
+              "waterfront_ferry",
+              "waterfront_port",
+              "waterfront_marina",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Metropolis",
+            "icon": "icons/city-hall.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "civic",
+            "label": "Skyscrapers & Civic",
+            "icon": "icons/deco-spire.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument",
+              "tour_landmark"
+            ]
+          },
+          {
+            "id": "culture",
+            "label": "Jazz, Arts & Ballpark",
+            "icon": "icons/jazz-marquee.svg",
+            "types": [
+              "art_theater",
+              "art_concert_hall",
+              "art_gallery",
+              "tour_museum",
+              "tour_stadium"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Municipal Waterworks",
+            "icon": "icons/waterworks.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment",
+              "utility_sewage_pipe",
+              "sewage_pump_station",
+              "water_sewage_plant"
+            ]
+          },
+          {
+            "id": "law",
+            "label": "Precinct & Fire Brigade",
+            "icon": "icons/brass-badge.svg",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "fire_station",
+              "fire_hq"
+            ]
+          },
+          {
+            "id": "transit",
+            "label": "Cabs, Coaches & Airfield",
+            "icon": "icons/vintage-roadster.svg",
+            "types": [
+              "trans_taxi_station",
+              "trans_bus_depot",
+              "trans_train_station",
+              "trans_small_airport"
+            ]
+          }
+        ],
+        "layers": {
+          "power": "City Power Grid",
+          "water": "Municipal Water Mains",
+          "sewage": "City Sewer Mains"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "deco-brownstone",
+          "name": "1920s Urban Brownstone Row",
+          "description": "Classic sandstone and brick brownstones with stone stoops, iron railings, and geometric limestone cornice.",
+          "file": "models/deco-brownstone.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "deco-apartment-block",
+          "name": "Art Deco Courtyard Apartments",
+          "description": "Six-story cream-brick courtyard apartment block with onyx trim, brass mullions, and stepped parapet.",
+          "file": "models/deco-apartment-block.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "stepped-deco-tower",
+          "name": "Stepped Art Deco Tower",
+          "description": "Tall ziggurat-stepped residential skyscraper with brass chevron crown and warm tall windows.",
+          "file": "models/stepped-deco-tower.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "gatsby-mansion",
+          "name": "Gatsby Estate Mansion",
+          "description": "Grand Long Island Art Deco stone and stucco estate with portico columns, terraced lawn, and reflecting pool.",
+          "file": "models/gatsby-mansion.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          }
+        },
+        {
+          "id": "deco-city-hall",
+          "name": "Art Deco Municipal Building",
+          "description": "Monumental stepped limestone City Hall with grand brass-trimmed archway, fluted pilasters, and gilded roof lantern.",
+          "file": "models/deco-city-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "chrysler-spire",
+          "name": "Art Deco Crowned Spire",
+          "description": "Iconic soaring Art Deco skyscraper with stepped limestone tiers, gleaming brass sunburst arches, and needle spire.",
+          "file": "models/chrysler-spire.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "jazz-palace",
+          "name": "Jazz Palace & Cinema",
+          "description": "Dazzling 1920s Art Deco cinema and jazz palace with glowing golden vertical marquee tower and crimson canopy.",
+          "file": "models/jazz-palace.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "deco-museum",
+          "name": "Fine Arts Museum",
+          "description": "Beaux-Arts and Art Deco Fine Arts Museum with colonnade steps, bronze doors, and turquoise copper roof.",
+          "file": "models/deco-museum.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "vintage-ballpark",
+          "name": "1920s Municipal Ballpark",
+          "description": "Classic double-deck brick and green-steel Municipal Ballpark with diamond turf and scoreboard.",
+          "file": "models/vintage-ballpark.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "municipal-courthouse",
+          "name": "Art Deco Hall of Justice",
+          "description": "Granite Art Deco Hall of Justice with heroic stepped entrance and bronze reliefs.",
+          "file": "models/municipal-courthouse.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "deco-precinct",
+          "name": "1920s Police Precinct House",
+          "description": "Limestone and onyx Police Precinct House with iconic blue-green globe entrance lamps.",
+          "file": "models/deco-precinct.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "deco-precinct-hq",
+          "name": "Metropolitan Police HQ",
+          "description": "Central 1920s Police Precinct Headquarters with glowing emerald entrance globes.",
+          "file": "models/deco-precinct.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "brick-firehouse",
+          "name": "1920s Brick Firehouse",
+          "description": "Two-bay red-brick and limestone Firehouse with arched engine doors and brass hose tower.",
+          "file": "models/brick-firehouse.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "brick-firehouse-hq",
+          "name": "Metropolitan Firehouse HQ",
+          "description": "Two-bay red-brick Fire Brigade Headquarters with arched engine doors and hose tower.",
+          "file": "models/brick-firehouse.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "municipal-hospital",
+          "name": "Art Deco General Hospital",
+          "description": "Cream-and-terracotta Art Deco General Hospital with stepped wings and green cross marquee.",
+          "file": "models/municipal-hospital.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "municipal-clinic",
+          "name": "Neighborhood Dispensary",
+          "description": "Art Deco neighborhood clinic and medical dispensary.",
+          "file": "models/municipal-hospital.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "deco-university",
+          "name": "Collegiate Library & Hall",
+          "description": "Limestone Collegiate Library and Hall with clock tower and arched windows.",
+          "file": "models/deco-university.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "deco-academy",
+          "name": "Public Academy School",
+          "description": "Limestone 1920s Public Academy with clock tower.",
+          "file": "models/deco-university.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "deco-fountain-plaza",
+          "name": "Art Deco Fountain Plaza",
+          "description": "Geometric sunken Art Deco Fountain Plaza with tiered bronze fountain, manicured hedges, and globe lamps.",
+          "file": "models/deco-fountain-plaza.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "touring-sedan",
+          "name": "1920s Touring Sedan",
+          "description": "Classic box-body black and brass Touring Sedan with running boards and spoked wheels.",
+          "file": "models/touring-sedan.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.82,
+          "hasLights": true
+        },
+        {
+          "id": "gatsby-roadster",
+          "name": "Gatsby Luxury Roadster",
+          "description": "Sleek cream and emerald long-hood 1920s Luxury Roadster Coupe with chrome grille and rear spare tire.",
+          "file": "models/gatsby-roadster.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.94,
+          "hasLights": true
+        },
+        {
+          "id": "checker-cab",
+          "name": "1920s Checker Taxicab",
+          "description": "Iconic 1920s yellow and black-checkered City Taxicab with illuminated roof sign.",
+          "file": "models/checker-cab.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.86,
+          "serviceRole": "taxi",
+          "hasLights": true
+        },
+        {
+          "id": "deco-city-bus",
+          "name": "Metropolitan Coach Bus",
+          "description": "Classic 1920s green and cream long-nose double-deck Metropolitan Coach Bus.",
+          "file": "models/deco-city-bus.glb",
+          "lengthMeters": 8.6,
+          "speedFactor": 0.72,
+          "serviceRole": "bus",
+          "hasLights": true
+        },
+        {
+          "id": "delivery-van",
+          "name": "1920s Panel Delivery Van",
+          "description": "Navy and gold arched-roof 1920s Panel Delivery Van serving downtown shops.",
+          "file": "models/delivery-van.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.76,
+          "hasLights": true
+        },
+        {
+          "id": "paddy-wagon",
+          "name": "1920s Police Paddy Wagon",
+          "description": "Dark-blue 1920s Police Patrol Car and Paddy Wagon with brass headlamp and roof beacon.",
+          "file": "models/paddy-wagon.glb",
+          "lengthMeters": 4.7,
+          "speedFactor": 0.9,
+          "serviceRole": "police",
+          "hasLights": true
+        },
+        {
+          "id": "brass-fire-engine",
+          "name": "Brass Hook-and-Ladder Engine",
+          "description": "Crimson and polished-brass 1920s Hook-and-Ladder Fire Engine with timber extension ladder.",
+          "file": "models/brass-fire-engine.glb",
+          "lengthMeters": 7.4,
+          "speedFactor": 0.82,
+          "serviceRole": "fire",
+          "hasLights": true
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "ocean-liner",
+          "name": "Four-Funnel Ocean Liner",
+          "description": "Iconic 1920s Four-Funnel Transatlantic Ocean Liner with black hull, tiered white superstructure, and red-and-black smokestacks.",
+          "file": "models/ocean-liner.glb",
+          "roles": [
+            "ferry",
+            "cargo",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "mahogany-runabout",
+          "name": "Mahogany Luxury Runabout",
+          "description": "Sleek varnished mahogany and brass 1920s speed runabout with split windshield.",
+          "file": "models/mahogany-runabout.glb",
+          "roles": [
+            "yacht",
+            "sailboat",
+            "fishing"
+          ]
+        }
+      ]
+    }
+  ]
+}
