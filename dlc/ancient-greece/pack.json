@@ -1,0 +1,657 @@
+{
+  "cultures": [
+    {
+      "id": "ancient-greece",
+      "name": "Ancient Greece",
+      "description": "Found a Classical Age polis of whitewashed Attic houses and peristyle courtyard homes, a Doric Bouleuterion council hall, the marble Parthenon with its gold Athena, an open hillside amphitheater, the Agora stoa, olive and laurel groves, horse chariots and amphora carts, and Athenian triremes with painted bow eyes and bronze rams on the deep Aegean sea.",
+      "eraLabel": "Classical Age",
+      "startYear": -450,
+      "currencySymbol": "Δ",
+      "townNames": [
+        "Athens",
+        "Sparta",
+        "Corinth",
+        "Delphi",
+        "Olympia",
+        "Rhodes",
+        "Syracuse",
+        "Miletus",
+        "Thebes",
+        "Epidaurus",
+        "Knossos",
+        "Delos"
+      ],
+      "streetNames": {
+        "roots": [
+          "Acropolis",
+          "Agora",
+          "Athena",
+          "Apollo",
+          "Olive",
+          "Laurel",
+          "Marble",
+          "Aegean",
+          "Pegasus",
+          "Homer",
+          "Socrates",
+          "Parthenon",
+          "Oracle",
+          "Lyre",
+          "Hoplite",
+          "Trireme",
+          "Poseidonia",
+          "Hermes",
+          "Iris",
+          "Cyclades"
+        ],
+        "xSuffixes": [
+          "Odos",
+          "Way",
+          "Avenue"
+        ],
+        "zSuffixes": [
+          "Lane",
+          "Terrace",
+          "Walk"
+        ],
+        "separator": " "
+      },
+      "citizenColors": {
+        "tops": [
+          "#f4f0e4",
+          "#2f6fb0",
+          "#d9a13b",
+          "#b5532f",
+          "#5e2a6e",
+          "#e8dcc2"
+        ],
+        "bottoms": [
+          "#efe8d6",
+          "#c9b58c",
+          "#3b6f9e",
+          "#8e4a32"
+        ]
+      },
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#d8cdb4",
+        "dirt": "#cbbd9c",
+        "walk": "#e8e0cc",
+        "kerb": "#b9ad92",
+        "concrete": "#ddd4bf",
+        "lawn": "#8aa04e",
+        "paint": "#f3efe4",
+        "centreLine": "#cfc4aa",
+        "downtown": [
+          "#f1ecdf",
+          "#e6dfcf",
+          "#e9e1cf"
+        ],
+        "apartments": [
+          "#f3efe4",
+          "#e8e0cf",
+          "#efe6d2",
+          "#e2d8c4"
+        ],
+        "shops": [
+          "#efe4cc",
+          "#e6d6b4",
+          "#f2ead8"
+        ],
+        "houses": [
+          "#f7f3e8",
+          "#f1ebdc",
+          "#ece3d0",
+          "#f4efe2"
+        ],
+        "industry": [
+          "#c9b89a",
+          "#b8a687",
+          "#d4c5a8"
+        ],
+        "flatRoof": "#c4623a",
+        "houseRoofs": [
+          "#c4623a",
+          "#b5562f",
+          "#d0744a",
+          "#a84e2c"
+        ],
+        "leaves": [
+          "#7f9456",
+          "#6f8a4a",
+          "#8fa060"
+        ],
+        "pines": [
+          "#2f5233",
+          "#27462c"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/greek-tripod-lamp.glb",
+          "hideModernProps": true
+        }
+      },
+      "waterworksModels": {
+        "pump": "models/marble-fountain-house.glb",
+        "tower": "models/marble-fountain-house.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "utility_sewage_pipe",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "waterfront_port",
+        "water_treatment",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "edu_library",
+        "art_gallery",
+        "art_concert_hall",
+        "police_jail"
+      ],
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Marble Odoi",
+            "icon": "icons/horse-chariot.svg"
+          },
+          "Zones": {
+            "label": "Oikoi & Quarters",
+            "icon": "icons/amphora.svg"
+          },
+          "Parks": {
+            "label": "Olive & Laurel Groves",
+            "icon": "icons/olive-laurel.svg"
+          },
+          "Waterfront": {
+            "label": "Aegean Harbor",
+            "icon": "icons/trireme.svg",
+            "types": [
+              "waterfront_dock",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Polis & Agora",
+            "icon": "icons/parthenon-pediment.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "water",
+            "label": "Fountain Houses & Springs",
+            "icon": "icons/marble-fountain.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower"
+            ]
+          },
+          {
+            "id": "hoplites",
+            "label": "Hoplite Garrison",
+            "icon": "icons/hoplite-shield.svg",
+            "types": [
+              "police_station",
+              "police_hq"
+            ]
+          },
+          {
+            "id": "boule",
+            "label": "Bouleuterion & Areopagus",
+            "icon": "icons/ionic-column.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse"
+            ]
+          },
+          {
+            "id": "festivals",
+            "label": "Temples, Theater & Games",
+            "icon": "icons/amphitheater.svg",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "tour_museum"
+            ]
+          },
+          {
+            "id": "polis",
+            "label": "Asclepeion, Fire Watch & Academy",
+            "icon": "icons/tripod-flame.svg",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "fire_station",
+              "fire_hq",
+              "edu_elementary",
+              "edu_university"
+            ]
+          }
+        ]
+      },
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Packed Earth Odos",
+          "description": "Packed earth road for ox carts, amphora carts, and chariots.",
+          "icon": "icons/horse-chariot.svg"
+        },
+        "road_street": {
+          "label": "Marble-Paved Street",
+          "description": "Stone-paved polis street lit by bronze tripod oil lamps.",
+          "icon": "icons/horse-chariot.svg"
+        },
+        "road_avenue": {
+          "label": "Panathenaic Way",
+          "description": "Broad processional avenue leading up to the Acropolis.",
+          "icon": "icons/parthenon-pediment.svg"
+        },
+        "zone_residential": {
+          "label": "Attic Houses",
+          "description": "Whitewashed Attic cottages, peristyle courtyard oikoi, artisan stoa houses, and archon villas.",
+          "icon": "icons/amphora.svg"
+        },
+        "zone_commercial": {
+          "label": "Agora Market",
+          "description": "Potters, olive-oil merchants, and agora stalls.",
+          "icon": "icons/amphora.svg"
+        },
+        "zone_industrial": {
+          "label": "Kerameikos Workshops",
+          "description": "Pottery kilns, bronze foundries, and shipwright yards.",
+          "icon": "icons/amphora.svg"
+        },
+        "park": {
+          "label": "Olive & Laurel Grove",
+          "description": "Gnarled olive trees, tall Mediterranean cypresses, a bronze statue, and a tiled plaza.",
+          "icon": "icons/olive-laurel.svg"
+        },
+        "water_tower": {
+          "label": "Marble Fountain House",
+          "description": "Enneakrounos-style marble spring house with lion-head spouts.",
+          "icon": "icons/marble-fountain.svg"
+        },
+        "water_pump_station": {
+          "label": "Nine-Spout Spring House",
+          "description": "Marble fountain house fed by a stone spring conduit.",
+          "icon": "icons/marble-fountain.svg"
+        },
+        "gov_city_hall": {
+          "label": "Bouleuterion Hall",
+          "description": "Grand Doric-colonnaded council hall of the Five Hundred, crowned by a carved pediment.",
+          "icon": "icons/ionic-column.svg"
+        },
+        "gov_courthouse": {
+          "label": "Areopagus Court",
+          "description": "Open marble court of the Areopagus council with judges' stone benches.",
+          "icon": "icons/ionic-column.svg"
+        },
+        "police_station": {
+          "label": "Hoplite Garrison",
+          "description": "Fortified marble barracks and watchtower hung with bronze hoplite shields.",
+          "icon": "icons/hoplite-shield.svg"
+        },
+        "police_hq": {
+          "label": "Hoplite Command Tower",
+          "description": "Central watchtower of the polis hoplite garrison.",
+          "icon": "icons/hoplite-shield.svg"
+        },
+        "art_theater": {
+          "label": "Epidaurus Amphitheater",
+          "description": "Semicircular tiered stone theater with a circular orchestra and skene stage.",
+          "icon": "icons/amphitheater.svg"
+        },
+        "tour_stadium": {
+          "label": "Olympic Stadium",
+          "description": "U-shaped Panathenaic marble stadium with a bronze victory tripod and banners.",
+          "icon": "icons/olive-laurel.svg"
+        },
+        "tour_landmark": {
+          "label": "Parthenon Temple",
+          "description": "Stepped marble stylobate, fluted Doric peristyle, Aegean-blue frieze, and a gold Athena in the pronaos.",
+          "icon": "icons/parthenon-pediment.svg"
+        },
+        "tour_museum": {
+          "label": "Agora Stoa",
+          "description": "Long Stoa colonnade displaying marble statues and painted vases.",
+          "icon": "icons/amphora.svg"
+        },
+        "health_hospital": {
+          "label": "Asclepeion Sanctuary",
+          "description": "Healing sanctuary with a colonnade, sacred spring, and serpent staff of Asclepius.",
+          "icon": "icons/tripod-flame.svg"
+        },
+        "health_clinic": {
+          "label": "Asclepeion Shrine",
+          "description": "Small healing shrine with a sacred spring.",
+          "icon": "icons/tripod-flame.svg"
+        },
+        "fire_station": {
+          "label": "Cistern Fire Watch",
+          "description": "Fire watch tower with a beacon brazier beside a round stone cistern.",
+          "icon": "icons/tripod-flame.svg"
+        },
+        "fire_hq": {
+          "label": "Fire Watch Tower",
+          "description": "Central beacon tower coordinating the water-amphora wagons.",
+          "icon": "icons/tripod-flame.svg"
+        },
+        "edu_elementary": {
+          "label": "Plato's Academy",
+          "description": "Shaded marble portico and olive courtyard where students debate.",
+          "icon": "icons/olive-laurel.svg"
+        },
+        "edu_university": {
+          "label": "Academy of Philosophy",
+          "description": "Portico and olive grove of the philosophers.",
+          "icon": "icons/olive-laurel.svg"
+        },
+        "waterfront_dock": {
+          "label": "Aegean Quay",
+          "description": "Stone quay for fishing boats and merchant galleys.",
+          "icon": "icons/trireme.svg"
+        },
+        "trans_harbor": {
+          "label": "Trireme Harbor",
+          "description": "Sheltered harbor slips for triremes and Aegean merchant galleys.",
+          "icon": "icons/trireme.svg"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "attic-cottage",
+          "name": "Attic Cottage",
+          "description": "Whitewashed lime-plaster home with a terracotta tile roof, blue door, and stacked amphorae.",
+          "file": "models/attic-cottage.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "courtyard-oikos",
+          "name": "Courtyard Oikos",
+          "description": "Classic Greek oikos built around a central peristyle courtyard with blue shutters.",
+          "file": "models/courtyard-oikos.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "artisan-stoa-house",
+          "name": "Artisan Stoa House",
+          "description": "Two-story merchant house with a colonnaded portico and workshop openings.",
+          "file": "models/artisan-stoa-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "archon-villa",
+          "name": "Archon Villa",
+          "description": "Grand marble and Aegean-blue noble residence with an Ionic portico and cypresses.",
+          "file": "models/archon-villa.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "bouleuterion-hall",
+          "name": "Bouleuterion Hall",
+          "description": "Grand Doric-colonnaded council hall with a carved pediment.",
+          "file": "models/bouleuterion-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "parthenon-temple",
+          "name": "Parthenon Temple",
+          "description": "Stepped marble stylobate, fluted Doric peristyle columns, Aegean-blue frieze, and a gold Athena statue.",
+          "file": "models/parthenon-temple.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "epidaurus-theater",
+          "name": "Epidaurus Amphitheater",
+          "description": "Semicircular tiered stone Greek amphitheater with a circular orchestra and skene stage.",
+          "file": "models/epidaurus-theater.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "agora-stoa-museum",
+          "name": "Agora Stoa",
+          "description": "Long Stoa of Attalos colonnade displaying statues and vases.",
+          "file": "models/agora-stoa-museum.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "olympic-stadium",
+          "name": "Olympic Stadium",
+          "description": "U-shaped Panathenaic marble stadium with a bronze victory tripod and banners.",
+          "file": "models/olympic-stadium.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "areopagus-court",
+          "name": "Areopagus Court",
+          "description": "Open marble court of the Areopagus with judges' benches and a colonnaded hall.",
+          "file": "models/areopagus-court.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "hoplite-garrison",
+          "name": "Hoplite Garrison",
+          "description": "Fortified marble barracks and bronze-shielded watchtower.",
+          "file": "models/hoplite-garrison.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "hoplite-garrison-hq",
+          "name": "Hoplite Command Tower",
+          "description": "Central watchtower of the polis hoplite garrison.",
+          "file": "models/hoplite-garrison.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "cistern-fire-watch",
+          "name": "Cistern Fire Watch",
+          "description": "Fire watch tower with a beacon brazier beside a round stone cistern.",
+          "file": "models/cistern-fire-watch.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "cistern-fire-watch-hq",
+          "name": "Fire Watch Tower",
+          "description": "Central beacon tower coordinating the water-amphora wagons.",
+          "file": "models/cistern-fire-watch.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "asclepeion-sanctuary",
+          "name": "Asclepeion Sanctuary",
+          "description": "Healing colonnade with the serpent staff emblem and a sacred spring.",
+          "file": "models/asclepeion-sanctuary.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "asclepeion-sanctuary-clinic",
+          "name": "Asclepeion Shrine",
+          "description": "Small healing shrine with a sacred spring.",
+          "file": "models/asclepeion-sanctuary.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "plato-academy",
+          "name": "Plato's Academy",
+          "description": "Shaded marble portico and olive courtyard of the Academy.",
+          "file": "models/plato-academy.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "plato-academy-philosophy",
+          "name": "Academy of Philosophy",
+          "description": "Portico and olive grove of the philosophers.",
+          "file": "models/plato-academy.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "olive-laurel-grove",
+          "name": "Olive & Laurel Grove",
+          "description": "Gnarled olive trees, tall Mediterranean cypresses, a marble statue pedestal, and a tiled plaza.",
+          "file": "models/olive-laurel-grove.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "amphora-handcart",
+          "name": "Amphora Handcart",
+          "description": "Two-wheeled wooden handcart loaded with terracotta amphorae.",
+          "file": "models/amphora-handcart.glb",
+          "lengthMeters": 3.4,
+          "speedFactor": 0.36,
+          "hasLights": false
+        },
+        {
+          "id": "olive-ox-cart",
+          "name": "Olive Ox Cart",
+          "description": "Ox-drawn cart carrying baskets of olives and oil jars.",
+          "file": "models/olive-ox-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.4,
+          "hasLights": false
+        },
+        {
+          "id": "greek-chariot",
+          "name": "Greek Chariot",
+          "description": "Bronze-rimmed two-wheeled racing and noble chariot drawn by two horses.",
+          "file": "models/greek-chariot.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.62,
+          "hasLights": false
+        },
+        {
+          "id": "hoplite-patrol-chariot",
+          "name": "Hoplite Patrol Chariot",
+          "description": "Patrol chariot carrying a crested hoplite with shield and spear.",
+          "file": "models/hoplite-patrol-chariot.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.66,
+          "serviceRole": "police",
+          "hasLights": false
+        },
+        {
+          "id": "water-amphora-wagon",
+          "name": "Water-Amphora Wagon",
+          "description": "Fire-brigade ox wagon loaded with large water amphorae and buckets.",
+          "file": "models/water-amphora-wagon.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.58,
+          "serviceRole": "fire",
+          "hasLights": false
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "greek-trireme",
+          "name": "Greek Trireme",
+          "description": "Athenian trireme with a bronze beak ram, painted apotropaic eyes on the bow, three banks of oars, and a white and Aegean-blue owl-emblem square sail.",
+          "file": "models/greek-trireme.glb",
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "aegean-merchant-galley",
+          "name": "Aegean Merchant Galley",
+          "description": "Broad round-hulled holkas trader loaded with terracotta amphorae under an ochre-striped sail.",
+          "file": "models/aegean-merchant-galley.glb",
+          "roles": [
+            "cargo",
+            "sailboat",
+            "fishing"
+          ]
+        }
+      ]
+    }
+  ]
+}
