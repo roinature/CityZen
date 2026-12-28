@@ -14,6 +14,7 @@
     "dlc:roman-models": "node scripts/build-roman-models.mjs",
     "dlc:egypt-models": "node scripts/build-egypt-models.mjs",
     "dlc:ww2-models": "node scripts/build-ww2-models.mjs",
+    "dlc:edo-models": "node scripts/build-edo-models.mjs",
     "dlc:pack": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs",
     "dlc:pack-egypt": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs dlc/age-of-pyramids",
     "dlc:pack-ww2": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs dlc/ww2-times",
