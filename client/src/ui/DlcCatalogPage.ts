@@ -13,6 +13,27 @@ export interface DlcCatalogCallbacks {
 }
 
 const EMBLEM_SVG: Record<DlcCatalogEntry['emblem'], string> = {
+  abyssal: `<svg viewBox="0 0 160 88" aria-hidden="true" class="dlc-emblem-svg">
+    <defs>
+      <linearGradient id="abyssal-sea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0e5273"/>
+        <stop offset="100%" stop-color="#051c2c"/>
+      </linearGradient>
+    </defs>
+    <rect width="160" height="88" fill="url(#abyssal-sea)"/>
+    <path d="M52 0 L72 88 L98 88 L108 0 Z" fill="rgba(50,232,255,0.12)"/>
+    <!-- Central biodome -->
+    <path d="M44 74 A36 32 0 0 1 116 74 Z" fill="rgba(50,232,255,0.22)" stroke="#32e8ff" stroke-width="1.6"/>
+    <path d="M62 74 A18 28 0 0 1 98 74" fill="none" stroke="#32e8ff" stroke-width="1" opacity="0.6"/>
+    <rect x="0" y="74" width="160" height="14" fill="#072233"/>
+    <!-- Spire & beacon -->
+    <line x1="80" y1="22" x2="80" y2="42" stroke="#f5b841" stroke-width="1.8"/>
+    <circle cx="80" cy="20" r="3" fill="#32e8ff"/>
+    <!-- Warm habitat windows -->
+    <rect x="64" y="64" width="8" height="5" rx="1" fill="#f5b841" opacity="0.85"/>
+    <rect x="76" y="62" width="8" height="7" rx="1" fill="#f5b841" opacity="0.9"/>
+    <rect x="88" y="64" width="8" height="5" rx="1" fill="#f5b841" opacity="0.85"/>
+  </svg>`,
   ww2: `<svg viewBox="0 0 160 88" aria-hidden="true" class="dlc-emblem-svg">
     <defs>
       <linearGradient id="ww2-sky" x1="0" y1="0" x2="0" y2="1">

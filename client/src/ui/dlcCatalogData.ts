@@ -20,10 +20,33 @@ export interface DlcCatalogEntry {
   /** Relative path under public/ to a generated preview illustration, when available. */
   previewImage?: string;
   /** Emblem identifier rendered as fallback when no previewImage is set. */
-  emblem: 'ww2' | 'egypt' | 'rome' | 'custom';
+  emblem: 'abyssal' | 'ww2' | 'egypt' | 'rome' | 'custom';
 }
 
 export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
+  {
+    id: 'abyssal-reef',
+    name: 'Abyssal Reef Colony',
+    eraLabel: 'Deep Sea Age',
+    startYear: 2085,
+    currencySymbol: '≋',
+    tagline: 'Build a Metropolis Beneath the Waves',
+    description:
+      'Establish a thriving 2085 underwater reef metropolis of translucent titanium biodomes, bioluminescent kelp gardens, pressurized seabed causeways, and mini-submersibles beneath a shimmering ocean ceiling.',
+    badge: 'NEW',
+    featured: true,
+    cartFilename: 'cityzen-culture-abyssal-reef.cart.png',
+    accent: '#0d6e8a',
+    swatches: ['#06263a', '#0d6e8a', '#32e8ff', '#f5b841'],
+    stats: ['25 3D Models', '6 Submersibles', '2 Deep-Sea Vessels', '≋ Credits'],
+    highlights: [
+      'Ocean Command Dome, Abyssal Spire Beacon, Coral Biodomes, Aqua Theater & Bioluminescent Kelp Gardens',
+      'Full underwater atmosphere with shimmering ocean ceiling, volumetric light shafts, plankton & manta rays',
+      'Mini-Sub Pods, Glass Bathyspheres, Aqua Shuttle Subs, Warden Patrols, Research & Heavy Cargo Submersibles',
+    ],
+    previewImage: 'dlc-previews/abyssal-reef.jpg',
+    emblem: 'abyssal',
+  },
   {
     id: 'ww2-times',
     name: 'WW2 Times',
@@ -34,7 +57,6 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     description:
       'Build a resilient wartime city powered by coal stations and steam railways, defended by Chain Home radar, barrage balloons, and military convoys.',
     badge: 'NEW',
-    featured: true,
     cartFilename: 'cityzen-culture-ww2-times.cart.png',
     accent: '#4f5a3c',
     swatches: ['#4f5a3c', '#8f4e3e', '#6c757d', '#c9a042'],

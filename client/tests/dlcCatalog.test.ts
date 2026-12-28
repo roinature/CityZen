@@ -9,9 +9,9 @@ import {
 } from '../src/ui/dlcCatalogData.ts';
 
 describe('Era DLC catalog promotion data', () => {
-  it('promotes WW2 Times, Age of Pyramids, and Imperial Rome with WW2 featured and preview art', async () => {
+  it('promotes Abyssal Reef Colony, WW2 Times, Age of Pyramids, and Imperial Rome with Abyssal featured and preview art', async () => {
     const ids = OFFICIAL_DLC_CATALOG.map(e => e.id);
-    assert.deepEqual(ids, ['ww2-times', 'age-of-pyramids', 'imperial-rome']);
+    assert.deepEqual(ids, ['abyssal-reef', 'ww2-times', 'age-of-pyramids', 'imperial-rome']);
     assert.equal(OFFICIAL_DLC_CATALOG[0].featured, true);
     assert.equal(OFFICIAL_DLC_CATALOG[0].badge, 'NEW');
     for (const entry of OFFICIAL_DLC_CATALOG) {
@@ -22,6 +22,8 @@ describe('Era DLC catalog promotion data', () => {
   });
 
   it('matches both bare and cart-prefixed culture IDs', () => {
+    assert.equal(matchesCultureBaseId('abyssal-reef', 'abyssal-reef'), true);
+    assert.equal(matchesCultureBaseId('dev-abyssal-reef:abyssal-reef', 'abyssal-reef'), true);
     assert.equal(matchesCultureBaseId('ww2-times', 'ww2-times'), true);
     assert.equal(matchesCultureBaseId('dev-ww2-times:ww2-times', 'ww2-times'), true);
     assert.equal(matchesCultureBaseId('cityzen-culture-ww2-times:ww2-times', 'ww2-times'), true);
@@ -31,6 +33,7 @@ describe('Era DLC catalog promotion data', () => {
   it('resolves mounted status for official DLCs and appends extra custom DLCs', () => {
     const mounted: CultureConfig[] = [
       { id: DEFAULT_CULTURE_ID, name: 'Modern (Default)' },
+      { id: 'dev-abyssal-reef:abyssal-reef', name: 'Abyssal Reef Colony', startYear: 2085 },
       { id: 'dev-ww2-times:ww2-times', name: 'WW2 Times', startYear: 1939 },
       { id: 'dev-roman-times:imperial-rome', name: 'Imperial Rome', startYear: 117 },
       {
@@ -44,15 +47,17 @@ describe('Era DLC catalog promotion data', () => {
     ];
 
     const resolved = resolveDlcCatalog(mounted);
-    assert.equal(resolved.length, 4);
-    assert.equal(resolved[0].entry.id, 'ww2-times');
-    assert.equal(resolved[0].mounted?.id, 'dev-ww2-times:ww2-times');
-    assert.equal(resolved[1].entry.id, 'age-of-pyramids');
-    assert.equal(resolved[1].mounted, undefined);
-    assert.equal(resolved[2].entry.id, 'imperial-rome');
-    assert.equal(resolved[2].mounted?.id, 'dev-roman-times:imperial-rome');
-    assert.equal(resolved[3].entry.id, 'community-edo:edo-japan');
-    assert.equal(resolved[3].entry.emblem, 'custom');
-    assert.equal(resolved[3].mounted?.id, 'community-edo:edo-japan');
+    assert.equal(resolved.length, 5);
+    assert.equal(resolved[0].entry.id, 'abyssal-reef');
+    assert.equal(resolved[0].mounted?.id, 'dev-abyssal-reef:abyssal-reef');
+    assert.equal(resolved[1].entry.id, 'ww2-times');
+    assert.equal(resolved[1].mounted?.id, 'dev-ww2-times:ww2-times');
+    assert.equal(resolved[2].entry.id, 'age-of-pyramids');
+    assert.equal(resolved[2].mounted, undefined);
+    assert.equal(resolved[3].entry.id, 'imperial-rome');
+    assert.equal(resolved[3].mounted?.id, 'dev-roman-times:imperial-rome');
+    assert.equal(resolved[4].entry.id, 'community-edo:edo-japan');
+    assert.equal(resolved[4].entry.emblem, 'custom');
+    assert.equal(resolved[4].mounted?.id, 'community-edo:edo-japan');
   });
 });
