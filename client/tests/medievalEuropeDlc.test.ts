@@ -61,7 +61,7 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (35) and custom SVG toolbar icons (10)', async () => {
+  it('ships valid GLB models (35) and custom WebP toolbar icons (10)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
     assert.equal(models.length, 35, 'expected 35 Medieval Europe GLB models');
     for (const file of models) {
@@ -70,11 +70,12 @@ describe('Medieval Europe (1200) DLC Pack', () => {
       assert.equal(bytes.subarray(0, 4).toString('ascii'), 'glTF', `${file} missing glTF header`);
     }
 
-    const icons = (await readdir(path.join(PACK_DIR, 'icons'))).filter(f => f.endsWith('.svg'));
-    assert.equal(icons.length, 10, 'expected 10 custom Medieval Europe SVG icons');
+    const icons = (await readdir(path.join(PACK_DIR, 'icons'))).filter(f => f.endsWith('.webp'));
+    assert.equal(icons.length, 10, 'expected 10 custom Medieval Europe WebP icons');
     for (const file of icons) {
-      const text = (await readFile(path.join(PACK_DIR, 'icons', file), 'utf8')).trim();
-      assert.ok(text.startsWith('<svg') && text.endsWith('</svg>'), `${file} invalid SVG markup`);
+      const bytes = await readFile(path.join(PACK_DIR, 'icons', file));
+      assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${file} RIFF signature`);
+      assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', `${file} WebP signature`);
     }
   });
 
@@ -151,9 +152,9 @@ describe('Medieval Europe (1200) DLC Pack', () => {
       'models/medieval-cog.glb',
       'models/noble-carriage.glb',
       'models/medieval-torch-lamp.glb',
-      'icons/castle-keep.svg',
-      'icons/gothic-cathedral.svg',
-      'icons/wooden-cog.svg',
+      'icons/castle-keep.webp',
+      'icons/gothic-cathedral.webp',
+      'icons/wooden-cog.webp',
     ]) {
       const asset = await readCartFile(cartBytes, rel, 2 << 20);
       assert.ok(asset && asset.byteLength > 100, `packed cart missing ${rel}`);

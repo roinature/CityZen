@@ -61,10 +61,10 @@ describe('1920s Art Deco Metropolis (1925) DLC Pack', () => {
     assert.deepEqual(errors, [], `unexpected validation errors: ${errors.join('; ')}`);
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
-    const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+    const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     const billboards = files.filter(f => f.startsWith('billboards/') && f.endsWith('.png'));
     assert.equal(glbs.length, 58, 'expected 58 Art Deco GLB models');
-    assert.equal(svgs.length, 10, 'expected 10 custom Art Deco SVG icons');
+    assert.equal(icons.length, 10, 'expected 10 custom Art Deco WebP icons');
     assert.equal(billboards.length, 7, 'expected 7 vintage 1920s billboard PNGs');
 
     // Verify every billboard ad has a valid PNG header
@@ -182,9 +182,9 @@ describe('1920s Art Deco Metropolis (1925) DLC Pack', () => {
       'models/ocean-liner.glb',
       'models/mahogany-runabout.glb',
       'models/deco-globe-lamp.glb',
-      'icons/deco-spire.svg',
-      'icons/jazz-marquee.svg',
-      'icons/ocean-liner.svg',
+      'icons/deco-spire.webp',
+      'icons/jazz-marquee.webp',
+      'icons/ocean-liner.webp',
       'billboards/jazz-palace.png',
       'billboards/atlantic-liner.png',
       'billboards/sterling-motors.png',

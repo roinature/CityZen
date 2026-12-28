@@ -134,9 +134,9 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
     assert.deepEqual(errors, [], `unexpected validation errors: ${errors.join('; ')}`);
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
-    const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+    const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     assert.equal(glbs.length, 54, 'expected 54 Abyssal Reef GLB models');
-    assert.equal(svgs.length, 10, 'expected 10 custom underwater SVG icons');
+    assert.equal(icons.length, 10, 'expected 10 custom underwater WebP icons');
 
     for (const f of glbs) {
       const bytes = await readFile(path.join(PACK_DIR, f));
@@ -157,15 +157,13 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
     for (const m of expectedModels) assert.ok(glbs.includes(m), `missing model ${m}`);
   });
 
-  it('ships 10 crisp underwater SVG icons with viewBox 0 0 24 24 and currentColor strokes', async () => {
-    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+  it('ships 10 valid WebP toolbar icons', async () => {
+    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     assert.equal(files.length, 10);
     for (const f of files) {
-      const svg = (await readFile(path.join(PACK_DIR, f), 'utf8')).trim();
-      assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), `${f} invalid SVG markup`);
-      assert.match(svg, /viewBox="0 0 24 24"/, `${f} viewBox`);
-      assert.match(svg, /stroke="currentColor"/, `${f} stroke`);
-      assert.match(svg, /stroke-width="1.8"/, `${f} stroke width`);
+      const bytes = await readFile(path.join(PACK_DIR, f));
+      assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${f} RIFF signature`);
+      assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', `${f} WebP signature`);
     }
     const raw = await loadCulture();
     assert.equal(raw.cultures[0].toolbar.categories.Services.label, 'Abyssal Colony');
@@ -272,10 +270,10 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
       'models/research-submersible.glb',
       'models/heavy-cargo-sub.glb',
       'models/biolum-beacon-lamp.glb',
-      'icons/biodome.svg',
-      'icons/abyssal-spire.svg',
-      'icons/mini-sub.svg',
-      'icons/kelp-coral.svg',
+      'icons/biodome.webp',
+      'icons/abyssal-spire.webp',
+      'icons/mini-sub.webp',
+      'icons/kelp-coral.webp',
     ]) {
       const asset = await readCartFile(cartBytes, rel, 4 << 20);
       assert.ok(asset && asset.byteLength > 100, `missing or empty asset ${rel} inside cart`);

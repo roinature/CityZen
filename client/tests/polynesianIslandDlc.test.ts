@@ -72,9 +72,9 @@ describe('Polynesian Island (1350) DLC Pack', () => {
     assert.deepEqual(errors, [], `unexpected validation errors: ${errors.join('; ')}`);
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
-    const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+    const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     assert.equal(glbs.length, 34, 'expected 34 Polynesian Island GLB models');
-    assert.equal(svgs.length, 10, 'expected 10 custom Polynesian Island SVG icons');
+    assert.equal(icons.length, 10, 'expected 10 custom Polynesian Island WebP icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 
     for (const f of glbs) {
@@ -93,15 +93,13 @@ describe('Polynesian Island (1350) DLC Pack', () => {
     for (const m of expectedModels) assert.ok(glbs.includes(m), `missing model ${m}`);
   });
 
-  it('ships 10 crisp geometric SVG icons with viewBox 0 0 24 24 and currentColor strokes', async () => {
-    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+  it('ships 10 valid WebP toolbar icons', async () => {
+    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     assert.equal(files.length, 10);
     for (const f of files) {
-      const svg = (await readFile(path.join(PACK_DIR, f), 'utf8')).trim();
-      assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), `${f} invalid SVG markup`);
-      assert.match(svg, /viewBox="0 0 24 24"/, `${f} viewBox`);
-      assert.match(svg, /stroke="currentColor"/, `${f} stroke`);
-      assert.match(svg, /stroke-width="1.8"/, `${f} stroke width`);
+      const bytes = await readFile(path.join(PACK_DIR, f));
+      assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${f} RIFF signature`);
+      assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', `${f} WebP signature`);
     }
     const raw = await loadCulture();
     assert.equal(raw.cultures[0].toolbar.categories.Services.label, 'Atoll & Lagoon');
@@ -258,10 +256,10 @@ describe('Polynesian Island (1350) DLC Pack', () => {
       'models/voyaging-catamaran.glb',
       'models/outrigger-canoe.glb',
       'models/tiki-torch-lamp.glb',
-      'icons/thatched-hale.svg',
-      'icons/moai-tiki.svg',
-      'icons/voyaging-canoe.svg',
-      'icons/palm-tree.svg',
+      'icons/thatched-hale.webp',
+      'icons/moai-tiki.webp',
+      'icons/voyaging-canoe.webp',
+      'icons/palm-tree.webp',
     ]) {
       const asset = await readCartFile(cartBytes, rel, 2 << 20);
       assert.ok(asset && asset.byteLength > 100, `packed cart missing ${rel}`);
