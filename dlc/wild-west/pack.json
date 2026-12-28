@@ -1,0 +1,664 @@
+{
+  "cultures": [
+    {
+      "id": "wild-west",
+      "name": "Wild West Frontier",
+      "description": "Stake a boomtown on the 1870s American Frontier with false-front main streets, steam railroads, stagecoaches, wooden water towers, gold mines, and Mississippi sternwheel riverboats.",
+      "eraLabel": "Wild West",
+      "startYear": 1875,
+      "currencySymbol": "$",
+      "townNames": [
+        "Tombstone",
+        "Deadwood",
+        "Dodge City",
+        "Abilene",
+        "Silverton",
+        "Red Mesa",
+        "Dry Creek",
+        "Rattlesnake Gulch",
+        "Copper Ridge",
+        "Laramie",
+        "Cheyenne",
+        "Sundance"
+      ],
+      "streetNames": {
+        "roots": [
+          "Main",
+          "Frontier",
+          "Timberline",
+          "Stagecoach",
+          "Gold Rush",
+          "Railroad",
+          "Mesa",
+          "Canyon",
+          "Cactus Gulch",
+          "Silver Creek",
+          "Tombstone",
+          "Deadwood",
+          "Sagebrush",
+          "Red Rock",
+          "Copper",
+          "Boot Hill",
+          "Longhorn",
+          "Pony Express",
+          "Prairie",
+          "Dusty Trail"
+        ],
+        "xSuffixes": [
+          "St",
+          "Ave",
+          "Blvd",
+          "Way"
+        ],
+        "zSuffixes": [
+          "Rd",
+          "Trail",
+          "Pass",
+          "Ln"
+        ],
+        "separator": " "
+      },
+      "citizenColors": {
+        "tops": [
+          "#36506e",
+          "#8c4a2b",
+          "#c7a77b",
+          "#a63228",
+          "#ebe4d4",
+          "#6e7d58"
+        ],
+        "bottoms": [
+          "#2d3e52",
+          "#6b492e",
+          "#4a3829",
+          "#7d664c"
+        ]
+      },
+      "baseStyle": "autumn",
+      "palette": {
+        "asphalt": "#a88762",
+        "dirt": "#c49c6e",
+        "walk": "#9c7651",
+        "kerb": "#785738",
+        "concrete": "#bfa07a",
+        "lawn": "#9b8b52",
+        "paint": "#d6bd98",
+        "centreLine": "#b89b72",
+        "downtown": [
+          "#9e6c44",
+          "#8f4934",
+          "#b5895a"
+        ],
+        "apartments": [
+          "#a67950",
+          "#8d5d3b",
+          "#c49e72",
+          "#9c513a"
+        ],
+        "shops": [
+          "#b37e49",
+          "#9c4632",
+          "#c89658"
+        ],
+        "houses": [
+          "#a87b51",
+          "#c9a57a",
+          "#8d6847",
+          "#b5885c"
+        ],
+        "industry": [
+          "#7d5d43",
+          "#8a4a33",
+          "#6e5642"
+        ],
+        "flatRoof": "#614938",
+        "houseRoofs": [
+          "#4d3a2c",
+          "#5e4532",
+          "#6b3d2b",
+          "#453428"
+        ],
+        "leaves": [
+          "#7a8a56",
+          "#647545",
+          "#8f9458"
+        ],
+        "pines": [
+          "#49633c",
+          "#3d5432"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": true,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/frontier-lamp.glb",
+          "hideModernProps": true
+        }
+      },
+      "waterworksModels": {
+        "pump": "models/wooden-water-tower.glb",
+        "tower": "models/wooden-water-tower.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_electrified",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "utility_sewage_pipe",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina"
+      ],
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Trails & Main St",
+            "icon": "icons/covered-wagon.svg"
+          },
+          "Rail": {
+            "label": "Steam Railroad",
+            "icon": "icons/steam-train.svg"
+          },
+          "Zones": {
+            "label": "Homesteads & Claims",
+            "icon": "icons/saloon-doors.svg"
+          },
+          "Parks": {
+            "label": "Corrals & Windmills",
+            "icon": "icons/windmill.svg"
+          },
+          "Waterfront": {
+            "label": "River Landing",
+            "icon": "icons/riverboat.svg",
+            "types": [
+              "waterfront_dock",
+              "waterfront_ferry",
+              "waterfront_port",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Frontier Town",
+            "icon": "icons/bank-vault.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "water",
+            "label": "Water Towers & Wells",
+            "icon": "icons/water-tower.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment"
+            ]
+          },
+          {
+            "id": "law",
+            "label": "Sheriff & Law",
+            "icon": "icons/sheriff-star.svg",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "police_academy"
+            ]
+          },
+          {
+            "id": "civic",
+            "label": "Bank, Hall & Assay",
+            "icon": "icons/bank-vault.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "frontier-life",
+            "label": "Saloon, Mine & Chapel",
+            "icon": "icons/mine-pickaxe.svg",
+            "types": [
+              "art_theater",
+              "tour_stadium",
+              "tour_landmark",
+              "tour_museum"
+            ]
+          },
+          {
+            "id": "rail-river",
+            "label": "Rail Depot & River",
+            "icon": "icons/steam-train.svg",
+            "types": [
+              "trans_train_station",
+              "rail_depot",
+              "rail_freight_yard",
+              "trans_harbor"
+            ]
+          },
+          {
+            "id": "community",
+            "label": "Fire, Doc & School",
+            "icon": "icons/church-steeple.svg",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery",
+              "edu_elementary",
+              "edu_high_school",
+              "edu_university",
+              "edu_library"
+            ]
+          }
+        ],
+        "layers": {
+          "water": "Water Towers & Pipes"
+        }
+      },
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Wagon Trail",
+          "description": "Rutted dirt trail for Conestoga wagons and buckboards.",
+          "icon": "icons/covered-wagon.svg"
+        },
+        "road_street": {
+          "label": "Frontier Main Street",
+          "description": "Packed-earth main street lined with timber boardwalks and gas lanterns.",
+          "icon": "icons/covered-wagon.svg"
+        },
+        "road_avenue": {
+          "label": "Stagecoach Boulevard",
+          "description": "Wide timber-curbed thoroughfare built for Concord stagecoaches.",
+          "icon": "icons/covered-wagon.svg"
+        },
+        "rail_track": {
+          "label": "Steam Railroad Track",
+          "description": "Iron rail line linking your boomtown to the transcontinental frontier.",
+          "icon": "icons/steam-train.svg"
+        },
+        "trans_train_station": {
+          "label": "Frontier Rail Depot",
+          "description": "Timber railroad station welcoming steam locomotives and settlers.",
+          "icon": "icons/steam-train.svg"
+        },
+        "park": {
+          "label": "Windmill & Cattle Corral",
+          "description": "Western farm windmill, timber corral fence, trough, and saguaro desert plot.",
+          "icon": "icons/windmill.svg"
+        },
+        "water_tower": {
+          "label": "Wooden Water Tower",
+          "description": "Elevated slatted-wood railroad water tower on timber trestle legs.",
+          "icon": "icons/water-tower.svg"
+        },
+        "water_pump_station": {
+          "label": "Frontier Windmill Pump",
+          "description": "Elevated wooden water tank and well pump supplying the town.",
+          "icon": "icons/water-tower.svg"
+        },
+        "gov_city_hall": {
+          "label": "Frontier Bank & Town Hall",
+          "description": "Brick-and-sandstone town hall and gold vault anchoring Main Street.",
+          "icon": "icons/bank-vault.svg"
+        },
+        "gov_courthouse": {
+          "label": "Assay Office & Courthouse",
+          "description": "Territorial courthouse and gold assay office weighing frontier claims.",
+          "icon": "icons/bank-vault.svg"
+        },
+        "police_station": {
+          "label": "Sheriff's Office & Jail",
+          "description": "Timber Sheriff's Office with barred stone jail wing and hitching rail.",
+          "icon": "icons/sheriff-star.svg"
+        },
+        "police_hq": {
+          "label": "U.S. Marshal Headquarters",
+          "description": "Territorial Marshal outpost keeping peace across the frontier.",
+          "icon": "icons/sheriff-star.svg"
+        },
+        "art_theater": {
+          "label": "Grand Saloon & Hotel",
+          "description": "Two-story Wild West saloon with swinging batwing doors and upstairs hotel.",
+          "icon": "icons/saloon-doors.svg"
+        },
+        "tour_stadium": {
+          "label": "Mercantile & General Store",
+          "description": "Bustling frontier trading post stocked with dry goods, barrels, and tack.",
+          "icon": "icons/saloon-doors.svg"
+        },
+        "tour_landmark": {
+          "label": "Gold Mine & Stamp Mill",
+          "description": "Timber A-frame mine headframe, ore chute, and narrow-gauge gold cart.",
+          "icon": "icons/mine-pickaxe.svg"
+        },
+        "tour_museum": {
+          "label": "Frontier Clapboard Church",
+          "description": "Whitewashed wooden frontier chapel with pointed steeple and brass bell.",
+          "icon": "icons/church-steeple.svg"
+        },
+        "health_hospital": {
+          "label": "Frontier Doctor & Apothecary",
+          "description": "Town physician's office and apothecary with shaded veranda.",
+          "icon": "icons/church-steeple.svg"
+        },
+        "health_clinic": {
+          "label": "Sawbones Clinic",
+          "description": "Small frontier apothecary and country doctor's parlor.",
+          "icon": "icons/church-steeple.svg"
+        },
+        "fire_station": {
+          "label": "Volunteer Firehouse",
+          "description": "Red-timber hose house with alarm bell tower and pumper wagon bays.",
+          "icon": "icons/water-tower.svg"
+        },
+        "fire_hq": {
+          "label": "Frontier Fire Brigade HQ",
+          "description": "Central volunteer bucket and barrel-pumper brigade headquarters.",
+          "icon": "icons/water-tower.svg"
+        },
+        "edu_elementary": {
+          "label": "Little Red Schoolhouse",
+          "description": "One-room brick-and-timber frontier schoolhouse with roof belfry.",
+          "icon": "icons/church-steeple.svg"
+        },
+        "edu_university": {
+          "label": "Territorial Academy",
+          "description": "Frontier normal school and academy for settlers and surveyors.",
+          "icon": "icons/church-steeple.svg"
+        },
+        "waterfront_dock": {
+          "label": "Riverboat Landing",
+          "description": "Timber levee wharf for sternwheel paddle steamers and cargo flatboats.",
+          "icon": "icons/riverboat.svg"
+        },
+        "trans_harbor": {
+          "label": "Mississippi River Wharf",
+          "description": "Busy riverboat terminal handling freight barges and passenger steamers.",
+          "icon": "icons/riverboat.svg"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "homestead-cabin",
+          "name": "Homestead Log Cabin",
+          "description": "Frontier log cabin with stone chimney, covered porch, and split-rail fence.",
+          "file": "models/homestead-cabin.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "false-front-house",
+          "name": "False-Front Timber House",
+          "description": "Classic tall rectangular Western false-front dwelling with boardwalk porch.",
+          "file": "models/false-front-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "rancher-house",
+          "name": "Adobe Rancher House",
+          "description": "Wide adobe-and-timber ranch house with wrap-around veranda and corral paddock.",
+          "file": "models/rancher-house.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "frontier-bunkhouse",
+          "name": "Frontier Bunkhouse",
+          "description": "Two-story timber boarding house with upper balcony railing.",
+          "file": "models/frontier-bunkhouse.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "frontier-bank",
+          "name": "Frontier Bank & Town Hall",
+          "description": "Grand brick and sandstone bank with clock pediment and boardwalk.",
+          "file": "models/frontier-bank.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "sheriff-office",
+          "name": "Sheriff's Office & Jail",
+          "description": "Timber sheriff's office with barred stone jail wing and hitching rail.",
+          "file": "models/sheriff-office.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "marshal-hq",
+          "name": "U.S. Marshal Headquarters",
+          "description": "Territorial Marshal outpost and jailhouse.",
+          "file": "models/sheriff-office.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "grand-saloon",
+          "name": "Grand Saloon & Hotel",
+          "description": "Two-story Wild West saloon with batwing doors, balcony, and tall false front.",
+          "file": "models/grand-saloon.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "general-store",
+          "name": "Mercantile & General Store",
+          "description": "Frontier general store with striped awning, boardwalk crates, and barrels.",
+          "file": "models/general-store.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "assay-courthouse",
+          "name": "Territorial Courthouse & Assay Office",
+          "description": "Brick and timber courthouse with wooden cupola.",
+          "file": "models/assay-courthouse.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "frontier-church",
+          "name": "Frontier Clapboard Church",
+          "description": "White wooden frontier chapel with pointed steeple and belfry.",
+          "file": "models/frontier-church.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "gold-mine",
+          "name": "Gold Mine & Stamp Mill",
+          "description": "Timber A-frame headframe, mine portal, ore chute, and gold-laden mine cart.",
+          "file": "models/gold-mine.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "frontier-clinic-hospital",
+          "name": "Frontier Doctor & Apothecary",
+          "description": "Whitewashed town clinic with red-cross signboard and shaded veranda.",
+          "file": "models/frontier-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "frontier-clinic-small",
+          "name": "Sawbones Clinic",
+          "description": "Frontier apothecary and physician's office.",
+          "file": "models/frontier-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "frontier-firehouse",
+          "name": "Volunteer Firehouse",
+          "description": "Red-timber firehouse with hose-drying bell tower and double wagon doors.",
+          "file": "models/frontier-firehouse.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "frontier-firehouse-hq",
+          "name": "Frontier Fire Brigade HQ",
+          "description": "Central volunteer fire brigade headquarters.",
+          "file": "models/frontier-firehouse.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "schoolhouse-elem",
+          "name": "Little Red Schoolhouse",
+          "description": "Classic brick-and-timber frontier schoolhouse with roof belfry.",
+          "file": "models/schoolhouse.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "schoolhouse-univ",
+          "name": "Territorial Academy",
+          "description": "Frontier academy and normal school.",
+          "file": "models/schoolhouse.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "corral-windmill-park",
+          "name": "Windmill & Cattle Corral Park",
+          "description": "Western windmill tower, timber corral, watering trough, and desert saguaros.",
+          "file": "models/corral-windmill-park.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "conestoga-wagon",
+          "name": "Conestoga Covered Wagon",
+          "description": "Canvas-topped prairie schooner rolling down frontier trails.",
+          "file": "models/conestoga-wagon.glb",
+          "lengthMeters": 5.2,
+          "speedFactor": 0.45,
+          "hasLights": false
+        },
+        {
+          "id": "concord-stagecoach",
+          "name": "Concord Stagecoach",
+          "description": "Crimson-and-gold frontier stagecoach with roof luggage rack and brass coach lanterns.",
+          "file": "models/concord-stagecoach.glb",
+          "lengthMeters": 4.9,
+          "speedFactor": 0.65,
+          "hasLights": true
+        },
+        {
+          "id": "buckboard-wagon",
+          "name": "Freight Buckboard Wagon",
+          "description": "Open wooden buckboard hauling crates and wooden barrels.",
+          "file": "models/buckboard-wagon.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.52,
+          "hasLights": false
+        },
+        {
+          "id": "sheriff-buggy",
+          "name": "Sheriff Patrol Buggy",
+          "description": "Fast black-and-tan frontier patrol buggy for town lawmen.",
+          "file": "models/sheriff-buggy.glb",
+          "lengthMeters": 3.8,
+          "speedFactor": 0.72,
+          "serviceRole": "police",
+          "hasLights": true
+        },
+        {
+          "id": "water-tanker-wagon",
+          "name": "Fire Barrel Pumper Wagon",
+          "description": "Crimson-framed wooden barrel tanker wagon for the volunteer fire brigade.",
+          "file": "models/water-tanker-wagon.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.62,
+          "serviceRole": "fire",
+          "hasLights": false
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "paddle-steamer",
+          "name": "Mississippi Sternwheel Paddle Steamer",
+          "description": "Two-deck white riverboat with twin smokestacks, pilothouse, and red rear paddlewheel.",
+          "file": "models/paddle-steamer.glb",
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "river-flatboat",
+          "name": "Frontier River Flatboat",
+          "description": "Flat-bottomed wooden cargo barge with steering sweep and deckhouse.",
+          "file": "models/river-flatboat.glb",
+          "roles": [
+            "cargo",
+            "fishing",
+            "sailboat"
+          ]
+        }
+      ]
+    }
+  ]
+}
