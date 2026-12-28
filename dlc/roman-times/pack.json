@@ -8,6 +8,10 @@
       "startYear": 117,
       "currencySymbol": "Æ",
       "streetTheme": "roman",
+      "citizenColors": {
+        "tops": ["#f0e6d2", "#e8dcc4", "#b84a39", "#7b2d4e", "#c99a52", "#dfd3bc"],
+        "bottoms": ["#e5d8c0", "#d4c3a4", "#8a5a3c", "#6e4b3a"]
+      },
       "baseStyle": "mediterranean",
       "palette": {
         "asphalt": "#8e8270",
@@ -34,6 +38,7 @@
         "requiresSewage": true,
         "aqueducts": true,
         "waterWheels": true,
+        "streetFurniture": "roman",
         "roadVehicles": true,
         "boats": true,
         "railTraffic": false,

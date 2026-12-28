@@ -24,6 +24,7 @@ import { groundAt, isTunnelAt, kerbsideGroundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 import { KnockedProps, type PropHit, type PropKind } from './KnockableProps.js';
 import { whenFurnitureLoaded } from './furnitureLoads.js';
+import { getActiveCulture } from '../cart/cultureRegistry.js';
 
 interface Tree {
   x: number;
@@ -748,6 +749,19 @@ export class StreetFurniture {
       }
     }
 
+    const romanFurniture = getActiveCulture().rules?.streetFurniture === 'roman';
+    if (romanFurniture) {
+      hydrants.length = 0;
+      bins.length = 0;
+      stopBins.length = 0;
+      stops.length = 0;
+      newspaperBoxes.length = 0;
+      sandwichBoards.length = 0;
+      crates.length = 0;
+      pallets.length = 0;
+      bikeRacks.length = 0;
+    }
+
     if (showTrees) {
       this.addTrees(trees, style);
       if (this.importedTrees.rebuild(trees, style)) this.hideProceduralTrees();
@@ -756,8 +770,12 @@ export class StreetFurniture {
       this.importedTrees.rebuild([], style);
       this.flora.rebuild([], style);
     }
-    this.addLamps(lamps);
-    if (this.streetlights.rebuild(lamps)) this.hideProceduralStreetlights();
+    this.addLamps(lamps, romanFurniture);
+    if (romanFurniture) {
+      this.streetlights.rebuild([]);
+    } else if (this.streetlights.rebuild(lamps)) {
+      this.hideProceduralStreetlights();
+    }
     this.roads = roads;
     this.crowd.setGraph(SidewalkGraph.build(buildings, roads, gridSize, isWater));
     // A shelter that failed to load leaves its slot's bench and bin in place.
@@ -806,8 +824,12 @@ export class StreetFurniture {
         rack.fx ? BIKE_GRILL_DEPTH : BIKE_RACK_LENGTH, rack.fx ? BIKE_RACK_LENGTH : BIKE_GRILL_DEPTH, 0.1, 'bikeRack');
     }
     this.obstacles = obstacles;
-    this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs);
-    if (this.benches.rebuild(benchList)) this.hideProceduralBenches();
+    this.addStreetItems(showTrees ? trees.filter(tree => tree.pit) : [], hydrants, binList, benchList, signs, romanFurniture);
+    if (romanFurniture) {
+      this.benches.rebuild([]);
+    } else if (this.benches.rebuild(benchList)) {
+      this.hideProceduralBenches();
+    }
     if (this.bins.rebuild(binList)) this.hideProceduralBins();
     if (this.hydrants.rebuild(hydrants)) this.hideProceduralHydrants();
     if (this.signs.rebuild(signs)) this.hideProceduralSigns();
@@ -867,8 +889,55 @@ export class StreetFurniture {
     }
   }
 
-  private addLamps(lamps: Array<{ x: number; z: number; dx: number; dz: number }>): void {
+  private addLamps(lamps: Array<{ x: number; z: number; dx: number; dz: number }>, roman = false): void {
     if (!lamps.length) return;
+    if (roman) {
+      // Roman bronze brazier / torch columns with warm firelight bowls
+      const stone = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.88 });
+      const bronze = new THREE.MeshStandardMaterial({ color: 0x7b5c34, roughness: 0.5, metalness: 0.45 });
+      const ember = new THREE.MeshStandardMaterial({ color: 0xff8f2b, emissive: 0xff6d00, emissiveIntensity: 1.35, roughness: 0.4 });
+      const colH = LAMP_HEIGHT * 0.68;
+      const plinths = this.batch(new THREE.BoxGeometry(0.055, 0.055, 0.055), stone, lamps.length);
+      const shafts = this.batch(new THREE.CylinderGeometry(0.014, 0.02, colH, 8), bronze, lamps.length);
+      const bowls = this.batch(new THREE.CylinderGeometry(0.044, 0.02, 0.036, 10), bronze, lamps.length);
+      const flames = this.batch(new THREE.SphereGeometry(0.028, 8, 6), ember, lamps.length, false);
+      plinths.name = shafts.name = bowls.name = flames.name = 'roman-brazier';
+      this.glow = new THREE.MeshBasicMaterial({
+        color: 0xffa84c, map: this.glowTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      this.glow.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+          if (any(lessThan(vMapUv, vec2(0.0))) || any(greaterThan(vMapUv, vec2(1.0)))) discard;
+          #include <map_fragment>`);
+      };
+      const pools = this.batch(new THREE.PlaneGeometry(1.75, 1.75).rotateX(-Math.PI / 2), this.glow, lamps.length, false);
+      pools.name = 'streetlight-glow-pools';
+      this.glowRanges = null;
+      this.darkLamps.clear();
+      const t = new THREE.Object3D();
+      lamps.forEach(({ x, z }, i) => {
+        const ground = kerbsideGroundAt(x, z);
+        const wx = x * CELL_SIZE;
+        const wz = z * CELL_SIZE;
+        t.rotation.set(0, 0, 0);
+        t.position.set(wx, ground + WALK_Y + 0.028, wz);
+        t.updateMatrix();
+        plinths.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.055 + colH / 2, wz);
+        t.updateMatrix();
+        shafts.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.055 + colH + 0.016, wz);
+        t.updateMatrix();
+        bowls.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.055 + colH + 0.042, wz);
+        t.updateMatrix();
+        flames.setMatrixAt(i, t.matrix);
+        t.position.set(wx, ground + WALK_Y + 0.02, wz);
+        t.updateMatrix();
+        pools.setMatrixAt(i, t.matrix);
+      });
+      return;
+    }
     const metal = new THREE.MeshStandardMaterial({ color: 0x454a50, roughness: 0.7 });
     const posts = this.batch(new THREE.CylinderGeometry(0.011, 0.017, LAMP_HEIGHT, 5), metal, lamps.length);
     const heads = this.batch(new THREE.BoxGeometry(0.16, 0.02, 0.045), metal, lamps.length);
@@ -903,7 +972,7 @@ export class StreetFurniture {
   }
 
   /** Tree pits, fire hydrants, litter bins, benches and street-name signs. */
-  private addStreetItems(pits: Tree[], hydrants: Item[], bins: Item[], benches: Item[], signs: Item[]): void {
+  private addStreetItems(pits: Tree[], hydrants: Item[], bins: Item[], benches: Item[], signs: Item[], roman = false): void {
     const benchLegs = [...benches, ...benches];
     const t = new THREE.Object3D();
     const mat = (color: number, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness });
@@ -936,10 +1005,13 @@ export class StreetFurniture {
     each(bins, new THREE.CylinderGeometry(0.016, 0.014, 0.05, 10), mat(0x2f4a3a, 0.6), (m, b, i) => put(m, i, b, WALK_Y + 0.025));
     each(bins, new THREE.CylinderGeometry(0.018, 0.018, 0.006, 10), mat(0x22362b, 0.6), (m, b, i) => put(m, i, b, WALK_Y + 0.053));
 
-    const wood = mat(0x8a5a35, 0.8), iron = mat(0x2c2f33, 0.5);
-    each(benches, new THREE.BoxGeometry(0.12, 0.007, 0.034), wood, (m, b, i) => put(m, i, b, WALK_Y + 0.03));
-    each(benches, new THREE.BoxGeometry(0.12, 0.028, 0.006), wood, (m, b, i) => put(m, i, b, WALK_Y + 0.05, 0, -0.017));
-    each(benchLegs, new THREE.BoxGeometry(0.008, 0.03, 0.03), iron, (m, b, i) => put(m, i, b, WALK_Y + 0.015, i < benches.length ? -0.05 : 0.05));
+    const wood = mat(roman ? 0xd8cdb8 : 0x8a5a35, roman ? 0.88 : 0.8);
+    const iron = mat(roman ? 0xb9ac96 : 0x2c2f33, roman ? 0.9 : 0.5);
+    each(benches, new THREE.BoxGeometry(0.12, roman ? 0.012 : 0.007, 0.038), wood, (m, b, i) => put(m, i, b, WALK_Y + 0.03));
+    if (!roman) {
+      each(benches, new THREE.BoxGeometry(0.12, 0.028, 0.006), wood, (m, b, i) => put(m, i, b, WALK_Y + 0.05, 0, -0.017));
+    }
+    each(benchLegs, new THREE.BoxGeometry(roman ? 0.016 : 0.008, 0.03, 0.034), iron, (m, b, i) => put(m, i, b, WALK_Y + 0.015, i < benches.length ? -0.048 : 0.048));
 
     const green = mat(0x2e7a4c, 0.45);
     each(signs, new THREE.CylinderGeometry(0.007, 0.008, 0.3, 6), mat(0x50555b, 0.5), (m, s, i) => put(m, i, s, WALK_Y + 0.15));

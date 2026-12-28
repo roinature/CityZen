@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getActiveCulture, onActiveCultureChanged } from '../../cart/cultureRegistry.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { WALK_Y } from '../RoadSurface.js';
@@ -382,6 +383,32 @@ export class CrowdRenderer {
     this.feet.instanceMatrix.needsUpdate = true;
   }
 
+  private activePaletteKey = '';
+
+  private resolveClothingPalettes(): { tops: readonly (number | string)[]; bottoms: readonly (number | string)[]; key: string } {
+    const custom = getActiveCulture().citizenColors;
+    const tops = custom?.tops?.length ? custom.tops : PED_TOPS;
+    const bottoms = custom?.bottoms?.length ? custom.bottoms : PED_BOTTOMS;
+    const key = custom ? JSON.stringify(custom) : 'modern';
+    return { tops, bottoms, key };
+  }
+
+  private applyFallbackColors(): void {
+    if (this.fallback.length < 2) return;
+    const { tops, bottoms, key } = this.resolveClothingPalettes();
+    this.activePaletteKey = key;
+    const color = new THREE.Color();
+    for (let part = 0; part < 2; part++) {
+      const mesh = this.fallback[part];
+      const palette = part === 0 ? bottoms : tops;
+      for (let i = 0; i < MAX_CROWD; i++) {
+        const entry = palette[(i * (7 + part * 4)) % palette.length];
+        mesh.setColorAt(i, typeof entry === 'number' ? color.setHex(entry) : color.set(entry));
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   private placeFallback(walkers: readonly Walker[], fallen: readonly Fallen[]): void {
     if (!this.fallback.length) {
       const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0.02 });
@@ -396,11 +423,16 @@ export class CrowdRenderer {
         mesh.name = 'crowd-fallback';
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
-        const palette = part === 0 ? PED_BOTTOMS : part === 1 ? PED_TOPS : PED_SKIN;
-        for (let i = 0; i < MAX_CROWD; i++) mesh.setColorAt(i, color.setHex(palette[(i * (7 + part * 4)) % palette.length]));
+        if (part === 2) {
+          for (let i = 0; i < MAX_CROWD; i++) mesh.setColorAt(i, color.setHex(PED_SKIN[(i * (7 + part * 4)) % PED_SKIN.length]));
+        }
         this.fallback.push(mesh);
         this.group.add(mesh);
       }
+      this.applyFallbackColors();
+      onActiveCultureChanged(() => this.applyFallbackColors());
+    } else if (this.resolveClothingPalettes().key !== this.activePaletteKey) {
+      this.applyFallbackColors();
     }
     let n = 0;
     for (const w of walkers) {

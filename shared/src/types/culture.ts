@@ -48,6 +48,8 @@ export interface CultureEraRules {
   aqueducts?: boolean;
   /** Whether water pump stations render as animated timber & stone water wheels (default false). */
   waterWheels?: boolean;
+  /** Street furniture style: "modern" (default) or "roman" (bronze braziers, stone benches, no modern hydrants/bins). */
+  streetFurniture?: 'modern' | 'roman';
 }
 
 export interface CultureBuildingOverride {
@@ -176,6 +178,11 @@ export interface CultureConfig {
   boats?: CultureBoatSpec[];
   /** Optional default street naming theme for cities founded in this culture (e.g. "roman"). */
   streetTheme?: import('../logic/streetNames.js').StreetTheme;
+  /** Optional pedestrian clothing color palette (e.g. Roman togas & tunics). */
+  citizenColors?: {
+    tops?: CultureColorValue[];
+    bottoms?: CultureColorValue[];
+  };
   /**
    * Relative path to a .glb inside the DLC cart with the aqueduct used when `rules.aqueducts` is on:
    * meshes pier_* (one per tile) and arm_* (a half arch towards +x), in cells; *_water is tinted by pressure.
