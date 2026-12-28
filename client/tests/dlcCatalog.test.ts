@@ -9,9 +9,21 @@ import {
 } from '../src/ui/dlcCatalogData.ts';
 
 describe('Era DLC catalog promotion data', () => {
-  it('promotes Abyssal Reef Colony, WW2 Times, Age of Pyramids, and Imperial Rome with Abyssal featured and preview art', async () => {
+  it('promotes all 11 official Era DLCs with Abyssal Reef featured and preview art on disk', async () => {
     const ids = OFFICIAL_DLC_CATALOG.map(e => e.id);
-    assert.deepEqual(ids, ['abyssal-reef', 'ww2-times', 'age-of-pyramids', 'imperial-rome']);
+    assert.deepEqual(ids, [
+      'abyssal-reef',
+      'ww2-times',
+      'age-of-pyramids',
+      'imperial-rome',
+      'cyberpunk-2099',
+      'art-deco-1920s',
+      'wild-west',
+      'edo-japan',
+      'polynesian-island',
+      'medieval-europe',
+      'viking-norse',
+    ]);
     assert.equal(OFFICIAL_DLC_CATALOG[0].featured, true);
     assert.equal(OFFICIAL_DLC_CATALOG[0].badge, 'NEW');
     for (const entry of OFFICIAL_DLC_CATALOG) {
@@ -37,17 +49,17 @@ describe('Era DLC catalog promotion data', () => {
       { id: 'dev-ww2-times:ww2-times', name: 'WW2 Times', startYear: 1939 },
       { id: 'dev-roman-times:imperial-rome', name: 'Imperial Rome', startYear: 117 },
       {
-        id: 'community-edo:edo-japan',
-        name: 'Edo Period',
-        eraLabel: 'Tokugawa Shogunate',
-        startYear: 1603,
-        currencySymbol: '両',
-        description: 'Castle towns and wooden bridges.',
+        id: 'community-steampunk:victorian-steam',
+        name: 'Victorian Steam',
+        eraLabel: 'Steam Age',
+        startYear: 1888,
+        currencySymbol: '£',
+        description: 'Clockwork airships and brass factories.',
       },
     ];
 
     const resolved = resolveDlcCatalog(mounted);
-    assert.equal(resolved.length, 5);
+    assert.equal(resolved.length, OFFICIAL_DLC_CATALOG.length + 1);
     assert.equal(resolved[0].entry.id, 'abyssal-reef');
     assert.equal(resolved[0].mounted?.id, 'dev-abyssal-reef:abyssal-reef');
     assert.equal(resolved[1].entry.id, 'ww2-times');
@@ -56,8 +68,9 @@ describe('Era DLC catalog promotion data', () => {
     assert.equal(resolved[2].mounted, undefined);
     assert.equal(resolved[3].entry.id, 'imperial-rome');
     assert.equal(resolved[3].mounted?.id, 'dev-roman-times:imperial-rome');
-    assert.equal(resolved[4].entry.id, 'community-edo:edo-japan');
-    assert.equal(resolved[4].entry.emblem, 'custom');
-    assert.equal(resolved[4].mounted?.id, 'community-edo:edo-japan');
+    const custom = resolved[resolved.length - 1];
+    assert.equal(custom.entry.id, 'community-steampunk:victorian-steam');
+    assert.equal(custom.entry.emblem, 'custom');
+    assert.equal(custom.mounted?.id, 'community-steampunk:victorian-steam');
   });
 });
