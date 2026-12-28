@@ -1,0 +1,631 @@
+{
+  "cultures": [
+    {
+      "id": "abyssal-reef",
+      "name": "Abyssal Reef Colony",
+      "eraLabel": "Deep Sea Age",
+      "description": "Establish a thriving 2085 underwater reef metropolis of translucent titanium biodomes, bioluminescent kelp gardens, pressurized seabed causeways, hyper-tube transit, and mini-submersibles gliding beneath a shimmering ocean ceiling.",
+      "startYear": 2085,
+      "currencySymbol": "≋",
+      "baseStyle": "classic",
+      "environment": {
+        "mode": "underwater",
+        "waterColor": "#06263a",
+        "fogColor": "#093a54",
+        "fogDensity": 0.0042,
+        "ceilingHeight": 54,
+        "ambientMarineLife": true
+      },
+      "townNames": [
+        "Atlantis Deep",
+        "Pelagia",
+        "Mariana Station",
+        "Nautilus Rift",
+        "Thalassa",
+        "Coral Spire",
+        "Bathysphere Bay",
+        "Hadal Haven",
+        "Benthos Prime",
+        "Trenchgate",
+        "Siren Atoll",
+        "Abyssal Crown"
+      ],
+      "streetNames": {
+        "roots": [
+          "Coral",
+          "Trench",
+          "Nautilus",
+          "Kelp",
+          "Abyssal",
+          "Pelagic",
+          "Thermal",
+          "Bathy",
+          "Siren",
+          "Trident",
+          "Current",
+          "Plankton",
+          "Reef",
+          "Lagoon",
+          "Pressure",
+          "Hydro",
+          "Biolume",
+          "Manta",
+          "Kraken",
+          "Pearl"
+        ],
+        "xSuffixes": [
+          "Causeway",
+          "Conduit",
+          "Concourse",
+          "Tunnel"
+        ],
+        "zSuffixes": [
+          "Passage",
+          "Rift",
+          "Corridor",
+          "Way"
+        ],
+        "separator": " "
+      },
+      "palette": {
+        "asphalt": "#162a38",
+        "dirt": "#223b4a",
+        "walk": "#2a4454",
+        "kerb": "#486b7e",
+        "concrete": "#334d5c",
+        "lawn": "#134a4c",
+        "paint": "#32e8ff",
+        "centreLine": "#f5b841",
+        "downtown": [
+          "#2b3e4c",
+          "#1f3240",
+          "#3a4f5e",
+          "#4a6170",
+          "#192a36"
+        ],
+        "apartments": [
+          "#2d4352",
+          "#385060",
+          "#223644",
+          "#445e6e"
+        ],
+        "shops": [
+          "#24414f",
+          "#2f3d52",
+          "#1e3a46",
+          "#374c5c"
+        ],
+        "houses": [
+          "#324a59",
+          "#3d5766",
+          "#273e4c",
+          "#476270"
+        ],
+        "industry": [
+          "#263642",
+          "#1d2c36",
+          "#344654"
+        ],
+        "flatRoof": "#16242e",
+        "houseRoofs": [
+          "#1c2d38",
+          "#253947",
+          "#1e3240"
+        ],
+        "leaves": [
+          "#177a78",
+          "#209988",
+          "#136166"
+        ],
+        "pines": [
+          "#11575c",
+          "#196d70"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#162c3d",
+          "#24e0f5",
+          "#f0a830",
+          "#1fd99a",
+          "#e85da8",
+          "#c5d8e4",
+          "#284c66"
+        ],
+        "bottoms": [
+          "#0f1d28",
+          "#182c3b",
+          "#213a4c",
+          "#162830",
+          "#2a3b47"
+        ]
+      },
+      "rules": {
+        "requiresPower": true,
+        "requiresWater": true,
+        "requiresSewage": true,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": true,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": true,
+        "trafficSignals": true,
+        "maxBuildingHeight": 14,
+        "pitchedRoofs": false,
+        "streetFurniture": {
+          "style": "modern",
+          "lampModel": "models/biolum-beacon-lamp.glb",
+          "hideModernProps": false
+        }
+      },
+      "disabledBuildings": [
+        "trans_airport",
+        "trans_small_airport"
+      ],
+      "waterworksModels": {
+        "pump": "models/desalination-hydro-core.glb",
+        "tower": "models/desalination-hydro-core.glb",
+        "treatment": "models/desalination-hydro-core.glb"
+      },
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Ocean Command Dome",
+          "description": "Central titanium-and-glass colony command dome with sonar spire and glowing habitat rings.",
+          "icon": "icons/biodome.svg"
+        },
+        "gov_courthouse": {
+          "label": "Maritime Tribunal Dome",
+          "description": "Deep-sea judicial dome framed by bronze pressure arches and a glowing balance beacon.",
+          "icon": "icons/biodome.svg"
+        },
+        "tour_landmark": {
+          "label": "Abyssal Spire Beacon",
+          "description": "Towering deep-sea lighthouse beacon with observation spheres and bioluminescent sonar rings.",
+          "icon": "icons/abyssal-spire.svg"
+        },
+        "art_theater": {
+          "label": "Aqua Theater Dome",
+          "description": "Acoustic glass performance dome glowing with warm gold and magenta coral accents.",
+          "icon": "icons/biodome.svg"
+        },
+        "tour_museum": {
+          "label": "Deep Marine Museum",
+          "description": "Curved panoramic aquarium gallery showcasing abyssal specimens beneath a ribbed glass arch.",
+          "icon": "icons/kelp-coral.svg"
+        },
+        "tour_stadium": {
+          "label": "Sub Racing Arena",
+          "description": "Circular pressurized arena with illuminated racing rings and viewing domes.",
+          "icon": "icons/mini-sub.svg"
+        },
+        "police_station": {
+          "label": "Reef Warden Station",
+          "description": "Armoured titanium patrol hub with cyan/amber strobes and submersible launch bays.",
+          "icon": "icons/warden-trident.svg"
+        },
+        "police_hq": {
+          "label": "Reef Warden Command",
+          "description": "Central deep-sea security headquarters dispatching warden patrol subs.",
+          "icon": "icons/warden-trident.svg"
+        },
+        "fire_station": {
+          "label": "Thermal Containment Bay",
+          "description": "Emergency pressure-seal and thermal-suppression bay with salvage fire subs.",
+          "icon": "icons/thermal-valve.svg"
+        },
+        "fire_hq": {
+          "label": "Thermal Response HQ",
+          "description": "Colony-wide pressure and thermal emergency response headquarters.",
+          "icon": "icons/thermal-valve.svg"
+        },
+        "health_hospital": {
+          "label": "Hyperbaric Medbay",
+          "description": "Pressurized medical dome with emerald bioluminescent cross and decompression chambers.",
+          "icon": "icons/medbay-cross.svg"
+        },
+        "health_clinic": {
+          "label": "Decompression Clinic",
+          "description": "Neighbourhood hyperbaric and marine medical clinic.",
+          "icon": "icons/medbay-cross.svg"
+        },
+        "edu_elementary": {
+          "label": "Oceanography Academy",
+          "description": "Research and education dome topped with an illuminated hydrographic globe.",
+          "icon": "icons/abyssal-spire.svg"
+        },
+        "edu_university": {
+          "label": "Abyssal Institute",
+          "description": "Advanced marine science and deep-sea engineering institute.",
+          "icon": "icons/abyssal-spire.svg"
+        },
+        "water_tower": {
+          "label": "Desalination Hydro-Core",
+          "description": "Pressurized reverse-osmosis and oxygenator core feeding fresh water and air to the colony.",
+          "icon": "icons/hydro-core.svg"
+        },
+        "water_pump_station": {
+          "label": "Hydro-Core Intake",
+          "description": "Deep-sea intake and desalination station supplying colony water mains.",
+          "icon": "icons/hydro-core.svg"
+        },
+        "water_treatment": {
+          "label": "Hydro-Oxygen Plant",
+          "description": "Closed-loop colony water reclamation and oxygenation plant.",
+          "icon": "icons/hydro-core.svg"
+        },
+        "park": {
+          "label": "Bioluminescent Kelp Garden",
+          "description": "Lush seabed reef sanctuary with glowing cyan/emerald kelp fronds, coral outcrops, and sea anemones.",
+          "icon": "icons/kelp-coral.svg"
+        },
+        "trans_harbor": {
+          "label": "Submersible Terminal",
+          "description": "Deep-sea docking terminal for research submersibles and heavy cargo subs.",
+          "icon": "icons/sub-harbor.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Seabed Causeways",
+            "icon": "icons/mini-sub.svg"
+          },
+          "Rail": {
+            "label": "Hyper-Tubes",
+            "icon": "icons/hyper-tube.svg"
+          },
+          "Zones": {
+            "label": "Biodome Zones",
+            "icon": "icons/biodome.svg"
+          },
+          "Parks": {
+            "label": "Kelp Gardens",
+            "icon": "icons/kelp-coral.svg"
+          },
+          "Waterfront": {
+            "label": "Sub Docks",
+            "icon": "icons/sub-harbor.svg",
+            "types": [
+              "waterfront_dock",
+              "waterfront_ferry",
+              "waterfront_port",
+              "waterfront_marina",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Abyssal Colony",
+            "icon": "icons/abyssal-spire.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "command",
+            "label": "Command & Beacons",
+            "icon": "icons/abyssal-spire.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument",
+              "tour_landmark"
+            ]
+          },
+          {
+            "id": "culture",
+            "label": "Domes, Museum & Arena",
+            "icon": "icons/kelp-coral.svg",
+            "types": [
+              "art_theater",
+              "art_concert_hall",
+              "art_gallery",
+              "tour_museum",
+              "tour_stadium"
+            ]
+          },
+          {
+            "id": "hydro",
+            "label": "Hydro-Oxygen Core",
+            "icon": "icons/hydro-core.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment",
+              "utility_sewage_pipe",
+              "sewage_pump_station",
+              "water_sewage_plant"
+            ]
+          },
+          {
+            "id": "wardens",
+            "label": "Wardens, Thermal & Medbay",
+            "icon": "icons/warden-trident.svg",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "fire_station",
+              "fire_hq",
+              "health_clinic",
+              "health_hospital",
+              "edu_elementary",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "transit",
+            "label": "Mini-Subs & Hyper-Tubes",
+            "icon": "icons/mini-sub.svg",
+            "types": [
+              "trans_taxi_station",
+              "trans_bus_depot",
+              "trans_train_station"
+            ]
+          }
+        ],
+        "layers": {
+          "power": "Geothermal Power Grid",
+          "water": "Desalination Mains",
+          "sewage": "Bio-Reclamation Mains"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "bubble-pod-habitat",
+          "name": "Bubble Pod Habitat",
+          "description": "Compact pressurized titanium-and-glass pod dwelling with warm glowing interior and airlock hatch.",
+          "file": "models/bubble-pod-habitat.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "coral-biodome",
+          "name": "Coral Biodome",
+          "description": "Geodesic cyan-glass habitat dome sheltering warm terraced residences and glowing coral planters.",
+          "file": "models/coral-biodome.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "tiered-aqua-tower",
+          "name": "Tiered Aqua Tower",
+          "description": "Stacked pressurized residential rings with panoramic glass galleries and copper-bronze portholes.",
+          "file": "models/tiered-aqua-tower.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "deep-sea-manor-dome",
+          "name": "Deep Sea Manor Dome",
+          "description": "Grand multi-dome luxury seafloor estate linked by illuminated pressure corridors.",
+          "file": "models/deep-sea-manor-dome.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          }
+        },
+        {
+          "id": "ocean-command-dome",
+          "name": "Ocean Command Dome",
+          "description": "Central colony headquarters beneath a grand ribbed glass dome and sonar tower.",
+          "file": "models/ocean-command-dome.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "abyssal-spire-beacon",
+          "name": "Abyssal Spire Beacon",
+          "description": "Iconic deep-sea lighthouse spire with observation spheres and glowing cyan beacon rings.",
+          "file": "models/abyssal-spire-beacon.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "aqua-theater-dome",
+          "name": "Aqua Theater Dome",
+          "description": "Translucent acoustic performance dome with glowing magenta-and-gold coral stage lighting.",
+          "file": "models/aqua-theater-dome.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "deep-marine-museum",
+          "name": "Deep Marine Museum",
+          "description": "Vaulted glass aquarium gallery displaying abyssal reefs and glowing specimens.",
+          "file": "models/deep-marine-museum.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "sub-racing-arena",
+          "name": "Sub Racing Arena",
+          "description": "Circular pressurized motorsport arena with illuminated cyan course rings.",
+          "file": "models/sub-racing-arena.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "maritime-tribunal-dome",
+          "name": "Maritime Tribunal Dome",
+          "description": "Dignified judicial dome ringed by bronze ribs and a glowing beacon crest.",
+          "file": "models/maritime-tribunal-dome.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "reef-warden-station",
+          "name": "Reef Warden Station",
+          "description": "Armoured titanium patrol station with cyan/red strobes and sub launch bay.",
+          "file": "models/reef-warden-station.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "reef-warden-command",
+          "name": "Reef Warden Command",
+          "description": "Central patrol headquarters for the colony's warden sub fleet.",
+          "file": "models/reef-warden-station.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "thermal-containment-bay",
+          "name": "Thermal Containment Bay",
+          "description": "Emergency pressure-seal and fire-response bay with amber hazard rings.",
+          "file": "models/thermal-containment-bay.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "thermal-response-hq",
+          "name": "Thermal Response HQ",
+          "description": "Central thermal containment and salvage response headquarters.",
+          "file": "models/thermal-containment-bay.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "hyperbaric-medbay",
+          "name": "Hyperbaric Medbay",
+          "description": "Pressurized medical dome with emerald cross beacon and decompression pods.",
+          "file": "models/hyperbaric-medbay.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "decompression-clinic",
+          "name": "Decompression Clinic",
+          "description": "Neighbourhood hyperbaric and marine medical clinic.",
+          "file": "models/hyperbaric-medbay.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "oceanography-academy",
+          "name": "Oceanography Academy",
+          "description": "Marine science campus dome crowned with a glowing hydrographic sphere.",
+          "file": "models/oceanography-academy.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "abyssal-institute",
+          "name": "Abyssal Institute",
+          "description": "Advanced deep-sea research and engineering university.",
+          "file": "models/oceanography-academy.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "bioluminescent-kelp-garden",
+          "name": "Bioluminescent Kelp Garden",
+          "description": "Seabed park teeming with glowing cyan/emerald kelp fronds, coral outcrops, and sea anemones.",
+          "file": "models/bioluminescent-kelp-garden.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "mini-sub-pod",
+          "name": "Mini-Sub Pod",
+          "description": "Personal titanium-and-glass mini-sub with twin glowing headlights and shrouded thruster.",
+          "file": "models/mini-sub-pod.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 1.1,
+          "hasLights": true
+        },
+        {
+          "id": "glass-bathysphere",
+          "name": "Glass Bathysphere",
+          "description": "Panoramic spherical crawler-sub with bronze trim and dual floodlamps.",
+          "file": "models/glass-bathysphere.glb",
+          "lengthMeters": 4,
+          "speedFactor": 0.95,
+          "hasLights": true
+        },
+        {
+          "id": "aqua-shuttle-sub",
+          "name": "Aqua Shuttle Sub",
+          "description": "Long pressurized commuter shuttle sub with glowing viewport strip and headlights.",
+          "file": "models/aqua-shuttle-sub.glb",
+          "lengthMeters": 9,
+          "speedFactor": 0.85,
+          "serviceRole": "bus",
+          "hasLights": true
+        },
+        {
+          "id": "reef-taxi-sub",
+          "name": "Reef Taxi Sub",
+          "description": "Bright gold-and-titanium autonomous taxi pod with a glowing dorsal taxi beacon.",
+          "file": "models/reef-taxi-sub.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 1,
+          "serviceRole": "taxi",
+          "hasLights": true
+        },
+        {
+          "id": "warden-patrol-sub",
+          "name": "Warden Patrol Sub",
+          "description": "Fast armoured patrol sub with cyan and red emergency light bar.",
+          "file": "models/warden-patrol-sub.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 1.15,
+          "serviceRole": "police",
+          "hasLights": true
+        },
+        {
+          "id": "salvage-fire-sub",
+          "name": "Salvage Fire Sub",
+          "description": "Heavy crimson-and-bronze emergency response sub with thermal turret and amber beacons.",
+          "file": "models/salvage-fire-sub.glb",
+          "lengthMeters": 7.4,
+          "speedFactor": 0.9,
+          "serviceRole": "fire",
+          "hasLights": true
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "research-submersible",
+          "name": "Research Submersible",
+          "description": "Deep-sea exploration vessel with panoramic bow dome, manipulator arms, and conning tower.",
+          "file": "models/research-submersible.glb",
+          "roles": [
+            "yacht",
+            "sailboat",
+            "fishing",
+            "ferry"
+          ]
+        },
+        {
+          "id": "heavy-cargo-sub",
+          "name": "Heavy Cargo Sub",
+          "description": "Twin-hull deep-sea freighter carrying pressurized titanium cargo canisters.",
+          "file": "models/heavy-cargo-sub.glb",
+          "roles": [
+            "cargo",
+            "superyacht"
+          ]
+        }
+      ]
+    }
+  ]
+}

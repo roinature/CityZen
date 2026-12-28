@@ -49,12 +49,14 @@ import {
   type FarmUse,
   type CultureConfig,
   applyCultureToCity,
+  resolveCultureEnvironment,
   isBuildingAllowedInCulture,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
 import { WeatherSystem, type WeatherUpdateContext } from './scene/WeatherSystem.js';
+import { UnderwaterEnvironment } from './world/UnderwaterEnvironment.js';
 import { WeatherControl } from './ui/WeatherControl.js';
 import { DayCycle, formatHour } from './scene/DayCycle.js';
 import { CarLights } from './world/CarLights.js';
@@ -239,6 +241,7 @@ const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.re
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const weatherSystem = new WeatherSystem(sceneManager.scene);
+const underwaterEnvironment = new UnderwaterEnvironment(sceneManager.scene);
 const { entranceRoad, setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
@@ -3258,13 +3261,20 @@ function gameLoop(now = performance.now()): void {
   weatherCtx.night = dayCycle.night;
   weatherCtx.golden = dayCycle.golden;
   weatherCtx.season = cityState ? getCropSeason(cityState.clock.gameDay) : 'spring';
-  weatherCtx.indoors = weatherIndoors || underwater.active;
+  const activeCulture = getActiveCulture();
+  const cultureUnderwater = resolveCultureEnvironment(activeCulture).mode === 'underwater';
+  weatherCtx.indoors = weatherIndoors || underwater.active || cultureUnderwater;
   weatherSystem.update(deltaTime, weatherCtx, dayCycle.sunDir);
   lighting.setWeather(weatherSystem.getLightingSnapshot());
   lighting.setUnderwater(underwater.active, underwater.depth);
-  sceneManager.setWeatherFog(weatherSystem.getParams().fogDensity, weatherIndoors);
+  sceneManager.setWeatherFog(weatherSystem.getParams().fogDensity, weatherIndoors || cultureUnderwater);
   lighting.setSky(dayCycle.sunDir, dayCycle.night, dayCycle.golden);
   sceneManager.setUnderwater(underwater.active, underwater.depth, dayCycle.night);
+  underwaterEnvironment.update(deltaTime, dayCycle.hour, sceneManager.camera.position, activeCulture, {
+    night: dayCycle.night,
+    sunDir: dayCycle.sunDir,
+    cameraSubmerged: underwater.active,
+  });
   if (dayCycle.isNight !== isNight) setNightScenery(dayCycle.isNight);
   const time = formatHour(dayCycle.hour);
   if (time !== shownTime) secondaryToolbar.setTimeOfDay(shownTime = time);
