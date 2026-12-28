@@ -364,6 +364,38 @@
           "file": "models/curia-forum.glb",
           "kind": "building",
           "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "triumphal-arch",
+          "name": "Triumphal Arch",
+          "description": "Monumental marble triple arch crowned with a gilded quadriga trophy.",
+          "file": "models/triumphal-arch.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "roman-theater",
+          "name": "Roman Theater",
+          "description": "Semicircular stepped travertine amphitheater facing a colonnaded marble stage.",
+          "file": "models/roman-theater.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "basilica",
+          "name": "Roman Basilica",
+          "description": "Colonnaded Roman hall of magistrates and law with a semicircular apse.",
+          "file": "models/basilica.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "thermae",
+          "name": "Imperial Thermae",
+          "description": "Domed Roman bathhouse and healing complex with an open-air thermal natatio pool.",
+          "file": "models/thermae.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
         }
       ],
       "exclusiveVehicles": true,
@@ -391,6 +423,42 @@
           "file": "models/patrician-carriage.glb",
           "lengthMeters": 5.1,
           "speedFactor": 0.58
+        },
+        {
+          "id": "vigiles-wagon",
+          "name": "Vigiles Siphon Wagon",
+          "description": "Horse-drawn Roman fire-brigade water cask and bronze siphon pump.",
+          "file": "models/vigiles-wagon.glb",
+          "lengthMeters": 5.0,
+          "speedFactor": 0.72,
+          "serviceRole": "fire"
+        },
+        {
+          "id": "praetorian-chariot",
+          "name": "Cohortes Urbanae Chariot",
+          "description": "Gilded imperial patrol chariot bearing a purple vexillum standard.",
+          "file": "models/praetorian-chariot.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.8,
+          "serviceRole": "police"
+        },
+        {
+          "id": "medicus-cart",
+          "name": "Valetudinarium Medicus Cart",
+          "description": "Covered linen stretcher wagon rushing Roman physicians to the injured.",
+          "file": "models/medicus-cart.glb",
+          "lengthMeters": 4.9,
+          "speedFactor": 0.74,
+          "serviceRole": "ambulance"
+        },
+        {
+          "id": "cloaca-cart",
+          "name": "Cloaca Refuse Cart",
+          "description": "Heavy timber sanitation wagon keeping Roman quarters clean.",
+          "file": "models/cloaca-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.52,
+          "serviceRole": "garbage"
         }
       ],
       "exclusiveBoats": true,

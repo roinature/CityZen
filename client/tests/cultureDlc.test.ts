@@ -36,6 +36,7 @@ const { floraFor } = await import('../src/world/Flora.ts');
 const { buildServiceModelMesh } = await import('../src/world/ServiceModels.ts');
 const { getActiveDLCBuildingModel } = await import('../src/world/DLCBuildingModels.ts');
 const {
+  getActiveDLCServiceVehicleSpec,
   getActiveDLCVehicleSpecs,
   isExclusiveCultureVehicleMode,
 } = await import('../src/world/DLCVehicleModels.ts');
@@ -318,9 +319,17 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM)?.id, `${fullCultureId}:colosseum`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK)?.id, `${fullCultureId}:temple-of-jupiter`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_CITY_HALL)?.id, `${fullCultureId}:curia-forum`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_MONUMENT)?.id, `${fullCultureId}:triumphal-arch`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.ART_THEATER)?.id, `${fullCultureId}:roman-theater`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_COURTHOUSE)?.id, `${fullCultureId}:basilica`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.HEALTH_HOSPITAL)?.id, `${fullCultureId}:thermae`);
     assert.equal(getDLCResidentialModelIds().length, 3);
     assert.equal(isExclusiveCultureVehicleMode(), true);
     assert.equal(getActiveDLCVehicleSpecs().length, 3);
+    assert.equal(getActiveDLCServiceVehicleSpec('fire')?.id, `${fullCultureId}:vigiles-wagon`);
+    assert.equal(getActiveDLCServiceVehicleSpec('police')?.id, `${fullCultureId}:praetorian-chariot`);
+    assert.equal(getActiveDLCServiceVehicleSpec('ambulance')?.id, `${fullCultureId}:medicus-cart`);
+    assert.equal(getActiveDLCServiceVehicleSpec('garbage')?.id, `${fullCultureId}:cloaca-cart`);
     assert.equal(isExclusiveCultureBoatMode(), true);
     assert.equal(getActiveDLCBoatSpecs().length, 2);
     assert.equal(pickDLCBoatSpecForRole('cargo')?.id, `${fullCultureId}:corbita`);

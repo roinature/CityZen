@@ -13,6 +13,11 @@ import { createFireTruck, loadFireTruck } from './FireTruck.js';
 import { createAmbulance, loadAmbulance } from './Ambulance.js';
 import { createGarbageTruck, loadGarbageTruck } from './GarbageTruck.js';
 import { createTaxiBody, loadTaxi } from './Taxi.js';
+import {
+  createDLCServiceVehicleBody,
+  getActiveDLCServiceVehicleSpec,
+  loadDLCVehicleModel,
+} from './DLCVehicleModels.js';
 
 /**
  * City service vehicles: what each service building sends out, how many,
@@ -303,6 +308,37 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
   if (kind === 'bus' || kind === 'fire') shadow.scale.x = 1.3;
   else if (kind !== 'police') shadow.scale.x = 1.12;
   group.add(shadow);
+  const dlcServiceSpec = getActiveDLCServiceVehicleSpec(kind);
+  if (dlcServiceSpec) {
+    group.scale.setScalar(0.9);
+    const flashers: THREE.MeshStandardMaterial[] = [];
+    let disposed = false;
+    let body: THREE.Group | null = createDLCServiceVehicleBody(dlcServiceSpec);
+    if (body) {
+      group.add(body);
+    } else {
+      // Lightweight timber cart stand-in while the DLC service GLB loads
+      const placeholder = new THREE.Group();
+      box(placeholder, 0.36, 0.12, 0.2, mat(0x6b4528, 0.1, 0.9), -0.04, 0.06);
+      group.add(placeholder);
+      if (typeof window !== 'undefined') {
+        void loadDLCVehicleModel(dlcServiceSpec).then(ok => {
+          if (!ok || disposed) return;
+          group.remove(placeholder);
+          body = createDLCServiceVehicleBody(dlcServiceSpec);
+          if (body) group.add(body);
+        });
+      }
+    }
+    group.name = `dlc-service-${kind}`;
+    group.userData.disposeVehicle = () => {
+      if (disposed) return;
+      disposed = true;
+      shadow.geometry.dispose();
+      (shadow.material as THREE.Material).dispose();
+    };
+    return { group, flashers };
+  }
   const flashers = BUILDERS[kind](group);
   group.scale.setScalar(0.9);
   if (kind === 'police' || kind === 'fire' || kind === 'taxi' || kind === 'ambulance' || kind === 'garbage') {

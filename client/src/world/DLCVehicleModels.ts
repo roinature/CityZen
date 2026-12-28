@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { UNITS_PER_METRE } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
 
+export type DLCServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
+
 export interface DLCVehicleSpec {
   id: string;
   url: string;
@@ -9,6 +11,8 @@ export interface DLCVehicleSpec {
   lengthMeters?: number;
   /** Speed multiplier relative to modern road traffic (default 0.7). */
   speedFactor: number;
+  /** When set, replaces this service fleet vehicle instead of spawning as ambient traffic. */
+  serviceRole?: DLCServiceVehicleRole;
   /** When set, this vehicle only spawns when the matching culture is active. */
   cultureId?: string;
 }
@@ -27,13 +31,14 @@ let exclusiveCultureMode = false;
 export function registerDLCVehicleModel(
   id: string,
   url: string,
-  options: { lengthMeters?: number; speedFactor?: number; cultureId?: string } = {},
+  options: { lengthMeters?: number; speedFactor?: number; serviceRole?: DLCServiceVehicleRole; cultureId?: string } = {},
 ): void {
   specs.set(id, {
     id,
     url,
     lengthMeters: options.lengthMeters,
     speedFactor: options.speedFactor ?? 0.7,
+    serviceRole: options.serviceRole,
     cultureId: options.cultureId,
   });
 }
@@ -55,14 +60,15 @@ export function isExclusiveCultureVehicleMode(): boolean {
 }
 
 /**
- * Returns DLC road vehicle specs eligible for the active culture.
- * Culture-scoped vehicles only spawn when their culture is active.
+ * Returns DLC ambient road vehicle specs eligible for the active culture.
+ * Culture-scoped vehicles only spawn when their culture is active; service-role vehicles are excluded.
  */
 export function getActiveDLCVehicleSpecs(
   cultureId: string | undefined = activeCultureId,
 ): DLCVehicleSpec[] {
   const list: DLCVehicleSpec[] = [];
   for (const spec of specs.values()) {
+    if (spec.serviceRole) continue;
     if (cultureId) {
       if (spec.cultureId === cultureId || (!exclusiveCultureMode && !spec.cultureId)) {
         list.push(spec);
@@ -72,6 +78,37 @@ export function getActiveDLCVehicleSpecs(
     }
   }
   return list;
+}
+
+/** Returns the active culture's DLC override for a service vehicle fleet (police, fire, ambulance, garbage). */
+export function getActiveDLCServiceVehicleSpec(
+  role: DLCServiceVehicleRole,
+  cultureId: string | undefined = activeCultureId,
+): DLCVehicleSpec | undefined {
+  let globalMatch: DLCVehicleSpec | undefined;
+  for (const spec of specs.values()) {
+    if (spec.serviceRole !== role) continue;
+    if (cultureId && spec.cultureId === cultureId) return spec;
+    if (!spec.cultureId) globalMatch = spec;
+  }
+  return globalMatch;
+}
+
+/** Instantiates a loaded DLC service vehicle body inside ServiceVehicles's 0.9 wrapper scale. */
+export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group | null {
+  const proto = loaded.get(spec.url);
+  if (!proto) return null;
+  const body = new THREE.Group();
+  body.name = `dlc-service-${spec.id}`;
+  const scale = proto.scale / 0.9;
+  for (const part of proto.parts) {
+    const mesh = new THREE.Mesh(part.geometry, part.material);
+    mesh.receiveShadow = true;
+    mesh.scale.setScalar(scale);
+    body.add(mesh);
+  }
+  body.userData.disposeVehicle = () => { /* shared prototype geometry & materials */ };
+  return body;
 }
 
 export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {

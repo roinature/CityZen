@@ -43,6 +43,7 @@ const MAT = {
   horseWhite: new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.8, metalness: 0.02 }),
   horseMane: new THREE.MeshStandardMaterial({ color: 0x2c1d14, roughness: 0.9, metalness: 0.0 }),
   linen: new THREE.MeshStandardMaterial({ color: 0xdfd3bc, roughness: 0.9, metalness: 0.0 }),
+  purple: new THREE.MeshStandardMaterial({ color: 0x5c2459, roughness: 0.7, metalness: 0.1 }),
 };
 
 function addBox(group, w, h, d, mat, x = 0, y = 0, z = 0) {
@@ -608,6 +609,212 @@ function buildCorbita() {
   return g;
 }
 
+/** 12. Vigiles Fire Siphon Water Wagon (serviceRole: 'fire', nose +X). */
+function buildVigilesWagon() {
+  const g = new THREE.Group();
+  g.name = 'roman-vigiles-wagon';
+  addSpokedWheel(g, 0.56, -1.7, -0.8, 8);
+  addSpokedWheel(g, 0.56, -1.7, 0.8, 8);
+  addSpokedWheel(g, 0.44, -0.4, -0.8, 8);
+  addSpokedWheel(g, 0.44, -0.4, 0.8, 8);
+  addBox(g, 2.2, 0.12, 1.34, MAT.crimson, -1.08, 0.52, 0);
+  // Large horizontal oak water barrel with iron hoops
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.45, 14).rotateZ(Math.PI / 2), MAT.timber);
+  barrel.position.set(-1.35, 1.14, 0);
+  g.add(barrel);
+  for (const hx of [-1.85, -1.35, -0.85]) {
+    const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.08, 14).rotateZ(Math.PI / 2), MAT.iron);
+    hoop.position.set(hx, 1.14, 0);
+    g.add(hoop);
+  }
+  // Bronze siphon pump turret on top
+  addCyl(g, 0.12, 0.15, 0.42, MAT.bronze, -1.35, 1.62, 0, 10);
+  addBox(g, 0.65, 0.06, 0.06, MAT.gold, -1.35, 1.98, 0);
+  addBox(g, 0.44, 0.42, 1.2, MAT.timber, -0.32, 0.64, 0);
+  addBox(g, 2.1, 0.07, 0.08, MAT.timber, 0.85, 0.78, 0);
+  addBox(g, 0.1, 0.08, 1.28, MAT.bronze, 1.72, 0.96, 0);
+  addHorse(g, 1.38, -0.44, MAT.horseChestnut);
+  addHorse(g, 1.38, 0.44, MAT.horseChestnut);
+  return g;
+}
+
+/** 13. Cohortes Urbanae Patrol Chariot (serviceRole: 'police', nose +X). */
+function buildPraetorianChariot() {
+  const g = new THREE.Group();
+  g.name = 'roman-praetorian-chariot';
+  addSpokedWheel(g, 0.54, -1.1, -0.76, 8);
+  addSpokedWheel(g, 0.54, -1.1, 0.76, 8);
+  addBox(g, 1.08, 0.08, 1.14, MAT.timber, -1.06, 0.52, 0);
+  addBox(g, 0.14, 0.92, 1.18, MAT.purple, -0.56, 0.56, 0);
+  addBox(g, 0.9, 0.76, 0.1, MAT.purple, -0.96, 0.56, -0.54);
+  addBox(g, 0.9, 0.76, 0.1, MAT.purple, -0.96, 0.56, 0.54);
+  addBox(g, 0.18, 0.12, 1.26, MAT.gold, -0.56, 1.46, 0);
+  // Roman Vexillum imperial patrol standard
+  addCyl(g, 0.03, 0.035, 1.65, MAT.gold, -1.35, 0.6, 0, 8);
+  addBox(g, 0.06, 0.06, 0.72, MAT.gold, -1.35, 2.15, 0);
+  addBox(g, 0.04, 0.52, 0.62, MAT.purple, -1.35, 1.62, 0);
+  addBox(g, 2.2, 0.07, 0.08, MAT.timber, 0.5, 0.78, 0);
+  addBox(g, 0.1, 0.08, 1.28, MAT.gold, 1.48, 0.96, 0);
+  addHorse(g, 1.12, -0.44, MAT.horseWhite);
+  addHorse(g, 1.12, 0.44, MAT.horseWhite);
+  return g;
+}
+
+/** 14. Valetudinarium Medicus Cart (serviceRole: 'ambulance', nose +X). */
+function buildMedicusCart() {
+  const g = new THREE.Group();
+  g.name = 'roman-medicus-cart';
+  addSpokedWheel(g, 0.54, -1.75, -0.78, 8);
+  addSpokedWheel(g, 0.54, -1.75, 0.78, 8);
+  addSpokedWheel(g, 0.42, -0.45, -0.78, 8);
+  addSpokedWheel(g, 0.42, -0.45, 0.78, 8);
+  addBox(g, 2.15, 0.12, 1.32, MAT.timber, -1.12, 0.52, 0);
+  addBox(g, 1.62, 0.66, 1.32, MAT.linen, -1.42, 0.64, 0);
+  addBox(g, 1.66, 0.12, 1.36, MAT.crimson, -1.42, 0.96, 0);
+  const canopy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.68, 0.68, 1.68, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2),
+    MAT.linen,
+  );
+  canopy.position.set(-1.42, 1.72, 0);
+  g.add(canopy);
+  addBox(g, 0.42, 0.4, 1.18, MAT.timber, -0.38, 0.64, 0);
+  addBox(g, 1.9, 0.07, 0.07, MAT.timber, 0.78, 0.84, -0.34);
+  addBox(g, 1.9, 0.07, 0.07, MAT.timber, 0.78, 0.84, 0.34);
+  addHorse(g, 1.28, 0, MAT.horseWhite);
+  return g;
+}
+
+/** 15. Cloaca Refuse Cart (serviceRole: 'garbage', nose +X). */
+function buildCloacaCart() {
+  const g = new THREE.Group();
+  g.name = 'roman-cloaca-cart';
+  addSpokedWheel(g, 0.58, -1.15, -0.8, 8);
+  addSpokedWheel(g, 0.58, -1.15, 0.8, 8);
+  addBox(g, 2.0, 0.12, 1.36, MAT.timber, -1.15, 0.58, 0);
+  addBox(g, 1.92, 0.82, 1.32, MAT.travertineDark, -1.15, 0.7, 0);
+  addBox(g, 1.98, 0.1, 1.38, MAT.iron, -1.15, 1.48, 0);
+  addBox(g, 1.9, 0.07, 0.07, MAT.timber, 0.75, 0.84, -0.34);
+  addBox(g, 1.9, 0.07, 0.07, MAT.timber, 0.75, 0.84, 0.34);
+  addHorse(g, 1.25, 0, MAT.horseChestnut);
+  return g;
+}
+
+/** 16. Triumphal Arch (Arcus Triumphalis for GOV_MONUMENT). */
+function buildTriumphalArch() {
+  const g = new THREE.Group();
+  g.name = 'roman-triumphal-arch';
+  addBox(g, 16.0, 0.5, 9.0, MAT.travertineDark, 0, 0, 0);
+  // Four marble piers forming a triple triumphal arch
+  for (const px of [-6.2, -2.5, 2.5, 6.2]) {
+    addBox(g, 2.0, 8.4, 5.2, MAT.marble, px, 0.5, 0);
+    // Engaged decorative front & back columns
+    addCyl(g, 0.32, 0.36, 7.6, MAT.travertine, px, 0.8, 2.75, 12);
+    addCyl(g, 0.32, 0.36, 7.6, MAT.travertine, px, 0.8, -2.75, 12);
+  }
+  // Spandrels over side arches & grand central arch
+  addBox(g, 14.8, 2.4, 5.4, MAT.marble, 0, 8.9, 0);
+  addBox(g, 15.4, 0.5, 6.0, MAT.travertineDark, 0, 11.3, 0);
+  // Inscribed imperial attic
+  addBox(g, 14.4, 2.8, 5.0, MAT.marble, 0, 11.8, 0);
+  addBox(g, 7.6, 1.6, 5.18, MAT.gold, 0, 12.4, 0);
+  addBox(g, 15.2, 0.45, 5.6, MAT.travertineDark, 0, 14.6, 0);
+  // Bronze quadriga victory trophy atop the arch
+  addBox(g, 3.6, 1.1, 2.0, MAT.bronze, 0, 15.05, 0);
+  addBox(g, 1.4, 1.8, 1.4, MAT.gold, 0, 16.15, 0);
+  return g;
+}
+
+/** 17. Roman Semicircular Theater (for ART_THEATER). */
+function buildRomanTheater() {
+  const g = new THREE.Group();
+  g.name = 'roman-theater';
+  addBox(g, 22.0, 0.4, 20.0, MAT.travertineDark, 0, 0, 0);
+  // Tall colonnaded Scaenae Frons stage wall along +Z
+  addBox(g, 19.6, 8.6, 3.2, MAT.marble, 0, 0.4, 7.2);
+  addBox(g, 20.2, 0.9, 3.8, MAT.terracotta, 0, 9.0, 7.2);
+  for (const cx of [-7.2, -3.6, 0, 3.6, 7.2]) {
+    addCyl(g, 0.3, 0.35, 7.2, MAT.travertine, cx, 0.8, 5.3, 10);
+  }
+  // Semicircular orchestra floor
+  const orch = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 0.3, 20, 1, false, Math.PI, Math.PI), MAT.marble);
+  orch.position.set(0, 0.55, 5.2);
+  g.add(orch);
+  // 4 tiered semicircular stepped travertine cavea seating rings
+  for (let t = 0; t < 4; t++) {
+    const r = 6.2 + t * 1.45;
+    const h = 1.6 + t * 1.65;
+    const segs = 14;
+    for (let i = 0; i < segs; i++) {
+      const a0 = Math.PI + (i / segs) * Math.PI;
+      const a1 = Math.PI + ((i + 1) / segs) * Math.PI;
+      const am = (a0 + a1) / 2;
+      const chord = 2 * r * Math.sin(Math.PI / (2 * segs));
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(chord * 1.08, h, 1.5), t === 3 ? MAT.travertine : MAT.travertineDark);
+      seat.position.set(Math.cos(am) * r, 0.4 + h / 2, 5.2 + Math.sin(am) * r);
+      seat.rotation.y = -am + Math.PI / 2;
+      g.add(seat);
+    }
+  }
+  return g;
+}
+
+/** 18. Roman Basilica (colonnaded civic law court for GOV_COURTHOUSE). */
+function buildBasilica() {
+  const g = new THREE.Group();
+  g.name = 'roman-basilica';
+  addBox(g, 20.0, 0.8, 16.0, MAT.travertine, 0, 0, 0);
+  // Central clerestory nave & lower side aisles
+  addBox(g, 14.4, 8.4, 7.2, MAT.marble, 0, 0.8, 0);
+  addBox(g, 16.4, 4.8, 12.4, MAT.plaster, 0, 0.8, 0);
+  // Outer perimeter colonnade
+  for (const cx of [-7.4, -4.4, -1.5, 1.5, 4.4, 7.4]) {
+    addCyl(g, 0.28, 0.34, 4.6, MAT.marble, cx, 0.8, 6.6, 10);
+    addCyl(g, 0.28, 0.34, 4.6, MAT.marble, cx, 0.8, -6.6, 10);
+  }
+  // Semicircular magistrate apse on -X end
+  const apse = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 6.4, 14), MAT.marble);
+  apse.position.set(-7.4, 4.0, 0);
+  g.add(apse);
+  // Terracotta nave & aisle roofs
+  addBox(g, 17.2, 0.9, 13.4, MAT.terracottaDark, 0, 5.6, 0);
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-4.0, 0);
+  gableShape.lineTo(4.0, 0);
+  gableShape.lineTo(0, 2.4);
+  gableShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 15.2, bevelEnabled: false });
+  roofGeo.rotateY(Math.PI / 2);
+  roofGeo.translate(-7.6, 9.2, 0);
+  g.add(new THREE.Mesh(roofGeo, MAT.terracotta));
+  return g;
+}
+
+/** 19. Imperial Thermae (Roman Bathhouse complex for HEALTH_HOSPITAL). */
+function buildThermae() {
+  const g = new THREE.Group();
+  g.name = 'roman-thermae';
+  addBox(g, 24.0, 0.5, 22.0, MAT.travertineDark, 0, 0, 0);
+  // Central domed Caldarium hall
+  addBox(g, 10.6, 6.4, 10.6, MAT.travertine, 0, 0.5, -2.5);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(5.0, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), MAT.terracotta);
+  dome.position.set(0, 6.9, -2.5);
+  g.add(dome);
+  // Flanking bath wings
+  addBox(g, 6.2, 4.8, 12.6, MAT.plaster, -8.2, 0.5, -1.5);
+  addBox(g, 6.2, 4.8, 12.6, MAT.plaster, 8.2, 0.5, -1.5);
+  addBox(g, 6.8, 0.8, 13.2, MAT.terracottaDark, -8.2, 5.3, -1.5);
+  addBox(g, 6.8, 0.8, 13.2, MAT.terracottaDark, 8.2, 5.3, -1.5);
+  // Front open-air Natatio thermal swimming pool & colonnade
+  addBox(g, 12.4, 0.55, 6.2, MAT.marble, 0, 0.5, 6.2);
+  addBox(g, 10.8, 0.14, 4.8, MAT.water, 0, 0.96, 6.2);
+  for (const cx of [-4.8, -1.6, 1.6, 4.8]) {
+    addCyl(g, 0.28, 0.34, 5.0, MAT.marble, cx, 0.5, 2.8, 10);
+  }
+  addCypress(g, -9.2, 0.5, 7.6, 1.1);
+  addCypress(g, 9.2, 0.5, 7.6, 1.1);
+  return g;
+}
+
 async function exportGlb(group, filename) {
   const exporter = new GLTFExporter();
   const buf = await exporter.parseAsync(group, { binary: true });
@@ -629,6 +836,14 @@ async function main() {
   await exportGlb(buildPatricianCarriage(), 'patrician-carriage.glb');
   await exportGlb(buildTrireme(), 'trireme.glb');
   await exportGlb(buildCorbita(), 'corbita.glb');
+  await exportGlb(buildVigilesWagon(), 'vigiles-wagon.glb');
+  await exportGlb(buildPraetorianChariot(), 'praetorian-chariot.glb');
+  await exportGlb(buildMedicusCart(), 'medicus-cart.glb');
+  await exportGlb(buildCloacaCart(), 'cloaca-cart.glb');
+  await exportGlb(buildTriumphalArch(), 'triumphal-arch.glb');
+  await exportGlb(buildRomanTheater(), 'roman-theater.glb');
+  await exportGlb(buildBasilica(), 'basilica.glb');
+  await exportGlb(buildThermae(), 'thermae.glb');
 }
 
 main().catch(err => {

@@ -283,6 +283,7 @@ export class DLCManager {
         registerDLCVehicleModel(fullVehicleId, url, {
           lengthMeters: v.lengthMeters,
           speedFactor: v.speedFactor,
+          serviceRole: v.serviceRole,
           cultureId: fullCultureId,
         });
         vehicleIds.push(fullVehicleId);

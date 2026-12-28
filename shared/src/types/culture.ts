@@ -100,6 +100,8 @@ export interface CultureVehicleSpec {
   lengthMeters?: number;
   /** Speed multiplier relative to modern road cars (e.g. 0.55 for horse carts, default 0.7). */
   speedFactor?: number;
+  /** When set, replaces this emergency/service fleet vehicle instead of spawning as ambient traffic. */
+  serviceRole?: 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
 }
 
 export interface CultureBoatSpec {
