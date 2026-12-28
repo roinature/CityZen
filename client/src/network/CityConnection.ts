@@ -42,7 +42,7 @@ export interface GameCallbacks {
 export interface CityConnection {
   fetchWorldState(): Promise<boolean>;
   listCities(): Promise<CityListItem[]>;
-  claimPlot(siteId: string, cityName: string, playerName: string, playerId?: string): Promise<void>;
+  claimPlot(siteId: string, cityName: string, playerName: string, playerId?: string, culture?: import('@cityzen/shared').CultureConfig): Promise<void>;
   joinCity(cityId: string, playerName: string, playerId?: string): Promise<void>;
   /**
    * Optional (P2P mode): found a town on the tile across `direction` from a town
@@ -81,7 +81,7 @@ export interface CityConnection {
   /** Has Auto maintain run by itself in the player's towns, each with its own settings, or stops it with null. */
   setAutoMaintenance(settings: import('@cityzen/shared').AutoMaintenanceSchedule | null): void;
   /** Optional (P2P mode): moves the player's own towns to an era, which the simulation and all automatic building go by. */
-  setCulture?(culture: import('@cityzen/shared').CultureConfig): void;
+  setCulture?(culture: import('@cityzen/shared').CultureConfig, cityId?: string): void;
   /** Optional (P2P mode): holds the player's own towns still (no ticks, building or upkeep), or lets them go on. */
   setSimulationSuspended?(suspended: boolean): void;
   setTaxRate(taxRate: number, playerId?: string): Promise<void>;

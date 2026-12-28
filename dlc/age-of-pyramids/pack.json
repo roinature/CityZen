@@ -27,8 +27,20 @@
         "Buto"
       ],
       "citizenColors": {
-        "tops": ["#f2ebd9", "#eae0c8", "#d9b048", "#2d9ca8", "#1e4e79", "#c88652"],
-        "bottoms": ["#ede4cf", "#dfd2b4", "#c7b189", "#9e7c52"]
+        "tops": [
+          "#f2ebd9",
+          "#eae0c8",
+          "#d9b048",
+          "#2d9ca8",
+          "#1e4e79",
+          "#c88652"
+        ],
+        "bottoms": [
+          "#ede4cf",
+          "#dfd2b4",
+          "#c7b189",
+          "#9e7c52"
+        ]
       },
       "baseStyle": "mediterranean",
       "palette": {
@@ -40,15 +52,49 @@
         "lawn": "#688e46",
         "paint": "#e3d1a7",
         "centreLine": "#cbb483",
-        "downtown": ["#e5d2a7", "#d9c08f", "#ceb27c"],
-        "apartments": ["#e6d4ae", "#d4b483", "#c8a372", "#eee4ce"],
-        "shops": ["#d9b986", "#cca36e", "#e4cfa4"],
-        "houses": ["#ead9b5", "#d9be8e", "#cca878", "#f0e6cf"],
-        "industry": ["#ba986c", "#aa885e", "#c6a77c"],
+        "downtown": [
+          "#e5d2a7",
+          "#d9c08f",
+          "#ceb27c"
+        ],
+        "apartments": [
+          "#e6d4ae",
+          "#d4b483",
+          "#c8a372",
+          "#eee4ce"
+        ],
+        "shops": [
+          "#d9b986",
+          "#cca36e",
+          "#e4cfa4"
+        ],
+        "houses": [
+          "#ead9b5",
+          "#d9be8e",
+          "#cca878",
+          "#f0e6cf"
+        ],
+        "industry": [
+          "#ba986c",
+          "#aa885e",
+          "#c6a77c"
+        ],
         "flatRoof": "#d6be8f",
-        "houseRoofs": ["#d6be8f", "#c9ae7d", "#dfc89d", "#bfa272"],
-        "leaves": ["#4f7d3a", "#5f8c44", "#406b2e"],
-        "pines": ["#3b632d", "#315426"]
+        "houseRoofs": [
+          "#d6be8f",
+          "#c9ae7d",
+          "#dfc89d",
+          "#bfa272"
+        ],
+        "leaves": [
+          "#4f7d3a",
+          "#5f8c44",
+          "#406b2e"
+        ],
+        "pines": [
+          "#3b632d",
+          "#315426"
+        ]
       },
       "rules": {
         "requiresPower": false,
@@ -56,14 +102,16 @@
         "requiresSewage": false,
         "aqueducts": true,
         "waterWheels": true,
-        "streetFurniture": "roman",
+        "streetFurniture": "none",
         "maxBuildingHeight": 1.25,
         "pitchedRoofs": false,
         "roadVehicles": true,
         "boats": true,
         "railTraffic": false,
         "airTraffic": false,
-        "billboards": false
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false
       },
       "disabledBuildings": [
         "road_highway",
@@ -204,7 +252,10 @@
           "name": "Mudbrick Courtyard House",
           "description": "Sun-baked mudbrick home with shaded roof pergola and date palms.",
           "file": "models/mudbrick-house.glb",
-          "footprint": { "w": 3, "d": 3 },
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
           "kind": "residential"
         },
         {
@@ -212,7 +263,10 @@
           "name": "Scribe's Limestone Estate",
           "description": "Whitewashed walled estate with lotus columns and a reflecting pool.",
           "file": "models/scribe-estate.glb",
-          "footprint": { "w": 3, "d": 3 },
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
           "kind": "residential"
         },
         {
@@ -220,7 +274,10 @@
           "name": "Nomarch's Villa",
           "description": "Grand noble Egyptian residence with lapis frieze and palm gardens.",
           "file": "models/nomarch-villa.glb",
-          "footprint": { "w": 4, "d": 4 },
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
           "kind": "residential"
         },
         {
@@ -343,7 +400,7 @@
           "name": "Pyramid Limestone Wagon",
           "description": "Heavy timber wagon hauling a carved golden limestone pyramid block.",
           "file": "models/stone-sledge.glb",
-          "lengthMeters": 5.0,
+          "lengthMeters": 5,
           "speedFactor": 0.44
         },
         {
@@ -389,16 +446,55 @@
           "name": "Royal Solar Barque",
           "description": "Gilded lotus-prow cedar barge with a shaded pavilion and square linen sail.",
           "file": "models/solar-barque.glb",
-          "roles": ["ferry", "yacht", "superyacht"]
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht"
+          ]
         },
         {
           "id": "papyrus-felucca",
           "name": "Nile Limestone & Reed Freighter",
           "description": "Curved reed-and-timber barge hauling pyramid limestone blocks along the Nile.",
           "file": "models/papyrus-felucca.glb",
-          "roles": ["cargo", "sailboat", "fishing"]
+          "roles": [
+            "cargo",
+            "sailboat",
+            "fishing"
+          ]
         }
-      ]
+      ],
+      "streetNames": {
+        "roots": [
+          "Ra",
+          "Horus",
+          "Isis",
+          "Osiris",
+          "Anubis",
+          "Amun",
+          "Ptah",
+          "Thoth",
+          "Hathor",
+          "Sobek",
+          "Khufu",
+          "Imhotep",
+          "Memphis",
+          "Saqqara",
+          "Nile",
+          "Lotus"
+        ],
+        "xPrefixes": [
+          "Causeway of",
+          "Way of",
+          "Path of"
+        ],
+        "zPrefixes": [
+          "Avenue of",
+          "Processional of",
+          "Walk of"
+        ],
+        "separator": " "
+      }
     }
   ]
 }

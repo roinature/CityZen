@@ -147,7 +147,7 @@ describe('Year & Culture DLC support', () => {
       files: ['pack.json', 'models/insula.glb', '__dlc_info.html'],
     });
 
-    const fullCultureId = `${cart.id}:ancient-rome`;
+    const fullCultureId = 'ancient-rome';
     const registered = getCulture(fullCultureId);
     assert.ok(registered, 'culture should be registered on mount');
     assert.equal(registered.startYear, 117);
@@ -311,7 +311,7 @@ describe('Year & Culture DLC support', () => {
         ...rome.boats.map((b: { file: string }) => b.file),
       ],
     });
-    const fullCultureId = 'dev-roman-times:imperial-rome';
+    const fullCultureId = 'imperial-rome';
 
     setActiveCulture(DEFAULT_CULTURE_ID);
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM), undefined);
@@ -379,7 +379,7 @@ describe('Year & Culture DLC support', () => {
         ...egypt.boats.map((b: { file: string }) => b.file),
       ],
     });
-    const fullId = 'dev-age-of-pyramids:age-of-pyramids';
+    const fullId = 'age-of-pyramids';
     setActiveCulture(fullId);
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK)?.id, `${fullId}:great-pyramid`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM)?.id, `${fullId}:step-pyramid`);
@@ -430,7 +430,7 @@ describe('Year & Culture DLC support', () => {
         ...ww2.boats.map((b: { file: string }) => b.file),
       ],
     });
-    const fullId = 'dev-ww2-times:ww2-times';
+    const fullId = 'ww2-times';
     setActiveCulture(fullId);
     assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_CITY_HALL)?.id, `${fullId}:war-cabinet-hall`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_PARLIAMENT)?.id, `${fullId}:allied-war-room`);

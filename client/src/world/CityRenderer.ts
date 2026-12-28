@@ -36,7 +36,7 @@ import { TunnelStructures } from './TunnelStructures.js';
 import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
 import type { Massing } from './CityBuildings.js';
-import { getActiveCulture } from '../cart/cultureRegistry.js';
+import { resolveTownCulture } from '../cart/cultureRegistry.js';
 import { getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
@@ -87,6 +87,8 @@ export class CityRenderer {
   private roadSurface = new RoadSurface();
   /** Building types whose lots are bare while their model is fetched. */
   private modelsLoading = new Set<BuildingType>();
+  private townCultureId: string | undefined;
+  private townEraRules: import('@cityzen/shared').CultureEraRules | undefined;
   readonly airTraffic = new AirTraffic((x, z, radius) => this.topNear(x, z, radius));
   private rotors: THREE.Object3D[] = [];
   private models = new Map<string, { group: THREE.Group; variant: string; type: BuildingType }>();
@@ -516,7 +518,7 @@ export class CityRenderer {
   }
 
   private refreshOperatingCity(state: CityState): void {
-    const activeRules = getActiveCulture().rules;
+    const activeRules = this.state?.eraRules ?? resolveTownCulture(this.state?.cultureId).rules;
     const withRules = activeRules && state.eraRules !== activeRules
       ? { ...state, eraRules: activeRules }
       : state;
@@ -819,8 +821,13 @@ export class CityRenderer {
         if (!busStops.has(cell)) busStops.set(cell, call ? (call.heading + 1) & 3 : -1);
       });
     }
-    const activeRules = getActiveCulture().rules;
-    const commonPrefix = `${state.grid.length}:${activeRules?.streetFurniture ?? 'modern'}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
+    const townCulture = resolveTownCulture(state.cultureId);
+    const activeRules = state.eraRules ?? townCulture.rules;
+    this.townCultureId = townCulture.id;
+    this.townEraRules = activeRules;
+    this.furniture.setCitizenColors(townCulture.citizenColors);
+    const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');
+    const commonPrefix = `${state.grid.length}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     let layoutKey = `${state.grid.length}`;
     let furnitureKey = commonPrefix;
     let key = commonPrefix;
@@ -852,7 +859,7 @@ export class CityRenderer {
         if (surfaceChanged) {
           this.surfaceKey = key;
           this.clearSurface();
-          this.surface = this.roadSurface.build(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater });
+          this.surface = this.roadSurface.build(state.buildings, roads, state.grid.length, { style, crossings: look.crossings, isWater, eraRules: activeRules });
           this.scene.add(this.surface);
         }
         if (layoutChanged) {
@@ -863,7 +870,7 @@ export class CityRenderer {
         }
         if (furnitureChanged) {
           this.furnitureKey = furnitureKey;
-          this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops);
+          this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops, activeRules);
           this.obstacles = null;
         }
         if ((surfaceChanged || furnitureChanged) && this.surface) {
@@ -889,6 +896,7 @@ export class CityRenderer {
     this.buildings.rebuild(state.buildings, roads, {
       style, skyline: look.skyline, featuredApartment: true, ground: this.ground, grid: state.grid, cropSeason: this.cropSeason,
       constructionCells,
+      eraRules: activeRules,
       modelFront: building => serviceFront(building, state.grid, roads),
     });
     this.syncModels(state.buildings, style, state.grid, roads);
@@ -980,9 +988,9 @@ export class CityRenderer {
         : 'S';
       const foundationInset = civicBay ? this.buildings.getFoundationInset(buildingFootprint(building)) : undefined;
       const superyachtAccess = grid && hasMarinaSuperyachtAccess(grid, building);
-      const eraRules = getActiveCulture().rules;
+      const eraRules = this.townEraRules;
       const waterVariant = `${Number(Boolean(eraRules?.aqueducts))}${Number(Boolean(eraRules?.waterWheels))}`;
-      const dlcOverrideId = getActiveDLCBuildingModel(building.type)?.id ?? '';
+      const dlcOverrideId = getActiveDLCBuildingModel(building.type, this.townCultureId)?.id ?? '';
       const variant = `${isBuildingModelReady(building.type) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}:${dlcOverrideId}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
@@ -994,7 +1002,7 @@ export class CityRenderer {
 
       let model: THREE.Group;
       if (custom) {
-        model = createServiceModel(building, style, grid, roads);
+        model = createServiceModel(building, style, grid, roads, eraRules, this.townCultureId);
       } else {
         const { w, d } = getEffectiveSize(building.type, building.orientation);
         model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation, false, foundationInset);
@@ -1016,7 +1024,7 @@ export class CityRenderer {
 
   /** Planes fly from every finished airport unless disabled by the active era. */
   private syncAirTraffic(): void {
-    if (getActiveCulture().rules?.airTraffic === false) {
+    if (this.townEraRules?.airTraffic === false) {
       this.airTraffic.sync([]);
       return;
     }

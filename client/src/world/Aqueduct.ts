@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getActiveCulture, getCulture } from '../cart/cultureRegistry.js';
+import { getActiveCulture, resolveTownCulture } from '../cart/cultureRegistry.js';
 
 /**
  * Roman aqueducts, put together tile by tile from a kit: a pier for every tile,
@@ -62,7 +62,7 @@ const kits = new Map<string, AqueductKit>();
 const pending = new Map<string, Promise<AqueductKit | null>>();
 
 function modelUrl(cultureId?: string): string | undefined {
-  return ((cultureId ? getCulture(cultureId) : undefined) ?? getActiveCulture()).aqueductModelUrl;
+  return (cultureId ? resolveTownCulture(cultureId) : getActiveCulture()).aqueductModelUrl;
 }
 
 /** The kit of a culture (by default the active one), once loaded. */

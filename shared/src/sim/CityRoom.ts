@@ -18,6 +18,7 @@ import { getAdjacentZone, summarizeZoning } from '../logic/zoning.js';
 import { quoteFarmParcel } from '../logic/agriculture.js';
 import { calculateLaborStats } from '../logic/labor.js';
 import { planZoneStreets } from '../logic/zoneStreets.js';
+import { isBuildingAllowedInEra } from '../types/culture.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
 import {
   getBuildingTotalInvestedCost,
@@ -610,6 +611,9 @@ export class CityRoom {
   placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
+    if (!isBuildingAllowedInEra(type, this.state)) {
+      return { success: false, buildings: [], error: 'Not available in this era' };
+    }
     if (type === BuildingType.ZONE_AGRICULTURE) {
       const quote = quoteFarmParcel(this.state, positions, farmUse, this.unlimitedMoney);
       if (!quote.valid) return { success: false, buildings: [], error: quote.reason };
@@ -694,6 +698,7 @@ export class CityRoom {
     const result = canPlaceBuilding(
       this.state.grid, position, type, this.state.resources,
       this.unlimitedMoney, this.state.buildings, density, effOrientation,
+      undefined, this.state,
     );
     if (!result.valid) {
       return { success: false, error: result.reason };

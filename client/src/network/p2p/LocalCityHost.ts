@@ -312,11 +312,27 @@ export class LocalCityHost {
     );
   }
 
-  /** Moves every owned town to an era, and those founded or imported from now on. */
-  setCulture(culture: CultureConfig): void {
+  /**
+   * Sets the default era for newly founded towns, and when `cityId` is provided moves
+   * that specific owned town to the era without affecting other towns.
+   */
+  setCulture(culture: CultureConfig, cityId?: string): void {
     this.culture = culture;
-    for (const room of this.rooms.values()) applyCultureToCity(room.state, culture);
-    this.markDirty();
+    if (cityId) {
+      const room = this.rooms.get(cityId);
+      if (room) {
+        applyCultureToCity(room.state, culture);
+        if ((culture.streetNames || culture.streetTheme) && !room.state.streetNaming) {
+          room.state.streetNaming = {
+            theme: culture.streetTheme ?? 'heritage',
+            seed: 1,
+            names: {},
+            ...(culture.streetNames ? { custom: culture.streetNames } : {}),
+          };
+        }
+        this.markDirty();
+      }
+    }
   }
 
   start(): void {
@@ -643,7 +659,7 @@ export class LocalCityHost {
   }
 
   /** Claim a new Earth site locally and make this device its authoritative owner. */
-  claimSite(siteId: string, cityName: string, playerId: string, playerName: string): CommandResult {
+  claimSite(siteId: string, cityName: string, playerId: string, playerName: string, culture?: CultureConfig): CommandResult {
     const site = getSite(siteId);
     if (!site) return { success: false, error: 'Choose an Earth site' };
 
@@ -728,7 +744,8 @@ export class LocalCityHost {
     const name = String(cityName || 'New Town').slice(0, 40);
     const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
     const cityId = newId();
-    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance, tracks });
+    const parentEra: CultureConfig | undefined = from.state.cultureId ? { id: from.state.cultureId, name: from.state.cultureId, startYear: from.state.startYear, rules: from.state.eraRules, disabledBuildings: from.state.disabledBuildings } : undefined;
+    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance, tracks }, parentEra);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
@@ -1182,6 +1199,7 @@ export class LocalCityHost {
     existing: CityState | undefined,
     siteId: string | undefined,
     start: NewTownStart = {},
+    explicitCulture?: CultureConfig,
   ): OwnedPeerCityRoom {
     const room = new OwnedPeerCityRoom(
       id,
@@ -1199,8 +1217,21 @@ export class LocalCityHost {
       () => this.markDirty(),
       start,
     );
-    if (!existing) room.state.clock = { ...this.world.clock };
-    if (this.culture) applyCultureToCity(room.state, this.culture);
+    if (!existing) {
+      room.state.clock = { ...this.world.clock };
+      const era = explicitCulture ?? this.culture;
+      if (era) {
+        applyCultureToCity(room.state, era);
+        if ((era.streetNames || era.streetTheme) && !room.state.streetNaming) {
+          room.state.streetNaming = {
+            theme: era.streetTheme ?? 'heritage',
+            seed: 1,
+            names: {},
+            ...(era.streetNames ? { custom: era.streetNames } : {}),
+          };
+        }
+      }
+    }
     return room;
   }
 

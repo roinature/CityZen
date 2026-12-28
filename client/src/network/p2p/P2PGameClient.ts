@@ -205,9 +205,9 @@ export class P2PGameClient implements CityConnection {
     this.host.setAutoMaintenance(settings);
   }
 
-  setCulture(culture: import('@cityzen/shared').CultureConfig): void {
+  setCulture(culture: import('@cityzen/shared').CultureConfig, cityId?: string): void {
     this.culture = culture;
-    this.host.setCulture(culture);
+    this.host.setCulture(culture, cityId);
   }
 
   setSimulationSuspended(suspended: boolean): void {
@@ -817,8 +817,8 @@ export class P2PGameClient implements CityConnection {
     });
   }
 
-  async claimPlot(siteId: string, cityName: string, playerName: string, playerId = this.playerId): Promise<void> {
-    const result = this.host.claimSite(siteId, cityName, playerId, playerName);
+  async claimPlot(siteId: string, cityName: string, playerName: string, playerId = this.playerId, culture?: import('@cityzen/shared').CultureConfig): Promise<void> {
+    const result = this.host.claimSite(siteId, cityName, playerId, playerName, culture);
     if (result.success && typeof result.cityId === 'string') {
       this.announceOwned(true);
       await this.joinCity(result.cityId, playerName, playerId);

@@ -1842,22 +1842,11 @@ export function createBoatMesh(
       dlcBoat.add(wake);
       return { group: dlcBoat, wake };
     }
-    // Lightweight Roman wooden galley fallback while the GLB streams in
+    // Neutral wooden hull stand-in while the DLC vessel GLB streams in
     const group = new THREE.Group();
     group.name = 'dlc-boat-fallback';
-    addHull(group, spec.length, spec.beam, Math.max(0.08, spec.beam * 0.4), 0x6b4426, 0x8f2424);
-    const mastH = Math.max(0.35, spec.length * 0.45);
-    const mast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.015, 0.02, mastH, 6),
-      new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.9 }),
-    );
-    mast.position.set(0, mastH / 2 + 0.05, 0);
-    const sail = new THREE.Mesh(
-      new THREE.BoxGeometry(0.025, mastH * 0.62, Math.max(0.24, spec.beam * 1.15)),
-      new THREE.MeshStandardMaterial({ color: 0xdfd3bc, roughness: 0.85 }),
-    );
-    sail.position.set(0.03, mastH * 0.58, 0);
-    group.add(mast, sail, wake);
+    addHull(group, spec.length, spec.beam, Math.max(0.08, spec.beam * 0.36), 0x6b4c32, 0x4b3320);
+    group.add(wake);
     return { group, wake };
   }
   const imported = variant ? createVesselModel(variant, spec.length, spec.beam)

@@ -30,11 +30,29 @@ export function registerDLCBuildingModel(
   notifyChanged();
 }
 
+function disposeSceneResources(root: THREE.Object3D): void {
+  root.traverse(child => {
+    if (child instanceof THREE.Mesh) {
+      child.geometry?.dispose();
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) m?.dispose();
+    }
+  });
+}
+
 export function unregisterDLCBuildingModel(id: string): void {
   const removed = specs.get(id);
   if (!removed) return;
   specs.delete(id);
-  pendingLoads.delete(removed.url);
+  const stillReferenced = [...specs.values()].some(s => s.url === removed.url);
+  if (!stillReferenced) {
+    pendingLoads.delete(removed.url);
+    const scene = loadedScenes.get(removed.url);
+    if (scene) {
+      disposeSceneResources(scene);
+      loadedScenes.delete(removed.url);
+    }
+  }
   notifyChanged();
 }
 

@@ -27,6 +27,46 @@ export interface CulturePalette {
   pines?: CultureColorValue[];
 }
 
+export type CultureStreetFurnitureStyle = 'modern' | 'roman' | 'lantern' | 'none';
+
+export interface CultureStreetFurnitureConfig {
+  style?: CultureStreetFurnitureStyle;
+  /** Optional pack-relative .glb/.gltf model for street lamps/lanterns. */
+  lampModel?: string;
+  /** Optional pack-relative .glb/.gltf model for street benches. */
+  benchModel?: string;
+  /** When true, omits modern street props (hydrants, bins, bus shelters, newsboxes, etc.). */
+  hideModernProps?: boolean;
+}
+
+export interface CultureStreetNamesConfig {
+  /** Word roots for generated street names (e.g. ["Sakura", "Nihon", ...]). */
+  roots: string[];
+  /** Prefixes placed before the root (e.g. ["Via", "Cardo"]). */
+  prefixes?: string[];
+  /** Optional X-axis (east-west) prefixes overriding prefixes. */
+  xPrefixes?: string[];
+  /** Optional Z-axis (north-south) prefixes overriding prefixes. */
+  zPrefixes?: string[];
+  /** Suffixes placed after the root (e.g. ["Road", "Lane"] or ["-dōri", "-chō"]). */
+  suffixes?: string[];
+  /** Optional X-axis (east-west) suffixes overriding suffixes. */
+  xSuffixes?: string[];
+  /** Optional Z-axis (north-south) suffixes overriding suffixes. */
+  zSuffixes?: string[];
+  /** Separator between parts (defaults to " "; use "" when suffixes include a hyphen like "-dōri"). */
+  separator?: string;
+}
+
+export interface CultureWaterworksModels {
+  /** Optional pack-relative .glb/.gltf model replacing WATER_PUMP_STATION. */
+  pump?: string;
+  /** Optional pack-relative .glb/.gltf model replacing WATER_TOWER. */
+  tower?: string;
+  /** Optional pack-relative .glb/.gltf model replacing WATER_TREATMENT. */
+  treatment?: string;
+}
+
 export interface CultureEraRules {
   /** Whether zones require electrical power (default true). */
   requiresPower?: boolean;
@@ -48,8 +88,12 @@ export interface CultureEraRules {
   aqueducts?: boolean;
   /** Whether water pump stations render as animated timber & stone water wheels (default false). */
   waterWheels?: boolean;
-  /** Street furniture style: "modern" (default) or "roman" (bronze braziers, stone benches, no modern hydrants/bins). */
-  streetFurniture?: 'modern' | 'roman';
+  /** Whether roads display modern painted lane markings & crosswalks (defaults to true for modern streetFurniture, false for historical styles). */
+  roadMarkings?: boolean;
+  /** Whether intersections display modern traffic signals (defaults to true for modern streetFurniture, false for historical styles). */
+  trafficSignals?: boolean;
+  /** Street furniture style ("modern", "roman", "lantern", "none") or detailed config with optional custom lamp/bench GLBs. */
+  streetFurniture?: CultureStreetFurnitureStyle | CultureStreetFurnitureConfig;
   /** Optional maximum height (in cell units) for procedural towers & shops (e.g. 1.45 for Roman Lex Julia cap). */
   maxBuildingHeight?: number;
   /** When true, procedural commercial & tower blocks receive pitched roofs from style.houseRoofs instead of flat roofs. */
@@ -108,6 +152,8 @@ export interface CultureVehicleSpec {
   speedFactor?: number;
   /** When set, replaces this emergency/service fleet vehicle instead of spawning as ambient traffic. */
   serviceRole?: 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
+  /** Whether this DLC vehicle has working headlights/taillights at night (defaults to false for historical carts/chariots; set true for motorized vehicles). */
+  hasLights?: boolean;
 }
 
 export interface CultureBoatSpec {
@@ -203,8 +249,16 @@ export interface CultureConfig {
   billboardAds?: BillboardAdEntry[];
   /** Runtime metadata: the DLC cart id that provided this culture, if any. */
   dlcId?: string;
+  /** Optional pack-defined street naming lists & pattern (overrides built-in street themes). */
+  streetNames?: CultureStreetNamesConfig;
+  /** Optional pack-relative GLB models for era waterworks (pump, tower, treatment). */
+  waterworksModels?: CultureWaterworksModels;
   /** Runtime metadata: where `aqueductModel` is served, while its cart is mounted. */
   aqueductModelUrl?: string;
+  /** Runtime metadata: where `rules.streetFurniture.lampModel` is served, while its cart is mounted. */
+  lampModelUrl?: string;
+  /** Runtime metadata: where `rules.streetFurniture.benchModel` is served, while its cart is mounted. */
+  benchModelUrl?: string;
   /** Runtime metadata: registered CityStyle id for this culture. */
   styleId?: string;
 }
@@ -269,4 +323,144 @@ export function applyCultureToCity(city: CityEra, culture: CultureConfig): void 
 /** Whether a town's era has this building. */
 export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'disabledBuildings'> | null): boolean {
   return !era?.disabledBuildings?.includes(type);
+}
+
+/**
+ * Normalizes a culture ID to its canonical form by stripping legacy mount prefixes
+ * (e.g. "dev-roman-times:imperial-rome" or "cityzen-culture-imperial-rome:imperial-rome" -> "imperial-rome").
+ */
+export function normalizeCultureId(id?: string | null): string {
+  if (!id || typeof id !== 'string') return DEFAULT_CULTURE_ID;
+  const trimmed = id.trim();
+  if (!trimmed) return DEFAULT_CULTURE_ID;
+  const colonIdx = trimmed.lastIndexOf(':');
+  if (colonIdx >= 0 && colonIdx < trimmed.length - 1) {
+    return trimmed.slice(colonIdx + 1);
+  }
+  return trimmed;
+}
+
+/** Resolves neutral street furniture configuration from era rules (backwards-compatible with 'roman'). */
+export function resolveStreetFurniture(rules?: CultureEraRules | null): {
+  style: CultureStreetFurnitureStyle;
+  hideModernProps: boolean;
+  lampModel?: string;
+  benchModel?: string;
+} {
+  const sf = rules?.streetFurniture;
+  if (!sf) return { style: 'modern', hideModernProps: false };
+  if (typeof sf === 'string') {
+    return {
+      style: sf,
+      hideModernProps: sf !== 'modern',
+    };
+  }
+  const style: CultureStreetFurnitureStyle = sf.style ?? 'modern';
+  return {
+    style,
+    hideModernProps: sf.hideModernProps ?? style !== 'modern',
+    lampModel: sf.lampModel,
+    benchModel: sf.benchModel,
+  };
+}
+
+/** Whether roads in this era show modern painted lane markings, crosswalks, and turn arrows. */
+export function hasRoadMarkings(rules?: CultureEraRules | null): boolean {
+  if (rules?.roadMarkings !== undefined) return rules.roadMarkings;
+  return resolveStreetFurniture(rules).style === 'modern';
+}
+
+/** Whether intersections in this era show modern traffic light signals. */
+export function hasTrafficSignals(rules?: CultureEraRules | null): boolean {
+  if (rules?.trafficSignals !== undefined) return rules.trafficSignals;
+  return resolveStreetFurniture(rules).style === 'modern';
+}
+
+/**
+ * Validates a CultureConfig (from pack.json) for missing fields, unknown BuildingTypes,
+ * invalid numbers, and (when files are supplied) missing asset files.
+ */
+export function validateCultureConfig(
+  culture: Partial<CultureConfig> | null | undefined,
+  validBuildingTypes?: ReadonlySet<string>,
+  files?: readonly string[],
+): string[] {
+  const errors: string[] = [];
+  if (!culture || typeof culture !== 'object') {
+    return ['Culture entry must be an object'];
+  }
+  if (!culture.id || typeof culture.id !== 'string' || !culture.id.trim()) {
+    errors.push('Culture is missing a non-empty string "id"');
+  }
+  if (!culture.name || typeof culture.name !== 'string' || !culture.name.trim()) {
+    errors.push(`Culture "${culture.id ?? '?'}" is missing a non-empty string "name"`);
+  }
+  const tag = culture.id || '?';
+  if (culture.startYear !== undefined && (typeof culture.startYear !== 'number' || !Number.isFinite(culture.startYear))) {
+    errors.push(`Culture "${tag}": startYear must be a finite number`);
+  }
+  if (culture.rules?.maxBuildingHeight !== undefined && (typeof culture.rules.maxBuildingHeight !== 'number' || !Number.isFinite(culture.rules.maxBuildingHeight) || culture.rules.maxBuildingHeight <= 0)) {
+    errors.push(`Culture "${tag}": rules.maxBuildingHeight must be a positive number`);
+  }
+
+  const fileSet = files ? new Set(files.map(f => f.replace(/^\/+/, ''))) : null;
+  const checkFile = (rel: string | undefined, context: string) => {
+    if (!rel) return;
+    if (fileSet && !fileSet.has(rel.replace(/^\/+/, ''))) {
+      errors.push(`Culture "${tag}": ${context} references missing file "${rel}"`);
+    }
+  };
+  const checkBuildingType = (bt: string | undefined, context: string) => {
+    if (!bt || !validBuildingTypes) return;
+    if (!validBuildingTypes.has(bt)) {
+      errors.push(`Culture "${tag}": ${context} references unknown BuildingType "${bt}"`);
+    }
+  };
+
+  for (const b of culture.buildings ?? []) {
+    if (!b.id || !b.file) errors.push(`Culture "${tag}": building entry missing id or file`);
+    if (b.kind === 'building') {
+      if (!b.buildingType) errors.push(`Culture "${tag}": building "${b.id}" with kind="building" is missing buildingType`);
+      else checkBuildingType(b.buildingType, `building "${b.id}"`);
+    }
+    checkFile(b.file, `building "${b.id}"`);
+  }
+  for (const v of culture.vehicles ?? []) {
+    if (!v.id || !v.file) errors.push(`Culture "${tag}": vehicle entry missing id or file`);
+    checkFile(v.file, `vehicle "${v.id}"`);
+  }
+  for (const b of culture.boats ?? []) {
+    if (!b.id || !b.file) errors.push(`Culture "${tag}": boat entry missing id or file`);
+    checkFile(b.file, `boat "${b.id}"`);
+  }
+  for (const ad of culture.billboardAds ?? []) {
+    const file = typeof ad === 'string' ? ad : ad?.file;
+    checkFile(file, 'billboardAd');
+  }
+  checkFile(culture.aqueductModel, 'aqueductModel');
+  const sf = resolveStreetFurniture(culture.rules);
+  checkFile(sf.lampModel, 'rules.streetFurniture.lampModel');
+  checkFile(sf.benchModel, 'rules.streetFurniture.benchModel');
+  checkFile(culture.waterworksModels?.pump, 'waterworksModels.pump');
+  checkFile(culture.waterworksModels?.tower, 'waterworksModels.tower');
+  checkFile(culture.waterworksModels?.treatment, 'waterworksModels.treatment');
+
+  for (const dt of culture.disabledBuildings ?? []) {
+    checkBuildingType(dt, 'disabledBuildings');
+  }
+  for (const [bt, ov] of Object.entries(culture.buildingOverrides ?? {})) {
+    checkBuildingType(bt, 'buildingOverrides');
+    if (ov?.icon && ov.icon.endsWith('.svg')) {
+      checkFile(ov.icon, `buildingOverrides["${bt}"].icon`);
+    }
+  }
+  for (const [cat, group] of Object.entries(culture.toolbar?.categories ?? {})) {
+    if (group?.icon && group.icon.endsWith('.svg')) checkFile(group.icon, `toolbar.categories["${cat}"].icon`);
+    for (const bt of group?.types ?? []) checkBuildingType(bt, `toolbar.categories["${cat}"]`);
+  }
+  for (const group of culture.toolbar?.services ?? []) {
+    if (group.icon && group.icon.endsWith('.svg')) checkFile(group.icon, `toolbar.services["${group.id}"].icon`);
+    for (const bt of group.types ?? []) checkBuildingType(bt, `toolbar.services["${group.id}"]`);
+  }
+  return errors;
 }
