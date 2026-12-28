@@ -5,6 +5,12 @@ import {
   type ResolvedCultureEnvironmentConfig,
 } from '@cityzen/shared';
 
+/** Seconds for the surface <-> underwater cross-fade. */
+const FADE_SECONDS = 1.2;
+
+/** Shared 0..1 fade of the underwater atmosphere, so switching between surface and underwater towns cross-fades. */
+const sharedFade = { value: 1 };
+
 export interface UnderwaterUpdateOptions {
   /** Optional 0..1 night factor (0 = midday, 1 = midnight). Derived from timeOfDay if omitted. */
   night?: number;
@@ -26,6 +32,7 @@ const CEILING_VERTEX = /* glsl */ `
 `;
 
 const CEILING_FRAGMENT = /* glsl */ `
+  uniform float uFade;
   uniform float uTime;
   uniform float uNight;
   uniform vec3 uWaterColor;
@@ -74,7 +81,7 @@ const CEILING_FRAGMENT = /* glsl */ `
     col = mix(uWaterColor, col, horizonFade);
 
     float alpha = clamp((0.55 + snell * 0.28 + c * 0.18) * horizonFade, 0.0, 0.92);
-    gl_FragColor = vec4(col, alpha);
+    gl_FragColor = vec4(col, alpha * uFade);
   }
 `;
 
@@ -92,6 +99,7 @@ const SHAFT_VERTEX = /* glsl */ `
 `;
 
 const SHAFT_FRAGMENT = /* glsl */ `
+  uniform float uFade;
   uniform float uTime;
   uniform float uNight;
   uniform float uPhase;
@@ -106,7 +114,7 @@ const SHAFT_FRAGMENT = /* glsl */ `
     float strength = mix(0.11, 0.025, uNight) * edge * vertical * shimmer;
     vec3 dayCol = vec3(0.32, 0.88, 0.98);
     vec3 nightCol = vec3(0.10, 0.48, 0.62);
-    gl_FragColor = vec4(mix(dayCol, nightCol, uNight), strength);
+    gl_FragColor = vec4(mix(dayCol, nightCol, uNight), strength * uFade);
   }
 `;
 
@@ -128,6 +136,7 @@ const PLANKTON_VERTEX = /* glsl */ `
 `;
 
 const PLANKTON_FRAGMENT = /* glsl */ `
+  uniform float uFade;
   uniform float uNight;
   varying float vTwinkle;
   void main() {
@@ -139,7 +148,7 @@ const PLANKTON_FRAGMENT = /* glsl */ `
     vec3 nightCol = vec3(0.18, 0.96, 0.85);
     vec3 col = mix(dayCol, nightCol, uNight);
     float alpha = soft * vTwinkle * mix(0.45, 0.72, uNight);
-    gl_FragColor = vec4(col, alpha);
+    gl_FragColor = vec4(col, alpha * uFade);
   }
 `;
 
@@ -167,6 +176,7 @@ const FISH_VERTEX = /* glsl */ `
 `;
 
 const FISH_FRAGMENT = /* glsl */ `
+  uniform float uFade;
   uniform float uNight;
   uniform vec3 uFogColor;
   uniform float uFogDensity;
@@ -182,7 +192,7 @@ const FISH_FRAGMENT = /* glsl */ `
     float depth = gl_FragCoord.z / gl_FragCoord.w;
     float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * depth * depth);
     vec3 col = mix(lit, uFogColor, clamp(fogFactor, 0.0, 0.88));
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, uFade);
   }
 `;
 
@@ -209,6 +219,7 @@ const GLIDER_VERTEX = /* glsl */ `
 `;
 
 const GLIDER_FRAGMENT = /* glsl */ `
+  uniform float uFade;
   uniform vec3 uColor;
   uniform vec3 uBellyColor;
   uniform float uNight;
@@ -223,7 +234,7 @@ const GLIDER_FRAGMENT = /* glsl */ `
     vec3 lit = base * (0.4 + 0.7 * key) * mix(1.0, 0.58, uNight);
     float depth = gl_FragCoord.z / gl_FragCoord.w;
     float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * depth * depth);
-    gl_FragColor = vec4(mix(lit, uFogColor, clamp(fogFactor, 0.0, 0.9)), 1.0);
+    gl_FragColor = vec4(mix(lit, uFogColor, clamp(fogFactor, 0.0, 0.9)), uFade);
   }
 `;
 
@@ -357,6 +368,8 @@ export class UnderwaterEnvironment {
   private built = false;
   private active = false;
   private elapsed = 0;
+  /** 0 = fully surface, 1 = fully underwater; eased between the two when the town's environment changes. */
+  private blend = 0;
 
   // Saved scene state for clean deactivation
   private prevFog: THREE.Fog | THREE.FogExp2 | null = null;
@@ -370,6 +383,7 @@ export class UnderwaterEnvironment {
   private readonly nightDeep = new THREE.Color(0x02101b);
   private readonly workBg = new THREE.Color();
   private readonly workFog = new THREE.Color();
+  private readonly surfaceBg = new THREE.Color();
 
   // Ceiling
   private ceilingMesh: THREE.Mesh | null = null;
@@ -417,6 +431,7 @@ export class UnderwaterEnvironment {
       vertexShader: CEILING_VERTEX,
       fragmentShader: CEILING_FRAGMENT,
       uniforms: {
+        uFade: sharedFade,
         uTime: { value: 0 },
         uNight: { value: 0 },
         uWaterColor: { value: new THREE.Color(0x06263a) },
@@ -447,6 +462,7 @@ export class UnderwaterEnvironment {
         vertexShader: SHAFT_VERTEX,
         fragmentShader: SHAFT_FRAGMENT,
         uniforms: {
+        uFade: sharedFade,
           uTime: { value: 0 },
           uNight: { value: 0 },
           uPhase: { value: i * 1.13 },
@@ -489,6 +505,7 @@ export class UnderwaterEnvironment {
       vertexShader: PLANKTON_VERTEX,
       fragmentShader: PLANKTON_FRAGMENT,
       uniforms: {
+        uFade: sharedFade,
         uTime: { value: 0 },
         uNight: { value: 0 },
         uSize: { value: 2.2 },
@@ -536,12 +553,14 @@ export class UnderwaterEnvironment {
       vertexShader: FISH_VERTEX,
       fragmentShader: FISH_FRAGMENT,
       uniforms: {
+        uFade: sharedFade,
         uTime: { value: 0 },
         uNight: { value: 0 },
         uFogColor: { value: new THREE.Color(0x08354f) },
         uFogDensity: { value: 0.0045 },
       },
       side: THREE.DoubleSide,
+      transparent: true,
     });
     this.fishMesh = new THREE.InstancedMesh(fishGeom, this.fishMat, totalFish);
     this.fishMesh.frustumCulled = false;
@@ -561,6 +580,7 @@ export class UnderwaterEnvironment {
         vertexShader: GLIDER_VERTEX,
         fragmentShader: GLIDER_FRAGMENT,
         uniforms: {
+        uFade: sharedFade,
           uTime: { value: 0 },
           uPhase: { value: i * 1.7 },
           uFlapMode: { value: 1.0 },
@@ -571,6 +591,7 @@ export class UnderwaterEnvironment {
           uFogDensity: { value: 0.0045 },
         },
         side: THREE.DoubleSide,
+        transparent: true,
       });
       const mesh = new THREE.Mesh(mantaGeom, mat);
       const scale = 1.15 + (i % 2) * 0.35;
@@ -596,6 +617,7 @@ export class UnderwaterEnvironment {
         vertexShader: GLIDER_VERTEX,
         fragmentShader: GLIDER_FRAGMENT,
         uniforms: {
+        uFade: sharedFade,
           uTime: { value: 0 },
           uPhase: { value: i * 2.1 + 0.6 },
           uFlapMode: { value: 0.0 },
@@ -606,6 +628,7 @@ export class UnderwaterEnvironment {
           uFogDensity: { value: 0.0045 },
         },
         side: THREE.DoubleSide,
+        transparent: true,
       });
       const mesh = new THREE.Mesh(sharkGeom, mat);
       mesh.scale.setScalar(1.1 + i * 0.18);
@@ -680,13 +703,31 @@ export class UnderwaterEnvironment {
     opts?: UnderwaterUpdateOptions,
   ): void {
     const config: ResolvedCultureEnvironmentConfig = resolveCultureEnvironment(activeCulture);
-    if (config.mode !== 'underwater') {
-      if (this.active) this.deactivate();
-      return;
+    const wantUnderwater = config.mode === 'underwater';
+    const step = Math.max(0, Math.min(dt, 0.1));
+    if (!wantUnderwater) {
+      if (!this.active) return;
+      // Fade the deep-sea atmosphere back out to the surface sky and fog.
+      this.blend = Math.max(0, this.blend - step / FADE_SECONDS);
+      if (this.blend <= 0) {
+        sharedFade.value = 0;
+        this.deactivate();
+        return;
+      }
+    } else {
+      if (!this.active) {
+        this.activate();
+        this.blend = 0;
+      }
+      this.blend = Math.min(1, this.blend + step / FADE_SECONDS);
     }
-
-    if (!this.active) this.activate();
-    this.elapsed += Math.max(0, Math.min(dt, 0.1));
+    // Smoothstep so the cross-fade eases in and out.
+    const fade = this.blend * this.blend * (3 - 2 * this.blend);
+    sharedFade.value = fade;
+    // Lighting has just written this frame's surface background and fog; fade from those.
+    const surfaceBg = this.scene.background instanceof THREE.Color ? this.surfaceBg.copy(this.scene.background) : null;
+    const surfaceFog = this.scene.fog;
+    this.elapsed += step;
 
     // Derive 0..1 night factor (0 at noon, 1 at midnight)
     const night = opts?.night !== undefined
@@ -712,6 +753,19 @@ export class UnderwaterEnvironment {
       this.expFog.color.copy(this.workFog);
       this.expFog.density = config.fogDensity;
       this.scene.fog = this.expFog;
+      if (fade < 1) {
+        if (surfaceBg && this.scene.background instanceof THREE.Color) {
+          this.scene.background.copy(surfaceBg).lerp(this.workBg, fade);
+        }
+        if (surfaceFog && surfaceFog !== this.expFog) {
+          this.expFog.color.copy(surfaceFog.color).lerp(this.workFog, fade);
+          // Linear surface fog has no density; match its far plane roughly.
+          const surfaceDensity = surfaceFog instanceof THREE.FogExp2
+            ? surfaceFog.density
+            : 1.6 / Math.max(1, (surfaceFog as THREE.Fog).far ?? 400);
+          this.expFog.density = surfaceDensity + (config.fogDensity - surfaceDensity) * fade;
+        }
+      }
     }
 
     const ceilY = config.ceilingHeight;

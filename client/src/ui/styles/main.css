@@ -3233,6 +3233,28 @@ body:not(.in-city) .weather-control {
 .site-status-online { background: #1c3f59; color: #b5e0ff; border: 1px solid #4c9bd6; }
 .site-status-cached { background: #4b3d1e; color: #f6dc9c; border: 1px solid #c29b45; }
 .site-status-offline { background: #31383c; color: #b8c2c7; border: 1px solid #5c686e; }
+.site-era-badge {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  margin-right: 4px;
+  padding: 1px 7px 1px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  color: #e8edf0;
+  background: rgba(18, 26, 32, 0.55);
+  border: 1px solid var(--era-accent, #8a939c);
+}
+.site-era-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--era-accent, #8a939c);
+  box-shadow: 0 0 4px var(--era-accent, #8a939c);
+}
 
 .hud-readonly-pill {
   padding: 6px 10px;
@@ -8551,3 +8573,17 @@ body:not(.in-city) .back-to-street {
     width: 64px;
   }
 }
+
+.town-label-era {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--era-accent, #8a939c);
+  color: #f1f4f6;
+  background: rgba(12, 18, 24, 0.55);
+  white-space: nowrap;
+}
+.town-label-era[hidden] { display: none; }
