@@ -17,7 +17,9 @@ export interface DlcCatalogEntry {
   swatches: readonly string[];
   stats: readonly string[];
   highlights: readonly string[];
-  /** Emblem identifier rendered in the card hero art. */
+  /** Relative path under public/ to a generated preview illustration, when available. */
+  previewImage?: string;
+  /** Emblem identifier rendered as fallback when no previewImage is set. */
   emblem: 'ww2' | 'egypt' | 'rome' | 'custom';
 }
 
@@ -42,6 +44,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
       'Full 1940s road fleet: Willys Jeep, Sherman Tank, Half-Track, Double-Decker Bus, Black Cab & AFS Fire Engine',
       'Liberty Cargo Ships & Naval Patrol Corvettes with coal power, steam rail & wartime airfields',
     ],
+    previewImage: 'dlc-previews/ww2-times.jpg',
     emblem: 'ww2',
   },
   {
@@ -63,6 +66,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
       'Nile irrigation canals and Sakia water wheels replace modern power grids and sewers',
       'Royal Solar Barques, Papyrus Freighters, Pharaoh Chariots & Medjay Patrols',
     ],
+    previewImage: 'dlc-previews/age-of-pyramids.jpg',
     emblem: 'egypt',
   },
   {
@@ -83,6 +87,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
       'Above-ground stone aqueducts, water wheels, Cloaca Maxima drains & Lex Julia skyline rules',
       'Roman Triremes, Corbita merchant ships, Patrician Carriages & Praetorian Chariots',
     ],
+    previewImage: 'dlc-previews/imperial-rome.jpg',
     emblem: 'rome',
   },
 ];

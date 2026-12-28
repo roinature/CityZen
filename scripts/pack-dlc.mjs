@@ -16,8 +16,26 @@ registerHooks({
 
 const { exportCultureAsDLCCart } = await import('../client/src/cart/dlcCart.ts');
 
-/** Generates a simple 256x256 Roman crimson-and-gold striped cover PNG when no cover.png is provided. */
-function makeDefaultCoverPng(width = 256, height = 256) {
+function parseHexRgb(value, fallback) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
+  }
+  if (typeof value === 'string') {
+    const clean = value.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+      const n = parseInt(clean, 16);
+      return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Generates a 256x256 era-themed cover PNG when no cover.png is provided.
+ * Only eras with `rules.aqueducts` receive the Roman stone aqueduct cover;
+ * all other eras get a palette-matched city skyline emblem.
+ */
+function makeDefaultCoverPng(culture, width = 256, height = 256) {
   const crcTable = new Uint32Array(256);
   for (let i = 0; i < 256; i++) {
     let c = i;
@@ -38,7 +56,25 @@ function makeDefaultCoverPng(width = 256, height = 256) {
     return out;
   };
 
-  // Raw RGBA rows with filter byte 0: imperial porphyry crimson + travertine arch silhouette + aqueduct blue band
+  const useAqueductArt = Boolean(culture?.rules?.aqueducts);
+  const pal = culture?.palette ?? {};
+  const sky = parseHexRgb(pal.asphalt, [44, 58, 74]);
+  const frame = parseHexRgb(pal.houseRoofs?.[0] ?? pal.paint, [196, 164, 102]);
+  const inlay = parseHexRgb(pal.walk ?? pal.concrete, [218, 212, 198]);
+  const buildingA = parseHexRgb(pal.downtown?.[0] ?? pal.houses?.[0], [168, 148, 122]);
+  const buildingB = parseHexRgb(pal.apartments?.[0] ?? pal.houses?.[1], [134, 104, 88]);
+  const ground = parseHexRgb(pal.lawn ?? pal.dirt, [74, 104, 68]);
+  const accent = parseHexRgb(pal.paint ?? pal.houseRoofs?.[1], [228, 194, 110]);
+
+  // Stylized skyline towers [xStart, xEnd, topY, variant]
+  const towers = [
+    [28, 66, 146, 0],
+    [66, 106, 114, 1],
+    [106, 152, 92, 0],
+    [152, 192, 124, 1],
+    [192, 228, 142, 0],
+  ];
+
   const raw = Buffer.alloc(height * (1 + width * 4));
   for (let y = 0; y < height; y++) {
     const row = y * (1 + width * 4);
@@ -48,17 +84,50 @@ function makeDefaultCoverPng(width = 256, height = 256) {
       const border = x < 14 || x >= width - 14 || y < 14 || y >= height - 14;
       const innerBorder = x >= 18 && x < width - 18 && y >= 18 && y < height - 18
         && (x < 22 || x >= width - 22 || y < 22 || y >= height - 22);
-      const waterBand = y >= 122 && y <= 134 && x >= 26 && x < width - 26;
-      const deckBand = y >= 135 && y <= 156 && x >= 26 && x < width - 26;
-      const pier = y > 156 && y < height - 26 && (((x - 26) % 52) < 16) && x >= 26 && x < width - 26;
 
-      let r = 122, g = 34, b = 36; // Imperial crimson
-      if (border) { r = 201; g = 166; b = 102; } // Gold frame
-      else if (innerBorder) { r = 216; g = 205; b = 184; } // Travertine inlay
-      else if (waterBand) { r = 41; g = 168; b = 223; } // Aqueduct water
-      else if (deckBand || pier) { r = 216; g = 205; b = 184; } // Stone aqueduct
-      else if (y > 156 && y < height - 26 && x >= 26 && x < width - 26) {
-        r = 74; g = 24; b = 28; // Shaded arch void
+      let r, g, b;
+      if (useAqueductArt) {
+        const waterBand = y >= 122 && y <= 134 && x >= 26 && x < width - 26;
+        const deckBand = y >= 135 && y <= 156 && x >= 26 && x < width - 26;
+        const pier = y > 156 && y < height - 26 && (((x - 26) % 52) < 16) && x >= 26 && x < width - 26;
+        r = 122; g = 34; b = 36;
+        if (border) { r = 201; g = 166; b = 102; }
+        else if (innerBorder) { r = 216; g = 205; b = 184; }
+        else if (waterBand) { r = 41; g = 168; b = 223; }
+        else if (deckBand || pier) { r = 216; g = 205; b = 184; }
+        else if (y > 156 && y < height - 26 && x >= 26 && x < width - 26) {
+          r = 74; g = 24; b = 28;
+        }
+      } else {
+        // Sky gradient
+        const t = Math.min(1, Math.max(0, (y - 22) / 180));
+        r = Math.round(sky[0] * (0.65 + 0.35 * t));
+        g = Math.round(sky[1] * (0.65 + 0.35 * t));
+        b = Math.round(sky[2] * (0.65 + 0.35 * t));
+
+        if (border) {
+          [r, g, b] = frame;
+        } else if (innerBorder) {
+          [r, g, b] = inlay;
+        } else if (y >= height - 42 && x >= 22 && x < width - 22) {
+          [r, g, b] = ground;
+        } else if (x >= 22 && x < width - 22 && y >= 22 && y < height - 42) {
+          // Sun / emblem disc
+          const dx = x - 188;
+          const dy = y - 64;
+          if (dx * dx + dy * dy <= 18 * 18) {
+            [r, g, b] = accent;
+          }
+          // Era skyline silhouette
+          for (const [x0, x1, topY, variant] of towers) {
+            if (x >= x0 && x < x1 && y >= topY) {
+              const col = variant === 0 ? buildingA : buildingB;
+              const isWin = ((x - x0) % 10 >= 3 && (x - x0) % 10 <= 6) && ((y - topY) % 14 >= 4 && (y - topY) % 14 <= 9);
+              [r, g, b] = isWin ? inlay : col;
+              break;
+            }
+          }
+        }
       }
 
       raw[p] = r;
@@ -123,7 +192,7 @@ async function main() {
     await stat(coverPath);
     coverPng = new Uint8Array(await readFile(coverPath));
   } catch {
-    coverPng = makeDefaultCoverPng();
+    coverPng = makeDefaultCoverPng(culture);
   }
 
   const cart = await exportCultureAsDLCCart({

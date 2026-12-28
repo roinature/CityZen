@@ -100,7 +100,7 @@
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
-        "aqueducts": true,
+        "aqueducts": false,
         "waterWheels": true,
         "streetFurniture": "none",
         "maxBuildingHeight": 1.25,
@@ -166,7 +166,7 @@
         },
         "utility_water_pipe": {
           "label": "Nile Canal",
-          "description": "Elevated stone irrigation canal carrying fresh Nile water across the city."
+          "description": "Stone-lined irrigation channel carrying fresh Nile water across the city."
         },
         "water_tower": {
           "label": "Stone Cistern",

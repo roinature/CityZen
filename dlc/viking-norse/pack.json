@@ -137,6 +137,7 @@
         "railTraffic": false,
         "airTraffic": false,
         "billboards": false,
+        "aqueducts": false,
         "roadMarkings": false,
         "trafficSignals": false,
         "maxBuildingHeight": 3,

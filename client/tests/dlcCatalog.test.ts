@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { stat } from 'node:fs/promises';
 import { DEFAULT_CULTURE_ID, type CultureConfig } from '@cityzen/shared';
 import {
   OFFICIAL_DLC_CATALOG,
@@ -8,11 +9,16 @@ import {
 } from '../src/ui/dlcCatalogData.ts';
 
 describe('Era DLC catalog promotion data', () => {
-  it('promotes WW2 Times, Age of Pyramids, and Imperial Rome with WW2 featured', () => {
+  it('promotes WW2 Times, Age of Pyramids, and Imperial Rome with WW2 featured and preview art', async () => {
     const ids = OFFICIAL_DLC_CATALOG.map(e => e.id);
     assert.deepEqual(ids, ['ww2-times', 'age-of-pyramids', 'imperial-rome']);
     assert.equal(OFFICIAL_DLC_CATALOG[0].featured, true);
     assert.equal(OFFICIAL_DLC_CATALOG[0].badge, 'NEW');
+    for (const entry of OFFICIAL_DLC_CATALOG) {
+      assert.ok(entry.previewImage, `${entry.id} should define a previewImage`);
+      const info = await stat(new URL(`../public/${entry.previewImage}`, import.meta.url));
+      assert.ok(info.size > 10_000, `${entry.previewImage} should be a non-empty image`);
+    }
   });
 
   it('matches both bare and cart-prefixed culture IDs', () => {

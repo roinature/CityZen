@@ -6,7 +6,7 @@ A Year & Culture DLC cart for CityZen set in **2560 BC**.
 - **Historical Calendar, Currency & Naming**:
   - Starts in `2560 BC` (*Old Kingdom*), using `Db` (*Deben*).
   - Egyptian street names (`streetTheme: "egyptian"` — *Causeway of Ra*, *Avenue of Anubis*, *Way of Horus*, *Processional of Isis*) and 16 Old Kingdom city names (*Memphis*, *Giza*, *Saqqara*, *Heliopolis*, *Thebes*, *Abydos*, etc.).
-- **Nile-Powered Simulation**: `requiresPower: false`, `requiresSewage: false`, `requiresWater: true` — cities thrive on Nile irrigation canals (`aqueducts: true`) and water-lifting wheels (`waterWheels: true`) with no modern power grid or sewers.
+- **Nile-Powered Simulation**: `requiresPower: false`, `requiresSewage: false`, `requiresWater: true` — cities thrive on underground Nile irrigation channels and water-lifting wheels (`waterWheels: true`) with no modern power grid or sewers.
 - **24 Custom Egyptian 3D `.glb` Assets**:
   - **Residential (`exclusiveResidentialModels: true`)**: *Mudbrick Courtyard House*, *Scribe's Limestone Estate*, *Nomarch's Villa*.
   - **Monuments & Civic (`13 BuildingType overrides`)**: *Great Pyramid of Giza*, *Step Pyramid of Djoser*, *Great Sphinx & Obelisks*, *Royal Palace of Memphis*, *Hall of the Vizier*, *Hall of Ma'at*, *Sun Temple of Ra*, *House of Life (Per-Ankh)*, *Sanctuary of Imhotep*, *Royal Necropolis*, *Medjay Garrison*, *Nile Royal Quay*, *Nile Palm Oasis*.

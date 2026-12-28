@@ -89,6 +89,15 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function previewArtHtml(entry: DlcCatalogEntry): string {
+  if (entry.previewImage) {
+    const base = import.meta.env?.BASE_URL ?? '/';
+    const src = `${base.endsWith('/') ? base : `${base}/`}${entry.previewImage}`;
+    return `<img class="dlc-preview-img" src="${escapeHtml(src)}" alt="${escapeHtml(entry.name)} preview" decoding="async" />`;
+  }
+  return EMBLEM_SVG[entry.emblem];
+}
+
 export class DlcCatalogPage {
   private overlay = document.createElement('div');
   private heroHost: HTMLElement;
@@ -173,7 +182,7 @@ export class DlcCatalogPage {
 
     hero.innerHTML = `
       <div class="dlc-hero-art">
-        ${EMBLEM_SVG[entry.emblem]}
+        ${previewArtHtml(entry)}
         <span class="dlc-ribbon">NEW ERA DLC</span>
       </div>
       <div class="dlc-hero-body">
@@ -215,7 +224,7 @@ export class DlcCatalogPage {
 
     card.innerHTML = `
       <div class="dlc-card-banner">
-        ${EMBLEM_SVG[entry.emblem]}
+        ${previewArtHtml(entry)}
         ${entry.badge ? `<span class="dlc-badge">${escapeHtml(entry.badge)}</span>` : ''}
         <span class="dlc-status-pill ${mounted ? 'is-installed' : 'is-available'}">
           ${isActive ? 'Selected' : mounted ? 'Installed' : 'Cart'}
