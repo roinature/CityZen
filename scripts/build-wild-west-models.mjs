@@ -748,6 +748,189 @@ function buildCorralWindmillPark() {
 }
 
 // ---------------------------------------------------------------------------
+// DRAFT ANIMALS — horses & oxen face +X (the vehicle nose), hooves on Y = 0.
+// Local animal frame: body centred on x = 0, head toward +X, tail toward -X.
+// ---------------------------------------------------------------------------
+const DRAFT = {
+  bay: new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.86, metalness: 0.02 }),
+  chestnut: new THREE.MeshStandardMaterial({ color: 0x8a4a26, roughness: 0.86, metalness: 0.02 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x2a2422, roughness: 0.8, metalness: 0.02 }),
+  grey: new THREE.MeshStandardMaterial({ color: 0xa39d95, roughness: 0.86, metalness: 0.02 }),
+  dun: new THREE.MeshStandardMaterial({ color: 0xb08a55, roughness: 0.88, metalness: 0.02 }),
+  mane: new THREE.MeshStandardMaterial({ color: 0x1f1712, roughness: 0.9, metalness: 0.0 }),
+  ox: new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9, metalness: 0.02 }),
+  oxDark: new THREE.MeshStandardMaterial({ color: 0x4e3724, roughness: 0.9, metalness: 0.02 }),
+  oxRed: new THREE.MeshStandardMaterial({ color: 0x7a4630, roughness: 0.9, metalness: 0.02 }),
+  horn: new THREE.MeshStandardMaterial({ color: 0xe9dcbb, roughness: 0.62, metalness: 0.02 }),
+  leather: new THREE.MeshStandardMaterial({ color: 0x3b2718, roughness: 0.72, metalness: 0.04 }),
+  hoof: new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.7, metalness: 0.04 }),
+  eye: new THREE.MeshStandardMaterial({ color: 0x100c0a, roughness: 0.4, metalness: 0.0 }),
+};
+
+/** Low-poly draft horse. Collar sits at local x ≈ 0.5·s, shoulder top ≈ 1.42·s. */
+function addDraftHorse(g, x, z, s = 1, coat = DRAFT.bay, mane = DRAFT.mane) {
+  const h = new THREE.Group();
+  h.name = 'draft-horse';
+  h.position.set(x, 0, z);
+  for (const [lx, lz] of [[-0.46, -0.17], [-0.46, 0.17], [0.42, -0.17], [0.42, 0.17]]) {
+    addBox(h, 0.15 * s, 0.9 * s, 0.14 * s, coat, lx * s, 0, lz * s);
+    addBox(h, 0.17 * s, 0.08 * s, 0.16 * s, DRAFT.hoof, lx * s + 0.01 * s, 0, lz * s);
+  }
+  // Barrel torso & chest
+  addBox(h, 1.42 * s, 0.6 * s, 0.56 * s, coat, -0.04 * s, 0.82 * s, 0);
+  addBox(h, 0.3 * s, 0.5 * s, 0.5 * s, coat, 0.6 * s, 0.84 * s, 0);
+  // Arched neck rising toward +X
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.32 * s, 0.78 * s, 0.3 * s), coat);
+  neck.position.set(0.76 * s, 1.52 * s, 0);
+  neck.rotation.z = -0.42;
+  h.add(neck);
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.1 * s, 0.7 * s, 0.12 * s), mane);
+  crest.position.set(0.62 * s, 1.58 * s, 0);
+  crest.rotation.z = -0.42;
+  h.add(crest);
+  // Head & muzzle pointing +X
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.56 * s, 0.27 * s, 0.26 * s), coat);
+  head.position.set(1.1 * s, 1.84 * s, 0);
+  head.rotation.z = -0.25;
+  h.add(head);
+  addBox(h, 0.16 * s, 0.17 * s, 0.21 * s, mane, 1.33 * s, 1.66 * s, 0);
+  for (const sz of [-1, 1]) {
+    const ear = addCone(h, 0.055 * s, 0.22 * s, coat, 0.9 * s, 1.98 * s, sz * 0.09 * s, 5);
+    ear.rotation.z = 0.15;
+    addBox(h, 0.05 * s, 0.06 * s, 0.03 * s, DRAFT.eye, 1.12 * s, 1.86 * s, sz * 0.135 * s);
+    // Bridle cheek straps
+    addBox(h, 0.3 * s, 0.04 * s, 0.025 * s, DRAFT.leather, 1.12 * s, 1.8 * s, sz * 0.14 * s);
+  }
+  // Forelock
+  addBox(h, 0.12 * s, 0.12 * s, 0.14 * s, mane, 0.9 * s, 1.96 * s, 0);
+  // Flowing tail
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.13 * s, 0.66 * s, 0.13 * s), mane);
+  tail.position.set(-0.82 * s, 1.02 * s, 0);
+  tail.rotation.z = 0.38;
+  h.add(tail);
+  // Harness: collar, hames top, girth, breeching strap, back strap
+  addBox(h, 0.12 * s, 0.6 * s, 0.64 * s, DRAFT.leather, 0.5 * s, 0.8 * s, 0);
+  addBox(h, 0.14 * s, 0.08 * s, 0.4 * s, DRAFT.leather, 0.5 * s, 1.4 * s, 0);
+  addBox(h, 0.12 * s, 0.64 * s, 0.6 * s, DRAFT.leather, -0.1 * s, 0.8 * s, 0);
+  addBox(h, 0.08 * s, 0.5 * s, 0.6 * s, DRAFT.leather, -0.62 * s, 0.86 * s, 0);
+  addBox(h, 1.12 * s, 0.04 * s, 0.07 * s, DRAFT.leather, -0.06 * s, 1.42 * s, 0);
+  g.add(h);
+  return h;
+}
+
+/** Low-poly draft ox/bull. Neck top ≈ 1.36·s, head toward +X, horns swept outward. */
+function addDraftOx(g, x, z, s = 1, coat = DRAFT.ox) {
+  const o = new THREE.Group();
+  o.name = 'draft-ox';
+  o.position.set(x, 0, z);
+  for (const [lx, lz] of [[-0.5, -0.22], [-0.5, 0.22], [0.46, -0.22], [0.46, 0.22]]) {
+    addBox(o, 0.18 * s, 0.74 * s, 0.17 * s, coat, lx * s, 0, lz * s);
+    addBox(o, 0.2 * s, 0.07 * s, 0.19 * s, DRAFT.hoof, lx * s + 0.01 * s, 0, lz * s);
+  }
+  // Heavy barrel body with shoulder hump
+  addBox(o, 1.5 * s, 0.72 * s, 0.72 * s, coat, -0.05 * s, 0.66 * s, 0);
+  addBox(o, 0.46 * s, 0.2 * s, 0.5 * s, coat, 0.34 * s, 1.36 * s, 0);
+  // Dewlap under the neck
+  addBox(o, 0.4 * s, 0.26 * s, 0.12 * s, coat, 0.62 * s, 0.62 * s, 0);
+  // Neck & head, held low and forward
+  addBox(o, 0.36 * s, 0.46 * s, 0.42 * s, coat, 0.76 * s, 0.9 * s, 0);
+  addBox(o, 0.52 * s, 0.4 * s, 0.42 * s, coat, 1.12 * s, 0.84 * s, 0);
+  addBox(o, 0.14 * s, 0.22 * s, 0.32 * s, DRAFT.oxDark, 1.38 * s, 0.84 * s, 0);
+  for (const sz of [-1, 1]) {
+    const horn = addCone(o, 0.06 * s, 0.48 * s, DRAFT.horn, 1.0 * s, 1.2 * s, sz * 0.27 * s, 6);
+    horn.rotation.x = sz * 1.15;
+    horn.rotation.z = -0.2;
+    addBox(o, 0.1 * s, 0.07 * s, 0.2 * s, coat, 0.96 * s, 1.16 * s, sz * 0.29 * s); // ear
+    addBox(o, 0.05 * s, 0.06 * s, 0.03 * s, DRAFT.eye, 1.14 * s, 1.06 * s, sz * 0.215 * s);
+  }
+  // Tail with tuft
+  addBox(o, 0.07 * s, 0.62 * s, 0.07 * s, coat, -0.84 * s, 0.62 * s, 0);
+  addBox(o, 0.1 * s, 0.16 * s, 0.1 * s, DRAFT.oxDark, -0.84 * s, 0.5 * s, 0);
+  g.add(o);
+  return o;
+}
+
+/** Box beam spanning x0..x1 (x1 may be < x0). y is the beam bottom. */
+function addSpanX(g, x0, x1, y, z, thick, mat, tall = thick) {
+  return addBox(g, Math.abs(x1 - x0), tall, thick, mat, (x0 + x1) / 2, y, z);
+}
+
+/**
+ * Pair of draft animals under a neck yoke, pulled by a central wagon tongue.
+ * opts: { kind: 'ox'|'horse', x, spread, s, coats:[a,b], tongueFrom, tongueY, wood, yokeMat }
+ */
+function addYokedPair(g, opts) {
+  const { kind = 'ox', x, spread = 0.5, s = 1, tongueFrom, tongueY = 0.62, wood, yokeMat = wood } = opts;
+  const coats = opts.coats ?? (kind === 'ox' ? [DRAFT.ox, DRAFT.oxDark] : [DRAFT.bay, DRAFT.chestnut]);
+  for (const [i, sz] of [-1, 1].entries()) {
+    if (kind === 'ox') addDraftOx(g, x, sz * spread, s, coats[i]);
+    else addDraftHorse(g, x, sz * spread, s, coats[i], opts.mane ?? DRAFT.mane);
+  }
+  const yokeX = kind === 'ox' ? x + 0.62 * s : x + 0.5 * s;
+  const neckTop = (kind === 'ox' ? 1.36 : 1.44) * s;
+  // Central tongue from the wagon front up to the yoke, between the pair
+  const tongue = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(yokeX - tongueFrom, neckTop - 0.06 - tongueY) + 0.1, 0.1, 0.11), wood);
+  const ang = Math.atan2(neckTop - 0.06 - tongueY, yokeX - tongueFrom);
+  tongue.rotation.z = ang;
+  tongue.position.set((tongueFrom + yokeX) / 2, (tongueY + neckTop - 0.06) / 2 + 0.05, 0);
+  g.add(tongue);
+  // Neck yoke across both animals, with bows dropping beside each neck
+  const yokeW = spread * 2 + 0.72 * s;
+  addBox(g, 0.16, 0.13, yokeW, yokeMat, yokeX, neckTop, 0);
+  for (const sz of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      addBox(g, 0.07, 0.5 * s, 0.06, yokeMat, yokeX, neckTop - 0.46 * s, sz * spread + side * 0.3 * s);
+    }
+    addBox(g, 0.07, 0.06, 0.66 * s, DRAFT.leather, yokeX, neckTop - 0.48 * s, sz * spread); // bow tie under neck
+    if (kind === 'horse') {
+      // Traces from the collar back along the flanks to a singletree at the tongue root
+      for (const side of [-1, 1]) {
+        addSpanX(g, tongueFrom + 0.1, x + 0.5 * s, 0.98 * s, sz * spread + side * 0.31 * s, 0.035, DRAFT.leather, 0.05);
+      }
+    }
+  }
+  if (kind === 'horse') {
+    // Doubletree across the tongue just ahead of the wagon
+    addBox(g, 0.1, 0.07, spread * 2 + 0.5, wood, tongueFrom + 0.15, tongueY + 0.08, 0);
+  }
+  return { yokeX };
+}
+
+/**
+ * Single draft animal between a pair of shafts.
+ * opts: { kind, x, s, coat, shaftFrom, shaftY, spread, wood }
+ */
+function addShaftAnimal(g, opts) {
+  const { kind = 'horse', x, s = 1, shaftFrom, shaftY = 0.86, wood } = opts;
+  const spread = opts.spread ?? (kind === 'ox' ? 0.47 : 0.4) * s;
+  const coat = opts.coat ?? (kind === 'ox' ? DRAFT.ox : DRAFT.bay);
+  if (kind === 'ox') addDraftOx(g, x, 0, s, coat);
+  else addDraftHorse(g, x, 0, s, coat, opts.mane ?? DRAFT.mane);
+  const endX = kind === 'ox' ? x + 0.62 * s : x + 0.5 * s;
+  // Shafts run from the wagon sides forward to the animal's shoulders / collar
+  for (const sz of [-1, 1]) {
+    const shaft = addSpanX(g, shaftFrom, endX, shaftY, sz * spread, 0.08, wood, 0.08);
+    void shaft;
+    // Tug strap / trace from shaft to the harness
+    addBox(g, 0.05, 0.05, 0.1, DRAFT.leather, endX - 0.05, shaftY - 0.02, sz * (spread - 0.06));
+  }
+  if (kind === 'ox') {
+    const neckTop = 1.36 * s;
+    addBox(g, 0.16, 0.13, spread * 2 + 0.3, wood, endX, neckTop, 0);
+    for (const sz of [-1, 1]) {
+      addBox(g, 0.07, neckTop - shaftY, 0.06, wood, endX, shaftY, sz * 0.3 * s);
+      addBox(g, 0.07, neckTop - shaftY + 0.1, 0.06, wood, endX, shaftY - 0.04, sz * spread);
+    }
+    addBox(g, 0.07, 0.06, 0.66 * s, DRAFT.leather, endX, neckTop - 0.48 * s, 0);
+  } else {
+    // Belly band & back strap tying the shafts to the harness at the collar
+    addBox(g, 0.08, 0.06, spread * 2 + 0.08, DRAFT.leather, endX, shaftY + 0.02, 0);
+    addBox(g, 0.08, 0.05, spread * 2 + 0.08, DRAFT.leather, endX - 0.02, 1.42 * s, 0);
+    for (const sz of [-1, 1]) addBox(g, 0.05, 1.42 * s - shaftY, 0.04, DRAFT.leather, endX, shaftY, sz * (0.29 * s));
+  }
+}
+
+// ---------------------------------------------------------------------------
 // PERIOD VEHICLES (5 — nose +X, wheels on Y=0, units in metres)
 // ---------------------------------------------------------------------------
 
@@ -788,6 +971,8 @@ function buildConestogaWagon() {
   }
   // Driver bench at front (+X)
   addBox(g, 0.48, 0.16, 1.5, MAT.timber, 1.75, 1.42, 0);
+  // Pair of draft oxen under a neck yoke, pulled by the wagon tongue
+  addYokedPair(g, { kind: 'ox', x: 4.35, spread: 0.52, s: 1.0, tongueFrom: 2.0, tongueY: 0.6, wood: MAT.timberDark, yokeMat: MAT.timber, coats: [DRAFT.ox, DRAFT.oxRed] });
   return g;
 }
 
@@ -816,6 +1001,8 @@ function buildConcordStagecoach() {
   // Twin glowing brass coach lanterns
   addBox(g, 0.22, 0.32, 0.22, MAT.warmGlow, 1.58, 1.98, -0.78);
   addBox(g, 0.22, 0.32, 0.22, MAT.warmGlow, 1.58, 1.98, 0.78);
+  // Pair of coach horses with pole, doubletree, traces & harness
+  addYokedPair(g, { kind: 'horse', x: 4.25, spread: 0.46, s: 1.0, tongueFrom: 1.95, tongueY: 0.58, wood: MAT.timberDark, yokeMat: MAT.timber, coats: [DRAFT.black, DRAFT.bay] });
   return g;
 }
 
@@ -837,6 +1024,8 @@ function buildBuckboardWagon() {
   addBox(g, 0.95, 0.85, 0.95, MAT.timberLight, -0.95, 0.84, -0.2);
   addBarrel(g, -0.1, 0.84, 0.3, 0.78);
   addBarrel(g, -0.1, 0.84, -0.35, 0.78);
+  // Single draft horse between twin shafts, with harness
+  addShaftAnimal(g, { kind: 'horse', x: 3.15, s: 1.0, coat: DRAFT.chestnut, shaftFrom: 1.55, shaftY: 0.84, wood: MAT.timberDark });
   return g;
 }
 
@@ -857,6 +1046,8 @@ function buildSheriffBuggy() {
   addCyl(g, 0.22, 0.22, 1.44, MAT.brass, 0.15, 0.9, 0, 6).rotation.x = Math.PI / 2;
   addBox(g, 0.2, 0.28, 0.2, MAT.warmGlow, 1.38, 1.18, -0.6);
   addBox(g, 0.2, 0.28, 0.2, MAT.warmGlow, 1.38, 1.18, 0.6);
+  // Swift single patrol horse between slim shafts, with harness
+  addShaftAnimal(g, { kind: 'horse', x: 2.9, s: 0.95, coat: DRAFT.black, shaftFrom: 1.3, shaftY: 0.82, spread: 0.38, wood: MAT.timberDark });
   return g;
 }
 
@@ -883,6 +1074,8 @@ function buildWaterTankerWagon() {
   addCyl(g, 0.26, 0.3, 0.85, MAT.brass, 0.95, 0.9, 0, 10);
   addCone(g, 0.2, 0.26, MAT.brass, 1.45, 1.52, 0, 8);
   addBox(g, 0.5, 0.52, 1.38, MAT.timberDark, 1.35, 0.9, 0);
+  // Pair of fire horses with central tongue, doubletree, traces & harness
+  addYokedPair(g, { kind: 'horse', x: 3.35, spread: 0.46, s: 1.0, tongueFrom: 1.8, tongueY: 0.66, wood: MAT.timberDark, yokeMat: MAT.timber, coats: [DRAFT.grey, DRAFT.grey] });
   return g;
 }
 
