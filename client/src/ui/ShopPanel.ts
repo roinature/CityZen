@@ -1,5 +1,5 @@
 import {
-  SHOPS, formatCash, type CarModelId, type PlayerWallet, type ShopKind,
+  formatCash, getShopInfo, type CarModelId, type PlayerWallet, type ShopKind,
 } from '../world/explore/PlayerWallet.js';
 import { ShopPreviewModel } from './ShopPreviewModel.js';
 import { ShopPreview } from './ShopPreview.js';
@@ -85,7 +85,7 @@ export class ShopPanel {
   }
 
   open(shop: ShopKind): void {
-    const info = SHOPS[shop];
+    const info = getShopInfo(shop);
     this.shop = shop;
     this.iconEl.textContent = info.icon;
     this.iconEl.style.background = info.color;

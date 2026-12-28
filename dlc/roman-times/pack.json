@@ -1373,7 +1373,114 @@
           "horse",
           "donkey"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Tailor & Fullonica",
+          "tagline": "Tunics, togas and fine wool",
+          "keeper": "tailor",
+          "color": "#9c472f"
+        },
+        "barber": {
+          "name": "Tonsor",
+          "tagline": "A clean Roman shave or trim",
+          "keeper": "tonsor"
+        },
+        "laundry": {
+          "name": "Fullonica",
+          "tagline": "Freshly fulled wool and linen",
+          "keeper": "fuller"
+        }
+      },
+      "outfits": [
+        {
+          "id": "plebeian-tunic",
+          "name": "Plebeian Tunic",
+          "price": 0,
+          "note": "Unbleached wool tunic for everyday Rome",
+          "outfit": {
+            "jacket": "#e5d8c0",
+            "shirt": "#d8c7a9",
+            "trousers": "#8a5a3c"
+          },
+          "default": true
+        },
+        {
+          "id": "merchant-tunic",
+          "name": "Merchant Tunic",
+          "price": 140,
+          "note": "Saffron-dyed wool with leather belt",
+          "outfit": {
+            "jacket": "#c99a52",
+            "shirt": "#f0e6d2",
+            "trousers": "#6e4b3a"
+          },
+          "keeper": true
+        },
+        {
+          "id": "toga-virilis",
+          "name": "Toga Virilis",
+          "price": 320,
+          "note": "Ivory citizen toga draped over the shoulder",
+          "outfit": {
+            "jacket": "#f2ead9",
+            "shirt": "#e6dcc8",
+            "trousers": "#d4c3a4"
+          },
+          "accessories": [
+            "toga-drape"
+          ],
+          "accessoryColor": "#dfd3bc"
+        },
+        {
+          "id": "senator-toga",
+          "name": "Senatorial Toga",
+          "price": 680,
+          "note": "Tyrian purple stripe & golden laurel",
+          "outfit": {
+            "jacket": "#f4ede0",
+            "shirt": "#7b2d4e",
+            "trousers": "#e5d8c0"
+          },
+          "accessories": [
+            "toga-drape",
+            "laurel"
+          ],
+          "accessoryColor": "#7b2d4e"
+        },
+        {
+          "id": "legionary-kit",
+          "name": "Legionary Tunic & Galea",
+          "price": 850,
+          "note": "Crimson military tunic with bronze galea",
+          "outfit": {
+            "jacket": "#9c2f24",
+            "shirt": "#b84a39",
+            "trousers": "#6b4730"
+          },
+          "accessories": [
+            "galea"
+          ],
+          "accessoryColor": "#a82424"
+        },
+        {
+          "id": "imperial-purple",
+          "name": "Imperial Regalia",
+          "price": 1500,
+          "note": "Deep Tyrian purple cloak & golden laurel wreath",
+          "outfit": {
+            "jacket": "#682042",
+            "shirt": "#f0e6d2",
+            "trousers": "#4a1b32"
+          },
+          "accessories": [
+            "toga-drape",
+            "laurel"
+          ],
+          "accessoryColor": "#d4af37"
+        }
+      ]
     }
   ]
 }

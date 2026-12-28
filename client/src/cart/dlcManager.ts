@@ -34,6 +34,10 @@ import {
   unregisterDLCResidentialModel,
 } from '../world/ResidentialModels.js';
 import { forgetAqueductKit } from '../world/Aqueduct.js';
+import {
+  registerCultureClothing,
+  unregisterCultureClothing,
+} from '../world/explore/PlayerWallet.js';
 import { getCulture, registerCulture, unregisterCulture } from './cultureRegistry.js';
 
 /** Metadata exposed by pngcart for each mounted DLC cart. */
@@ -422,6 +426,15 @@ export class DLCManager {
         };
       }
 
+      if (rawCulture.outfits?.length || rawCulture.shopOverrides) {
+        registerCultureClothing(
+          fullCultureId,
+          rawCulture.outfits,
+          Boolean(rawCulture.exclusiveOutfits),
+          rawCulture.shopOverrides,
+        );
+      }
+
       const sfResolved = resolveStreetFurniture(rawCulture.rules);
       const resolvedCulture: CultureConfig = {
         ...rawCulture,
@@ -542,6 +555,7 @@ export class DLCManager {
     }
     for (const id of record.cultureIds) {
       const aqueduct = getCulture(id)?.aqueductModelUrl;
+      unregisterCultureClothing(id);
       unregisterCulture(id);
       if (aqueduct) forgetAqueductKit(aqueduct);
     }

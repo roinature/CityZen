@@ -786,7 +786,100 @@
         "cattle": [
           "pig"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Tapa Cloth Hut",
+          "tagline": "Barkcloth wraps and fresh island lei",
+          "keeper": "tapa maker",
+          "color": "#2d8c7c"
+        },
+        "barber": {
+          "name": "Lagoon Grooming",
+          "tagline": "Island cuts and flower crowns",
+          "keeper": "stylist"
+        }
+      },
+      "outfits": [
+        {
+          "id": "tapa-wrap",
+          "name": "Kapa Barkcloth Wrap",
+          "price": 0,
+          "note": "Hand-beaten natural tapa cloth",
+          "outfit": {
+            "jacket": "#d8c3a0",
+            "shirt": "#e8dac0",
+            "trousers": "#9c7a52"
+          },
+          "default": true
+        },
+        {
+          "id": "lagoon-fisher",
+          "name": "Lagoon Wayfinder",
+          "price": 140,
+          "note": "Ocean-dyed cloth with fresh plumeria lei",
+          "outfit": {
+            "jacket": "#2c7c88",
+            "shirt": "#efe8d8",
+            "trousers": "#6e583e"
+          },
+          "accessories": [
+            "lei"
+          ],
+          "accessoryColor": "#f6d34a",
+          "keeper": true
+        },
+        {
+          "id": "festival-lei",
+          "name": "Hibiscus Festival Garb",
+          "price": 320,
+          "note": "Vibrant coral tapa, flower crown & lei",
+          "outfit": {
+            "jacket": "#c94c4c",
+            "shirt": "#f4ead4",
+            "trousers": "#8c5c3a"
+          },
+          "accessories": [
+            "lei-crown",
+            "lei"
+          ],
+          "accessoryColor": "#f05d78"
+        },
+        {
+          "id": "voyager-mantle",
+          "name": "Master Navigator",
+          "price": 620,
+          "note": "Woven pandanus & sunset-dyed cloak",
+          "outfit": {
+            "jacket": "#b56a32",
+            "shirt": "#f0e4cc",
+            "trousers": "#5e432c"
+          },
+          "accessories": [
+            "lei-crown",
+            "cloak"
+          ],
+          "accessoryColor": "#c25a2b"
+        },
+        {
+          "id": "alii-feathers",
+          "name": "Ali’i Ceremonial Mantle",
+          "price": 1350,
+          "note": "Crimson and gold featherwork & royal haku lei",
+          "outfit": {
+            "jacket": "#a82424",
+            "shirt": "#e6b836",
+            "trousers": "#6e2a1e"
+          },
+          "accessories": [
+            "lei-crown",
+            "lei",
+            "cloak"
+          ],
+          "accessoryColor": "#e6b836"
+        }
+      ]
     }
   ]
 }

@@ -795,7 +795,94 @@
         "horse": [
           "horse"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Longhouse Weaver",
+          "tagline": "Heavy wool, furs and iron helms",
+          "keeper": "weaver",
+          "color": "#3d556b"
+        },
+        "barber": {
+          "name": "Skald’s Grooming",
+          "tagline": "Braids, trims and sea-salt care",
+          "keeper": "barber"
+        }
+      },
+      "outfits": [
+        {
+          "id": "karl-tunic",
+          "name": "Karl Wool Tunic",
+          "price": 0,
+          "note": "Undyed fjord wool and leg wraps",
+          "outfit": {
+            "jacket": "#685c4e",
+            "shirt": "#dfd6c4",
+            "trousers": "#453d35"
+          },
+          "default": true
+        },
+        {
+          "id": "trader-kirtle",
+          "name": "Baltic Trader Kirtle",
+          "price": 170,
+          "note": "Madder-red wool dyed for the market",
+          "outfit": {
+            "jacket": "#8c3a2e",
+            "shirt": "#e6dcc8",
+            "trousers": "#3c3530"
+          },
+          "keeper": true
+        },
+        {
+          "id": "seafarer-cloak",
+          "name": "Longship Seafarer",
+          "price": 360,
+          "note": "Sea-blue tunic with heavy fur-mantled cloak",
+          "outfit": {
+            "jacket": "#344e68",
+            "shirt": "#d8d0c0",
+            "trousers": "#2c343d"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#2d4054"
+        },
+        {
+          "id": "huskarl-mail",
+          "name": "Huskarl Iron Helm",
+          "price": 780,
+          "note": "Spangenhelm with nasal guard & slate cloak",
+          "outfit": {
+            "jacket": "#4c535c",
+            "shirt": "#8c3228",
+            "trousers": "#2e3136"
+          },
+          "accessories": [
+            "viking-helm",
+            "cloak"
+          ],
+          "accessoryColor": "#424a52"
+        },
+        {
+          "id": "jarl-regalia",
+          "name": "Jarl’s Fur Mantle",
+          "price": 1400,
+          "note": "Deep pine & bronze-trimmed spangenhelm",
+          "outfit": {
+            "jacket": "#284238",
+            "shirt": "#c99b44",
+            "trousers": "#262c2a"
+          },
+          "accessories": [
+            "viking-helm",
+            "cloak"
+          ],
+          "accessoryColor": "#9e7d43"
+        }
+      ]
     }
   ]
 }

@@ -77,14 +77,16 @@ export class ShopPreviewModel {
   }
 
   get selected(): ShopItem {
+    const items = this.items();
     const item = this.selectedId ? shopItem(this.selectedId) : undefined;
-    return item?.shop === this.shop ? item : this.items()[0];
+    if (item && items.some(i => i.id === item.id)) return item;
+    return items[0];
   }
 
   /** Puts an item on the preview. Returns whether it is sold by this shop. */
   select(id: string): boolean {
-    const item = shopItem(id);
-    if (item?.shop !== this.shop) return false;
+    const items = this.items();
+    if (!items.some(i => i.id === id)) return false;
     this.selectedId = id;
     return true;
   }
@@ -181,7 +183,13 @@ export class ShopPreviewModel {
     const item = this.selected;
     const base: PlayerLook = { ...look, gun: null };
     switch (item.shop) {
-      case 'clothes': return { ...base, outfit: item.outfit, scuba: Boolean(item.scuba) };
+      case 'clothes': return {
+        ...base,
+        outfit: item.outfit,
+        scuba: Boolean(item.scuba),
+        accessories: item.accessories,
+        accessoryColor: item.accessoryColor,
+      };
       case 'barber': return { ...base, hair: item.hair };
       case 'tattoo': return { ...base, tattoos: look.tattoos.includes(item.tattoo) ? look.tattoos : [...look.tattoos, item.tattoo] };
       // The wash, as it will leave you.

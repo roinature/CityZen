@@ -1247,7 +1247,109 @@
           "horse",
           "donkey"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Agora Weaver",
+          "tagline": "Chitons, himations and bronze gear",
+          "keeper": "weaver",
+          "color": "#3b6ea5"
+        },
+        "barber": {
+          "name": "Koureion",
+          "tagline": "Classic Attic trim and beard care",
+          "keeper": "barber"
+        }
+      },
+      "outfits": [
+        {
+          "id": "linen-chiton",
+          "name": "Linen Chiton",
+          "price": 0,
+          "note": "Light bleached linen woven in the agora",
+          "outfit": {
+            "jacket": "#efe9dc",
+            "shirt": "#e4dbc9",
+            "trousers": "#c9b89c"
+          },
+          "default": true
+        },
+        {
+          "id": "artisan-exomis",
+          "name": "Artisan Exomis",
+          "price": 130,
+          "note": "Ochre workshop tunic for potters and masons",
+          "outfit": {
+            "jacket": "#c98b44",
+            "shirt": "#efe9dc",
+            "trousers": "#7c5838"
+          },
+          "keeper": true
+        },
+        {
+          "id": "philosopher-himation",
+          "name": "Philosopher Himation",
+          "price": 300,
+          "note": "Aegean-trimmed mantle for the Lyceum",
+          "outfit": {
+            "jacket": "#e8e2d5",
+            "shirt": "#35618e",
+            "trousers": "#d0c4ae"
+          },
+          "accessories": [
+            "toga-drape"
+          ],
+          "accessoryColor": "#35618e"
+        },
+        {
+          "id": "olympian-victor",
+          "name": "Olympian Victor",
+          "price": 540,
+          "note": "Festive white chiton with olive laurel wreath",
+          "outfit": {
+            "jacket": "#f6f2e8",
+            "shirt": "#d6b05c",
+            "trousers": "#e2d8c5"
+          },
+          "accessories": [
+            "laurel"
+          ],
+          "accessoryColor": "#d4af37"
+        },
+        {
+          "id": "hoplite-panoply",
+          "name": "Hoplite Panoply",
+          "price": 920,
+          "note": "Bronze cuirass hue & crested Corinthian helm",
+          "outfit": {
+            "jacket": "#b58540",
+            "shirt": "#9c2d24",
+            "trousers": "#7a5332"
+          },
+          "accessories": [
+            "corinthian-helm",
+            "cloak"
+          ],
+          "accessoryColor": "#b82e24"
+        },
+        {
+          "id": "archon-robes",
+          "name": "Archon Ceremonial Robes",
+          "price": 1400,
+          "note": "Royal cobalt mantle & golden wreath",
+          "outfit": {
+            "jacket": "#264e7a",
+            "shirt": "#f2ece0",
+            "trousers": "#1f3c5c"
+          },
+          "accessories": [
+            "toga-drape",
+            "laurel"
+          ],
+          "accessoryColor": "#d4af37"
+        }
+      ]
     }
   ]
 }

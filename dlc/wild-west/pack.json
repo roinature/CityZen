@@ -871,7 +871,97 @@
           "horse",
           "donkey"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "General Outfitter",
+          "tagline": "Dusters, boots and Stetsons",
+          "keeper": "outfitter",
+          "color": "#9c5a2d"
+        },
+        "barber": {
+          "name": "Frontier Barber",
+          "tagline": "Hot towel shave and trim",
+          "keeper": "barber"
+        }
+      },
+      "outfits": [
+        {
+          "id": "homesteader",
+          "name": "Homesteader Denim",
+          "price": 0,
+          "note": "Dusty canvas vest, work shirt and denim",
+          "outfit": {
+            "jacket": "#7a5c42",
+            "shirt": "#dfd5c2",
+            "trousers": "#36465c"
+          },
+          "default": true
+        },
+        {
+          "id": "ranch-hand",
+          "name": "Ranch Hand & Stetson",
+          "price": 160,
+          "note": "Suede vest, red bandana shirt & cowboy hat",
+          "outfit": {
+            "jacket": "#6e472b",
+            "shirt": "#a8382e",
+            "trousers": "#2e3b4e"
+          },
+          "accessories": [
+            "stetson"
+          ],
+          "accessoryColor": "#5c3d28",
+          "keeper": true
+        },
+        {
+          "id": "drifter-poncho",
+          "name": "Canyon Drifter Poncho",
+          "price": 340,
+          "note": "Woven frontier poncho & sun-bleached Stetson",
+          "outfit": {
+            "jacket": "#8f4328",
+            "shirt": "#d8ceb8",
+            "trousers": "#3c342e"
+          },
+          "accessories": [
+            "stetson",
+            "poncho"
+          ],
+          "accessoryColor": "#8f4328"
+        },
+        {
+          "id": "sheriff-duster",
+          "name": "Marshal’s Duster",
+          "price": 640,
+          "note": "Charcoal trail coat, white shirt & black Stetson",
+          "outfit": {
+            "jacket": "#282628",
+            "shirt": "#ede8dc",
+            "trousers": "#24262b"
+          },
+          "accessories": [
+            "stetson"
+          ],
+          "accessoryColor": "#1f1d1e"
+        },
+        {
+          "id": "gambler-suit",
+          "name": "Saloon Gambler Suit",
+          "price": 1200,
+          "note": "Burgundy frock coat, ivory vest & fine felt hat",
+          "outfit": {
+            "jacket": "#5e2228",
+            "shirt": "#f2ece0",
+            "trousers": "#262226"
+          },
+          "accessories": [
+            "stetson"
+          ],
+          "accessoryColor": "#3a2224"
+        }
+      ]
     }
   ]
 }

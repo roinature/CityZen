@@ -3,6 +3,7 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import { createScubaKit, disposeScubaKit, SCUBA_MOUNT_SPECS, type ScubaKit, type ScubaMountSlot } from './ScubaGear.js';
+import { createAccessory, disposeWearable } from './WearableAccessories.js';
 import type { PlayerLook } from './PlayerWallet.js';
 import {
   gunHold, gunOrientation, GunRecoilSpring, isTwoHandedGun,
@@ -142,6 +143,10 @@ export class PersonAvatar {
   private scubaKit?: ScubaKit;
   /** Bone-local matrices for each scuba piece, captured once in the standing pose. */
   private scubaMounts?: Partial<Record<ScubaMountSlot, { bone: THREE.Object3D; matrix: THREE.Matrix4 }>>;
+  /** Standing-pose bone frames for mounting era wearable accessories. */
+  private wearableBones = new Map<string, { bone: THREE.Object3D; posInGroup: THREE.Vector3; boneToGroupInv: THREE.Matrix4 }>();
+  /** Currently mounted 3D era wearable accessories. */
+  private wearables: THREE.Group[] = [];
   /** Forced scuba visibility while swimming when the player owns the scuba dive suit. */
   private swimScuba = false;
   /** How the gun sits in the hand while it hangs at the side. */
@@ -249,6 +254,7 @@ export class PersonAvatar {
       });
       this.gunMount = this.mountGun(figure);
       this.scubaMounts = this.mountScuba(figure);
+      this.captureWearableBones(figure);
       this.measureShoulders(figure);
       for (const kit of this.pendingKit.splice(0)) this.fix(kit.bone, kit.object, kit.place);
       this.applyLook();
@@ -418,6 +424,48 @@ export class PersonAvatar {
       this.equipBlend = 1;
     }
     this.syncScubaKit();
+    this.syncWearables(look);
+  }
+
+  private captureWearableBones(figure: THREE.Object3D): void {
+    this.wearableBones.clear();
+    this.group.updateWorldMatrix(true, true);
+    const toGroup = this.group.matrixWorld.clone().invert();
+    for (const name of ['Bip01_Head', 'Bip01_Spine2', 'Bip01_Pelvis', 'Bip01_L_Foot', 'Bip01_R_Foot']) {
+      const bone = figure.getObjectByName(name);
+      if (!bone) continue;
+      const posInGroup = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toGroup);
+      const boneToGroupInv = toGroup.clone().multiply(bone.matrixWorld).invert();
+      this.wearableBones.set(name, { bone, posInGroup, boneToGroupInv });
+    }
+  }
+
+  private syncWearables(look: PlayerLook): void {
+    this.clearWearables();
+    const list = look.accessories;
+    if (!list?.length) return;
+    for (const id of list) {
+      const mount = createAccessory(id, look.accessoryColor);
+      const frame = this.wearableBones.get(mount.bone);
+      if (!frame) {
+        disposeWearable(mount.object);
+        continue;
+      }
+      const at = frame.posInGroup.clone().add(mount.offset);
+      const worn = new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+      frame.boneToGroupInv.clone().multiply(worn).decompose(
+        mount.object.position,
+        mount.object.quaternion,
+        mount.object.scale,
+      );
+      frame.bone.add(mount.object);
+      this.wearables.push(mount.object);
+    }
+  }
+
+  private clearWearables(): void {
+    for (const obj of this.wearables) disposeWearable(obj);
+    this.wearables = [];
   }
 
   private syncScubaKit(): void {
@@ -471,6 +519,7 @@ export class PersonAvatar {
       disposeScubaKit(this.scubaKit);
       this.scubaKit = undefined;
     }
+    this.clearWearables();
   }
 
   /**

@@ -3,7 +3,15 @@
  * city treasury: the wallet is personal, kept in this browser for one world.
  */
 
-import { getCurrencySymbol } from '@cityzen/shared';
+import {
+  DEFAULT_CULTURE_ID,
+  getCurrencySymbol,
+  normalizeCultureId,
+  type CultureAccessoryId,
+  type CultureColorValue,
+  type CultureOutfitSpec,
+  type CultureShopOverride,
+} from '@cityzen/shared';
 
 export type ShopKind = 'clothes' | 'cars' | 'tattoo' | 'barber' | 'laundry' | 'guns';
 
@@ -190,7 +198,16 @@ interface ItemBase {
   note: string;
 }
 export type ShopItem = ItemBase & (
-  | { shop: 'clothes'; outfit: Outfit | null; scuba?: true }
+  | {
+      shop: 'clothes';
+      outfit: Outfit | null;
+      scuba?: true;
+      accessories?: readonly CultureAccessoryId[];
+      accessoryColor?: number;
+      cultureId?: string;
+      default?: boolean;
+      keeper?: boolean;
+    }
   | { shop: 'barber'; hair: Hair }
   | { shop: 'laundry'; wash: true }
   | { shop: 'tattoo'; tattoo: string }
@@ -200,6 +217,8 @@ export type ShopItem = ItemBase & (
   | { shop: 'guns'; laserUpgrade: true }
   | { shop: 'guns'; consumable: UsableItemId; quantity: number }
 );
+
+export type ClothesShopItem = Extract<ShopItem, { shop: 'clothes' }>;
 
 export type GunShopWeapon = Extract<ShopItem, { shop: 'guns'; gun: GunShape }>;
 export function isGunWeaponItem(item: ShopItem | undefined): item is GunShopWeapon {
@@ -269,8 +288,159 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
 ];
 
 const ITEMS = new Map(SHOP_ITEMS.map(item => [item.id, item]));
-export const shopItem = (id: string): ShopItem | undefined => ITEMS.get(id);
-export const itemsOf = (shop: ShopKind): ShopItem[] => SHOP_ITEMS.filter(item => item.shop === shop);
+
+interface CultureClothingEntry {
+  cultureId: string;
+  outfits: ClothesShopItem[];
+  exclusive: boolean;
+  shopOverrides: Partial<Record<ShopKind, CultureShopOverride>>;
+}
+
+const cultureClothing = new Map<string, CultureClothingEntry>();
+const dlcClothingById = new Map<string, ClothesShopItem>();
+let activeClothingCultureId: string = DEFAULT_CULTURE_ID;
+const clothingCultureListeners = new Set<() => void>();
+
+function parseCultureColor(value: CultureColorValue): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const cleaned = value.trim().replace(/^#/, '');
+    const parsed = Number.parseInt(cleaned, 16);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0x808080;
+}
+
+function notifyClothingCultureChanged(): void {
+  for (const fn of [...clothingCultureListeners]) fn();
+}
+
+/** Registers a culture's outfits and shop overrides (called by DLCManager on mount). */
+export function registerCultureClothing(
+  cultureId: string,
+  outfits: readonly CultureOutfitSpec[] | undefined,
+  exclusive: boolean,
+  shopOverrides?: Partial<Record<ShopKind, CultureShopOverride>>,
+): void {
+  const id = normalizeCultureId(cultureId);
+  if (!id || id === DEFAULT_CULTURE_ID) return;
+  unregisterCultureClothing(id);
+  const items: ClothesShopItem[] = (outfits ?? []).map(spec => {
+    const fullId = spec.id.includes(':') ? spec.id : `${id}:${spec.id}`;
+    const accessories = (spec.accessories ?? []).filter((a): a is CultureAccessoryId => typeof a === 'string');
+    const item: ClothesShopItem = {
+      id: fullId,
+      shop: 'clothes',
+      name: spec.name,
+      price: spec.price,
+      note: spec.note,
+      outfit: spec.outfit
+        ? {
+            jacket: parseCultureColor(spec.outfit.jacket),
+            shirt: parseCultureColor(spec.outfit.shirt),
+            trousers: parseCultureColor(spec.outfit.trousers),
+          }
+        : null,
+      ...(spec.scuba ? { scuba: true as const } : {}),
+      ...(accessories.length ? { accessories } : {}),
+      ...(spec.accessoryColor !== undefined ? { accessoryColor: parseCultureColor(spec.accessoryColor) } : {}),
+      cultureId: id,
+      ...(spec.default ? { default: true } : {}),
+      ...(spec.keeper ? { keeper: true } : {}),
+    };
+    dlcClothingById.set(fullId, item);
+    return item;
+  });
+  cultureClothing.set(id, {
+    cultureId: id,
+    outfits: items,
+    exclusive: Boolean(exclusive),
+    shopOverrides: shopOverrides ? { ...shopOverrides } : {},
+  });
+  if (activeClothingCultureId === id) notifyClothingCultureChanged();
+}
+
+/** Removes a culture's outfits and shop overrides (called by DLCManager on unmount). */
+export function unregisterCultureClothing(cultureId: string): void {
+  const id = normalizeCultureId(cultureId);
+  const existing = cultureClothing.get(id);
+  if (!existing) return;
+  for (const item of existing.outfits) dlcClothingById.delete(item.id);
+  cultureClothing.delete(id);
+  if (activeClothingCultureId === id) notifyClothingCultureChanged();
+}
+
+/** Switches which culture's clothing catalog and shop branding are active. */
+export function setActiveCultureClothing(cultureId: string | undefined): void {
+  const next = cultureId ? normalizeCultureId(cultureId) : DEFAULT_CULTURE_ID;
+  if (next === activeClothingCultureId) return;
+  activeClothingCultureId = next;
+  notifyClothingCultureChanged();
+}
+
+/** Returns the active clothing culture id. */
+export function getActiveClothingCultureId(): string {
+  return activeClothingCultureId;
+}
+
+/** Subscribes to active clothing culture or catalog changes. */
+export function onCultureClothingChanged(fn: () => void): () => void {
+  clothingCultureListeners.add(fn);
+  return () => { clothingCultureListeners.delete(fn); };
+}
+
+/** Returns ShopInfo for `kind` with the active (or specified) culture's overrides applied. */
+export function getShopInfo(kind: ShopKind, cultureId = activeClothingCultureId): ShopInfo {
+  const base = SHOPS[kind];
+  const entry = cultureClothing.get(normalizeCultureId(cultureId));
+  const ov = entry?.shopOverrides[kind];
+  if (!ov) return base;
+  return {
+    ...base,
+    ...(ov.name ? { name: ov.name } : {}),
+    ...(ov.icon ? { icon: ov.icon } : {}),
+    ...(ov.color ? { color: ov.color } : {}),
+    ...(ov.tagline ? { tagline: ov.tagline } : {}),
+    ...(ov.keeper ? { keeper: ov.keeper } : {}),
+  };
+}
+
+/** Returns the default starter outfit id for a culture (falls back to 'outfit-original'). */
+export function defaultOutfitIdForCulture(cultureId = activeClothingCultureId): string {
+  const entry = cultureClothing.get(normalizeCultureId(cultureId));
+  if (entry && entry.outfits.length > 0) {
+    const flagged = entry.outfits.find(o => o.default);
+    if (flagged) return flagged.id;
+    const free = entry.outfits.find(o => o.price === 0);
+    if (free) return free.id;
+    if (entry.exclusive) return entry.outfits[0].id;
+  }
+  return 'outfit-original';
+}
+
+/** Returns the shopkeeper's outfit look for a culture, or null if the culture has no custom clothing. */
+export function keeperOutfitForCulture(cultureId = activeClothingCultureId): ClothesShopItem | null {
+  const entry = cultureClothing.get(normalizeCultureId(cultureId));
+  if (!entry || entry.outfits.length === 0) return null;
+  return entry.outfits.find(o => o.keeper)
+    ?? entry.outfits.find(o => o.default)
+    ?? entry.outfits[0]
+    ?? null;
+}
+
+export const shopItem = (id: string): ShopItem | undefined => ITEMS.get(id) ?? dlcClothingById.get(id);
+
+export const itemsOf = (shop: ShopKind, cultureId = activeClothingCultureId): ShopItem[] => {
+  if (shop === 'clothes') {
+    const entry = cultureClothing.get(normalizeCultureId(cultureId));
+    if (entry && entry.outfits.length > 0) {
+      if (entry.exclusive) return [...entry.outfits];
+      const modern = SHOP_ITEMS.filter(item => item.shop === 'clothes');
+      return [...entry.outfits, ...modern];
+    }
+  }
+  return SHOP_ITEMS.filter(item => item.shop === shop);
+};
 
 /** What a new explorer has in their pocket. */
 export const STARTING_CASH = 2500;
@@ -292,6 +462,10 @@ export interface PlayerLook {
   gun: GunShape | null;
   /** True when the 3D scuba dive kit (tank, mask, flippers) is worn. */
   scuba?: boolean;
+  /** Optional bone-mounted 3D era wearable accessories. */
+  accessories?: readonly CultureAccessoryId[];
+  /** Optional accent colour for procedural era wearables. */
+  accessoryColor?: number;
 }
 
 export type Purchase = { ok: true; item: ShopItem } | { ok: false; error: string };
@@ -300,6 +474,8 @@ interface Saved {
   cash: number;
   owned: string[];
   outfit: string;
+  /** Per-culture equipped outfit id so switching eras dresses the explorer appropriately. */
+  outfitByCulture: Record<string, string>;
   hair: string;
   car: string;
   gun: string | null;
@@ -320,7 +496,7 @@ const starterItems = (): Partial<Record<UsableItemId, number>> => {
 };
 
 const fresh = (): Saved => ({
-  cash: STARTING_CASH, owned: ['outfit-original', 'car-civic'], outfit: 'outfit-original', hair: 'hair-trim',
+  cash: STARTING_CASH, owned: ['outfit-original', 'car-civic'], outfit: 'outfit-original', outfitByCulture: {}, hair: 'hair-trim',
   car: 'car-civic', gun: null, clean: 1, paid: 0, ammo: {}, items: starterItems(),
 });
 
@@ -328,9 +504,19 @@ export class PlayerWallet {
   private data: Saved;
   private listeners = new Set<() => void>();
   private look: PlayerLook | null = null;
+  private unsubCulture: () => void;
 
   constructor(private key: string, private storage: Store | null) {
     this.data = this.load();
+    this.unsubCulture = onCultureClothingChanged(() => {
+      this.look = null;
+      for (const listener of [...this.listeners]) listener();
+    });
+  }
+
+  /** Stops listening for culture clothing changes (optional cleanup in tests). */
+  dispose(): void {
+    this.unsubCulture();
   }
 
   private load(): Saved {
@@ -340,11 +526,25 @@ export class PlayerWallet {
       if (!value || typeof value !== 'object') return data;
       if (typeof value.cash === 'number' && Number.isFinite(value.cash) && value.cash >= 0) data.cash = value.cash;
       if (Array.isArray(value.owned)) {
-        for (const id of value.owned) if (ITEMS.has(id) && !data.owned.includes(id)) data.owned.push(id);
+        for (const id of value.owned) {
+          if (typeof id !== 'string') continue;
+          // Preserve DLC-scoped outfit IDs (containing ':') even if the DLC has not mounted yet.
+          if ((shopItem(id) || id.includes(':')) && !data.owned.includes(id)) data.owned.push(id);
+        }
       }
-      const pick = (id: unknown, shop: ShopKind, owned: boolean) =>
-        typeof id === 'string' && ITEMS.get(id)?.shop === shop && (!owned || data.owned.includes(id)) ? id : null;
+      const pick = (id: unknown, shop: ShopKind, owned: boolean) => {
+        if (typeof id !== 'string') return null;
+        const found = shopItem(id);
+        return found?.shop === shop && (!owned || data.owned.includes(id)) ? id : null;
+      };
       data.outfit = pick(value.outfit, 'clothes', true) ?? data.outfit;
+      if (value.outfitByCulture && typeof value.outfitByCulture === 'object') {
+        for (const [cid, oid] of Object.entries(value.outfitByCulture as Record<string, unknown>)) {
+          if (typeof cid === 'string' && typeof oid === 'string' && oid.trim()) {
+            data.outfitByCulture[normalizeCultureId(cid)] = oid;
+          }
+        }
+      }
       data.hair = pick(value.hair, 'barber', false) ?? data.hair;
       data.car = pick(value.car, 'cars', true) ?? data.car;
       const gunPick = pick(value.gun, 'guns', true);
@@ -403,13 +603,34 @@ export class PlayerWallet {
   /** 1 clean, 0 filthy. */
   get cleanliness(): number { return this.data.clean; }
 
-  owns(id: string): boolean { return this.data.owned.includes(id); }
+  owns(id: string): boolean {
+    if (this.data.owned.includes(id)) return true;
+    const item = shopItem(id);
+    if (item?.shop === 'clothes' && (item.default || item.price === 0)) return true;
+    return false;
+  }
+
+  /** The outfit id currently worn for the active culture. */
+  activeOutfitId(cultureId = activeClothingCultureId): string {
+    const cid = normalizeCultureId(cultureId);
+    if (cid === DEFAULT_CULTURE_ID) return this.data.outfit;
+    const saved = this.data.outfitByCulture[cid];
+    if (saved) {
+      const found = shopItem(saved);
+      if (found?.shop === 'clothes' && this.owns(saved)) return saved;
+    }
+    const entry = cultureClothing.get(cid);
+    if (entry && entry.outfits.length > 0) {
+      return defaultOutfitIdForCulture(cid);
+    }
+    return this.data.outfit;
+  }
 
   /** Whether this item is the one worn, driven or carried now (a tattoo: whether it is on). */
   using(id: string): boolean {
     const d = this.data;
-    const item = ITEMS.get(id);
-    return id === d.outfit || id === d.hair || id === d.car || id === d.gun
+    const item = shopItem(id);
+    return id === this.activeOutfitId() || id === d.hair || id === d.car || id === d.gun
       || (item?.shop === 'tattoo' && this.owns(id))
       || (item?.shop === 'guns' && 'laserUpgrade' in item && this.owns(id));
   }
@@ -434,7 +655,7 @@ export class PlayerWallet {
 
   /** Buys the item (or pays for the service) and puts it to use. Owned things are used for free. */
   buy(id: string): Purchase {
-    const item = ITEMS.get(id);
+    const item = shopItem(id);
     if (!item) return { ok: false, error: 'Not for sale' };
     const d = this.data;
     const owned = this.owns(id);
@@ -457,7 +678,14 @@ export class PlayerWallet {
     d.cash -= price;
     if (keeps && !owned) d.owned.push(id);
     switch (item.shop) {
-      case 'clothes': d.outfit = id; d.clean = 1; break;
+      case 'clothes':
+        if (activeClothingCultureId === DEFAULT_CULTURE_ID) {
+          d.outfit = id;
+        } else {
+          d.outfitByCulture[activeClothingCultureId] = id;
+        }
+        d.clean = 1;
+        break;
       case 'barber': d.hair = id; break;
       case 'laundry': d.clean = 1; break;
       case 'cars': d.car = id; break;
@@ -505,9 +733,13 @@ export class PlayerWallet {
     return this.owns('gear-laser');
   }
 
-  /** Whether the explorer owns the Scuba dive suit (extended underwater O₂ tank & flippers). */
+  /** Whether the explorer owns the Scuba dive suit (or an era diving suit). */
   hasScubaSuit(): boolean {
-    return this.owns('outfit-scuba');
+    if (this.owns('outfit-scuba')) return true;
+    for (const item of dlcClothingById.values()) {
+      if (item.scuba && this.owns(item.id)) return true;
+    }
+    return false;
   }
 
   /** Current magazine and reserve counts for `gun`. */
@@ -656,14 +888,17 @@ export class PlayerWallet {
   getLook(): PlayerLook {
     if (this.look) return this.look;
     const d = this.data;
-    const outfit = ITEMS.get(d.outfit), hair = ITEMS.get(d.hair), gun = d.gun ? ITEMS.get(d.gun) : undefined;
+    const outfit = shopItem(this.activeOutfitId()), hair = ITEMS.get(d.hair), gun = d.gun ? ITEMS.get(d.gun) : undefined;
+    const clothes = outfit?.shop === 'clothes' ? outfit : undefined;
     return this.look = {
-      outfit: outfit?.shop === 'clothes' ? outfit.outfit : null,
+      outfit: clothes ? clothes.outfit : null,
       hair: hair?.shop === 'barber' ? hair.hair : {},
       tattoos: SHOP_ITEMS.flatMap(item => item.shop === 'tattoo' && this.owns(item.id) ? [item.tattoo] : []),
       clean: Math.ceil(d.clean / CLEAN_STEP) * CLEAN_STEP,
       gun: isGunWeaponItem(gun) ? gun.gun : null,
-      scuba: Boolean(outfit?.shop === 'clothes' && outfit.scuba),
+      scuba: Boolean(clothes?.scuba),
+      ...(clothes?.accessories?.length ? { accessories: clothes.accessories } : {}),
+      ...(clothes?.accessoryColor !== undefined ? { accessoryColor: clothes.accessoryColor } : {}),
     };
   }
 }

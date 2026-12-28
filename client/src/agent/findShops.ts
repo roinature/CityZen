@@ -1,6 +1,6 @@
 import { searchWords, wordsMatch, type AgentFinding, type CityState } from '@cityzen/shared';
 import { CityBuildings } from '../world/CityBuildings.js';
-import { SHOPS, SHOP_KINDS, type ShopKind } from '../world/explore/PlayerWallet.js';
+import { getShopInfo, SHOP_KINDS, type ShopKind } from '../world/explore/PlayerWallet.js';
 
 /** More words each trade answers to, beyond its name and who serves there. */
 const SHOP_WORDS: Record<ShopKind, string> = {
@@ -13,7 +13,7 @@ const SHOP_WORDS: Record<ShopKind, string> = {
 };
 
 function shopWords(kind: ShopKind): string[] {
-  const shop = SHOPS[kind];
+  const shop = getShopInfo(kind);
   return searchWords(`${shop.name} ${shop.keeper} ${kind} ${SHOP_WORDS[kind]} shop store`);
 }
 
@@ -30,7 +30,7 @@ export function findShops(city: CityState | null, what: string): AgentFinding | 
   const wanted = new Set<ShopKind>(kinds);
   const places = CityBuildings.shopsIn(city.buildings)
     .filter(shop => wanted.has(shop.kind))
-    .map(shop => ({ name: SHOPS[shop.kind].name, at: { x: shop.x, z: shop.z } }));
-  const label = kinds.length === 1 ? `${SHOPS[kinds[0]].name.toLowerCase()}s` : 'shops';
+    .map(shop => ({ name: getShopInfo(shop.kind).name, at: { x: shop.x, z: shop.z } }));
+  const label = kinds.length === 1 ? `${getShopInfo(kinds[0]).name.toLowerCase()}s` : 'shops';
   return { label, places };
 }

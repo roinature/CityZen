@@ -2,7 +2,7 @@ import { BUILDING_DEFS, BuildingType, isStuntPiece, type Grid } from '@cityzen/s
 import type { FloorPlan } from '../floorplans/FloorPlan.js';
 import { FLOOR_PLANS } from '../floorplans/index.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
-import { SHOPS } from './PlayerWallet.js';
+import { getShopInfo } from './PlayerWallet.js';
 
 /**
  * The kinds of place the explore maps point out. Only places the explorer can
@@ -91,8 +91,8 @@ export function doorPois(doors: readonly BuildingEntrance[], ox: number, oz: num
   for (const door of doors) {
     const at = { key: door.key, x: ox + door.x, z: oz + door.z, town };
     if (door.shop) {
-      const shop = SHOPS[door.shop];
-      pois.push({ ...at, name: door.name ?? shop.name, category: 'shop', icon: shop.icon });
+      const shop = getShopInfo(door.shop);
+      pois.push({ ...at, name: shop.name, category: 'shop', icon: shop.icon });
       continue;
     }
     // Homes open too, but there is one on every lot: they would bury the rest.

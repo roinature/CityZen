@@ -794,7 +794,113 @@
         "horse": [
           "horse"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Gofukuya",
+          "tagline": "Kimono, haori and fine silk obi",
+          "keeper": "draper",
+          "color": "#2d4a6f"
+        },
+        "barber": {
+          "name": "Kamiyuidoko",
+          "tagline": "Edo topknot and grooming",
+          "keeper": "kamiyui"
+        }
+      },
+      "outfits": [
+        {
+          "id": "townsperson-kimono",
+          "name": "Indigo Cotton Kimono",
+          "price": 0,
+          "note": "Everyday aizome indigo worn along Edo streets",
+          "outfit": {
+            "jacket": "#2c4668",
+            "shirt": "#e8e2d4",
+            "trousers": "#23354d"
+          },
+          "default": true
+        },
+        {
+          "id": "merchant-haori",
+          "name": "Merchant Haori",
+          "price": 160,
+          "note": "Warm cedar brown haori with woven obi",
+          "outfit": {
+            "jacket": "#5e4332",
+            "shirt": "#e4dbc8",
+            "trousers": "#362b24"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#8c3b2b",
+          "keeper": true
+        },
+        {
+          "id": "traveler-kasa",
+          "name": "Tokaido Traveler",
+          "price": 280,
+          "note": "Road kimono paired with a woven sedge kasa",
+          "outfit": {
+            "jacket": "#495e4c",
+            "shirt": "#e8e0cf",
+            "trousers": "#2e3b30"
+          },
+          "accessories": [
+            "kasa",
+            "haori-sash"
+          ],
+          "accessoryColor": "#c9a86b"
+        },
+        {
+          "id": "crimson-silk",
+          "name": "Festival Silk Kimono",
+          "price": 520,
+          "note": "Vermilion silk & gold-corded obi sash",
+          "outfit": {
+            "jacket": "#a82e2b",
+            "shirt": "#f2ebe0",
+            "trousers": "#6e1f1d"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#d8b24c"
+        },
+        {
+          "id": "ronin-attire",
+          "name": "Ronin Cloak & Kasa",
+          "price": 780,
+          "note": "Charcoal hakama, crimson obi & wide kasa",
+          "outfit": {
+            "jacket": "#22262e",
+            "shirt": "#c9c4b8",
+            "trousers": "#1b1f26"
+          },
+          "accessories": [
+            "kasa",
+            "haori-sash"
+          ],
+          "accessoryColor": "#9c2824"
+        },
+        {
+          "id": "daimyo-kamishimo",
+          "name": "Daimyo Formal Silk",
+          "price": 1500,
+          "note": "Deep brocade indigo & gold-trimmed obi",
+          "outfit": {
+            "jacket": "#1c2c48",
+            "shirt": "#f4efe4",
+            "trousers": "#18243a"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#d4af37"
+        }
+      ]
     }
   ]
 }

@@ -4,6 +4,7 @@ import { setActiveCultureBillboardFilter } from '../world/BillboardAds.js';
 import { setActiveCultureBuildingFilter } from '../world/DLCBuildingModels.js';
 import { setActiveCultureVehicleFilter } from '../world/DLCVehicleModels.js';
 import { setActiveCultureBoatFilter } from '../world/DLCBoatModels.js';
+import { setActiveCultureClothing } from '../world/explore/PlayerWallet.js';
 
 export const MODERN_CULTURE: CultureConfig = {
   id: DEFAULT_CULTURE_ID,
@@ -57,6 +58,7 @@ export function setActiveCulture(id: string): CultureConfig {
   setActiveCultureBuildingFilter(scopedId);
   setActiveCultureVehicleFilter(scopedId, Boolean(next.exclusiveVehicles));
   setActiveCultureBoatFilter(scopedId, Boolean(next.exclusiveBoats));
+  setActiveCultureClothing(scopedId);
   setActiveCultureBillboardFilter(
     scopedId,
     Boolean(next.exclusiveBillboardAds),
@@ -77,6 +79,7 @@ export function registerCulture(culture: CultureConfig): void {
     setActiveCultureBuildingFilter(canonicalId);
     setActiveCultureVehicleFilter(canonicalId, Boolean(normalized.exclusiveVehicles));
     setActiveCultureBoatFilter(canonicalId, Boolean(normalized.exclusiveBoats));
+    setActiveCultureClothing(canonicalId);
     setActiveCultureBillboardFilter(
       canonicalId,
       Boolean(normalized.exclusiveBillboardAds),
@@ -96,6 +99,7 @@ export function unregisterCulture(id: string): void {
     setActiveCultureBuildingFilter(undefined);
     setActiveCultureVehicleFilter(undefined, false);
     setActiveCultureBoatFilter(undefined, false);
+    setActiveCultureClothing(undefined);
     setActiveCultureBillboardFilter(undefined, false, true);
     notifyActive();
   }

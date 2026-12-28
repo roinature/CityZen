@@ -136,6 +136,84 @@ export interface CultureToolbar {
 export const CULTURE_FARM_ANIMALS = ['dairy-cow', 'brown-cow', 'sheep', 'pig', 'horse', 'donkey', 'camel'] as const;
 export type CultureFarmAnimal = typeof CULTURE_FARM_ANIMALS[number];
 
+/** Shop categories available in Explore mode. */
+export const CULTURE_SHOP_KINDS = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns'] as const;
+export type CultureShopKind = typeof CULTURE_SHOP_KINDS[number];
+
+/** Era-specific store branding overrides (name, icon, colour, tagline, keeper title). */
+export interface CultureShopOverride {
+  name?: string;
+  icon?: string;
+  color?: string;
+  tagline?: string;
+  keeper?: string;
+}
+
+/** Built-in procedural 3D bone-mounted wearable accessories for era outfits. */
+export const CULTURE_ACCESSORY_IDS = [
+  'laurel',
+  'galea',
+  'corinthian-helm',
+  'nemes',
+  'kasa',
+  'stetson',
+  'fedora',
+  'viking-helm',
+  'medieval-hood',
+  'medieval-helm',
+  'ww2-helmet',
+  'garrison-cap',
+  'lei-crown',
+  'cyber-visor',
+  'dive-helmet',
+  'toga-drape',
+  'cloak',
+  'poncho',
+  'haori-sash',
+  'lei',
+  'usekh',
+  'field-pack',
+  'cyber-collar',
+] as const;
+export type CultureAccessoryId = typeof CULTURE_ACCESSORY_IDS[number];
+
+/** Optional pack-relative GLB wearable mounted to a Bip01 skeleton bone. */
+export interface CultureCustomAccessorySpec {
+  bone: string;
+  /** Relative path to a .glb/.gltf inside the DLC cart. */
+  file: string;
+  /** Optional offset in avatar metres (+X forward, +Y up, +Z right). */
+  offset?: [number, number, number];
+  /** Optional uniform scale multiplier. */
+  scale?: number;
+}
+
+export type CultureAccessorySpec = CultureAccessoryId | CultureCustomAccessorySpec;
+
+/** An era/culture-specific outfit sold in the clothing store and wearable by the explorer. */
+export interface CultureOutfitSpec {
+  id: string;
+  name: string;
+  price: number;
+  note: string;
+  /** Garment colors for the explorer's body texture; null keeps the base explorer texture. */
+  outfit: {
+    jacket: CultureColorValue;
+    shirt: CultureColorValue;
+    trousers: CultureColorValue;
+  } | null;
+  /** Optional bone-mounted 3D wearables (procedural ids or pack-relative GLB specs). */
+  accessories?: CultureAccessorySpec[];
+  /** Optional accent color for procedural wearables (e.g. cloak, hat, or visor glow). */
+  accessoryColor?: CultureColorValue;
+  /** When true, this is the culture's free starter outfit worn automatically upon entering the era. */
+  default?: boolean;
+  /** When true, equips the 3D scuba kit and grants underwater breathing & swim speed bonuses. */
+  scuba?: boolean;
+  /** When true, clothing store shopkeepers in this culture wear this outfit. */
+  keeper?: boolean;
+}
+
 /**
  * Who grazes on an era's pastures, by the kind of farm. Animals take turns along the list, so naming one twice
  * makes it twice as common. A farm left out keeps its usual animals.
@@ -323,6 +401,15 @@ export interface CultureConfig {
     tops?: CultureColorValue[];
     bottoms?: CultureColorValue[];
   };
+  /**
+   * When true, the clothing store sells exclusively this culture's outfits
+   * rather than mixing in the built-in modern outfits.
+   */
+  exclusiveOutfits?: boolean;
+  /** Culture-scoped player outfits sold in the clothing store (and starter/shopkeeper attire). */
+  outfits?: CultureOutfitSpec[];
+  /** Era-specific store name, icon, colour, tagline, and shopkeeper overrides. */
+  shopOverrides?: Partial<Record<CultureShopKind, CultureShopOverride>>;
   /**
    * Relative path to a .glb inside the DLC cart with the aqueduct used when `rules.aqueducts` is on:
    * meshes pier_* (one per tile) and arm_* (a half arch towards +x), in cells; *_water is tinted by pressure.
@@ -584,6 +671,39 @@ export function validateCultureConfig(
   for (const ad of culture.billboardAds ?? []) {
     const file = typeof ad === 'string' ? ad : ad?.file;
     checkFile(file, 'billboardAd');
+  }
+  const outfitIds = new Set<string>();
+  const validAccessories: ReadonlySet<string> = new Set(CULTURE_ACCESSORY_IDS);
+  for (const o of culture.outfits ?? []) {
+    if (!o.id || !o.name) {
+      errors.push(`Culture "${tag}": outfit entry missing id or name`);
+    } else if (outfitIds.has(o.id)) {
+      errors.push(`Culture "${tag}": duplicate outfit id "${o.id}"`);
+    } else {
+      outfitIds.add(o.id);
+    }
+    if (typeof o.price !== 'number' || !Number.isFinite(o.price) || o.price < 0) {
+      errors.push(`Culture "${tag}": outfit "${o.id ?? '?'}" has invalid price`);
+    }
+    for (const acc of o.accessories ?? []) {
+      if (typeof acc === 'string') {
+        if (!validAccessories.has(acc)) {
+          errors.push(`Culture "${tag}": outfit "${o.id ?? '?'}" references unknown accessory "${acc}"`);
+        }
+      } else if (acc && typeof acc === 'object') {
+        if (!acc.bone || !acc.file) {
+          errors.push(`Culture "${tag}": outfit "${o.id ?? '?'}" custom accessory missing bone or file`);
+        } else {
+          checkFile(acc.file, `outfit "${o.id ?? '?'}" accessory`);
+        }
+      }
+    }
+  }
+  const validShopKinds: ReadonlySet<string> = new Set(CULTURE_SHOP_KINDS);
+  for (const kind of Object.keys(culture.shopOverrides ?? {})) {
+    if (!validShopKinds.has(kind)) {
+      errors.push(`Culture "${tag}": shopOverrides references unknown shop kind "${kind}"`);
+    }
   }
   checkFile(culture.aqueductModel, 'aqueductModel');
   const sf = resolveStreetFurniture(culture.rules);

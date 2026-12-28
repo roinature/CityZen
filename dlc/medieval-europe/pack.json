@@ -818,7 +818,112 @@
           "horse",
           "donkey"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Guild Tailor",
+          "tagline": "Wool tunics, cloaks and chainmail",
+          "keeper": "master tailor",
+          "color": "#6e3b2e"
+        },
+        "barber": {
+          "name": "Barber-Surgeon",
+          "tagline": "A clean cut for town and court",
+          "keeper": "barber"
+        }
+      },
+      "outfits": [
+        {
+          "id": "burgher-tunic",
+          "name": "Burgher Wool Tunic",
+          "price": 0,
+          "note": "Sturdy homespun wool and leather hose",
+          "outfit": {
+            "jacket": "#6b543e",
+            "shirt": "#dfd5c0",
+            "trousers": "#42372d"
+          },
+          "default": true
+        },
+        {
+          "id": "guild-merchant",
+          "name": "Guild Merchant Coat",
+          "price": 180,
+          "note": "Forest green wool with russet hood",
+          "outfit": {
+            "jacket": "#35543a",
+            "shirt": "#e8dfc8",
+            "trousers": "#3a3028"
+          },
+          "accessories": [
+            "medieval-hood"
+          ],
+          "accessoryColor": "#6e3226",
+          "keeper": true
+        },
+        {
+          "id": "minstrel-doublet",
+          "name": "Minstrel Doublet",
+          "price": 290,
+          "note": "Ochre and crimson faire attire",
+          "outfit": {
+            "jacket": "#a6362c",
+            "shirt": "#d8a846",
+            "trousers": "#332b26"
+          },
+          "accessories": [
+            "medieval-hood"
+          ],
+          "accessoryColor": "#2d4c6e"
+        },
+        {
+          "id": "ranger-cloak",
+          "name": "Wayfarer Cloak",
+          "price": 460,
+          "note": "Heavy hooded wool cape for the king’s road",
+          "outfit": {
+            "jacket": "#3d4a3a",
+            "shirt": "#d4cab4",
+            "trousers": "#2e2b26"
+          },
+          "accessories": [
+            "medieval-hood",
+            "cloak"
+          ],
+          "accessoryColor": "#354234"
+        },
+        {
+          "id": "man-at-arms",
+          "name": "Man-at-Arms Kettle Helm",
+          "price": 820,
+          "note": "Gambeson, steel kettle helm & heraldic surcoat",
+          "outfit": {
+            "jacket": "#7a828c",
+            "shirt": "#9c2e28",
+            "trousers": "#3a3d42"
+          },
+          "accessories": [
+            "medieval-helm"
+          ],
+          "accessoryColor": "#868e96"
+        },
+        {
+          "id": "noble-velvet",
+          "name": "Noble Court Velvet",
+          "price": 1450,
+          "note": "Royal burgundy velvet & fur-trimmed cloak",
+          "outfit": {
+            "jacket": "#5e1f2e",
+            "shirt": "#f0e6d2",
+            "trousers": "#2c2228"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#5e1f2e"
+        }
+      ]
     }
   ]
 }

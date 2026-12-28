@@ -18,7 +18,7 @@ import { VEHICLE_CLEARANCE, attention, overlap, pickVehicle, planApproach, pushO
 import { bodyHeight } from '../VehicleExtents.js';
 import { GUN_SPECS } from './Ballistics.js';
 import { GUN_RECOIL } from './GunHold.js';
-import { SHOPS, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
+import { getShopInfo, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
 import type { BoardablePlane } from '../AirTraffic.js';
 import { PLANE_BOARD_DISTANCE } from './PlaneTraveller.js';
 import {
@@ -664,7 +664,7 @@ export class WalkTraveller implements Traveller {
       if (destination) return `E: take lift to ${destination}`;
       const shop = this.interior.shop;
       if (shop) {
-        const { keeper, name } = SHOPS[shop];
+        const { keeper, name } = getShopInfo(shop);
         if (this.interior.atCounter(this.x, this.z) && this.world?.openShop) {
           return this.world.shopOpen(shop) ? `E: talk to the ${keeper}` : `The ${keeper} is closing up · opens again at ${shopOpensAt(shop)}`;
         }
@@ -682,8 +682,9 @@ export class WalkTraveller implements Traveller {
     if (this.jet) return `Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look${this.gun ? ' · Q fire' : ''} · V camera · Esc exit`;
     if (this.door?.shop) {
       const shop = this.door.shop;
-      return this.world?.shopOpen(shop) ? `E: enter the ${this.door.label}`
-        : `${SHOPS[shop].name} · Closed · opens at ${shopOpensAt(shop)}`;
+      const info = getShopInfo(shop);
+      return this.world?.shopOpen(shop) ? `E: enter the ${info.name.toLowerCase()}`
+        : `${info.name} · Closed · opens at ${shopOpensAt(shop)}`;
     }
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.plane) return 'E: fly this plane';
@@ -1294,7 +1295,7 @@ export class WalkTraveller implements Traveller {
   get indoorLocation(): string | null {
     if (!this.outside) return null;
     const entrance = this.interior.entrance;
-    const building = entrance?.name ?? (entrance?.shop ? SHOPS[entrance.shop].name : 'Home');
+    const building = entrance?.shop ? getShopInfo(entrance.shop).name : (entrance?.name ?? 'Home');
     const room = this.interior.roomNameAt?.(this.x, this.z);
     if (room && room.toLowerCase() !== building.toLowerCase()) return `${building} · ${room}`;
     const storey = this.interior.storeyName;

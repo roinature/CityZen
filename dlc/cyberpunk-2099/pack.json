@@ -1061,6 +1061,101 @@
       ],
       "disabledBuildings": [
         "energy_coal_plant"
+      ],
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Chrome & Thread",
+          "tagline": "Techwear, holo-visors and synth-leather",
+          "keeper": "synth-stylist",
+          "color": "#d92b7a"
+        },
+        "barber": {
+          "name": "Chroma Salon",
+          "tagline": "Neon dye and cyber-crops",
+          "keeper": "stylist"
+        },
+        "tattoo": {
+          "name": "Circuit Ink",
+          "tagline": "Subdermal ink and glowing lines",
+          "keeper": "ink tech"
+        }
+      },
+      "outfits": [
+        {
+          "id": "street-techwear",
+          "name": "Street Techwear",
+          "price": 0,
+          "note": "Matte graphite shell with cyan underlayer",
+          "outfit": {
+            "jacket": "#222630",
+            "shirt": "#16a6b8",
+            "trousers": "#1a1d24"
+          },
+          "default": true
+        },
+        {
+          "id": "netrunner-shell",
+          "name": "Netrunner Visor Rig",
+          "price": 280,
+          "note": "Obsidian synth-jacket & cyan AR optics",
+          "outfit": {
+            "jacket": "#181b24",
+            "shirt": "#00d4e6",
+            "trousers": "#161820"
+          },
+          "accessories": [
+            "cyber-visor"
+          ],
+          "accessoryColor": "#00f0ff",
+          "keeper": true
+        },
+        {
+          "id": "neon-samurai",
+          "name": "Neon Samurai Collar",
+          "price": 580,
+          "note": "High magenta LED collar & spine battery rig",
+          "outfit": {
+            "jacket": "#24192c",
+            "shirt": "#e6287c",
+            "trousers": "#181822"
+          },
+          "accessories": [
+            "cyber-collar"
+          ],
+          "accessoryColor": "#ff2a85"
+        },
+        {
+          "id": "corpo-chrome",
+          "name": "Arcology Executive",
+          "price": 960,
+          "note": "Silvered carbon weave & amber holo-visor",
+          "outfit": {
+            "jacket": "#c8cfd8",
+            "shirt": "#1a1d24",
+            "trousers": "#2a2e38"
+          },
+          "accessories": [
+            "cyber-visor"
+          ],
+          "accessoryColor": "#ffaa00"
+        },
+        {
+          "id": "phantom-overdrive",
+          "name": "Overdrive Full Kit",
+          "price": 1650,
+          "note": "Full neon visor, upturned collar & synth-weave",
+          "outfit": {
+            "jacket": "#14161e",
+            "shirt": "#ff2a85",
+            "trousers": "#14161e"
+          },
+          "accessories": [
+            "cyber-visor",
+            "cyber-collar"
+          ],
+          "accessoryColor": "#00f0ff"
+        }
       ]
     }
   ]

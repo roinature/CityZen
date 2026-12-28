@@ -940,6 +940,95 @@
             "superyacht"
           ]
         }
+      ],
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Bathysphere Outfitter",
+          "tagline": "Pressure suits, dive rigs and coral weave",
+          "keeper": "dive outfitter",
+          "color": "#0e7490"
+        },
+        "barber": {
+          "name": "Reef Grooming",
+          "tagline": "Salt-proof cuts for colony life",
+          "keeper": "stylist"
+        }
+      },
+      "outfits": [
+        {
+          "id": "colony-jumpsuit",
+          "name": "Dome Jumpsuit",
+          "price": 0,
+          "note": "Insulated abyssal-teal colony coveralls",
+          "outfit": {
+            "jacket": "#1c4d5e",
+            "shirt": "#7ed4e0",
+            "trousers": "#183b48"
+          },
+          "default": true
+        },
+        {
+          "id": "coral-diver",
+          "name": "Reef Wetsuit",
+          "price": 240,
+          "note": "Neoprene diving suit with full O₂ tank & flippers",
+          "outfit": {
+            "jacket": "#161c24",
+            "shirt": "#0e7490",
+            "trousers": "#141920"
+          },
+          "scuba": true,
+          "keeper": true
+        },
+        {
+          "id": "biolum-suit",
+          "name": "Bioluminescent Suit",
+          "price": 540,
+          "note": "Deep-trench pressure weave with glowing visor",
+          "outfit": {
+            "jacket": "#102436",
+            "shirt": "#22e0c8",
+            "trousers": "#0e1d2c"
+          },
+          "accessories": [
+            "cyber-visor"
+          ],
+          "accessoryColor": "#22e0c8",
+          "scuba": true
+        },
+        {
+          "id": "brass-bathysuit",
+          "name": "Brass Deep-Sea Rig",
+          "price": 880,
+          "note": "Heavy brass dive helmet & canvas pressure suit",
+          "outfit": {
+            "jacket": "#7a6a52",
+            "shirt": "#b88b3b",
+            "trousers": "#5e5240"
+          },
+          "accessories": [
+            "dive-helmet"
+          ],
+          "accessoryColor": "#b88b3b",
+          "scuba": true
+        },
+        {
+          "id": "abyssal-commander",
+          "name": "Abyssal Commander",
+          "price": 1480,
+          "note": "Gold-trimmed pressure rig, brass helm & O₂ kit",
+          "outfit": {
+            "jacket": "#162e42",
+            "shirt": "#d8a836",
+            "trousers": "#122434"
+          },
+          "accessories": [
+            "dive-helmet"
+          ],
+          "accessoryColor": "#d8a836",
+          "scuba": true
+        }
       ]
     }
   ]

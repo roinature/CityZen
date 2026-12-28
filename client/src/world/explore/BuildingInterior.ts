@@ -11,7 +11,7 @@ import type { BuildingEntrance } from './ObstacleMap.js';
 import { makeInteriorPlan, type InteriorBox, type InteriorPlan, type InteriorProp } from './InteriorPlans.js';
 import { SHOP_KEEPER, SHOP_SERVE, shopFloorPlan } from '../floorplans/shops.js';
 import { PlayerFigure } from './PlayerFigure.js';
-import type { PlayerLook, ShopKind } from './PlayerWallet.js';
+import { keeperOutfitForCulture, type PlayerLook, type ShopKind } from './PlayerWallet.js';
 
 /** Height of the apparatus bay door opening, in cells (3.7 m: clears the 2.84 m indoor engine). */
 export const BAY_DOOR_HEIGHT = 0.31;
@@ -594,7 +594,18 @@ export class BuildingInterior {
   private staffShop(kind: ShopKind, plan: FloorPlan): void {
     const dx = -plan.streetDoor.x, dz = INTERIOR_FRONT - plan.streetDoor.z;
     const figure = new PlayerFigure();
-    figure.avatar.setLook(KEEPER_LOOKS[kind]);
+    const baseLook = KEEPER_LOOKS[kind];
+    const eraClothes = keeperOutfitForCulture();
+    const look: PlayerLook = eraClothes
+      ? {
+          ...baseLook,
+          outfit: eraClothes.outfit,
+          scuba: Boolean(eraClothes.scuba),
+          ...(eraClothes.accessories?.length ? { accessories: eraClothes.accessories } : {}),
+          ...(eraClothes.accessoryColor !== undefined ? { accessoryColor: eraClothes.accessoryColor } : {}),
+        }
+      : baseLook;
+    figure.avatar.setLook(look);
     figure.group.name = 'shopkeeper';
     // Facing +z, towards the street door.
     const keeper = this.keeper = { figure, x: SHOP_KEEPER.x + dx, z: SHOP_KEEPER.z + dz, yaw: -Math.PI / 2 };

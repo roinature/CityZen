@@ -1009,7 +1009,96 @@
         "horse": [
           "horse"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Metropolis Haberdashery",
+          "tagline": "Tailored wool, fedoras and evening wear",
+          "keeper": "haberdasher",
+          "color": "#c29b48"
+        },
+        "barber": {
+          "name": "Grand Hotel Barber",
+          "tagline": "Slick pomade and razor shaves",
+          "keeper": "barber"
+        }
+      },
+      "outfits": [
+        {
+          "id": "newsboy-tweed",
+          "name": "1920s Wool & Waistcoat",
+          "price": 0,
+          "note": "Everyday herringbone wool and crisp collar",
+          "outfit": {
+            "jacket": "#5a534a",
+            "shirt": "#eee8dc",
+            "trousers": "#46423c"
+          },
+          "default": true
+        },
+        {
+          "id": "jazz-fedora",
+          "name": "Speakeasy Suit & Fedora",
+          "price": 220,
+          "note": "Double-breasted charcoal wool & felt fedora",
+          "outfit": {
+            "jacket": "#2c2e34",
+            "shirt": "#e8e4da",
+            "trousers": "#2c2e34"
+          },
+          "accessories": [
+            "fedora"
+          ],
+          "accessoryColor": "#2c2e34",
+          "keeper": true
+        },
+        {
+          "id": "gatsby-cream",
+          "name": "Gold Coast Linen",
+          "price": 480,
+          "note": "Ivory summer suit, gold tie & cream fedora",
+          "outfit": {
+            "jacket": "#e6dec8",
+            "shirt": "#c9a042",
+            "trousers": "#dfd5bc"
+          },
+          "accessories": [
+            "fedora"
+          ],
+          "accessoryColor": "#d8ccb0"
+        },
+        {
+          "id": "detective-trench",
+          "name": "Noir Detective Coat",
+          "price": 540,
+          "note": "Camel overcoat, dark tie & tilted brim",
+          "outfit": {
+            "jacket": "#9c7e54",
+            "shirt": "#e8e4dc",
+            "trousers": "#36332e"
+          },
+          "accessories": [
+            "fedora"
+          ],
+          "accessoryColor": "#4a3c2c"
+        },
+        {
+          "id": "art-deco-tux",
+          "name": "Grand Ballroom Tuxedo",
+          "price": 1450,
+          "note": "Midnight black evening wear & silk-banded hat",
+          "outfit": {
+            "jacket": "#16181e",
+            "shirt": "#f6f4ee",
+            "trousers": "#16181e"
+          },
+          "accessories": [
+            "fedora"
+          ],
+          "accessoryColor": "#16181e"
+        }
+      ]
     }
   ]
 }

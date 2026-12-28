@@ -1126,7 +1126,97 @@
         "horse": [
           "horse"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Quartermaster & Tailor",
+          "tagline": "Utility wool, greatcoats and service kit",
+          "keeper": "quartermaster",
+          "color": "#55613a"
+        },
+        "barber": {
+          "name": "Service Barber",
+          "tagline": "Regulation short back and sides",
+          "keeper": "barber"
+        }
+      },
+      "outfits": [
+        {
+          "id": "utility-wool",
+          "name": "1940s Utility Wool",
+          "price": 0,
+          "note": "Wartime civilian tweed and flannel trousers",
+          "outfit": {
+            "jacket": "#5c5448",
+            "shirt": "#dfd8c8",
+            "trousers": "#45423c"
+          },
+          "default": true
+        },
+        {
+          "id": "civil-defense",
+          "name": "ARP Warden Coat",
+          "price": 160,
+          "note": "Dark navy wool overcoat & garrison cap",
+          "outfit": {
+            "jacket": "#263244",
+            "shirt": "#dce0e4",
+            "trousers": "#222a36"
+          },
+          "accessories": [
+            "garrison-cap"
+          ],
+          "accessoryColor": "#263244",
+          "keeper": true
+        },
+        {
+          "id": "infantry-kit",
+          "name": "Infantry Service Kit",
+          "price": 420,
+          "note": "Olive drab tunic, steel M1 helmet & field pack",
+          "outfit": {
+            "jacket": "#4f593c",
+            "shirt": "#8a8262",
+            "trousers": "#485038"
+          },
+          "accessories": [
+            "ww2-helmet",
+            "field-pack"
+          ],
+          "accessoryColor": "#4b553a"
+        },
+        {
+          "id": "officer-dress",
+          "name": "Officer Service Dress",
+          "price": 760,
+          "note": "Tailored khaki pinks & greens with peaked cap",
+          "outfit": {
+            "jacket": "#54583c",
+            "shirt": "#c9bea0",
+            "trousers": "#786e5c"
+          },
+          "accessories": [
+            "garrison-cap"
+          ],
+          "accessoryColor": "#4d533d"
+        },
+        {
+          "id": "aviator-shearling",
+          "name": "Bomber Aviator Jacket",
+          "price": 1150,
+          "note": "Heavy russet leather flight jacket & khaki slacks",
+          "outfit": {
+            "jacket": "#4e3222",
+            "shirt": "#e6dec8",
+            "trousers": "#6e6552"
+          },
+          "accessories": [
+            "garrison-cap"
+          ],
+          "accessoryColor": "#3c281c"
+        }
+      ]
     }
   ]
 }

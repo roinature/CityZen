@@ -823,7 +823,93 @@
           "camel",
           "horse"
         ]
-      }
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Nile Linen Bazaar",
+          "tagline": "Fine Egyptian linen and royal gold",
+          "keeper": "linen merchant",
+          "color": "#c9963e"
+        },
+        "barber": {
+          "name": "Royal Barber",
+          "tagline": "Clean-shaven styling of the Old Kingdom",
+          "keeper": "barber"
+        }
+      },
+      "outfits": [
+        {
+          "id": "shendyt-linen",
+          "name": "Nile Linen Tunic",
+          "price": 0,
+          "note": "Cool sun-bleached flax for the Nile valley",
+          "outfit": {
+            "jacket": "#efe3c8",
+            "shirt": "#e6d6b5",
+            "trousers": "#d8c39b"
+          },
+          "default": true
+        },
+        {
+          "id": "scribe-garb",
+          "name": "Temple Scribe Linen",
+          "price": 150,
+          "note": "Crisp pleated white linen with ochre trim",
+          "outfit": {
+            "jacket": "#f4ecdc",
+            "shirt": "#c99542",
+            "trousers": "#e8dac0"
+          },
+          "keeper": true
+        },
+        {
+          "id": "vizier-collar",
+          "name": "Vizier Broad Collar",
+          "price": 420,
+          "note": "Fine royal linen & lapis-and-gold usekh collar",
+          "outfit": {
+            "jacket": "#f6efe0",
+            "shirt": "#244c7c",
+            "trousers": "#e6d6b5"
+          },
+          "accessories": [
+            "usekh"
+          ],
+          "accessoryColor": "#d8a836"
+        },
+        {
+          "id": "desert-nomad",
+          "name": "Red Land Cloak",
+          "price": 320,
+          "note": "Sand-toned wrap for the Giza plateau",
+          "outfit": {
+            "jacket": "#b87a42",
+            "shirt": "#e8d6b5",
+            "trousers": "#8a5a32"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#c28e50"
+        },
+        {
+          "id": "pharaoh-nemes",
+          "name": "Pharaoh Regalia",
+          "price": 1450,
+          "note": "Striped gold-and-lapis nemes headdress & usekh",
+          "outfit": {
+            "jacket": "#f4ead4",
+            "shirt": "#d8a836",
+            "trousers": "#e8d8b8"
+          },
+          "accessories": [
+            "nemes",
+            "usekh"
+          ],
+          "accessoryColor": "#d8a836"
+        }
+      ]
     }
   ]
 }
