@@ -23,6 +23,8 @@ import {
   EARTH_SITES,
   applySiteTerrain,
   applyCultureToCity,
+  normalizeCultureId,
+  DEFAULT_CULTURE_ID,
   chooseRemoteStarterHub,
   isBuildingAllowedInEra,
   chooseStarterEntrance,
@@ -331,6 +333,9 @@ export class LocalCityHost {
           };
         }
         this.markDirty();
+        // The world summary carries the town's era, so refresh it for the map and neighbours.
+        this.rebuildWorldCities();
+        this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
       }
     }
   }
@@ -590,6 +595,10 @@ export class LocalCityHost {
         hasCachedSnapshot: true,
         lastSeen: Date.now(),
         createdAt: this.createdAtByCity.get(room.id) ?? room.state.createdAt,
+        // Read from the town itself, so a change of era shows on the world straight away.
+        ...(room.state.cultureId && normalizeCultureId(room.state.cultureId) !== DEFAULT_CULTURE_ID
+          ? { cultureId: room.state.cultureId }
+          : {}),
       });
     }
     return entries;
@@ -672,7 +681,7 @@ export class LocalCityHost {
     const name = String(cityName || 'New City').slice(0, 40);
     const ownerName = String(playerName || 'Player').slice(0, 40);
     const cityId = newId();
-    const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id);
+    const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id, {}, culture);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);

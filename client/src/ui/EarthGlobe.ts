@@ -8,6 +8,8 @@ export interface GlobePin {
   latitude: number;
   longitude: number;
   state: PinState;
+  /** Optional era accent colour (hex) drawn as a ring around a claimed town's pin. */
+  accent?: number;
 }
 
 interface View { lat: number; lon: number; dist: number }
@@ -37,7 +39,7 @@ export class EarthGlobe {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
   private globe = new THREE.Group();
-  private pins = new Map<string, { group: THREE.Group; head: THREE.Mesh; pin: GlobePin }>();
+  private pins = new Map<string, { group: THREE.Group; head: THREE.Mesh; ring: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>; pin: GlobePin }>();
   private hitTargets: THREE.Object3D[] = [];
   private userMarker: THREE.Group;
   private selectedRing: THREE.Mesh;
@@ -129,18 +131,24 @@ export class EarthGlobe {
         const hit = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
         hit.position.y = 1.4;
         hit.userData.siteId = pin.id;
-        group.add(stem, head, hit);
+        // Era ring: a thin halo around the pin in the town's era accent, for mixed-era worlds.
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.11, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        ring.position.y = 1.8;
+        ring.visible = false;
+        group.add(stem, head, ring, hit);
         group.position.copy(toVector(pin.latitude, pin.longitude));
         group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), group.position.clone().normalize());
         this.globe.add(group);
         this.hitTargets.push(hit);
-        entry = { group, head, pin };
+        entry = { group, head, ring, pin };
         this.pins.set(pin.id, entry);
       }
       entry.pin = pin;
       const material = entry.head.material as THREE.MeshStandardMaterial;
       material.color.setHex(PIN_COLORS[pin.state]);
       material.emissive.setHex(PIN_COLORS[pin.state]).multiplyScalar(0.35);
+      entry.ring.visible = pin.accent !== undefined && pin.state !== 'available';
+      if (pin.accent !== undefined) entry.ring.material.color.setHex(pin.accent);
     }
     for (const [id, entry] of this.pins) {
       if (seen.has(id)) continue;

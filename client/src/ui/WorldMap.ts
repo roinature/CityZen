@@ -1,5 +1,6 @@
 import { DEFAULT_CULTURE_ID, EARTH_SITES, distanceKm, formatCalendarYear, type EarthSite, type WorldState, type SiteId } from '@cityzen/shared';
 import { getActiveCulture, getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
+import { resolveEraBadge, type EraBadge } from '../world/eraWorld.js';
 import { drawSiteMap } from '../world/SiteMap.js';
 import { estimateUserLocation, hasGeolocationPermission, requestPreciseLocation, type UserLocation } from '../world/userLocation.js';
 import { DICE_ICON } from './ToolbarIcons.js';
@@ -195,7 +196,7 @@ export class WorldMap {
       }
     };
     this.cultureSelect.onchange = () => this.updateCultureDesc();
-    onCulturesChanged(() => this.refreshCultureSelect());
+    onCulturesChanged(() => { this.refreshCultureSelect(); this.render(); });
     this.refreshCultureSelect();
     (this.form.querySelector('.worldmap-shuffle-btn') as HTMLButtonElement).onclick = () => {
       const taken = new Set([...(this.world?.cities ?? []).map(city => city.name), this.cityName.value]);
@@ -288,9 +289,11 @@ export class WorldMap {
     if (!this.globe) return;
     this.globe.setPins(EARTH_SITES.map(site => {
       const city = this.cityAt(site.id);
+      const era = city ? this.eraBadge(city) : undefined;
       return {
         id: site.id,
-        label: city ? `${city.name} · ${site.name}` : `${site.name}, ${site.country}`,
+        label: city ? `${city.name} · ${site.name} · ${era!.label}` : `${site.name}, ${site.country}`,
+        ...(era ? { accent: Number.parseInt(era.accent.slice(1), 16) } : {}),
         latitude: site.latitude,
         longitude: site.longitude,
         state: this.pinState(site),
@@ -345,6 +348,24 @@ export class WorldMap {
     this.render();
   }
 
+  /** The town's own era, from the cultureId on its world summary. */
+  private eraBadge(city: CityEntry): EraBadge {
+    return resolveEraBadge(city.cultureId, id => getCulture(id));
+  }
+
+  private eraPill(city: CityEntry): HTMLElement {
+    const era = this.eraBadge(city);
+    const pill = document.createElement('span');
+    pill.className = 'site-era-badge';
+    pill.style.setProperty('--era-accent', era.accent);
+    pill.title = era.mounted ? `Era: ${era.label}` : `Era: ${era.label} (DLC not mounted)`;
+    const dot = document.createElement('i');
+    dot.className = 'site-era-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    pill.append(dot, document.createTextNode(era.label));
+    return pill;
+  }
+
   private formatCityBadge(city: CityEntry): { label: string; kind: string } | null {
     if (city.online === undefined) return null;
     if (this.callbacks.playerId && city.ownerId === this.callbacks.playerId) {
@@ -389,6 +410,7 @@ export class WorldMap {
       action.textContent = this.selected === site.id ? 'Selected' : 'Available';
     }
     info.append(title, place, terrain, action);
+    if (city) info.append(this.eraPill(city));
     if (city) {
       const badge = this.formatCityBadge(city);
       if (badge) {
@@ -480,6 +502,7 @@ export class WorldMap {
       const button = document.createElement('button');
       const badge = this.formatCityBadge(city);
       button.textContent = badge ? `Enter ${city.name} (${badge.label})` : `Enter ${city.name} (original city)`;
+      button.append(this.eraPill(city));
       button.onclick = () => this.callbacks.onEnterCity(city.cityId);
       legacy.append(button);
     }

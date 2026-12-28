@@ -35,6 +35,7 @@ import { gradeCityTerrain } from './terrainGrading.js';
 import { TunnelStructures } from './TunnelStructures.js';
 import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
+import { impostorPaletteKey, resolveImpostorPalette } from './eraWorld.js';
 import type { Massing } from './CityBuildings.js';
 import { resolveTownCulture } from '../cart/cultureRegistry.js';
 import { getActiveDLCBuildingModel } from './DLCBuildingModels.js';
@@ -113,6 +114,8 @@ export class CityRenderer {
   private impostor: TownImpostor | null = null;
   /** What the impostor was built from, to build it again when the town changes. */
   private impostorMassing: readonly Massing[] | null = null;
+  /** The era palette the impostor was tinted with, to tint it again when the town's era or its pack changes. */
+  private impostorEraKey = '';
   /** The Transport layer: only roads, railways and the buildings that serve them are drawn. */
   private transportView = false;
   private selectionId: string | null = null;
@@ -444,8 +447,12 @@ export class CityRenderer {
     this.airTraffic.group.visible = !transport;
     this.workers.group.visible = !this.distant;
     for (const { group, type } of this.models.values()) group.visible = (!massing || keepsModel(type)) && (!transport || isTransportType(type));
-    if (massing === this.impostorMassing) return;
+    // Each town is drawn from afar in its own era's colours, not the era of the town on screen.
+    const era = resolveImpostorPalette(resolveTownCulture(this.state?.cultureId));
+    const eraKey = impostorPaletteKey(era);
+    if (massing === this.impostorMassing && eraKey === this.impostorEraKey) return;
     this.impostorMassing = massing;
+    this.impostorEraKey = eraKey;
     this.disposeImpostor();
     if (!massing) return;
     const solids = this.buildings.getFootprints().filter(o => o.walkable);
@@ -466,7 +473,7 @@ export class CityRenderer {
       if (isRailStation(type)) group.traverse(part => { if (part instanceof THREE.Mesh) addSolid(part); });
       else addSolid(group);
     }
-    this.impostor = new TownImpostor(massing, solids, this.buildings.nightUniform, CITY_STYLES[this.look.style].concrete);
+    this.impostor = new TownImpostor(massing, solids, this.buildings.nightUniform, CITY_STYLES[this.look.style].concrete, era);
     this.scene.add(this.impostor.group);
     this.construction.bind(this.impostor.group);
   }

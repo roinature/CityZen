@@ -1,3 +1,5 @@
+import { getCulture } from '../cart/cultureRegistry.js';
+import { resolveEraBadge } from '../world/eraWorld.js';
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, tileOf, type CityState, type WorldCityEntry, type UtilityWarnings, type WorldState, type ZoningSummary } from '@cityzen/shared';
 import { DEMAND_NAMES, LOW_DEMAND, type DemandKind } from './demandAdvice.js';
@@ -99,6 +101,7 @@ interface Label {
   button: HTMLButtonElement;
   arrow: HTMLSpanElement;
   name: HTMLSpanElement;
+  era: HTMLSpanElement;
   people: HTMLSpanElement;
   circle: HTMLSpanElement;
   dots: Record<DemandKind, HTMLSpanElement>;
@@ -155,6 +158,15 @@ export class TownLabels {
       if (label.name.textContent !== town.name || label.people.textContent !== people) {
         label.name.textContent = town.name;
         label.people.textContent = people;
+        label.width = 0;
+      }
+      // Neighbouring towns of another era show their era, so mixed-era regions read at a glance.
+      const badge = here ? null : resolveEraBadge(town.cultureId, id => getCulture(id));
+      const eraText = badge && badge.label !== 'Modern' ? badge.label : '';
+      if (label.era.textContent !== eraText) {
+        label.era.textContent = eraText;
+        label.era.hidden = !eraText;
+        if (badge) label.era.style.setProperty('--era-accent', badge.accent);
         label.width = 0;
       }
       label.button.classList.toggle('is-here', here);
@@ -271,6 +283,9 @@ export class TownLabels {
     name.className = 'town-label-name';
     const people = document.createElement('span');
     people.className = 'town-label-people';
+    const era = document.createElement('span');
+    era.className = 'town-label-era';
+    era.hidden = true;
     const circle = document.createElement('span');
     circle.className = 'town-label-zoning';
     circle.hidden = true;
@@ -300,8 +315,8 @@ export class TownLabels {
     auto.className = 'town-label-auto';
     auto.innerHTML = SECONDARY_ICONS.autoMaintain;
     auto.hidden = true;
-    button.append(arrow, name, people, demand, circle, troubles, auto);
-    const label: Label = { town, button, arrow, name, people, circle, dots, warnings, auto, zonesKey: '', dx: 0, dz: 0, away: false, width: 0, height: 0 };
+    button.append(arrow, name, era, people, demand, circle, troubles, auto);
+    const label: Label = { town, button, arrow, name, era, people, circle, dots, warnings, auto, zonesKey: '', dx: 0, dz: 0, away: false, width: 0, height: 0 };
     button.addEventListener('click', () => {
       if (label.town.cityId === this.homeId) this.options.onHome();
       else this.options.onTravel(label.town);
