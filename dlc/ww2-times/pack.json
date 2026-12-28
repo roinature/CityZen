@@ -1,0 +1,402 @@
+{
+  "cultures": [
+    {
+      "id": "ww2-times",
+      "name": "WW2 Times",
+      "description": "Build a 1940s wartime city on the home front — coal-fired factories, steam railways, air-raid shelters, radar stations, military convoys, and Liberty ships.",
+      "eraLabel": "World War II",
+      "startYear": 1939,
+      "currencySymbol": "£",
+      "streetTheme": "ww2",
+      "townNames": [
+        "Coventry",
+        "Dover",
+        "Portsmouth",
+        "Plymouth",
+        "Bristol",
+        "Sheffield",
+        "Bletchley",
+        "Scapa Flow",
+        "Liverpool",
+        "Belfast",
+        "Dunkirk",
+        "Cherbourg",
+        "Southampton",
+        "Norwich",
+        "Hull",
+        "Cardiff"
+      ],
+      "citizenColors": {
+        "tops": ["#4a533b", "#3d4652", "#5c4d3c", "#6b6559", "#2f353b", "#7a6855", "#4c3b36"],
+        "bottoms": ["#33383d", "#423a31", "#2c3138", "#4d4b42"]
+      },
+      "baseStyle": "classic",
+      "palette": {
+        "asphalt": "#52565c",
+        "dirt": "#7d6f5d",
+        "walk": "#9c9a92",
+        "kerb": "#7e7d76",
+        "concrete": "#8c8b84",
+        "lawn": "#566b46",
+        "paint": "#d8d2be",
+        "centreLine": "#c9bfa3",
+        "downtown": ["#8c8376", "#78726a", "#998f80"],
+        "apartments": ["#8f5443", "#7d4b3e", "#9c634f", "#7e766b"],
+        "shops": ["#8a5b48", "#766f63", "#9b8d7a"],
+        "houses": ["#945b48", "#877c6e", "#a19482", "#7a4c3e"],
+        "industry": ["#635d56", "#54504b", "#73695f"],
+        "flatRoof": "#585c60",
+        "houseRoofs": ["#43484f", "#524944", "#3d4249", "#5c463e"],
+        "leaves": ["#475e3a", "#536942", "#3b5031"],
+        "pines": ["#2f442c", "#263824"]
+      },
+      "rules": {
+        "requiresPower": true,
+        "requiresWater": true,
+        "requiresSewage": true,
+        "aqueducts": false,
+        "waterWheels": false,
+        "streetFurniture": "modern",
+        "maxBuildingHeight": 2.2,
+        "pitchedRoofs": true,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": true,
+        "airTraffic": true,
+        "billboards": false
+      },
+      "disabledBuildings": [
+        "energy_nuclear_plant",
+        "energy_solar_farm",
+        "energy_wind_turbine",
+        "rail_electrified",
+        "fire_helicopter",
+        "trans_airport",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "tour_amusement"
+      ],
+      "buildingOverrides": {
+        "energy_coal_plant": {
+          "label": "Wartime Coal Power Station",
+          "description": "Heavy brick coal-fired generating station powering munitions works and home-front districts."
+        },
+        "police_station": {
+          "label": "Military Police Post",
+          "description": "Sandbagged MP guardhouse and civil defense patrol station."
+        },
+        "police_hq": {
+          "label": "Allied Command HQ",
+          "description": "Reinforced concrete headquarters coordinating civil defense and military police."
+        },
+        "fire_station": {
+          "label": "AFS Fire & Air-Raid Station",
+          "description": "Auxiliary Fire Service depot protecting neighborhoods during air raids."
+        },
+        "health_clinic": {
+          "label": "First-Aid & Ration Post",
+          "description": "Wartime triage clinic and civil medical supply post."
+        },
+        "health_hospital": {
+          "label": "Military Field Hospital",
+          "description": "Red Cross wartime hospital with Quonset triage wards."
+        },
+        "health_cemetery": {
+          "label": "War Memorial Cemetery",
+          "description": "Solemn rows of white stone markers honoring the fallen."
+        },
+        "gov_city_hall": {
+          "label": "War Cabinet Hall",
+          "description": "Sandbagged neoclassical civic hall housing the wartime administration."
+        },
+        "gov_courthouse": {
+          "label": "Ministry of Information",
+          "description": "Wartime broadcast, civil coordination, and public information hall."
+        },
+        "gov_parliament": {
+          "label": "Allied War Room",
+          "description": "Fortified concrete bunker and strategic operations chamber."
+        },
+        "gov_monument": {
+          "label": "Victory Cenotaph",
+          "description": "Portland stone war memorial flanked by searchlights and flags."
+        },
+        "tour_landmark": {
+          "label": "Chain Home Radar Station",
+          "description": "Coastal steel lattice radar mast and concrete operations bunker."
+        },
+        "tour_museum": {
+          "label": "War Archives & Map Room",
+          "description": "Brick archive displaying reconnaissance charts and wartime relics."
+        },
+        "tour_stadium": {
+          "label": "Parade Ground & Barracks",
+          "description": "Garrison drill square ringed by brick barracks and Nissen huts."
+        },
+        "art_theater": {
+          "label": "USO / ENSA Variety Hall",
+          "description": "1940s Art Deco brick cinema and wartime morale concert hall."
+        },
+        "edu_library": {
+          "label": "Codebreaking & Cipher Manor",
+          "description": "Brick intelligence manor house with wooden wartime cipher huts."
+        },
+        "park": {
+          "label": "Victory Garden & Shelter",
+          "description": "Allotment vegetable plots, Anderson air-raid shelter, and tethered barrage balloon."
+        },
+        "trans_small_airport": {
+          "label": "Allied Airfield",
+          "description": "Wartime tarmac strip for reconnaissance and transport aircraft."
+        },
+        "trans_harbor": {
+          "label": "Naval Supply Dock",
+          "description": "Reinforced concrete quay with harbor crane, warehouse, and coastal pillbox."
+        },
+        "trans_train_station": {
+          "label": "Wartime Rail Terminus",
+          "description": "Steam railway station moving troops, evacuees, and industrial freight."
+        },
+        "waterfront_dock": {
+          "label": "Coastal Supply Pier",
+          "description": "Timber-and-steel jetty for patrol corvettes and coastal cargo ships."
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "brick-terrace",
+          "name": "1940s Brick Terrace Row",
+          "description": "Two-story red-brick terraced homes with slate roofs and backyard Anderson shelter.",
+          "file": "models/brick-terrace.glb",
+          "footprint": { "w": 3, "d": 3 },
+          "kind": "residential"
+        },
+        {
+          "id": "wartime-tenement",
+          "name": "Wartime Brick Tenement",
+          "description": "Three-story brick apartment block with sandbagged cellar air-raid shelter.",
+          "file": "models/wartime-tenement.glb",
+          "footprint": { "w": 3, "d": 3 },
+          "kind": "residential"
+        },
+        {
+          "id": "nissen-quarters",
+          "name": "Nissen & Quonset Quarters",
+          "description": "Corrugated steel semi-cylindrical housing compound for wartime workers.",
+          "file": "models/nissen-quarters.glb",
+          "footprint": { "w": 4, "d": 4 },
+          "kind": "residential"
+        },
+        {
+          "id": "war-cabinet-hall",
+          "name": "War Cabinet Hall",
+          "description": "Sandbagged neoclassical civic hall with rooftop air-raid tower.",
+          "file": "models/war-cabinet-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "allied-war-room",
+          "name": "Allied War Room",
+          "description": "Reinforced concrete command bunker with twin radio masts.",
+          "file": "models/allied-war-room.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "ministry-info",
+          "name": "Ministry of Information",
+          "description": "Stone ministry building topped with a tall wartime radio broadcast mast.",
+          "file": "models/ministry-info.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "victory-cenotaph",
+          "name": "Victory Cenotaph",
+          "description": "Stepped Portland stone memorial with bronze wreaths and searchlights.",
+          "file": "models/victory-cenotaph.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "radar-station",
+          "name": "Chain Home Radar Station",
+          "description": "Tall steel lattice radar mast and sandbagged operations bunker.",
+          "file": "models/radar-station.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "parade-barracks",
+          "name": "Parade Ground & Barracks",
+          "description": "Garrison drill square framed by brick barracks, Nissen huts, and watchtowers.",
+          "file": "models/parade-barracks.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "field-hospital",
+          "name": "Military Field Hospital",
+          "description": "Whitewashed hospital wing and Quonset wards marked with Red Cross emblems.",
+          "file": "models/field-hospital.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "war-cemetery",
+          "name": "War Memorial Cemetery",
+          "description": "Stone Cross of Sacrifice overlooking rows of white war graves.",
+          "file": "models/war-cemetery.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "mp-garrison",
+          "name": "Military Police Post",
+          "description": "Sandbagged brick MP guardhouse with concrete watchtower and checkpoint gate.",
+          "file": "models/mp-garrison.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "afs-fire-station",
+          "name": "AFS Fire & Air-Raid Station",
+          "description": "Red-brick Auxiliary Fire Service hall with hose tower and air-raid siren.",
+          "file": "models/afs-fire-station.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "uso-variety-hall",
+          "name": "USO / ENSA Variety Hall",
+          "description": "1940s Art Deco brick cinema and wartime morale concert theater.",
+          "file": "models/uso-variety-hall.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "cipher-manor",
+          "name": "Codebreaking & Cipher Manor",
+          "description": "Brick country intelligence manor with wooden wartime codebreaking huts.",
+          "file": "models/cipher-manor.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "victory-garden",
+          "name": "Victory Garden & Shelter",
+          "description": "Vegetable allotment plots, turf Anderson shelter, and silver barrage balloon.",
+          "file": "models/victory-garden.glb",
+          "kind": "building",
+          "buildingType": "park"
+        },
+        {
+          "id": "naval-dock",
+          "name": "Naval Supply Dock",
+          "description": "Concrete wartime quay with harbor gantry crane, warehouse, and coastal pillbox.",
+          "file": "models/naval-dock.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "willys-jeep",
+          "name": "Willys 4x4 Military Jeep",
+          "description": "Olive-drab Allied utility jeep with folding windshield and white hood star.",
+          "file": "models/willys-jeep.glb",
+          "lengthMeters": 3.4,
+          "speedFactor": 0.85
+        },
+        {
+          "id": "deuce-truck",
+          "name": "2.5-Ton Military Cargo Truck",
+          "description": "Six-wheel-drive canvas-topped logistics lorry hauling wartime supplies.",
+          "file": "models/deuce-truck.glb",
+          "lengthMeters": 6.4,
+          "speedFactor": 0.65
+        },
+        {
+          "id": "vintage-sedan",
+          "name": "1940s Civilian Sedan",
+          "description": "Dark navy pre-war touring sedan with running boards and chrome grille.",
+          "file": "models/vintage-sedan.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.78
+        },
+        {
+          "id": "mp-armored-car",
+          "name": "Military Police Patrol Car",
+          "description": "Hardtop olive MP utility patrol vehicle with white stripe and roof beacon.",
+          "file": "models/mp-armored-car.glb",
+          "lengthMeters": 4.0,
+          "speedFactor": 0.88,
+          "serviceRole": "police"
+        },
+        {
+          "id": "afs-fire-engine",
+          "name": "AFS Pump Fire Engine",
+          "description": "1940s crimson Auxiliary Fire Service tender with brass bell and timber ladder.",
+          "file": "models/afs-fire-engine.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.78,
+          "serviceRole": "fire"
+        },
+        {
+          "id": "field-ambulance",
+          "name": "Military Field Ambulance",
+          "description": "Olive-drab wartime field ambulance marked with bold Red Cross emblems.",
+          "file": "models/field-ambulance.glb",
+          "lengthMeters": 5.4,
+          "speedFactor": 0.82,
+          "serviceRole": "ambulance"
+        },
+        {
+          "id": "salvage-lorry",
+          "name": "Wartime Salvage Lorry",
+          "description": "Timber-sided lorry collecting scrap iron and wartime salvage.",
+          "file": "models/salvage-lorry.glb",
+          "lengthMeters": 6.2,
+          "speedFactor": 0.62,
+          "serviceRole": "garbage"
+        },
+        {
+          "id": "wartime-bus",
+          "name": "1940s Utility Double-Decker",
+          "description": "Crimson-and-cream wartime double-decker commuter bus.",
+          "file": "models/wartime-bus.glb",
+          "lengthMeters": 8.6,
+          "speedFactor": 0.68,
+          "serviceRole": "bus"
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "liberty-ship",
+          "name": "WW2 Liberty Cargo Ship",
+          "description": "Battleship-grey wartime freighter with cargo derrick masts and midship bridge.",
+          "file": "models/liberty-ship.glb",
+          "roles": ["cargo", "fishing"]
+        },
+        {
+          "id": "patrol-corvette",
+          "name": "Naval Patrol Corvette",
+          "description": "Allied escort corvette with bow deck gun, radar mast, and depth-charge racks.",
+          "file": "models/patrol-corvette.glb",
+          "roles": ["ferry", "yacht", "superyacht", "sailboat"]
+        }
+      ]
+    }
+  ]
+}

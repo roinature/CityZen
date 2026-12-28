@@ -393,4 +393,64 @@ describe('Year & Culture DLC support', () => {
     await manager.unmount('dev-age-of-pyramids');
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK), undefined);
   });
+
+  it('validates and mounts the WW2 Times DLC (1939, wartime rules, 27 models, vehicles, boats, WW2 streets)', async () => {
+    const packRaw = await readFile(new URL('../../dlc/ww2-times/pack.json', import.meta.url), 'utf8');
+    const pack = JSON.parse(packRaw);
+    const ww2 = pack.cultures?.[0];
+    assert.equal(ww2?.id, 'ww2-times');
+    assert.equal(formatCalendarYear(1, ww2?.startYear), '1939');
+    assert.equal(ww2?.currencySymbol, '£');
+    assert.equal(ww2?.rules?.requiresPower, true);
+    assert.equal(ww2?.rules?.requiresWater, true);
+    assert.equal(ww2?.rules?.requiresSewage, true);
+    assert.equal(ww2?.rules?.railTraffic, true);
+    assert.equal(ww2?.rules?.airTraffic, true);
+    assert.equal(ww2?.rules?.pitchedRoofs, true);
+    assert.equal(ww2?.streetTheme, 'ww2');
+    assert.match(generatedStreetName('x:3:1', 'ww2', 1), / (Road|Street|Lane|Row)$/);
+    assert.match(generatedStreetName('z:3:1', 'ww2', 1), / (Avenue|Way|Parade|Terrace)$/);
+
+    for (const spec of [...ww2.buildings, ...ww2.vehicles, ...ww2.boats]) {
+      const glbBytes = await readFile(new URL(`../../dlc/ww2-times/${spec.file}`, import.meta.url));
+      assert.equal(glbBytes.subarray(0, 4).toString('ascii'), 'glTF', `${spec.file} should be a valid binary GLB`);
+    }
+
+    const manager = new DLCManager({
+      fetchFn: (async () => new Response(packRaw, { status: 200 })) as unknown as typeof fetch,
+    });
+    await manager.mount({
+      id: 'dev-ww2-times',
+      title: 'WW2 Times',
+      base: '/__dev_dlc/ww2-times/',
+      files: [
+        'pack.json',
+        ...ww2.buildings.map((b: { file: string }) => b.file),
+        ...ww2.vehicles.map((v: { file: string }) => v.file),
+        ...ww2.boats.map((b: { file: string }) => b.file),
+      ],
+    });
+    const fullId = 'dev-ww2-times:ww2-times';
+    setActiveCulture(fullId);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_CITY_HALL)?.id, `${fullId}:war-cabinet-hall`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_PARLIAMENT)?.id, `${fullId}:allied-war-room`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK)?.id, `${fullId}:radar-station`);
+    assert.equal(getActiveDLCBuildingModel(BuildingType.PARK)?.id, `${fullId}:victory-garden`);
+    assert.equal(getDLCResidentialModelIds().length, 3);
+    assert.equal(isExclusiveCultureVehicleMode(), true);
+    assert.equal(getActiveDLCVehicleSpecs().length, 3);
+    assert.equal(getActiveDLCServiceVehicleSpec('police')?.id, `${fullId}:mp-armored-car`);
+    assert.equal(getActiveDLCServiceVehicleSpec('fire')?.id, `${fullId}:afs-fire-engine`);
+    assert.equal(getActiveDLCServiceVehicleSpec('ambulance')?.id, `${fullId}:field-ambulance`);
+    assert.equal(getActiveDLCServiceVehicleSpec('garbage')?.id, `${fullId}:salvage-lorry`);
+    assert.equal(getActiveDLCServiceVehicleSpec('bus')?.id, `${fullId}:wartime-bus`);
+    assert.equal(isExclusiveCultureBoatMode(), true);
+    assert.equal(pickDLCBoatSpecForRole('cargo')?.id, `${fullId}:liberty-ship`);
+    assert.equal(pickDLCBoatSpecForRole('ferry')?.id, `${fullId}:patrol-corvette`);
+
+    await manager.unmount('dev-ww2-times');
+    assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_LANDMARK), undefined);
+    assert.equal(isExclusiveCultureVehicleMode(), false);
+    assert.equal(isExclusiveCultureBoatMode(), false);
+  });
 });

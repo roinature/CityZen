@@ -8,6 +8,7 @@ export const STREET_THEMES = {
   cosmic: { title: 'After the stars', hint: 'A little wonder, on every block', roots: ['Aurora', 'Lyra', 'Orion', 'Solstice', 'Nova', 'Celeste', 'Equinox', 'Vega', 'Stardust', 'Lunar', 'Andromeda', 'Polaris', 'Nebula', 'Aster', 'Comet', 'Zenith'] },
   roman: { title: 'Imperial Rome', hint: 'Viae, cardines & fora', roots: ['Appia', 'Sacra', 'Flaminia', 'Aurelia', 'Latina', 'Salaria', 'Cassia', 'Nomentana', 'Tiburtina', 'Ostiensis', 'Praenestina', 'Triumphalis', 'Capitolina', 'Palatina', 'Aventina', 'Quirinalis'] },
   egyptian: { title: 'Age of Pyramids', hint: 'Causeways, avenues of gods & Nile paths', roots: ['Ra', 'Horus', 'Isis', 'Osiris', 'Anubis', 'Amun', 'Ptah', 'Thoth', 'Hathor', 'Sobek', 'Khufu', 'Imhotep', 'Memphis', 'Saqqara', 'Nile', 'Lotus'] },
+  ww2: { title: 'WW2 Home Front', hint: 'Wartime avenues, victory lanes & airfield ways', roots: ['Victory', 'Churchill', 'Spitfire', 'Dover', 'Allied', 'Liberty', 'Normandy', 'Bletchley', 'Coventry', 'Lancaster', 'Cromwell', 'Trafalgar', 'Ration', 'Blackout', 'Garrison', 'Armistice'] },
 } as const;
 export type StreetTheme = keyof typeof STREET_THEMES;
 export interface StreetNaming { theme: StreetTheme; seed: number; names: Record<string, string> }
@@ -27,6 +28,10 @@ export function generatedStreetName(id: string, theme: StreetTheme, seed: number
   if (theme === 'egyptian') {
     const prefixes = id.startsWith('x:') ? ['Causeway of', 'Way of', 'Path of'] : ['Avenue of', 'Processional of', 'Walk of'];
     return `${prefixes[Math.floor(hash / roots.length) % prefixes.length]} ${roots[hash % roots.length]}`;
+  }
+  if (theme === 'ww2') {
+    const endings = id.startsWith('x:') ? ['Road', 'Street', 'Lane', 'Row'] : ['Avenue', 'Way', 'Parade', 'Terrace'];
+    return `${roots[hash % roots.length]} ${endings[Math.floor(hash / roots.length) % endings.length]}`;
   }
   const endings = id.startsWith('x:') ? ['Street', 'Way', 'Lane', 'Walk'] : ['Avenue', 'Road', 'Drive', 'Boulevard'];
   return `${roots[hash % roots.length]} ${endings[Math.floor(hash / roots.length) % endings.length]}`;

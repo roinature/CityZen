@@ -1,0 +1,23 @@
+# CityZen DLC: WW2 Times (World War II Home Front)
+
+A Year & Culture DLC cart for CityZen set in **1939**.
+
+## What's Included
+- **Historical Calendar, Currency & Naming**:
+  - Starts in `1939` (*World War II*), using `£` (Pound Sterling).
+  - Wartime street names (`streetTheme: "ww2"` — *Victory Road*, *Spitfire Avenue*, *Bletchley Lane*, *Dover Parade*) and 16 home-front city names (*Coventry*, *Dover*, *Portsmouth*, *Plymouth*, *Bletchley*, *Scapa Flow*, etc.).
+- **1940s Home-Front Simulation**: Full coal-fired power grid, water, sewage, steam rail, and wartime airfields (`requiresPower: true`, `requiresWater: true`, `requiresSewage: true`, `railTraffic: true`, `airTraffic: true`) while disabling post-war anachronisms (nuclear, solar, wind turbines, electrified rail, jumbo jetports, fire helicopters, stunt tracks).
+- **27 Custom WW2 3D `.glb` Assets**:
+  - **Residential (`exclusiveResidentialModels: true`)**: *1940s Brick Terrace Row*, *Wartime Brick Tenement*, *Nissen & Quonset Quarters*.
+  - **Civic, Military & Landmarks (`14 BuildingType overrides`)**: *War Cabinet Hall*, *Allied War Room*, *Ministry of Information*, *Victory Cenotaph*, *Chain Home Radar Station*, *Parade Ground & Barracks*, *Military Field Hospital*, *War Memorial Cemetery*, *Military Police Post*, *AFS Fire & Air-Raid Station*, *USO / ENSA Variety Hall*, *Codebreaking & Cipher Manor*, *Victory Garden & Shelter* (with tethered barrage balloon), *Naval Supply Dock*.
+  - **Road & Service Vehicles (`exclusiveVehicles: true`)**: *Willys 4x4 Military Jeep*, *2.5-Ton Military Cargo Truck*, *1940s Civilian Sedan*, *Military Police Patrol Car*, *AFS Pump Fire Engine*, *Military Field Ambulance*, *Wartime Salvage Lorry*, *1940s Utility Double-Decker*.
+  - **Maritime Vessels (`exclusiveBoats: true`)**: *WW2 Liberty Cargo Ship* & *Naval Patrol Corvette*.
+- **1940s Brick & Slate Skyline**: Pitched slate roofs (`pitchedRoofs: true`) and a mid-rise skyline cap (`maxBuildingHeight: 2.2`) in weathered brick, Portland stone, olive drab, and overcast soot tones.
+
+## Commands
+
+```bash
+npm run dlc:ww2-models   # Regenerate WW2 .glb assets
+npm run dlc:pack-ww2     # Pack dlc/ww2-times/cityzen-culture-ww2-times.cart.png
+npm run dev              # Auto-mounts dlc/ww2-times in the New City Era / DLC picker
+```
