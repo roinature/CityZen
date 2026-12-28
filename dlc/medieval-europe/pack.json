@@ -752,6 +752,15 @@
           "hasLights": false
         },
         {
+          "id": "travelling-coach",
+          "name": "Travelling Coach",
+          "description": "Long-distance coach with a crimson body slung on leather straps, drawn by a bay and a grey.",
+          "file": "models/travelling-coach.glb",
+          "lengthMeters": 6.4,
+          "speedFactor": 0.6,
+          "hasLights": false
+        },
+        {
           "id": "watch-patrol-cart",
           "name": "Town Watch Patrol Cart",
           "description": "Armored timber Town Watch supply and patrol cart bearing a crimson heraldic shield.",
@@ -796,7 +805,20 @@
             "sailboat"
           ]
         }
-      ]
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "brown-cow",
+          "sheep",
+          "pig",
+          "sheep"
+        ],
+        "horse": [
+          "horse",
+          "horse",
+          "donkey"
+        ]
+      }
     }
   ]
 }

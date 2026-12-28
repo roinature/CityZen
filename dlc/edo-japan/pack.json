@@ -786,7 +786,15 @@
             "superyacht"
           ]
         }
-      ]
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "brown-cow"
+        ],
+        "horse": [
+          "horse"
+        ]
+      }
     }
   ]
 }

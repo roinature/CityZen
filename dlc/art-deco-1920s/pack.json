@@ -999,7 +999,17 @@
             "fishing"
           ]
         }
-      ]
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "dairy-cow",
+          "brown-cow",
+          "sheep"
+        ],
+        "horse": [
+          "horse"
+        ]
+      }
     }
   ]
 }

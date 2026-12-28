@@ -8,12 +8,15 @@ Self-contained Year & Culture DLC pack for **CityZen** set on the 1870s American
 - **24 Custom Low-Poly 3D Models:**
   - **4 Residential:** Homestead Log Cabin, False-Front Timber House, Adobe Rancher House, Frontier Bunkhouse
   - **12 Civic, Landmark, Waterworks & Park:** Frontier Bank & Town Hall, Sheriff's Office & Jail, Grand Saloon & Hotel, Mercantile & General Store, Territorial Courthouse & Assay Office, Frontier Clapboard Church, Gold Mine & Stamp Mill, Frontier Doctor & Apothecary, Volunteer Firehouse, Little Red Schoolhouse, Wooden Railroad Water Tower (`waterworksModels`), Windmill & Cattle Corral Park
-  - **5 Period Vehicles:** Conestoga Covered Wagon, Concord Stagecoach (with brass coach lanterns), Freight Buckboard Wagon, Sheriff Patrol Buggy (`police`), Fire Barrel Pumper Wagon (`fire`)
+  - **6 Period Vehicles:** Conestoga Covered Wagon, Concord Stagecoach (with brass coach lanterns), Freight Buckboard Wagon, Overland Mail Coach, Sheriff Patrol Buggy (`police`), Fire Barrel Pumper Wagon (`fire`)
   - **2 River Vessels:** Mississippi Sternwheel Paddle Steamer, Frontier River Flatboat
   - **1 Street Furniture:** Frontier Timber Gas Street Lantern
 
 ## Build & Pack
 ```bash
+# Regenerate the overland coach (needs Blender)
+npm run dlc:coach-models
+
 # Regenerate all 24 GLB models
 node scripts/build-wild-west-models.mjs
 

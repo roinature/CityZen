@@ -1367,7 +1367,19 @@
             "rome-aqueducts"
           ]
         }
-      ]
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "brown-cow",
+          "sheep",
+          "pig"
+        ],
+        "horse": [
+          "horse",
+          "horse",
+          "donkey"
+        ]
+      }
     }
   ]
 }
