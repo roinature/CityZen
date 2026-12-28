@@ -9,7 +9,7 @@ import { EarthGlobe, type PinState } from './EarthGlobe.js';
 
 interface WorldMapCallbacks {
   playerId?: string;
-  onClaimPlot(siteId: string, cityName: string, cultureId?: string): void;
+  onClaimPlot(siteId: string, cityName: string, cultureId?: string, scenarioId?: string): void;
   onEnterCity(cityId: string): void;
   onInvite?: () => void;
   onImportCart?: () => void;
@@ -59,6 +59,9 @@ export class WorldMap {
   private cityName: HTMLInputElement;
   private cultureSelect: HTMLSelectElement;
   private cultureDesc: HTMLElement;
+  private scenarioWrap: HTMLElement;
+  private scenarioSelect: HTMLSelectElement;
+  private scenarioDesc: HTMLElement;
   private continent: HTMLSelectElement;
   private country: HTMLSelectElement;
   private locateBtn: HTMLButtonElement;
@@ -130,6 +133,11 @@ export class WorldMap {
             <select id="worldmap-city-culture" class="worldmap-city-culture"></select>
             <span class="worldmap-culture-desc"></span>
           </div>
+          <div class="worldmap-claim-label worldmap-scenario-wrap" hidden>
+            <label for="worldmap-city-scenario">Historical Scenario</label>
+            <select id="worldmap-city-scenario" class="worldmap-city-culture worldmap-city-scenario"></select>
+            <span class="worldmap-culture-desc worldmap-scenario-desc"></span>
+          </div>
           <div class="worldmap-claim-buttons">
             <button type="button" class="worldmap-cancel-btn">Choose another site</button>
             <button type="submit" class="worldmap-claim-btn">Found City</button>
@@ -168,6 +176,9 @@ export class WorldMap {
     this.cityName = this.form.querySelector('input')!;
     this.cultureSelect = this.form.querySelector('.worldmap-city-culture')!;
     this.cultureDesc = this.form.querySelector('.worldmap-culture-desc')!;
+    this.scenarioWrap = this.form.querySelector('.worldmap-scenario-wrap')!;
+    this.scenarioSelect = this.form.querySelector('.worldmap-city-scenario')!;
+    this.scenarioDesc = this.form.querySelector('.worldmap-scenario-desc')!;
     this.continent = this.overlay.querySelector('.continent')!;
     this.country = this.overlay.querySelector('.country')!;
 
@@ -192,10 +203,12 @@ export class WorldMap {
           this.selected,
           this.cityName.value.trim(),
           this.cultureSelect.value || DEFAULT_CULTURE_ID,
+          this.scenarioSelect.value || undefined,
         );
       }
     };
     this.cultureSelect.onchange = () => this.updateCultureDesc();
+    this.scenarioSelect.onchange = () => this.updateScenarioDesc();
     onCulturesChanged(() => { this.refreshCultureSelect(); this.render(); });
     this.refreshCultureSelect();
     (this.form.querySelector('.worldmap-shuffle-btn') as HTMLButtonElement).onclick = () => {
@@ -468,6 +481,32 @@ export class WorldMap {
   private updateCultureDesc() {
     const culture = getCulture(this.cultureSelect.value);
     this.cultureDesc.textContent = culture?.description ?? '';
+    const scenarios = culture?.scenarios ?? [];
+    this.scenarioSelect.replaceChildren();
+    if (!scenarios.length) {
+      this.scenarioWrap.hidden = true;
+      this.scenarioDesc.textContent = '';
+      return;
+    }
+    this.scenarioSelect.add(new Option('Free Play (Sandbox + Era Missions)', ''));
+    for (const sc of scenarios) {
+      this.scenarioSelect.add(new Option(`${sc.title} (${sc.yearLabel})`, sc.id));
+    }
+    this.scenarioWrap.hidden = false;
+    this.updateScenarioDesc();
+  }
+
+  private updateScenarioDesc() {
+    const culture = getCulture(this.cultureSelect.value);
+    const sc = culture?.scenarios?.find(s => s.id === this.scenarioSelect.value);
+    if (!sc) {
+      this.scenarioDesc.textContent = 'Build freely while completing era missions and unlocking historical facts.';
+      return;
+    }
+    this.scenarioDesc.textContent = `${sc.description} (${sc.missionIds.length} missions)`;
+    if (sc.cityName && !this.cityName.value.trim()) {
+      this.cityName.value = sc.cityName;
+    }
   }
 
   /** Pre-selects an Era DLC in the Found City dialog (e.g. after picking one from the DLC showcase). */

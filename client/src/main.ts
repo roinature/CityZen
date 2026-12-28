@@ -49,9 +49,15 @@ import {
   type FarmUse,
   type CultureConfig,
   applyCultureToCity,
+  applyStoryEventChoice,
+  createInitialHistoryProgress,
   DEFAULT_CULTURE_ID,
+  getEffectiveSize,
+  hasCultureHistory,
   resolveCultureEnvironment,
   isBuildingAllowedInCulture,
+  stepCityHistory,
+  type StoryEventCue,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
@@ -80,6 +86,7 @@ import { ResourceBar } from './ui/ResourceBar.js';
 import { TownNameDialog } from './ui/TownNameDialog.js';
 import { UpdateNotice, watchForUpdates } from './ui/UpdateNotice.js';
 import { CityAdvisor } from './ui/CityAdvisor.js';
+import { HistoryPanel } from './ui/HistoryPanel.js';
 import { getBlockedZoneLevel, getHappinessAdvice, needsHappinessAdvice } from './ui/happinessAdvice.js';
 import { Toolbar } from './ui/Toolbar.js';
 import { SecondaryToolbar } from './ui/SecondaryToolbar.js';
@@ -388,6 +395,11 @@ function beginCityLoad(label: string, keepView = false): void {
   unconnectedRoadOverlay.clear();
   utilityExportIndicator.clear();
   contractPanel.hide();
+  historyPanel.hide();
+  historyUnreadCount = 0;
+  secondaryToolbar.setHistoryOpen(false);
+  secondaryToolbar.setHistoryBadge(0);
+  secondaryToolbar.setHistoryVisible(false);
   busLineEditor.close();
   carManager.clear();
   boatManager.clear();
@@ -860,6 +872,10 @@ const buildingCard = new BuildingCard(uiRoot, {
     if (res.success) footerIndicator.toast('Bus line deleted', 2000);
     return res;
   },
+  onOpenFact: (factId) => {
+    historyPanel.focusFact(factId);
+    secondaryToolbar.setHistoryOpen(true);
+  },
 });
 
 const cityAdvisor = new CityAdvisor(uiRoot, action => {
@@ -920,8 +936,118 @@ resourceBar.onOpenDemandAdvisor = kind => {
   cityAdvisor.show(cityState, kind);
 };
 
+let historyUnreadCount = 0;
+
+function focusFirstBuildingOfType(buildingType: string): void {
+  if (!cityState || exploreMode.isActive()) return;
+  const target = cityState.buildings.find(b => b.type === buildingType);
+  if (!target) return;
+  const size = getEffectiveSize(target.type, target.orientation, target.farm);
+  cameraController.lookAt((target.position.x + size.w / 2) * CELL_SIZE, (target.position.z + size.d / 2) * CELL_SIZE);
+}
+
+function applyStoryCue(cue?: StoryEventCue): void {
+  if (!cue) return;
+  if (cue.focusBuildingType) {
+    focusFirstBuildingOfType(cue.focusBuildingType);
+  }
+  if (cue.animationCue) {
+    const labels: Record<NonNullable<StoryEventCue['animationCue']>, string> = {
+      celebration: 'The city celebrates this historic milestone!',
+      fire_alert: 'Watchmen sound the alarm across the districts!',
+      construction_boom: 'Builders and artisans rally to expand the city!',
+      parade: 'Citizens gather along the avenues for a civic procession!',
+      blackout: 'Lanterns dim across the city under emergency orders.',
+    };
+    footerIndicator.toast(labels[cue.animationCue], 3400);
+  }
+}
+
+const historyPanel = new HistoryPanel(uiRoot, {
+  onFocusBuildingType: (buildingType) => focusFirstBuildingOfType(buildingType),
+  onStartScenario: (scenario) => {
+    if (!cityState || isReadOnlyCity) return;
+    const culture = getCulture(cityState.cultureId);
+    if (!culture) return;
+    const nextProgress = createInitialHistoryProgress(culture, scenario.id);
+    // Preserve already unlocked facts when activating a scenario on an existing city.
+    for (const fid of cityState.historyProgress?.unlockedFactIds ?? []) {
+      if (!nextProgress.unlockedFactIds.includes(fid)) nextProgress.unlockedFactIds.push(fid);
+    }
+    cityState.historyProgress = nextProgress;
+    if (scenario.startYear !== undefined) cityState.startYear = scenario.startYear;
+    gameClient.updateHistoryProgress?.(cityState.id, nextProgress, 0);
+    footerIndicator.toast(`Scenario active: ${scenario.title} (${scenario.yearLabel})`, 3400);
+    refreshCityHistory(cityState);
+  },
+  onStoryChoice: (event, choice) => {
+    if (!cityState || isReadOnlyCity) return;
+    const culture = getCulture(cityState.cultureId);
+    const res = applyStoryEventChoice(culture, cityState.historyProgress, event.id, choice.id);
+    cityState.historyProgress = res.progress;
+    if (res.moneyDelta) {
+      cityState.resources.money = Math.round((cityState.resources.money + res.moneyDelta) * 100) / 100;
+      resourceBar.update(cityState.resources, cityState);
+    }
+    gameClient.updateHistoryProgress?.(cityState.id, res.progress, res.moneyDelta);
+    applyStoryCue(choice.cue);
+    if (choice.outcomeText) {
+      footerIndicator.toast(choice.outcomeText, 4200);
+    }
+    historyPanel.update(cityState, culture ?? null);
+  },
+  onClose: () => secondaryToolbar.setHistoryOpen(false),
+});
+
+function refreshCityHistory(city: CityState): void {
+  const culture = getCulture(city.cultureId) ?? null;
+  const enabled = hasCultureHistory(culture);
+  secondaryToolbar.setHistoryVisible(enabled);
+  if (!enabled || !culture) {
+    historyPanel.hide();
+    secondaryToolbar.setHistoryOpen(false);
+    secondaryToolbar.setHistoryBadge(0);
+    return;
+  }
+
+  const step = stepCityHistory(city, culture, city.historyProgress);
+  if (step.changed || !city.historyProgress) {
+    city.historyProgress = step.progress;
+    if (!isReadOnlyCity) {
+      if (step.moneyDelta) {
+        city.resources.money = Math.round((city.resources.money + step.moneyDelta) * 100) / 100;
+        resourceBar.update(city.resources, city);
+      }
+      gameClient.updateHistoryProgress?.(city.id, step.progress, step.moneyDelta);
+    }
+  }
+
+  if (step.newlyCompletedMissions.length) {
+    for (const mission of step.newlyCompletedMissions) {
+      const rewardNote = mission.reward?.money ? ` (+${formatMoney(mission.reward.money)})` : '';
+      footerIndicator.toast(`Mission complete: ${mission.title}${rewardNote}`, 4200);
+      soundManager.triggerNotification();
+    }
+    if (!historyPanel.isVisible()) {
+      historyUnreadCount += step.newlyCompletedMissions.length;
+      secondaryToolbar.setHistoryBadge(historyUnreadCount);
+    }
+  } else if (step.newlyUnlockedFacts.length && !historyPanel.isVisible()) {
+    historyUnreadCount += step.newlyUnlockedFacts.length;
+    secondaryToolbar.setHistoryBadge(historyUnreadCount);
+  }
+
+  if (step.newlyTriggeredEvents.length) {
+    for (const ev of step.newlyTriggeredEvents) applyStoryCue(ev.cue);
+    historyPanel.enqueueStoryEvents(step.newlyTriggeredEvents);
+  }
+
+  historyPanel.update(city, culture);
+}
+
 let unhappyCityId: string | null = null;
 function refreshCityAdvisor(city: CityState): void {
+  refreshCityHistory(city);
   if (cityAdvisor.isOpen()) cityAdvisor.update(city);
   if (!needsHappinessAdvice(city)) {
     unhappyCityId = null;
@@ -1124,6 +1250,17 @@ function openTownPlanner(): void {
 
 const secondaryToolbar = new SecondaryToolbar(uiRoot, {
   onFinance: toggleFinancePanel,
+  onHistory: () => {
+    if (!cityState) return;
+    toolbar.close();
+    const open = historyPanel.toggle();
+    secondaryToolbar.setHistoryOpen(open);
+    if (open) {
+      historyUnreadCount = 0;
+      secondaryToolbar.setHistoryBadge(0);
+      historyPanel.update(cityState, getCulture(cityState.cultureId) ?? null);
+    }
+  },
   onPlanTown: openTownPlanner,
   onAutoMaintain: () => {
     if (!cityState) return;
@@ -2338,11 +2475,11 @@ const worldMap = new WorldMap(uiRoot, {
   onInvite: shareWorldInvite,
   onImportCart: () => void importCart(),
   onOpenDlcCatalog: () => dlcCatalogPage.show(),
-  onClaimPlot: (siteId, cityName, cultureId) => {
+  onClaimPlot: (siteId, cityName, cultureId, scenarioId) => {
     const chosenCulture = cultureId ? getCulture(cultureId) : undefined;
     optionsPanel.syncCulture(chosenCulture?.id ?? DEFAULT_CULTURE_ID);
     beginCityLoad(`Founding ${cityName}…`);
-    gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId, chosenCulture).catch((err) => {
+    gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId, chosenCulture, scenarioId).catch((err) => {
       console.error('Claim failed:', err);
       abortCityLoad('Could not reach the host');
     });
@@ -2369,6 +2506,11 @@ function closeCity(): void {
   unconnectedRoadOverlay.clear();
   utilityExportIndicator.clear();
   contractPanel.hide();
+  historyPanel.hide();
+  historyUnreadCount = 0;
+  secondaryToolbar.setHistoryOpen(false);
+  secondaryToolbar.setHistoryBadge(0);
+  secondaryToolbar.setHistoryVisible(false);
   carManager.clear();
   boatManager.clear();
   trainManager.clear();

@@ -56,6 +56,10 @@ export const SECONDARY_ICONS = {
     '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.14"/>' +
     '<path d="M12 7v10M14.8 9.5c0-1.1-1.2-1.8-2.8-1.8s-2.6.7-2.6 1.8c0 1.2 1.2 1.6 2.6 2 1.5.4 2.8.8 2.8 2.1 0 1.2-1.2 2-2.8 2s-2.8-.7-2.8-1.9"/>',
   ),
+  history: svg(
+    '<path d="M6 4.5h11a2 2 0 0 1 2 2V18a1.5 1.5 0 0 1-1.5 1.5H7.5A2.5 2.5 0 0 1 5 17V6a1.5 1.5 0 0 1 1-1.5Z" fill="currentColor" fill-opacity="0.14"/>' +
+    '<path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5"/>',
+  ),
   explore: svg(
     '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.12"/>' +
     '<polygon points="15.8,8.2 13.4,13.4 8.2,15.8 10.6,10.6" fill="currentColor" fill-opacity="0.3"/>',

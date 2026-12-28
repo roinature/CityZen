@@ -210,6 +210,10 @@ export class P2PGameClient implements CityConnection {
     this.host.setCulture(culture, cityId);
   }
 
+  updateHistoryProgress(cityId: string, progress: import('@cityzen/shared').CityHistoryProgress, moneyDelta = 0): void {
+    this.host.updateHistoryProgress(cityId, progress, moneyDelta);
+  }
+
   setSimulationSuspended(suspended: boolean): void {
     this.simulationSuspended = suspended;
     this.host.setSuspended(suspended);
@@ -817,8 +821,8 @@ export class P2PGameClient implements CityConnection {
     });
   }
 
-  async claimPlot(siteId: string, cityName: string, playerName: string, playerId = this.playerId, culture?: import('@cityzen/shared').CultureConfig): Promise<void> {
-    const result = this.host.claimSite(siteId, cityName, playerId, playerName, culture);
+  async claimPlot(siteId: string, cityName: string, playerName: string, playerId = this.playerId, culture?: import('@cityzen/shared').CultureConfig, scenarioId?: string): Promise<void> {
+    const result = this.host.claimSite(siteId, cityName, playerId, playerName, culture, scenarioId);
     if (result.success && typeof result.cityId === 'string') {
       this.announceOwned(true);
       await this.joinCity(result.cityId, playerName, playerId);

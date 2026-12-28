@@ -938,7 +938,430 @@
           "Clivus"
         ],
         "separator": " "
-      }
+      },
+      "facts": [
+        {
+          "id": "rome-aqueducts",
+          "title": "Roman Aqueducts & Gravity Flow",
+          "yearLabel": "c. 312 BC – 117 AD",
+          "category": "engineering",
+          "summary": "Roman engineers carried fresh spring water dozens of kilometres using gentle, continuous gravity gradients rather than electric pumps.",
+          "body": "Starting with the Aqua Appia in 312 BC, Rome built eleven major aqueducts delivering roughly a million cubic metres of water every day. Surveyors used the chorobates level to hold slopes as shallow as 1 in 3,000, raising stone arcades across valleys and feeding castellum distribution tanks that supplied public fountains, baths, and private villas.",
+          "relatedBuildings": [
+            "water_pump_station",
+            "utility_water_pipe",
+            "water_tower"
+          ],
+          "relatedMissionIds": [
+            "rome-m1-aqueducts"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "rome-cloaca-maxima",
+          "title": "The Cloaca Maxima",
+          "yearLabel": "c. 600 BC",
+          "category": "engineering",
+          "summary": "One of the world's earliest urban sewer networks drained the marshy valley that became the Roman Forum.",
+          "body": "Originally dug as an open canal to drain the swampy lowlands between the Palatine and Capitoline hills, the Cloaca Maxima was later vaulted in stone and fed by continuous aqueduct overflow. Keeping waste moving out to the Tiber was essential to keeping densely packed Roman cities habitable.",
+          "relatedBuildings": [
+            "sewage_pump_station",
+            "water_sewage_plant",
+            "utility_sewage_pipe"
+          ],
+          "relatedMissionIds": [
+            "rome-m2-cloaca"
+          ]
+        },
+        {
+          "id": "rome-insulae-lex-julia",
+          "title": "Insulae & the Lex Julia Height Limit",
+          "yearLabel": "c. 18 BC",
+          "category": "daily-life",
+          "summary": "Most urban Romans lived in multi-storey apartment blocks called insulae, which emperors capped in height to prevent collapses and fires.",
+          "body": "While wealthy families occupied courtyard domus homes, ordinary citizens crowded into timber-and-brick insulae with ground-floor tabernae shops. Emperor Augustus—and later Nero and Trajan—enacted strict height limits of 60 to 70 Roman feet (about 18–20 metres) to curb structural collapse and fire spread.",
+          "relatedBuildings": [
+            "zone_residential"
+          ],
+          "relatedMissionIds": [
+            "rome-m1-aqueducts"
+          ]
+        },
+        {
+          "id": "rome-vigiles-fire",
+          "title": "The Vigiles Urbani & the Great Fire",
+          "yearLabel": "6 AD – 64 AD",
+          "category": "society",
+          "summary": "Rome's Vigiles Urbani were history's first organized municipal fire brigade and night watch.",
+          "body": "Founded by Augustus in 6 AD, seven cohorts of Vigiles patrolled Rome's fourteen regions armed with buckets, axes, siphons, and wet blankets. After the catastrophic Great Fire of 64 AD raged for six days, Nero mandated wider streets, stone porticos, and accessible water supplies across rebuilt quarters.",
+          "relatedBuildings": [
+            "fire_station",
+            "fire_hq"
+          ],
+          "relatedMissionIds": [
+            "rome-m3-vigiles"
+          ]
+        },
+        {
+          "id": "rome-forum-curia",
+          "title": "The Forum & Curia: Civic Heart of the Civitas",
+          "yearLabel": "509 BC – 117 AD",
+          "category": "politics",
+          "summary": "Every planned Roman town centred on a Forum where law courts, Senate assemblies, temples, and markets met.",
+          "body": "Roman colonies were laid out along two perpendicular main axes—the Cardo and the Decumanus—intersecting at the Forum. Here the Curia hosted local magistrates, the Basilica heard legal cases, and merchants traded beneath shaded colonnades.",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "gov_parliament",
+            "gov_courthouse"
+          ],
+          "relatedMissionIds": [
+            "rome-m4-forum"
+          ]
+        },
+        {
+          "id": "rome-thermae",
+          "title": "Thermae: Public Baths & Social Life",
+          "yearLabel": "1st – 2nd Century AD",
+          "category": "daily-life",
+          "summary": "Imperial thermae were vast public bath complexes heated by underfloor hypocausts and open to citizens of all classes.",
+          "body": "Bathing was a daily civic ritual in Imperial Rome. Citizens moved through the frigidarium (cold pool), tepidarium (warm room), and caldarium (hot bath), while also exercising, reading in attached libraries, and conducting business.",
+          "relatedBuildings": [
+            "health_hospital",
+            "health_clinic"
+          ],
+          "relatedMissionIds": [
+            "rome-m4-forum"
+          ]
+        },
+        {
+          "id": "rome-bread-and-circuses",
+          "title": "Panem et Circenses: The Amphitheatre",
+          "yearLabel": "80 AD",
+          "category": "culture",
+          "summary": "Monumental amphitheatres like the Colosseum united tens of thousands of citizens in public spectacles funded by the state.",
+          "body": "Completed under Emperor Titus in 80 AD, the Flavian Amphitheatre seated over 50,000 spectators using ingenious vaulted corridors (vomitoria) that could empty the stadium in minutes. The poet Juvenal famously remarked that citizens' loyalty was secured through 'bread and circuses'—grain subsidies and public games.",
+          "relatedBuildings": [
+            "tour_stadium",
+            "art_theater"
+          ],
+          "relatedMissionIds": [
+            "rome-m5-games"
+          ]
+        },
+        {
+          "id": "rome-portus-ostia",
+          "title": "Portus Romanus & the Grain Fleet",
+          "yearLabel": "42 AD – 113 AD",
+          "category": "economy",
+          "summary": "Trajan's hexagonal harbour at Portus secured the maritime grain lifeline that fed a million Romans.",
+          "body": "Feeding the capital required constant shipments of wheat, olive oil, and wine from Egypt, North Africa, and Sicily. Emperors Claudius and Trajan engineered artificial breakwaters and a sheltered hexagonal basin near Ostia so merchant corbitae could unload safely year-round.",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_dock"
+          ]
+        }
+      ],
+      "missions": [
+        {
+          "id": "rome-m1-aqueducts",
+          "title": "Water for the Citizens",
+          "subtitle": "Engineering the Aqueduct Network",
+          "briefing": "A Roman civitas cannot grow without fresh running water. Construct a water wheel pump, raise stone aqueduct conduits, and zone residential insulae for incoming settlers.",
+          "completionText": "Fresh water now flows along your stone arches! Just as Rome's eleven aqueducts transformed dry hills into a metropolis, your waterworks anchor the new city.",
+          "factIds": [
+            "rome-aqueducts",
+            "rome-insulae-lex-julia"
+          ],
+          "objectives": [
+            {
+              "id": "obj-water-wheel",
+              "description": "Build a Water Wheel / Pump Station",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "obj-aqueduct-spans",
+              "description": "Lay at least 4 Aqueduct Conduit segments",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "obj-insulae-zones",
+              "description": "Zone 3 Residential Insulae plots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 12000,
+            "badge": "Curator Aquarum"
+          }
+        },
+        {
+          "id": "rome-m2-cloaca",
+          "title": "Draining the Marsh",
+          "subtitle": "Building the Cloaca Maxima",
+          "briefing": "Where aqueducts bring water in, vaulted drains must carry waste out. Build a Cloaca Outfall or Pump and connect your growing neighbourhoods to sanitation.",
+          "completionText": "Your Cloaca system keeps the streets clean and dry—mirroring the great vaulted sewer that made the Roman Forum possible.",
+          "factIds": [
+            "rome-cloaca-maxima"
+          ],
+          "prerequisiteMissionIds": [
+            "rome-m1-aqueducts"
+          ],
+          "objectives": [
+            {
+              "id": "obj-cloaca-outfall",
+              "description": "Build a Cloaca Outfall (Sewage Plant)",
+              "kind": "build",
+              "buildingType": "water_sewage_plant",
+              "count": 1
+            },
+            {
+              "id": "obj-sewage-pipes",
+              "description": "Lay at least 4 Cloaca Drain conduits",
+              "kind": "build",
+              "buildingType": "utility_sewage_pipe",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 15000
+          }
+        },
+        {
+          "id": "rome-m3-vigiles",
+          "title": "Shield Against the Flames",
+          "subtitle": "Organizing the Vigiles Urbani",
+          "briefing": "Crowded timber insulae and oil lamps make fire an ever-present danger. Establish a Vigiles Station and grow your city to 60 citizens.",
+          "completionText": "The Vigiles now patrol your streets by night, protecting your insulae from the kind of conflagration that devastated Rome in 64 AD.",
+          "factIds": [
+            "rome-vigiles-fire"
+          ],
+          "prerequisiteMissionIds": [
+            "rome-m1-aqueducts"
+          ],
+          "objectives": [
+            {
+              "id": "obj-vigiles-station",
+              "description": "Build a Vigiles Station (Fire Station)",
+              "kind": "build",
+              "buildingType": "fire_station",
+              "count": 1
+            },
+            {
+              "id": "obj-pop-60",
+              "description": "Reach a population of 60 citizens",
+              "kind": "population",
+              "target": 60
+            }
+          ],
+          "reward": {
+            "money": 15000,
+            "badge": "Praefectus Vigilum"
+          }
+        },
+        {
+          "id": "rome-m4-forum",
+          "title": "Heart of the Civitas",
+          "subtitle": "Curia, Forum & Public Thermae",
+          "briefing": "A true Roman colony needs civic law and public baths. Erect the Curia & Forum alongside grand Thermae to elevate daily life.",
+          "completionText": "Magistrates convene in the Curia while citizens gather in the warm halls of the Thermae—your town has matured into a proper Roman civitas.",
+          "factIds": [
+            "rome-forum-curia",
+            "rome-thermae"
+          ],
+          "prerequisiteMissionIds": [
+            "rome-m2-cloaca"
+          ],
+          "objectives": [
+            {
+              "id": "obj-curia-forum",
+              "description": "Build the Curia & Forum (City Hall)",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "obj-thermae",
+              "description": "Build Public Thermae (Hospital)",
+              "kind": "build",
+              "buildingType": "health_hospital",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 25000
+          }
+        },
+        {
+          "id": "rome-m5-games",
+          "title": "Bread and Circuses",
+          "subtitle": "The Flavian Amphitheatre",
+          "briefing": "Crown your city with a monumental Colosseum and keep civic happiness high so citizens celebrate your rule.",
+          "completionText": "Roars echo from the stone tiers! Your amphitheatre stands as an enduring monument to Roman engineering and public spectacle.",
+          "factIds": [
+            "rome-bread-and-circuses"
+          ],
+          "prerequisiteMissionIds": [
+            "rome-m4-forum"
+          ],
+          "objectives": [
+            {
+              "id": "obj-colosseum",
+              "description": "Build the Colosseum (Stadium)",
+              "kind": "build",
+              "buildingType": "tour_stadium",
+              "count": 1
+            },
+            {
+              "id": "obj-happiness-70",
+              "description": "Achieve at least 70% citizen happiness",
+              "kind": "happiness",
+              "target": 70
+            }
+          ],
+          "reward": {
+            "money": 40000,
+            "badge": "Aedile of Rome",
+            "triggerEventId": "rome-ev-inaugural-games"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "rome-ev-imperial-charter",
+          "title": "Imperial Charter of Trajan",
+          "yearLabel": "117 AD",
+          "narrative": "At the height of the Pax Romana, the Senate has granted you a charter to raise a model civitas. Lay out your Cardo and Decumanus, bring clean water across stone aqueducts, and prove that Roman engineering can turn any hillside into a thriving city.",
+          "factIds": [
+            "rome-aqueducts"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "rome-ev-summer-drought",
+          "title": "Summer Drought on the Tiber",
+          "yearLabel": "Second Summer",
+          "narrative": "A scorching Mediterranean summer has lowered the river springs. Citizens queue at the street fountains, and your water commissioner awaits your decree.",
+          "factIds": [
+            "rome-aqueducts"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "fund-cisterns",
+              "label": "Commission Emergency Cisterns",
+              "description": "Pay Roman masons to reinforce the aqueduct castella and keep fountains flowing.",
+              "outcomeText": "Masons seal the cisterns before the heat peaks—the citizens praise your foresight.",
+              "moneyDelta": -5000,
+              "unlockFactIds": [
+                "rome-aqueducts"
+              ],
+              "cue": {
+                "animationCue": "construction_boom"
+              }
+            },
+            {
+              "id": "ration-fountains",
+              "label": "Ration Public Fountains",
+              "description": "Preserve the treasury and restrict daytime drawing from public basins.",
+              "outcomeText": "The treasury stays intact, though dry timbers leave the Vigiles on high alert.",
+              "moneyDelta": 0,
+              "unlockFactIds": [
+                "rome-vigiles-fire"
+              ],
+              "cue": {
+                "animationCue": "fire_alert"
+              }
+            }
+          ]
+        },
+        {
+          "id": "rome-ev-inaugural-games",
+          "title": "Inaugural Games at the Amphitheatre",
+          "yearLabel": "Civic Festival",
+          "narrative": "Trumpets sound beneath the marble arches as thousands stream through the vomitoria. Just as Titus celebrated the Colosseum with a hundred days of spectacles, your city enters its golden age.",
+          "factIds": [
+            "rome-bread-and-circuses"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "rome-m5-games"
+          },
+          "cue": {
+            "focusBuildingType": "tour_stadium",
+            "animationCue": "celebration"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "rome-pax-romana",
+          "title": "Pax Romana: Founding of Roma Nova",
+          "yearLabel": "117 AD",
+          "startYear": 117,
+          "siteId": "tuscan-hills",
+          "cityName": "Roma Nova",
+          "description": "Build a model Imperial Roman colony from aqueducts and drains to the Curia, Thermae, and Colosseum.",
+          "historicalContext": "Under Emperor Trajan in 117 AD, the Roman Empire reached its greatest territorial extent. Provincial governors founded planned cities across Italy and the provinces to anchor trade, law, and Roman civic culture.",
+          "difficulty": "story",
+          "missionIds": [
+            "rome-m1-aqueducts",
+            "rome-m2-cloaca",
+            "rome-m3-vigiles",
+            "rome-m4-forum",
+            "rome-m5-games"
+          ],
+          "eventIds": [
+            "rome-ev-imperial-charter",
+            "rome-ev-summer-drought",
+            "rome-ev-inaugural-games"
+          ],
+          "factIds": [
+            "rome-aqueducts",
+            "rome-cloaca-maxima",
+            "rome-forum-curia",
+            "rome-bread-and-circuses"
+          ]
+        },
+        {
+          "id": "rome-great-fire-64",
+          "title": "Rebuilding After the Great Fire",
+          "yearLabel": "64 AD",
+          "startYear": 64,
+          "siteId": "bari-coast",
+          "cityName": "Ostia Nova",
+          "description": "Restore a fire-safe Roman quarter with reliable aqueducts, Vigiles fire cohorts, and a stone civic heart.",
+          "historicalContext": "After the Great Fire of Rome in July 64 AD destroyed much of the city, new urban codes demanded wider avenues, fireproof stone facades, accessible water cisterns, and strengthened Vigiles patrols.",
+          "startingMoney": 65000,
+          "difficulty": "challenge",
+          "missionIds": [
+            "rome-m1-aqueducts",
+            "rome-m3-vigiles",
+            "rome-m4-forum"
+          ],
+          "eventIds": [
+            "rome-ev-summer-drought"
+          ],
+          "factIds": [
+            "rome-vigiles-fire",
+            "rome-insulae-lex-julia",
+            "rome-aqueducts"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -3,6 +3,7 @@ import { EXPLORE_ICONS, SECONDARY_ICONS } from './ToolbarIcons.js';
 
 export interface SecondaryToolbarCallbacks {
   onFinance: () => void;
+  onHistory?: () => void;
   onPlanTown: () => void;
   onAutoMaintain: () => void;
   onAiMayor: () => void;
@@ -18,6 +19,7 @@ export class SecondaryToolbar {
   private dock: HTMLDivElement;
   private exploreRail: HTMLDivElement;
   private exploreBtn: HTMLButtonElement;
+  private historyBtn: HTMLButtonElement;
   private townChatBtn: HTMLButtonElement;
   private nightBtn: HTMLButtonElement;
   private tooltip: HTMLDivElement;
@@ -74,6 +76,17 @@ export class SecondaryToolbar {
         this.callbacks.onFinance();
       },
     );
+
+    this.historyBtn = this.createButton(
+      'Chronicle & Missions',
+      'Era missions, historical facts, and scenarios',
+      SECONDARY_ICONS.history,
+      () => {
+        this.setExploreOpen(false);
+        this.callbacks.onHistory?.();
+      },
+    );
+    this.historyBtn.hidden = true;
 
     const planTownBtn = this.createButton(
       'Town Planner',
@@ -162,6 +175,7 @@ export class SecondaryToolbar {
 
     mainRail.append(
       financeBtn,
+      this.historyBtn,
       planTownBtn,
       autoMaintainBtn,
       aiMayorBtn,
@@ -198,6 +212,19 @@ export class SecondaryToolbar {
 
   setChatOpen(open: boolean): void {
     this.townChatBtn.setAttribute('aria-pressed', String(open));
+  }
+
+  setHistoryVisible(visible: boolean): void {
+    this.historyBtn.hidden = !visible;
+  }
+
+  setHistoryBadge(count: number): void {
+    if (count > 0) this.historyBtn.dataset.badge = count > 9 ? '9+' : String(count);
+    else delete this.historyBtn.dataset.badge;
+  }
+
+  setHistoryOpen(open: boolean): void {
+    this.historyBtn.setAttribute('aria-pressed', String(open));
   }
 
   private createButton(

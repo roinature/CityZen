@@ -68,6 +68,7 @@ import {
   isUtilityConduit,
   isRailStation,
   isRoad,
+  getFactsForBuilding,
   isWaterFacilityBuilding,
   isZone,
   type BuildingUpgradeTier,
@@ -83,6 +84,7 @@ import type { DepotFleetStatus, DepotVehicleStatus } from '../world/CarManager.j
 import type { BoatKind, BoatPhase, BuildingMaritimeStatus } from '../world/BoatManager.js';
 import { TRAIN_KIND_LABELS, type BuildingRailStatus, type TrainPhase } from '../world/TrainManager.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
+import { getCulture } from '../cart/cultureRegistry.js';
 
 export interface BuildingCardCallbacks {
   getBuildingFootprint?: (building: PlacedBuilding) => { x: number; z: number; w: number; d: number };
@@ -117,6 +119,8 @@ export interface BuildingCardCallbacks {
   /** The demonstration going on in town, if any, and a way to start one outside a government building. */
   getProtest?: () => { building: string; protesters: number; rallying: number } | null;
   onStartProtest?: (buildingId: string) => boolean;
+  /** Opens a correlated historical fact in the Chronicle panel. */
+  onOpenFact?: (factId: string) => void;
 }
 
 const bridgeIcon = (paths: string): string =>
@@ -395,6 +399,7 @@ export class BuildingCard {
   private readonly statusBadgeEl: HTMLSpanElement;
   private readonly alertEl: HTMLDivElement;
   private readonly cardDataEl: HTMLDivElement;
+  private readonly historyEl: HTMLDivElement;
   private readonly upgradesEl: HTMLDivElement;
   private readonly fleetEl: HTMLDivElement;
   private readonly occupancyEl: HTMLDivElement;
@@ -462,6 +467,8 @@ export class BuildingCard {
     body.className = 'building-card-body';
 
     this.cardDataEl = this.createSection('Card Data');
+    this.historyEl = this.createSection('Historical Note');
+    this.historyEl.parentElement!.hidden = true;
     this.upgradesEl = this.createSection('Upgrades');
     this.fleetEl = this.createSection('Fleet Management');
     this.occupancyEl = this.createSection('Occupancy');
@@ -469,6 +476,7 @@ export class BuildingCard {
 
     body.append(
       this.cardDataEl.parentElement!,
+      this.historyEl.parentElement!,
       this.upgradesEl.parentElement!,
       this.fleetEl.parentElement!,
       this.occupancyEl.parentElement!,
@@ -593,6 +601,7 @@ export class BuildingCard {
     this.renderHeader(building, state, utilities);
     this.renderAlert(building, state);
     this.renderCardData(building, state, utilities);
+    this.renderHistoryNote(building, state);
     this.renderUpgrades(building, state);
     const onBridge = isRoad(building.type);
     const work = isUnderConstruction(building, state.clock?.gameTimeMs ?? 0) ? building.construction : undefined;
@@ -610,6 +619,38 @@ export class BuildingCard {
       this.renderUsage(operating, state, utilities);
     }
     this.renderFooter(building);
+  }
+
+  private renderHistoryNote(building: PlacedBuilding, state: CityState): void {
+    const culture = getCulture(state.cultureId);
+    const facts = getFactsForBuilding(culture, building.type);
+    const section = this.historyEl.parentElement!;
+    if (!facts.length) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    this.historyEl.replaceChildren();
+    for (const fact of facts) {
+      const box = document.createElement('div');
+      box.className = 'building-history-note';
+      const title = document.createElement('div');
+      title.className = 'building-history-note-title';
+      title.textContent = fact.yearLabel ? `${fact.title} (${fact.yearLabel})` : fact.title;
+      const summary = document.createElement('div');
+      summary.textContent = fact.summary;
+      box.append(title, summary);
+      if (this.callbacks.onOpenFact) {
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.className = 'history-fact-chip';
+        link.style.marginTop = '6px';
+        link.textContent = 'Read in Chronicle →';
+        link.addEventListener('click', () => this.callbacks.onOpenFact?.(fact.id));
+        box.appendChild(link);
+      }
+      this.historyEl.appendChild(box);
+    }
   }
 
   private renderHeader(building: PlacedBuilding, state: CityState, utilities: UtilityGridReport): void {

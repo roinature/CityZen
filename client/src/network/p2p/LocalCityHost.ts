@@ -23,6 +23,8 @@ import {
   EARTH_SITES,
   applySiteTerrain,
   applyCultureToCity,
+  createInitialHistoryProgress,
+  getActiveScenario,
   normalizeCultureId,
   DEFAULT_CULTURE_ID,
   chooseRemoteStarterHub,
@@ -338,6 +340,17 @@ export class LocalCityHost {
         this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
       }
     }
+  }
+
+  /** Persists historical mission/fact/event progress on an owned town and applies any reward money delta. */
+  updateHistoryProgress(cityId: string, progress: import('@cityzen/shared').CityHistoryProgress, moneyDelta = 0): void {
+    const room = this.rooms.get(cityId);
+    if (!room) return;
+    room.state.historyProgress = progress;
+    if (moneyDelta) {
+      room.state.resources.money = Math.round((room.state.resources.money + moneyDelta) * 100) / 100;
+    }
+    this.markDirty();
   }
 
   start(): void {
@@ -668,7 +681,7 @@ export class LocalCityHost {
   }
 
   /** Claim a new Earth site locally and make this device its authoritative owner. */
-  claimSite(siteId: string, cityName: string, playerId: string, playerName: string, culture?: CultureConfig): CommandResult {
+  claimSite(siteId: string, cityName: string, playerId: string, playerName: string, culture?: CultureConfig, scenarioId?: string): CommandResult {
     const site = getSite(siteId);
     if (!site) return { success: false, error: 'Choose an Earth site' };
 
@@ -681,7 +694,7 @@ export class LocalCityHost {
     const name = String(cityName || 'New City').slice(0, 40);
     const ownerName = String(playerName || 'Player').slice(0, 40);
     const cityId = newId();
-    const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id, {}, culture);
+    const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id, {}, culture, scenarioId);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
@@ -1209,6 +1222,7 @@ export class LocalCityHost {
     siteId: string | undefined,
     start: NewTownStart = {},
     explicitCulture?: CultureConfig,
+    scenarioId?: string,
   ): OwnedPeerCityRoom {
     const room = new OwnedPeerCityRoom(
       id,
@@ -1238,6 +1252,16 @@ export class LocalCityHost {
             names: {},
             ...(era.streetNames ? { custom: era.streetNames } : {}),
           };
+        }
+        if (era.facts?.length || era.missions?.length || era.scenarios?.length || era.storyEvents?.length) {
+          const sc = getActiveScenario(era, scenarioId);
+          room.state.historyProgress = createInitialHistoryProgress(era, sc?.id);
+          if (sc?.startYear !== undefined) {
+            room.state.startYear = sc.startYear;
+          }
+          if (sc?.startingMoney !== undefined) {
+            room.state.resources.money = sc.startingMoney;
+          }
         }
       }
     }

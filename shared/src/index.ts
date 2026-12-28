@@ -64,6 +64,38 @@ export type {
   CityEra,
 } from './types/culture.js';
 export { applyCultureToCity, isBuildingAllowedInEra } from './types/culture.js';
+export type {
+  HistoricalFactCategory,
+  HistoricalFact,
+  MissionObjective,
+  MissionReward,
+  HistoricalMission,
+  StoryWeatherCue,
+  StoryAnimationCue,
+  StoryEventCue,
+  StoryEventChoice,
+  StoryEventTrigger,
+  HistoricalStoryEvent,
+  ScenarioDifficulty,
+  HistoricalScenario,
+  CityHistoryProgress,
+} from './types/history.js';
+export {
+  hasCultureHistory,
+  createInitialHistoryProgress,
+  normalizeHistoryProgress,
+  getActiveScenario,
+  getApplicableMissions,
+  getApplicableStoryEvents,
+  getFactsForBuilding,
+  getFactsForMission,
+  evaluateObjective,
+  evaluateMission,
+  evaluateAllMissions,
+  stepCityHistory,
+  applyStoryEventChoice,
+} from './logic/historyEngine.js';
+export type { ObjectiveEvaluation, MissionStatus, MissionEvaluation, HistoryStepResult } from './logic/historyEngine.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';

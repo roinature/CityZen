@@ -1,4 +1,10 @@
 import type { BuildingType } from './building.js';
+import type {
+  HistoricalFact,
+  HistoricalMission,
+  HistoricalScenario,
+  HistoricalStoryEvent,
+} from './history.js';
 
 export const DEFAULT_CULTURE_ID = 'modern';
 
@@ -331,6 +337,14 @@ export interface CultureConfig {
   benchModelUrl?: string;
   /** Optional environment atmosphere hook (default: 'surface'). */
   environment?: CultureEnvironmentMode | CultureEnvironmentConfig;
+  /** Historical facts / codex lessons bundled with this era, correlated to buildings & missions. */
+  facts?: HistoricalFact[];
+  /** Era-scoped missions teaching historical urbanism and guiding the player through the era. */
+  missions?: HistoricalMission[];
+  /** Curated historical scenarios playable from the world map / lobby. */
+  scenarios?: HistoricalScenario[];
+  /** Narrative story events triggered by year, buildings, population, or mission completion. */
+  storyEvents?: HistoricalStoryEvent[];
   /** Runtime metadata: registered CityStyle id for this culture. */
   styleId?: string;
 }
@@ -573,6 +587,100 @@ export function validateCultureConfig(
   for (const group of culture.toolbar?.services ?? []) {
     if (group.icon && group.icon.endsWith('.svg')) checkFile(group.icon, `toolbar.services["${group.id}"].icon`);
     for (const bt of group.types ?? []) checkBuildingType(bt, `toolbar.services["${group.id}"]`);
+  }
+
+  // Validate historical facts, missions, scenarios, and story events cross-references.
+  const factIds = new Set<string>();
+  for (const f of culture.facts ?? []) {
+    if (!f.id || !f.title || !f.summary || !f.body) {
+      errors.push(`Culture "${tag}": fact "${f.id ?? '?'}" is missing required id/title/summary/body`);
+    } else if (factIds.has(f.id)) {
+      errors.push(`Culture "${tag}": duplicate fact id "${f.id}"`);
+    } else {
+      factIds.add(f.id);
+    }
+    for (const bt of f.relatedBuildings ?? []) checkBuildingType(bt, `fact "${f.id}"`);
+  }
+
+  const missionIds = new Set<string>();
+  for (const m of culture.missions ?? []) {
+    if (!m.id || !m.title || !Array.isArray(m.objectives) || m.objectives.length === 0) {
+      errors.push(`Culture "${tag}": mission "${m.id ?? '?'}" must have id, title, and at least one objective`);
+    } else if (missionIds.has(m.id)) {
+      errors.push(`Culture "${tag}": duplicate mission id "${m.id}"`);
+    } else {
+      missionIds.add(m.id);
+    }
+    for (const obj of m.objectives ?? []) {
+      if (obj.kind === 'build') checkBuildingType(obj.buildingType, `mission "${m.id}" objective "${obj.id}"`);
+    }
+    for (const fid of [...(m.factIds ?? []), ...(m.reward?.unlockFactIds ?? [])]) {
+      if (!factIds.has(fid)) errors.push(`Culture "${tag}": mission "${m.id}" references unknown fact "${fid}"`);
+    }
+  }
+  for (const m of culture.missions ?? []) {
+    for (const pid of m.prerequisiteMissionIds ?? []) {
+      if (!missionIds.has(pid)) errors.push(`Culture "${tag}": mission "${m.id}" references unknown prerequisite mission "${pid}"`);
+    }
+  }
+  for (const f of culture.facts ?? []) {
+    for (const mid of f.relatedMissionIds ?? []) {
+      if (!missionIds.has(mid)) errors.push(`Culture "${tag}": fact "${f.id}" references unknown mission "${mid}"`);
+    }
+  }
+
+  const eventIds = new Set<string>();
+  for (const ev of culture.storyEvents ?? []) {
+    if (!ev.id || !ev.title || !ev.narrative || !ev.trigger) {
+      errors.push(`Culture "${tag}": storyEvent "${ev.id ?? '?'}" is missing required id/title/narrative/trigger`);
+    } else if (eventIds.has(ev.id)) {
+      errors.push(`Culture "${tag}": duplicate storyEvent id "${ev.id}"`);
+    } else {
+      eventIds.add(ev.id);
+    }
+    if (ev.trigger?.kind === 'building_built') {
+      checkBuildingType(ev.trigger.buildingType, `storyEvent "${ev.id}" trigger`);
+    }
+    if (ev.trigger?.kind === 'mission_completed' && !missionIds.has(ev.trigger.missionId)) {
+      errors.push(`Culture "${tag}": storyEvent "${ev.id}" references unknown mission "${ev.trigger.missionId}"`);
+    }
+    if (ev.cue?.focusBuildingType) {
+      checkBuildingType(ev.cue.focusBuildingType, `storyEvent "${ev.id}" cue`);
+    }
+    for (const fid of ev.factIds ?? []) {
+      if (!factIds.has(fid)) errors.push(`Culture "${tag}": storyEvent "${ev.id}" references unknown fact "${fid}"`);
+    }
+    for (const ch of ev.choices ?? []) {
+      if (ch.cue?.focusBuildingType) checkBuildingType(ch.cue.focusBuildingType, `storyEvent "${ev.id}" choice "${ch.id}"`);
+      for (const fid of ch.unlockFactIds ?? []) {
+        if (!factIds.has(fid)) errors.push(`Culture "${tag}": storyEvent "${ev.id}" choice "${ch.id}" references unknown fact "${fid}"`);
+      }
+    }
+  }
+  for (const m of culture.missions ?? []) {
+    if (m.reward?.triggerEventId && !eventIds.has(m.reward.triggerEventId)) {
+      errors.push(`Culture "${tag}": mission "${m.id}" reward references unknown storyEvent "${m.reward.triggerEventId}"`);
+    }
+  }
+
+  const scenarioIds = new Set<string>();
+  for (const sc of culture.scenarios ?? []) {
+    if (!sc.id || !sc.title || !sc.description) {
+      errors.push(`Culture "${tag}": scenario "${sc.id ?? '?'}" is missing required id/title/description`);
+    } else if (scenarioIds.has(sc.id)) {
+      errors.push(`Culture "${tag}": duplicate scenario id "${sc.id}"`);
+    } else {
+      scenarioIds.add(sc.id);
+    }
+    for (const mid of sc.missionIds ?? []) {
+      if (!missionIds.has(mid)) errors.push(`Culture "${tag}": scenario "${sc.id}" references unknown mission "${mid}"`);
+    }
+    for (const eid of sc.eventIds ?? []) {
+      if (!eventIds.has(eid)) errors.push(`Culture "${tag}": scenario "${sc.id}" references unknown storyEvent "${eid}"`);
+    }
+    for (const fid of sc.factIds ?? []) {
+      if (!factIds.has(fid)) errors.push(`Culture "${tag}": scenario "${sc.id}" references unknown fact "${fid}"`);
+    }
   }
   return errors;
 }
