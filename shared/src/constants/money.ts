@@ -181,15 +181,26 @@ export const LOCAL_DEBT_PER_RESIDENT = Math.round(D.localDebtPerResident / 100) 
 export const OLD_FOUNDING_CAPITAL = 15_000;
 export const OLD_MONEY_WORTH = E.foundingCapital.value / OLD_FOUNDING_CAPITAL;
 
+let currency = '$';
+
+/** Sets what money is counted in, `$` when left out. Symbols come from DLC carts and end up in markup, so they are kept short and plain. */
+export function setCurrencySymbol(symbol?: string): void {
+  currency = [...(symbol ?? '').replace(/[<>&"'`\s]/g, '')].slice(0, 4).join('') || '$';
+}
+
+export function getCurrencySymbol(): string {
+  return currency;
+}
+
 /** "$45", "$25,000", "$9.7M", "$2.6B": sums from a tank of petrol to a nuclear plant, to three digits or so. */
 export function formatMoney(amount: number, digits = 3): string {
   const size = Math.abs(amount);
   const sign = amount < 0 && size >= 0.005 ? '−' : '';
   for (const [scale, suffix] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']] as const) {
     // Anything under $100,000 reads better written out.
-    if (size >= (suffix === 'k' ? 1e5 : scale) * 0.9995) return `${sign}$${Number((size / scale).toPrecision(digits)).toLocaleString('en-US')}${suffix}`;
+    if (size >= (suffix === 'k' ? 1e5 : scale) * 0.9995) return `${sign}${currency}${Number((size / scale).toPrecision(digits)).toLocaleString('en-US')}${suffix}`;
   }
-  return `${sign}$${size.toLocaleString('en-US', { maximumFractionDigits: size < 100 ? 2 : 0 })}`;
+  return `${sign}${currency}${size.toLocaleString('en-US', { maximumFractionDigits: size < 100 ? 2 : 0 })}`;
 }
 
 /** A sum charged every tick, as the yearly budget it adds up to. */

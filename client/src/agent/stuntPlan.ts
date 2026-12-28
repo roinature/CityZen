@@ -7,7 +7,7 @@
  */
 import {
   BUILDING_DEFS, BuildingType, HEADING_STEP, HEADINGS, MAX_STUNT_LEVEL, STUNT_PIECES,
-  canPlaceBuilding, extractJson, isRoadDrivable, stuntExitHeading,
+  canPlaceBuilding, extractJson, getCurrencySymbol, isRoadDrivable, stuntExitHeading,
   type CityState, type Heading, type Position, type StuntType,
 } from '@cityzen/shared';
 import type { ChatMessage } from './llm.js';
@@ -459,7 +459,7 @@ export function stuntBriefing(survey: StuntSurvey): string {
     `EMPTY LOTS AVAILABLE: ${survey.totalEmptyLots} (aim for ${idealMin}–${idealMax} segments to fit this space well)`,
     survey.unlimitedMoney
       ? `BUDGET: unlimited`
-      : `BUDGET: $${Math.floor(survey.budget).toLocaleString()} (up to ~${survey.maxAffordablePieces} segments)`,
+      : `BUDGET: ${getCurrencySymbol()}${Math.floor(survey.budget).toLocaleString()} (up to ~${survey.maxAffordablePieces} segments)`,
     '',
     'CANDIDATE START SITES (choose one "site" id):',
   ];

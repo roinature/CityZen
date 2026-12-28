@@ -3,6 +3,8 @@
  * city treasury: the wallet is personal, kept in this browser for one world.
  */
 
+import { getCurrencySymbol } from '@cityzen/shared';
+
 export type ShopKind = 'clothes' | 'cars' | 'tattoo' | 'barber' | 'laundry' | 'guns';
 
 export const SHOP_KINDS: readonly ShopKind[] = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns'];
@@ -666,9 +668,9 @@ export class PlayerWallet {
   }
 }
 
-/** "$45", "$12,500": the wallet deals in whole dollars. */
+/** "$45", "$12,500": the wallet deals in whole units of the era's money. */
 export function formatCash(amount: number): string {
-  return `$${Math.round(amount).toLocaleString('en-US')}`;
+  return `${getCurrencySymbol()}${Math.round(amount).toLocaleString('en-US')}`;
 }
 
 /** How clean the clothes are, in a word. */

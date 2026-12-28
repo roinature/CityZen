@@ -47,7 +47,9 @@ export type {
   CultureModelSpec,
   BillboardAdEntry,
   CultureConfig,
+  CityEra,
 } from './types/culture.js';
+export { applyCultureToCity, isBuildingAllowedInEra } from './types/culture.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';
@@ -129,7 +131,7 @@ export {
   MASLOW_LERP_RATE, ZONE_SUMMARY_TICKS,
   MIGRATION_HAPPINESS_THRESHOLD, MIGRATION_HAPPINESS_DELTA, MIGRATION_MAX_RATE,
 } from './constants/simulation.js';
-export { BUDGET_YEAR_TICKS, MONEY_ESTIMATES, OLD_MONEY_WORTH, contractValue, formatMoney, formatYearly, perTick } from './constants/money.js';
+export { BUDGET_YEAR_TICKS, MONEY_ESTIMATES, OLD_MONEY_WORTH, contractValue, formatMoney, formatYearly, getCurrencySymbol, perTick, setCurrencySymbol } from './constants/money.js';
 export { BUILD_ESTIMATES } from './constants/buildCosts.js';
 export { WORLD_MAP_SIZE, DEFAULT_WORLD_NAME } from './constants/world.js';
 export {

@@ -266,7 +266,7 @@ export function staffMessages(
 ): Array<{ role: 'system' | 'user'; content: string }> {
   const goal = instructions.trim() || 'Keep the town growing, served and solvent.';
   return [
-    { role: 'system', content: agentSystemPrompt(mode, { ...context, seat: personaSeat(admin, persona, city.name) }) },
+    { role: 'system', content: agentSystemPrompt(mode, { ...context, era: city, seat: personaSeat(admin, persona, city.name) }) },
     {
       role: 'user',
       content: `PLAYER'S INSTRUCTIONS:\n${goal}\n\n${administrationBriefing(admin, persona, chat)}\n\nREPORT:\n${agentBriefing(city, survey)}\n\nAnswer with the JSON plan.`,

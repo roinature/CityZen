@@ -1,3 +1,4 @@
+import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import { BuildingType, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
 import type { Grid, Position } from '../types/grid.js';
@@ -183,9 +184,10 @@ function dryStreetRun(
 /**
  * Pick a starting hub for a town founded by air (with no connecting road/rail):
  * prefers a Ferry Terminal on the coastline when a valid waterfront berth exists,
- * and falls back to a Small Airport on dry inland terrain. Returns null on open sea.
+ * and falls back to a Small Airport on dry inland terrain. Returns null on open sea,
+ * and where the era has neither.
  */
-export function chooseRemoteStarterHub(grid: Grid): RemoteStarterHub | null {
+export function chooseRemoteStarterHub(grid: Grid, era?: CityEra): RemoteStarterHub | null {
   const size = grid.length;
   const center = size / 2;
 
@@ -201,7 +203,7 @@ export function chooseRemoteStarterHub(grid: Grid): RemoteStarterHub | null {
   );
 
   // 1. Coastline first: try placing a Ferry Terminal (3×2) with a short landward starter street.
-  for (const pos of candidates) {
+  for (const pos of isBuildingAllowedInEra(BuildingType.WATERFRONT_FERRY, era) ? candidates : []) {
     const orientation = resolveWaterfrontOrientation(grid, pos, BuildingType.WATERFRONT_FERRY, []);
     if (!canPlaceBuilding(grid, pos, BuildingType.WATERFRONT_FERRY, REMOTE_DUMMY_RESOURCES, true, [], undefined, orientation).valid) {
       continue;
@@ -231,6 +233,7 @@ export function chooseRemoteStarterHub(grid: Grid): RemoteStarterHub | null {
     }
   }
 
+  if (!isBuildingAllowedInEra(BuildingType.TRANS_SMALL_AIRPORT, era)) return null;
   // 2. Inland fallback: try placing a Small Airport (5×3) on flat dry land, then any non-water land.
   const airportStreet = (pos: Position, orientation: RoadOrientation): Array<{ x: number; z: number; orientation: RoadOrientation }> => {
     const { w, d } = getEffectiveSize(BuildingType.TRANS_SMALL_AIRPORT, orientation);

@@ -358,7 +358,8 @@ export function createGalleryCatalog(): GalleryModel[] {
     if (def.effects.sewageCapacityM3) effects.push(`${formatFlow(def.effects.sewageCapacityM3)} sewage capacity`);
     if (def.effects.happiness) effects.push(`${def.effects.happiness > 0 ? '+' : ''}${def.effects.happiness} happiness`);
     models.push({ id: def.type, name: def.label, category: infrastructure ? 'Infrastructure' : 'Buildings',
-      description: `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs ${formatMoney(def.cost)} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`,
+      // Worked out when shown: the era's money may have changed since.
+      get description() { return `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs ${formatMoney(def.cost)} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`; },
       ...(def.type === BuildingType.WATER_PUMP_STATION
         ? { file: 'models/pumping-station/pumping-station.glb' }
         : def.type === BuildingType.ENERGY_NUCLEAR_PLANT

@@ -36,6 +36,13 @@ const MAT = {
   cypress: new THREE.MeshStandardMaterial({ color: 0x355432, roughness: 0.9, metalness: 0.0 }),
   garden: new THREE.MeshStandardMaterial({ color: 0x6d8b4a, roughness: 0.9, metalness: 0.0 }),
   gold: new THREE.MeshStandardMaterial({ color: 0xc9a652, roughness: 0.4, metalness: 0.45 }),
+  crimson: new THREE.MeshStandardMaterial({ color: 0x8f2424, roughness: 0.72, metalness: 0.08 }),
+  bronze: new THREE.MeshStandardMaterial({ color: 0x9c7338, roughness: 0.45, metalness: 0.5 }),
+  iron: new THREE.MeshStandardMaterial({ color: 0x3b3e42, roughness: 0.55, metalness: 0.6 }),
+  horseChestnut: new THREE.MeshStandardMaterial({ color: 0x7b4827, roughness: 0.82, metalness: 0.02 }),
+  horseWhite: new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.8, metalness: 0.02 }),
+  horseMane: new THREE.MeshStandardMaterial({ color: 0x2c1d14, roughness: 0.9, metalness: 0.0 }),
+  linen: new THREE.MeshStandardMaterial({ color: 0xdfd3bc, roughness: 0.9, metalness: 0.0 }),
 };
 
 function addBox(group, w, h, d, mat, x = 0, y = 0, z = 0) {
@@ -352,6 +359,168 @@ function buildCuriaForum() {
   return g;
 }
 
+/** Spoked Roman wooden wheel lying in the XY plane (axle along Z), bottom touching y=0. */
+function addSpokedWheel(group, radius, x, z, spokes = 8) {
+  const wg = new THREE.Group();
+  wg.position.set(x, radius, z);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius - 0.04, 0.045, 8, 20), MAT.timber);
+  wg.add(rim);
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.018, 6, 20), MAT.iron);
+  wg.add(tire);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.14, 10).rotateX(Math.PI / 2), MAT.bronze);
+  wg.add(hub);
+  for (let i = 0; i < spokes; i++) {
+    const a = (i * Math.PI) / spokes;
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.035, (radius - 0.05) * 2, 0.03), MAT.timber);
+    sp.rotation.z = a;
+    wg.add(sp);
+  }
+  group.add(wg);
+}
+
+/** Stylized Roman horse facing +X with hooves resting on Y=0. */
+function addHorse(group, x, z, coatMat) {
+  const h = new THREE.Group();
+  h.position.set(x, 0, z);
+  // 4 legs
+  for (const [lx, lz] of [[-0.45, -0.14], [-0.45, 0.14], [0.45, -0.14], [0.45, 0.14]]) {
+    addBox(h, 0.11, 0.82, 0.11, coatMat, lx, 0.06, lz);
+    addBox(h, 0.12, 0.07, 0.12, MAT.horseMane, lx, 0, lz);
+  }
+  // Barrel torso
+  addBox(h, 1.18, 0.46, 0.42, coatMat, 0, 0.82, 0);
+  // Harness collar
+  addBox(h, 0.12, 0.5, 0.46, MAT.crimson, 0.42, 0.8, 0);
+  // Angled neck
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.24), coatMat);
+  neck.position.set(0.62, 1.38, 0);
+  neck.rotation.z = -0.38;
+  h.add(neck);
+  // Mane
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.1), MAT.horseMane);
+  mane.position.set(0.52, 1.42, 0);
+  mane.rotation.z = -0.38;
+  h.add(mane);
+  // Head & muzzle (+X)
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.2), coatMat);
+  head.position.set(0.86, 1.62, 0);
+  head.rotation.z = -0.22;
+  h.add(head);
+  // Tail (-X)
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.56, 0.1), MAT.horseMane);
+  tail.position.set(-0.64, 0.94, 0);
+  tail.rotation.z = 0.24;
+  h.add(tail);
+  group.add(h);
+}
+
+/** 7. Roman Biga Chariot (nose +X, wheels & hooves on Y=0, ~4.2m long). */
+function buildChariot() {
+  const g = new THREE.Group();
+  g.name = 'roman-chariot';
+  // Axle & two spoked wheels
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.56, 8).rotateX(Math.PI / 2), MAT.timber);
+  axle.position.set(-1.1, 0.52, 0);
+  g.add(axle);
+  addSpokedWheel(g, 0.52, -1.1, -0.74, 8);
+  addSpokedWheel(g, 0.52, -1.1, 0.74, 8);
+
+  // Chariot floorboard & imperial crimson-and-bronze armored front dash
+  addBox(g, 1.05, 0.08, 1.12, MAT.timber, -1.05, 0.5, 0);
+  addBox(g, 0.12, 0.88, 1.16, MAT.crimson, -0.56, 0.54, 0);
+  addBox(g, 0.88, 0.72, 0.1, MAT.crimson, -0.96, 0.54, -0.54);
+  addBox(g, 0.88, 0.72, 0.1, MAT.crimson, -0.96, 0.54, 0.54);
+  // Gilded bronze top rail & eagle crest
+  addBox(g, 0.16, 0.1, 1.24, MAT.gold, -0.56, 1.4, 0);
+  addBox(g, 0.92, 0.08, 0.12, MAT.gold, -0.96, 1.24, -0.54);
+  addBox(g, 0.92, 0.08, 0.12, MAT.gold, -0.96, 1.24, 0.54);
+
+  // Central draft pole & yoke
+  addBox(g, 2.2, 0.07, 0.08, MAT.timber, 0.5, 0.76, 0);
+  addBox(g, 0.1, 0.08, 1.28, MAT.bronze, 1.48, 0.96, 0);
+
+  // Twin horses
+  addHorse(g, 1.1, -0.44, MAT.horseWhite);
+  addHorse(g, 1.1, 0.44, MAT.horseChestnut);
+  return g;
+}
+
+/** 8. Roman Plaustrum Amphora Cart (nose +X, ~4.7m long). */
+function buildAmphoraCart() {
+  const g = new THREE.Group();
+  g.name = 'roman-amphora-cart';
+  // Heavy wooden axle & large spoked wheels
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.72, 8).rotateX(Math.PI / 2), MAT.timber);
+  axle.position.set(-1.15, 0.62, 0);
+  g.add(axle);
+  addSpokedWheel(g, 0.62, -1.15, -0.82, 8);
+  addSpokedWheel(g, 0.62, -1.15, 0.82, 8);
+
+  // Flatbed & slatted oak side rails
+  addBox(g, 2.05, 0.12, 1.38, MAT.timber, -1.15, 0.6, 0);
+  for (const sz of [-0.66, 0.66]) {
+    addBox(g, 2.05, 0.1, 0.07, MAT.timber, -1.15, 0.96, sz);
+    addBox(g, 2.05, 0.1, 0.07, MAT.timber, -1.15, 1.26, sz);
+    for (const px of [-2.05, -1.15, -0.25]) {
+      addBox(g, 0.08, 0.72, 0.08, MAT.timber, px, 0.68, sz);
+    }
+  }
+  addBox(g, 0.08, 0.68, 1.36, MAT.timber, -2.14, 0.68, 0);
+  addBox(g, 0.08, 0.56, 1.36, MAT.timber, -0.16, 0.68, 0);
+
+  // Cargo: 6 terracotta Roman amphorae & linen grain sacks
+  for (const ax of [-1.7, -1.2, -0.7]) {
+    for (const az of [-0.32, 0.32]) {
+      addCyl(g, 0.16, 0.12, 0.52, MAT.terracotta, ax, 0.72, az, 10);
+      addCyl(g, 0.07, 0.11, 0.24, MAT.terracottaDark, ax, 1.24, az, 8);
+    }
+  }
+  addBox(g, 0.56, 0.34, 0.84, MAT.linen, -1.78, 0.72, 0);
+
+  // Twin shafts & single draft horse
+  addBox(g, 1.9, 0.07, 0.07, MAT.timber, 0.75, 0.84, -0.34);
+  addBox(g, 1.9, 0.07, 0.07, MAT.timber, 0.75, 0.84, 0.34);
+  addHorse(g, 1.25, 0, MAT.horseChestnut);
+  return g;
+}
+
+/** 9. Roman Raeda Patrician Carriage (4-wheeled covered carriage, nose +X, ~5.1m long). */
+function buildPatricianCarriage() {
+  const g = new THREE.Group();
+  g.name = 'roman-patrician-carriage';
+  // Front & rear axles + 4 spoked wheels
+  addSpokedWheel(g, 0.56, -1.85, -0.82, 8);
+  addSpokedWheel(g, 0.56, -1.85, 0.82, 8);
+  addSpokedWheel(g, 0.44, -0.45, -0.82, 8);
+  addSpokedWheel(g, 0.44, -0.45, 0.82, 8);
+
+  // Carriage chassis & crimson/timber coach body
+  addBox(g, 2.25, 0.12, 1.36, MAT.timber, -1.18, 0.52, 0);
+  addBox(g, 1.65, 0.72, 1.36, MAT.crimson, -1.48, 0.64, 0);
+  addBox(g, 1.7, 0.08, 1.42, MAT.gold, -1.48, 1.32, 0);
+  // Front driver's bench
+  addBox(g, 0.46, 0.44, 1.24, MAT.timber, -0.38, 0.64, 0);
+
+  // Corner canopy posts & vaulted ivory/crimson linen roof
+  for (const [cx, cz] of [[-2.24, -0.62], [-2.24, 0.62], [-0.72, -0.62], [-0.72, 0.62]]) {
+    addBox(g, 0.07, 0.84, 0.07, MAT.bronze, cx, 1.34, cz);
+  }
+  const canopy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.72, 0.72, 1.76, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2),
+    MAT.linen,
+  );
+  canopy.position.set(-1.48, 2.02, 0);
+  g.add(canopy);
+  addBox(g, 1.8, 0.1, 1.46, MAT.crimson, -1.48, 2.0, 0);
+
+  // Central draft pole, yoke, and twin horses
+  addBox(g, 2.1, 0.07, 0.08, MAT.timber, 0.88, 0.78, 0);
+  addBox(g, 0.1, 0.08, 1.3, MAT.bronze, 1.78, 0.96, 0);
+  addHorse(g, 1.42, -0.44, MAT.horseWhite);
+  addHorse(g, 1.42, 0.44, MAT.horseWhite);
+  return g;
+}
+
 async function exportGlb(group, filename) {
   const exporter = new GLTFExporter();
   const buf = await exporter.parseAsync(group, { binary: true });
@@ -368,6 +537,9 @@ async function main() {
   await exportGlb(buildColosseum(), 'colosseum.glb');
   await exportGlb(buildTempleOfJupiter(), 'temple-of-jupiter.glb');
   await exportGlb(buildCuriaForum(), 'curia-forum.glb');
+  await exportGlb(buildChariot(), 'chariot.glb');
+  await exportGlb(buildAmphoraCart(), 'amphora-cart.glb');
+  await exportGlb(buildPatricianCarriage(), 'patrician-carriage.glb');
 }
 
 main().catch(err => {

@@ -1,0 +1,159 @@
+import * as THREE from 'three';
+import { UNITS_PER_METRE } from '@cityzen/shared';
+import { simplifyGlass } from './Glass.js';
+
+export interface DLCVehicleSpec {
+  id: string;
+  url: string;
+  /** Optional real-world length in metres; defaults to the GLB's native X extent. */
+  lengthMeters?: number;
+  /** Speed multiplier relative to modern road traffic (default 0.7). */
+  speedFactor: number;
+  /** When set, this vehicle only spawns when the matching culture is active. */
+  cultureId?: string;
+}
+
+interface LoadedVehicleProto {
+  parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }>;
+  scale: number;
+}
+
+const specs = new Map<string, DLCVehicleSpec>();
+const loaded = new Map<string, LoadedVehicleProto>();
+const pending = new Map<string, Promise<boolean>>();
+let activeCultureId: string | undefined;
+let exclusiveCultureMode = false;
+
+export function registerDLCVehicleModel(
+  id: string,
+  url: string,
+  options: { lengthMeters?: number; speedFactor?: number; cultureId?: string } = {},
+): void {
+  specs.set(id, {
+    id,
+    url,
+    lengthMeters: options.lengthMeters,
+    speedFactor: options.speedFactor ?? 0.7,
+    cultureId: options.cultureId,
+  });
+}
+
+export function unregisterDLCVehicleModel(id: string): void {
+  const removed = specs.get(id);
+  if (!removed) return;
+  specs.delete(id);
+  pending.delete(removed.url);
+}
+
+export function setActiveCultureVehicleFilter(cultureId: string | undefined, exclusive = false): void {
+  activeCultureId = cultureId;
+  exclusiveCultureMode = Boolean(cultureId && exclusive);
+}
+
+export function isExclusiveCultureVehicleMode(): boolean {
+  return exclusiveCultureMode;
+}
+
+/**
+ * Returns DLC road vehicle specs eligible for the active culture.
+ * Culture-scoped vehicles only spawn when their culture is active.
+ */
+export function getActiveDLCVehicleSpecs(
+  cultureId: string | undefined = activeCultureId,
+): DLCVehicleSpec[] {
+  const list: DLCVehicleSpec[] = [];
+  for (const spec of specs.values()) {
+    if (cultureId) {
+      if (spec.cultureId === cultureId || (!exclusiveCultureMode && !spec.cultureId)) {
+        list.push(spec);
+      }
+    } else if (!spec.cultureId) {
+      list.push(spec);
+    }
+  }
+  return list;
+}
+
+export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
+  if (loaded.has(spec.url)) return Promise.resolve(true);
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  const existing = pending.get(spec.url);
+  if (existing) return existing;
+
+  const job = (async () => {
+    try {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const gltf = await new GLTFLoader().loadAsync(spec.url);
+      gltf.scene.updateMatrixWorld(true);
+      const parts: LoadedVehicleProto['parts'] = [];
+      const bounds = new THREE.Box3();
+      gltf.scene.traverse(child => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
+        geometry.computeBoundingBox();
+        if (geometry.boundingBox) bounds.union(geometry.boundingBox);
+        const mat = Array.isArray(child.material) ? child.material[0] : child.material;
+        if (mat) simplifyGlass(mat);
+        parts.push({ geometry, material: mat });
+      });
+      if (!parts.length || bounds.isEmpty()) return false;
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      // Center X/Z at 0 and sit bottom on Y=0
+      for (const p of parts) {
+        p.geometry.translate(-center.x, -bounds.min.y, -center.z);
+      }
+      const rawLen = Math.max(size.x, 0.01);
+      const targetMeters = spec.lengthMeters ?? rawLen;
+      const scale = (targetMeters * UNITS_PER_METRE) / rawLen;
+      loaded.set(spec.url, { parts, scale });
+      return true;
+    } catch (err) {
+      console.warn(`Failed to load DLC vehicle model "${spec.id}" (${spec.url}):`, err);
+      return false;
+    } finally {
+      pending.delete(spec.url);
+    }
+  })();
+
+  pending.set(spec.url, job);
+  return job;
+}
+
+/**
+ * Instantiates a loaded DLC road vehicle facing +X, grounded on Y=0, scaled to street units.
+ * Returns null if the GLB is still loading (caller can trigger loadDLCVehicleModel first).
+ */
+export function createDLCVehicleMesh(
+  spec: DLCVehicleSpec,
+  createShadow: () => THREE.Mesh,
+): THREE.Group | null {
+  const proto = loaded.get(spec.url);
+  if (!proto) {
+    void loadDLCVehicleModel(spec);
+    return null;
+  }
+
+  const group = new THREE.Group();
+  group.name = `dlc-vehicle-${spec.id}`;
+  for (const part of proto.parts) {
+    const mesh = new THREE.Mesh(part.geometry, part.material);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  const shadow = createShadow();
+  // Match shadow scale to normalized mesh space
+  shadow.scale.setScalar(1 / Math.max(proto.scale, 0.01) * UNITS_PER_METRE * 0.4);
+  group.add(shadow);
+
+  group.scale.setScalar(proto.scale);
+  group.userData.trafficScale = proto.scale;
+  group.userData.isDlcVehicle = true;
+  group.userData.dlcVehicleId = spec.id;
+  group.userData.speedFactor = spec.speedFactor;
+  group.userData.disposeVehicle = () => {
+    shadow.geometry.dispose();
+    (shadow.material as THREE.Material).dispose();
+  };
+  return group;
+}

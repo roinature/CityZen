@@ -80,6 +80,8 @@ export interface CityConnection {
   autoMaintain(categories: readonly import('@cityzen/shared').MaintenanceCategory[], budget: number, modernize: boolean, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
   /** Has Auto maintain run by itself in the player's towns, each with its own settings, or stops it with null. */
   setAutoMaintenance(settings: import('@cityzen/shared').AutoMaintenanceSchedule | null): void;
+  /** Optional (P2P mode): moves the player's own towns to an era, which the simulation and all automatic building go by. */
+  setCulture?(culture: import('@cityzen/shared').CultureConfig): void;
   /** Optional (P2P mode): holds the player's own towns still (no ticks, building or upkeep), or lets them go on. */
   setSimulationSuspended?(suspended: boolean): void;
   setTaxRate(taxRate: number, playerId?: string): Promise<void>;

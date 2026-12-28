@@ -1,5 +1,5 @@
 import {
-  AGENT_DEPARTMENTS, BUILDING_DEFS, DEFAULT_AGENT_LIMITS, agentSystemPrompt, personaSeat,
+  AGENT_DEPARTMENTS, BUILDING_DEFS, DEFAULT_AGENT_LIMITS, agentSystemPrompt, formatMoney, personaSeat,
   type AgentLimits, type AgentMode, type AgentStep, type AgentStepResult,
 } from '@cityzen/shared';
 import { AgentController, type AgentLogEntry, type AgentProposal, type AgentTowns } from '../agent/AgentController.js';
@@ -471,7 +471,7 @@ export class AgentPanel {
     const cityId = this.host.currentCityId();
     const admin = cityId ? this.halls.administration(cityId) : null;
     const seat = admin ? personaSeat(admin, admin.mayor, this.towns.state(cityId!)?.name ?? 'the town') : undefined;
-    el['ai-api'].textContent = agentSystemPrompt(this.mode, { ...this.controller.context(this.saved.limits, cityId), seat });
+    el['ai-api'].textContent = agentSystemPrompt(this.mode, { ...this.controller.context(this.saved.limits, cityId), seat, era: (cityId && this.towns.state(cityId)) || undefined });
     if (!this.el['ai-status'].textContent) this.setStatus(this.readyText(), false);
   }
 
@@ -565,7 +565,7 @@ export function describeStep(step: AgentStep): string {
   switch (step.op) {
     case 'maintain': return `Auto maintain ${step.categories.join(', ')} with up to ${Math.round(step.budgetShare * 100)}% of the treasury`;
     case 'setTaxes': return `Set taxes: ${(['residential', 'commercial', 'industrial'] as const).filter(k => step[k] !== undefined).map(k => `${k} ${step[k]}`).join(', ')}`;
-    case 'takeLoan': return `Borrow $${(step.amount / 1e6).toFixed(1)}M over ${step.termDays} days`;
+    case 'takeLoan': return `Borrow ${formatMoney(step.amount)} over ${step.termDays} days`;
     case 'repayLoan': return `Repay loan ${step.loanId}`;
     case 'upgrade': return `Upgrade building ${step.buildingId}`;
     case 'build': return `Build a ${BUILDING_DEFS[step.type].label}${step.near ? ` near (${step.near.x},${step.near.z})` : ''}`;

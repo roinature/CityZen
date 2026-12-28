@@ -1,11 +1,12 @@
 import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import { BuildingType, ZoneDensity, isZone, type PlacedBuilding, type RoadOrientation } from '../types/building.js';
+import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
 import type { Grid } from '../types/grid.js';
 import type { EdgeConnection, EdgeDirection, WorldCityEntry } from '../types/world.js';
 import { findAdjacentCity, getOppositeDirection } from './edgeConnections.js';
 import { getEffectiveSize, getWaterfrontBasin, getWaterfrontFacing, setGridBuilding, waterfrontBasinIsClear } from './placement.js';
 import { getStarterEntranceX } from './starterLayout.js';
-import { hasWaterSourceInFootprint } from './utilities.js';
+import { hasWaterSourceInFootprint, isPowerConductorBuilding, isSewageFacilityBuilding, isWaterFacilityBuilding } from './utilities.js';
 
 /**
  * Seeded town plans on the city grid. The vocabulary (town characters, downtown
@@ -166,7 +167,7 @@ class TownPlanner {
   private ru = 0;
   private rv = 0;
 
-  constructor(private grid: Grid, private s: TownSettings, private neighbors: readonly EdgeConnection[]) {
+  constructor(private grid: Grid, private s: TownSettings, private neighbors: readonly EdgeConnection[], private era: CityEra) {
     this.n = grid.length;
     this.rand = mulberry32(s.seed * 7919 + TOWN_CHARACTERS.indexOf(s.character) * 101);
     this.road = new Uint8Array(this.n * this.n);
@@ -199,7 +200,16 @@ class TownPlanner {
       this.placeWaterfront();
     }
     this.zoneLots();
-    return this.plan;
+    return this.plan.filter(item => this.allowed(item.type));
+  }
+
+  /** Whether the town's era has this building, and any use for it. */
+  private allowed(type: BuildingType): boolean {
+    const { requiresPower, requiresWater, requiresSewage } = this.era.eraRules ?? {};
+    if (requiresPower === false && isPowerConductorBuilding(type)) return false;
+    if (requiresWater === false && (type === BuildingType.UTILITY_WATER_PIPE || isWaterFacilityBuilding(type))) return false;
+    if (requiresSewage === false && (type === BuildingType.UTILITY_SEWAGE_PIPE || isSewageFacilityBuilding(type))) return false;
+    return isBuildingAllowedInEra(type, this.era);
   }
 
   // ── Grid helpers ──────────────────────────────────────────
@@ -707,7 +717,13 @@ class TownPlanner {
       // Side by side crossings of one wide road, a road's width at a time.
       let run = 1;
       while (wide && run < wide.width && sorted[i + run] === position + run && crossings.get(sorted[i + run]) === type) run++;
-      if (wide && run === wide.width && this.layWideExit(edge, position, type, wide.kind, wide.width)) {
+      if (wide && run === wide.width && this.allowed(type) && this.layWideExit(edge, position, type, wide.kind, wide.width)) {
+        i += run;
+        continue;
+      }
+      // A road this era does not build carries on as one street, not one for each of its lanes.
+      if (wide && run === wide.width && !this.allowed(type)) {
+        this.layNeighborExit(edge, position + (run >> 1));
         i += run;
         continue;
       }
@@ -814,12 +830,14 @@ class TownPlanner {
    * from a single neighbour runs into the middle of town. Blocked crossings are left out.
    */
   private layNeighborRails(): void {
+    if (!this.allowed(BuildingType.RAIL_TRACK)) return;
+    const electrified = this.allowed(BuildingType.RAIL_ELECTRIFIED);
     const last = this.n - 1;
     const crossings: Array<{ start: [number, number]; inner: [number, number]; heading: number; kind: number }> = [];
     for (const { direction: edge, rails, railTypes } of this.neighbors) {
       const kinds = new Map<number, number>();
       (rails ?? []).forEach((p, i) => {
-        if (!kinds.has(p)) kinds.set(p, railTypes?.[i] === BuildingType.RAIL_ELECTRIFIED ? ELECTRIFIED : TRACK);
+        if (!kinds.has(p)) kinds.set(p, electrified && railTypes?.[i] === BuildingType.RAIL_ELECTRIFIED ? ELECTRIFIED : TRACK);
       });
       const positions = [...kinds.keys()].filter(p => Number.isInteger(p) && p >= 0 && p < this.n).sort((a, b) => a - b);
       const heading = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
@@ -967,7 +985,7 @@ class TownPlanner {
     const utilityAnchors: UtilityAnchor[] = [];
 
     // Place a Water Pump Station on a valid water source (coastline or aquifer)
-    {
+    if (this.allowed(BuildingType.WATER_PUMP_STATION)) {
       const { w, d } = getEffectiveSize(BuildingType.WATER_PUMP_STATION);
       let bestPump: [number, number] | null = null;
       let bestPumpScore = Infinity;
@@ -994,6 +1012,7 @@ class TownPlanner {
     }
 
     for (const [type, distance] of services) {
+      if (!this.allowed(type)) continue;
       const { w, d } = getEffectiveSize(type);
       let best: [number, number] | null = null;
       let bestScore = Infinity;
@@ -1131,6 +1150,7 @@ class TownPlanner {
       ? [BuildingType.WATERFRONT_DOCK]
       : [BuildingType.WATERFRONT_MARINA, BuildingType.WATERFRONT_DOCK];
     for (const wfType of waterfrontTypes) {
+      if (!this.allowed(wfType)) continue;
       let best: { x: number; z: number; orientation: RoadOrientation; score: number } | null = null;
       for (const orientation of ['EW', 'NS'] as const) {
         const { w, d } = getEffectiveSize(wfType, orientation);
@@ -1228,7 +1248,7 @@ class TownPlanner {
           this.plan.push({ type: BuildingType.PARK, position: { x, z } });
           continue;
         }
-        const shops = type !== BuildingType.ZONE_RESIDENTIAL && density !== ZoneDensity.HIGH;
+        const shops = this.allowed(BuildingType.PARKING) && type !== BuildingType.ZONE_RESIDENTIAL && density !== ZoneDensity.HIGH;
         if (shops && this.noise(Math.floor(x / 2), Math.floor(z / 2), 23) < s.parking * 0.6) {
           this.plan.push({ type: BuildingType.PARKING, position: { x, z } });
           continue;
@@ -1247,13 +1267,13 @@ export interface TownPlan {
   buildings: PlacedBuilding[];
 }
 
-/** Lay out a town on a grid that has its terrain applied. Existing buildings are ignored. */
-export function planTown(terrain: Grid, settings: TownSettings, idPrefix: string, ownerId: string, neighbors: readonly EdgeConnection[] = []): TownPlan {
+/** Lay out a town on a grid that has its terrain applied, with what its era has. Existing buildings are ignored. */
+export function planTown(terrain: Grid, settings: TownSettings, idPrefix: string, ownerId: string, neighbors: readonly EdgeConnection[] = [], era: CityEra = {}): TownPlan {
   const grid: Grid = terrain.map(column => column.map(cell => ({
     ...(cell.terrain ? { terrain: cell.terrain } : {}),
     buildingId: null,
   })));
-  const buildings = new TownPlanner(grid, settings, neighbors).run().map((item, index): PlacedBuilding => {
+  const buildings = new TownPlanner(grid, settings, neighbors, era).run().map((item, index): PlacedBuilding => {
     const { type, position, orientation, density, developmentLevel } = item;
     return {
       id: `${idPrefix}:${index}`,

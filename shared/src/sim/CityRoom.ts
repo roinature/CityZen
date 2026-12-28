@@ -1416,7 +1416,7 @@ export class CityRoom {
     this.lastEmergencySpawnTick = 0;
     const terrain = createEmptyGrid();
     applySiteTerrain(terrain, this.state.siteId, this.state.tile);
-    const plan = planTown(terrain, settings, newId(), this.state.ownerId, neighbors);
+    const plan = planTown(terrain, settings, newId(), this.state.ownerId, neighbors, this.state);
     this.state = {
       ...this.state,
       ...plan,

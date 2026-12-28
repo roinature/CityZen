@@ -2,6 +2,7 @@ import {
   BuildingType, autoMaintenanceFor, isFarmUse,
   type AutoMaintenanceSchedule,
   type CityState,
+  type CultureConfig,
   type MaintenanceCategory,
   type MaintenancePlan,
   type MaintenanceResult,
@@ -21,7 +22,9 @@ import {
   DEFAULT_GRID_SIZE,
   EARTH_SITES,
   applySiteTerrain,
+  applyCultureToCity,
   chooseRemoteStarterHub,
+  isBuildingAllowedInEra,
   chooseStarterEntrance,
   starterEntrancesFor,
   starterTracksFor,
@@ -223,6 +226,8 @@ export class LocalCityHost {
   private dirty = false;
   private ticksSinceSave = 0;
   private autoMaintenance: AutoMaintenanceSchedule | null = null;
+  /** The era every owned town lives in. Until it is known, each keeps the one it was saved with. */
+  private culture: CultureConfig | null = null;
   private ticksToMaintain = AUTO_MAINTAIN_TICKS;
   /** The towns still to be looked at on this round. */
   private maintainQueue: string[] = [];
@@ -305,6 +310,13 @@ export class LocalCityHost {
         },
       },
     );
+  }
+
+  /** Moves every owned town to an era, and those founded or imported from now on. */
+  setCulture(culture: CultureConfig): void {
+    this.culture = culture;
+    for (const room of this.rooms.values()) applyCultureToCity(room.state, culture);
+    this.markDirty();
   }
 
   start(): void {
@@ -705,8 +717,10 @@ export class LocalCityHost {
     }
     // The new town meets its founder on the edge facing back.
     const edge = getOppositeDirection(direction);
-    const entrance = chooseStarterEntrance(terrain, edge, starterEntrancesFor(edge, border.positions, border.roadTypes), true) ?? undefined;
-    const tracks = starterTracksFor(edge, border.rails, border.railTypes);
+    // A road the era no longer builds carries on as a street.
+    const roadTypes = border.roadTypes?.map(type => isBuildingAllowedInEra(type, from.state) ? type : BuildingType.ROAD_STREET);
+    const entrance = chooseStarterEntrance(terrain, edge, starterEntrancesFor(edge, border.positions, roadTypes), true) ?? undefined;
+    const tracks = starterTracksFor(edge, border.rails, border.railTypes).filter(t => isBuildingAllowedInEra(t.type!, from.state));
     if (!entrance && !chooseStarterEntrance(terrain, edge, tracks, true)) {
       return { success: false, error: `Every road and track to the ${direction} runs into water across the border` };
     }
@@ -736,6 +750,9 @@ export class LocalCityHost {
     const site = getSite(from.state.siteId);
     if (!site) return { success: false, error: 'This town is not on an Earth site' };
     if (!isTileInRegion(tile)) return { success: false, error: 'Invalid tile coordinates' };
+    if (![BuildingType.WATERFRONT_FERRY, BuildingType.TRANS_SMALL_AIRPORT].some(type => isBuildingAllowedInEra(type, from.state))) {
+      return { success: false, error: 'This era has no ferries or airports: build a road to the edge of one of your towns to found the next' };
+    }
     if (!this.hasRegionAirport(site.id)) {
       return { success: false, error: 'Build an airport in one of your towns to found unconnected towns' };
     }
@@ -757,7 +774,7 @@ export class LocalCityHost {
     if (terrain.every(column => column.every(cell => cell.terrain === 'water'))) {
       return { success: false, error: 'There is only open sea there' };
     }
-    const remoteHub = chooseRemoteStarterHub(terrain);
+    const remoteHub = chooseRemoteStarterHub(terrain, from.state);
     if (!remoteHub) {
       return { success: false, error: 'No suitable dry land for a ferry terminal or small airport there' };
     }
@@ -1183,6 +1200,7 @@ export class LocalCityHost {
       start,
     );
     if (!existing) room.state.clock = { ...this.world.clock };
+    if (this.culture) applyCultureToCity(room.state, this.culture);
     return room;
   }
 

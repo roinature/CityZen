@@ -14,6 +14,10 @@ import {
   unregisterDLCBuildingModel,
 } from '../world/DLCBuildingModels.js';
 import {
+  registerDLCVehicleModel,
+  unregisterDLCVehicleModel,
+} from '../world/DLCVehicleModels.js';
+import {
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
 } from '../world/ResidentialModels.js';
@@ -105,6 +109,7 @@ interface MountedRecord {
   pack: CityZenDLCPack;
   residentialIds: string[];
   buildingModelIds: string[];
+  vehicleIds: string[];
   billboardAdIds: string[];
   cultureIds: string[];
   styleIds: string[];
@@ -178,6 +183,7 @@ export class DLCManager {
     const pack = await this.readPack(dlc);
     const residentialIds: string[] = [];
     const buildingModelIds: string[] = [];
+    const vehicleIds: string[] = [];
     const billboardAdIds: string[] = [];
     const cultureIds: string[] = [];
     const styleIds: string[] = [];
@@ -265,6 +271,25 @@ export class DLCManager {
         });
       }
 
+      for (const v of rawCulture.vehicles ?? []) {
+        const fullVehicleId = `${fullCultureId}:${v.id}`;
+        const url = resolveDLCUrl(dlc.base, v.file);
+        registerDLCVehicleModel(fullVehicleId, url, {
+          lengthMeters: v.lengthMeters,
+          speedFactor: v.speedFactor,
+          cultureId: fullCultureId,
+        });
+        vehicleIds.push(fullVehicleId);
+        galleryModels.push({
+          id: `dlc/${fullVehicleId}`,
+          name: v.name || titleFromFile(v.file),
+          category: 'Vehicles',
+          description: v.description || `${rawCulture.name} (${dlc.title}) vehicle.`,
+          url,
+          dlcId: dlc.id,
+        });
+      }
+
       const resolvedCulture: CultureConfig = {
         ...rawCulture,
         id: fullCultureId,
@@ -306,7 +331,7 @@ export class DLCManager {
       this.options.addGalleryModels?.(galleryModels);
     }
 
-    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, billboardAdIds, cultureIds, styleIds };
+    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, billboardAdIds, cultureIds, styleIds };
     this.mounted.set(dlc.id, record);
 
     if (pack.module) {
@@ -375,6 +400,9 @@ export class DLCManager {
     }
     for (const id of record.buildingModelIds) {
       unregisterDLCBuildingModel(id);
+    }
+    for (const id of record.vehicleIds) {
+      unregisterDLCVehicleModel(id);
     }
     for (const id of record.billboardAdIds) {
       unregisterDLCBillboardAd(id);

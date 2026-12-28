@@ -73,6 +73,11 @@ import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './Veh
 import type { CrowdStriker } from './people/Crowd.js';
 import { alignTrailerToRoad, groundAt, pitchOf, placeOnGround } from './ground.js';
 import { CarLights, LAMPS_OFF, type LampState } from './CarLights.js';
+import {
+  createDLCVehicleMesh,
+  getActiveDLCVehicleSpecs,
+  isExclusiveCultureVehicleMode,
+} from './DLCVehicleModels.js';
 
 const CAR_COLORS = [
   0xf2f4f8, // pearl white
@@ -1950,6 +1955,11 @@ export class CarManager {
   }
 
   private createAmbientMesh(slot: number, color: number, parked = false): THREE.Group | null {
+    if (isExclusiveCultureVehicleMode()) {
+      const dlcSpecs = getActiveDLCVehicleSpecs();
+      if (!dlcSpecs.length) return null;
+      return createDLCVehicleMesh(dlcSpecs[slot % dlcSpecs.length], createContactShadow);
+    }
     switch (slot) {
       case 0: this.ensurePickupModel(); return createPickupTruck(color, createContactShadow);
       case 1: this.ensureCheetahModel(); return createCheetah(color, createContactShadow);
@@ -2027,6 +2037,32 @@ export class CarManager {
       if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) return null;
 
       const color = pick(CAR_COLORS);
+      // When the active culture defines exclusive road vehicles (e.g. Roman chariots/carts),
+      // spawn only from that culture's vehicle pool and apply its historical speed factor.
+      if (isExclusiveCultureVehicleMode()) {
+        const dlcSpecs = getActiveDLCVehicleSpecs();
+        if (!dlcSpecs.length) return null;
+        let mesh: THREE.Group | null = null;
+        let pickedIndex = this.ambientSpawnCount % dlcSpecs.length;
+        for (let i = 0; i < dlcSpecs.length; i++) {
+          const idx = (this.ambientSpawnCount + i) % dlcSpecs.length;
+          mesh = createDLCVehicleMesh(dlcSpecs[idx], createContactShadow);
+          if (mesh) { pickedIndex = idx; break; }
+        }
+        if (!mesh) return null;
+        const speedFactor = dlcSpecs[pickedIndex].speedFactor;
+        if (speedFactor !== 1) {
+          for (let k = 0; k < path.speed.length; k++) path.speed[k] *= speedFactor;
+        }
+        const extraLength = mesh.userData.trafficScale ? Math.max(0, bodyExtents(mesh).halfLength - HALF) : 0;
+        if (extraLength && this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE + extraLength)) {
+          disposeCarMesh(mesh);
+          return null;
+        }
+        this.ambientSpawnCount = pickedIndex + 1;
+        return this.addAmbientCar(mesh, {}, steps, path, goal.exitDir, entering, 0, entering ? path.speed[0] : 0);
+      }
+
       // The fleet contains only detailed imported vehicles.
       let slot = this.ambientSpawnCount % AMBIENT_MODELS;
       let mesh: THREE.Group | null = null;

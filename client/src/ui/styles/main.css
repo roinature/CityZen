@@ -1751,6 +1751,11 @@ body.in-city {
   animation: build-rail-in 0.14s ease-out;
 }
 
+/* Tools an era lacks. */
+.tool-round-btn[hidden] {
+  display: none;
+}
+
 .tool-round-btn {
   position: relative;
   width: 42px;

@@ -1,6 +1,6 @@
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
 import { LOAN_AMOUNT_STEP, LOAN_MIN_AMOUNT, LOAN_TERMS } from '../constants/economy.js';
-import { BUDGET_YEAR_TICKS, formatMoney } from '../constants/money.js';
+import { BUDGET_YEAR_TICKS, formatMoney, getCurrencySymbol } from '../constants/money.js';
 import { MAX_TAX_RATE, MIN_TAX_RATE } from '../constants/simulation.js';
 import { getNextUpgradeTier, getUpgradeTierCost } from '../constants/upgrades.js';
 import { BuildingType, ZoneDensity, isRoadDrivable, isRoundabout, isZone, type PlacedBuilding } from '../types/building.js';
@@ -14,9 +14,11 @@ import {
   AGENT_REPORT_TOPICS, AGENT_SHAPES, MAX_AGENT_SHAPE_CELLS, describeFinding, findInTown, readReportTopic, readShape, shapeCells, shapeSize, sortPlaces,
   townReport, type AgentFinding, type AgentPlace, type AgentReportTopic, type AgentShape,
 } from './agentLookups.js';
-import { MAINTENANCE_CATEGORIES, type MaintenanceCategory, type MaintenancePlan } from './autoMaintain.js';
+import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
+import { MAINTENANCE_CATEGORIES, categoriesInEra, type MaintenanceCategory, type MaintenancePlan } from './autoMaintain.js';
 import { calculateCreditRating, getAvailableCredit } from './loans.js';
 import { canPlaceBuilding, getEffectiveSize } from './placement.js';
+import { isGeneratorBuilding } from './utilities.js';
 import { planZoneStreets } from './zoneStreets.js';
 import { calculateNetIncome, getEffectiveTaxRates } from './resources.js';
 
@@ -123,6 +125,13 @@ export const AGENT_BUILDABLE: readonly BuildingType[] = [
   BuildingType.TRANS_BUS_DEPOT, BuildingType.GOV_CITY_HALL, BuildingType.TOUR_MUSEUM, BuildingType.TOUR_LANDMARK,
 ];
 const BUILDABLE = new Set<string>(AGENT_BUILDABLE);
+const ROAD_CELLS_WIDE: Record<RoadKind, number> = { street: 1, avenue: 2, highway: 3 };
+
+/** The buildings of a list that a town's era has, and has a use for. */
+function buildableInEra(types: readonly BuildingType[], era?: CityEra): BuildingType[] {
+  const powered = era?.eraRules?.requiresPower !== false;
+  return types.filter(type => isBuildingAllowedInEra(type, era) && (powered || !isGeneratorBuilding(type)));
+}
 
 /** What a member of the mayor's staff looks after: the commands, upkeep categories and buildings within their remit. */
 export type AgentDepartment = 'finance' | 'utilities' | 'planning' | 'services';
@@ -240,6 +249,8 @@ export interface AgentContext {
   connectBuilt?: boolean;
   /** Who the model is in the town's administration. Left out, it is a nameless planner with every town command. */
   seat?: AgentSeat;
+  /** The town's era, whose missing buildings the model is not offered. */
+  era?: CityEra;
 }
 
 /** A place in a town's administration: the mayor, or a member of staff with one department. */
@@ -259,30 +270,35 @@ export function seatOps(seat?: AgentSeat): readonly AgentOp[] {
 
 /** The rules of the game for the model: its role, the ops it may use, and the shape of its answer. */
 export function agentSystemPrompt(mode: AgentMode, context: AgentContext = {}): string {
+  const powered = context.era?.eraRules?.requiresPower !== false;
+  const utilities = powered ? 'power, water and sewage' : 'water and sewage';
   const roadCost = (kind: RoadKind) => `${kind} ${shortMoney(BUILDING_DEFS[ROAD_KIND_TYPE[kind]].cost)}`;
   const background = context.autoMaintain?.length
     ? `\n- Auto maintain also runs by itself every so often for: ${context.autoMaintain.join(', ')}. Leave routine upkeep to it; use "maintain" only to push a category harder now.`
     : '';
   const follow = context.connectBuilt !== false
-    ? '\n- After a plan that builds, zones or lays roads, Auto maintain connects power, water and sewage and covers police and fire there by itself, within the spending limit.'
-    : '\n- Nothing connects what you build unless you add a "maintain" step for power, water and sewage after it.';
+    ? `\n- After a plan that builds, zones or lays roads, Auto maintain connects ${utilities} and covers police and fire there by itself, within the spending limit.`
+    : `\n- Nothing connects what you build unless you add a "maintain" step for ${utilities} after it.`;
   const department = context.seat?.department ? AGENT_DEPARTMENTS[context.seat.department] : null;
   const ops = new Set(seatOps(context.seat));
-  const buildable = (department?.builds ?? AGENT_BUILDABLE).map(t => `${t} (${shortMoney(BUILDING_DEFS[t].cost)})`).join(', ');
-  const categories = department?.categories ?? MAINTENANCE_CATEGORIES;
+  const builds = buildableInEra(department?.builds ?? AGENT_BUILDABLE, context.era);
+  if (!builds.length) ops.delete('build');
+  const roadKinds = ROAD_KINDS.filter(kind => isBuildingAllowedInEra(ROAD_KIND_TYPE[kind], context.era));
+  const buildable = builds.map(t => `${t} (${shortMoney(BUILDING_DEFS[t].cost)})`).join(', ');
+  const categories = categoriesInEra(department?.categories ?? MAINTENANCE_CATEGORIES, context.era);
   const commands: Array<[AgentOp, string]> = [
     ['maintain', `{"op":"maintain","categories":[...],"budgetShare":0.5,"modernize":true}
-  Runs the built-in Auto maintain planner, which lays power lines and pipes, sites services and zones land by itself, spending at most budgetShare (0.05-1) of the treasury. The best tool for infrastructure.
+  Runs the built-in Auto maintain planner, which lays ${powered ? 'power lines and pipes' : 'pipes'}, sites services and zones land by itself, spending at most budgetShare (0.05-1) of the treasury. The best tool for infrastructure.
   categories: ${categories.map(c => c === 'zoning' ? 'zoning (zone new land for demand)' : c === 'zones' ? 'zones (upgrade fully grown lots to higher density)' : c).join(', ')}.`],
     ['setTaxes', `{"op":"setTaxes","residential":9,"commercial":9,"industrial":9}  Integers ${MIN_TAX_RATE}-${MAX_TAX_RATE}; any may be left out. Above 12 lowers growth and happiness.`],
-    ['takeLoan', `{"op":"takeLoan","amount":5000000,"termDays":${LOAN_TERMS[0]?.days ?? 30}}  amount in dollars, at least ${LOAN_MIN_AMOUNT}, a multiple of ${LOAN_AMOUNT_STEP}. termDays from the report.`],
+    ['takeLoan', `{"op":"takeLoan","amount":5000000,"termDays":${LOAN_TERMS[0]?.days ?? 30}}  amount in ${getCurrencySymbol()}, at least ${LOAN_MIN_AMOUNT}, a multiple of ${LOAN_AMOUNT_STEP}. termDays from the report.`],
     ['repayLoan', '{"op":"repayLoan","loanId":"..."}  Repays a loan in full from the treasury.'],
     ['upgrade', '{"op":"upgrade","buildingId":"..."}  Upgrades a building from the Upgradable list.'],
-    ['build', `{"op":"build","type":"${department?.builds[0] ?? 'police_station'}","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for power/water/sewage so it gets connected. Types: ${buildable}.`],
+    ['build', `{"op":"build","type":"${department ? builds[0] : 'police_station'}","near":{"x":32,"z":30}}  Places one building on open roadside land nearest "near". Follow it with a maintain step for ${powered ? 'power/water/sewage' : 'water/sewage'} so it gets connected. Types: ${buildable}.`],
     ['setPumpLevel', '{"op":"setPumpLevel","buildingId":"...","level":2}  Water and sewage works only.'],
-    ['zone', `{"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for power/water/sewage.`],
+    ['zone', `{"op":"zone","kind":"residential","lots":12,"density":"medium","near":{"x":32,"z":30}}  Zones up to ${MAX_AGENT_ZONE_LOTS} empty lots of one kind (residential, commercial or industrial) along paved roads nearest "near". density: low (${shortMoney(ZONE_DENSITY_COSTS.low)}/lot), medium (${shortMoney(ZONE_DENSITY_COSTS.medium)}), high (${shortMoney(ZONE_DENSITY_COSTS.high)}). Zone where demand is positive, keep industry away from homes, and follow it with a maintain step for ${powered ? 'power/water/sewage' : 'water/sewage'}.`],
     ['zone', `{"op":"zone","kind":"residential","shape":"ring","near":{"x":50,"z":30},"radius":7,"inner":3,"density":"low"}  Zones a SHAPE of open land centred on "near", with streets laid through it like the zone brush: ${AGENT_SHAPES.join(', ')} (a bagel or donut is a ring). radius is half its width in cells (1-20); inner is a ring's hole; a rectangle takes width and height. At most ${MAX_AGENT_SHAPE_CELLS} cells. Put it on open land a few cells from a road (see the report), or lay a "road" there first.`],
-    ['road', `{"op":"road","to":{"x":50,"z":30},"kind":"street"}  Lays a road from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} pieces. kind: street (1 cell wide), avenue (2) or highway (3); cost per piece: ${ROAD_KINDS.map(roadCost).join(', ')}. Avenues and highways carry more traffic: use them for main roads between districts, streets for local access. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the road is cut off).`],
+    ['road', `{"op":"road","to":{"x":50,"z":30},"kind":"street"}  Lays a road from the nearest paved road to "to", around buildings and water, at most ${MAX_AGENT_ROAD_CELLS} pieces. kind: ${roadKinds.map(kind => `${kind} (${ROAD_CELLS_WIDE[kind]})`).join(', ')}, by cells wide; cost per piece: ${roadKinds.map(roadCost).join(', ')}. Wider roads carry more traffic: use them for main roads between districts, streets for local access. Add "from":{"x":..,"z":..} to start somewhere else (it should be on a road, or the road is cut off).`],
     ['streets', `{"op":"streets","near":{"x":50,"z":30},"size":"medium"}  Lays out a new grid of streets (size small, medium or large: about 9, 13 or 17 cells square) on the open land nearest "near", joined to a paved road within a few cells. Follow it with "zone" there. If no road is near, run a "road" step there first.`],
     ['goal', `{"op":"goal","goal":"Reach 5,000 residents on clean power","owner":"mayor"}  Adds a long-term goal to the AGENDA, which you and your staff then work towards turn after turn. owner: "mayor" or a staff id. At most ${MAX_AGENT_GOALS} open goals.`],
     ['closeGoal', `{"op":"closeGoal","goalId":"g1","outcome":"done"}  Closes ${department ? 'one of your goals' : 'a goal'} from the AGENDA: "done" when the report shows it is met, "dropped" when it no longer makes sense.`],
@@ -314,9 +330,9 @@ RULES:
 - Use only building ids, loan ids and categories that appear in the report.
 - When the player asks a question (where, how many, show me, how is…), answer it: use "find" or "report" steps and you will be shown their results before you answer. Do only what the player asked.
 - Coordinates are grid cells (x east, z south). New lots need a paved street within 2 cells: when demand is positive but zoning has no room, lay streets first.
-- Utilities come first: unpowered, unwatered or undrained buildings do not grow.
+- Utilities come first: ${powered ? 'unpowered, ' : ''}unwatered or undrained buildings do not grow.
 - Keep net income positive. Do not borrow unless the treasury is low and income can repay it.
-- Roads, zones and buildings are not enough on their own: lots grow only with power, water, sewage and services.${follow}${background}${office}
+- Roads, zones and buildings are not enough on their own: lots grow only with ${powered ? 'power, ' : ''}water, sewage and services.${powered ? '' : ' There is no electricity in this era: nothing needs power.'}${follow}${background}${office}
 - The ${context.seat ? 'player\'s' : 'mayor\'s'} instructions below take priority over general advice, within these rules.`;
 }
 
@@ -339,7 +355,7 @@ export function agentBriefing(city: CityState, survey?: MaintenancePlan | null):
 
   const u = r.utilities;
   if (u) {
-    lines.push(`Power ${round(u.powerDemandMW)}/${round(u.powerGenerationMW)} MW (${Math.round(u.powerLoadPct)}%), ${u.unpoweredBuildings} unpowered, ${u.brownoutBuildings} in brownout`);
+    if (city.eraRules?.requiresPower !== false) lines.push(`Power ${round(u.powerDemandMW)}/${round(u.powerGenerationMW)} MW (${Math.round(u.powerLoadPct)}%), ${u.unpoweredBuildings} unpowered, ${u.brownoutBuildings} in brownout`);
     lines.push(`Water ${round(u.waterDemandM3)}/${round(u.waterSupplyM3)} m3 (${Math.round(u.waterLoadPct)}%), ${u.unwateredBuildings} without water · Sewage ${round(u.sewageDemandM3)}/${round(u.sewageCapacityM3)} m3 (${Math.round(u.sewageLoadPct)}%), ${u.backedUpBuildings} backed up`);
   }
 
@@ -417,7 +433,7 @@ export function agentMessages(
 ): Array<{ role: 'system' | 'user'; content: string }> {
   const goal = instructions.trim() || 'Keep the town growing, served and solvent.';
   return [
-    { role: 'system', content: agentSystemPrompt(mode, context) },
+    { role: 'system', content: agentSystemPrompt(mode, { ...context, era: city }) },
     { role: 'user', content: `MAYOR'S INSTRUCTIONS:\n${goal}\n\nREPORT:\n${agentBriefing(city, survey)}\n\nAnswer with the JSON plan.` },
   ];
 }
@@ -791,6 +807,7 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
     case 'build': {
       if (!limits.allowBuild) return { ok: false, detail: 'Placing buildings is not allowed' };
       const { cost, label } = BUILDING_DEFS[step.type];
+      if (!buildableInEra([step.type], city).length) return { ok: false, detail: `There is no ${label} in this era` };
       if (cost > allowance) return { ok: false, detail: `${label} at ${formatMoney(cost)} is over the spending limit` };
       const position = findBuildSite(city, step.type, step.near);
       if (!position) return { ok: false, detail: `No open roadside land for a ${label}` };
@@ -811,6 +828,7 @@ function runStep(step: AgentStep, city: CityState, target: AgentCommandTarget, l
     case 'road': {
       if (!limits.allowBuild) return { ok: false, detail: 'Building roads is not allowed' };
       const kind = step.kind ?? 'street';
+      if (!isBuildingAllowedInEra(ROAD_KIND_TYPE[kind], city)) return { ok: false, detail: `There is no ${kind} in this era` };
       const runs = planRoadRoute(city, step.to, step.from, kind);
       if (!runs) return { ok: false, detail: `No way for ${article(kind)} ${kind} to (${step.to.x},${step.to.z})` };
       if (!runs.length) return { ok: true, detail: `A road already reaches (${step.to.x},${step.to.z})` };
@@ -1017,11 +1035,11 @@ function centroid(buildings: readonly PlacedBuilding[]): Position {
 
 function shortMoney(amount: number): string {
   const abs = Math.abs(amount);
-  const sign = amount < 0 ? '-' : '';
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
-  if (abs >= 1e3) return `${sign}$${Math.round(abs / 1e3)}K`;
-  return `${sign}$${Math.round(abs)}`;
+  const sign = `${amount < 0 ? '-' : ''}${getCurrencySymbol()}`;
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${sign}${Math.round(abs / 1e3)}K`;
+  return `${sign}${Math.round(abs)}`;
 }
 
 function signed(n: number): string {

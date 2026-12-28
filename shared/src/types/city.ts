@@ -34,4 +34,6 @@ export interface CityState {
   startYear?: number;
   /** Optional active era ruleset (e.g. requiresPower: false for historical eras). */
   eraRules?: import('./culture.js').CultureEraRules;
+  /** Buildings the active era does not have, which nothing that builds by itself may place. */
+  disabledBuildings?: import('./building.js').BuildingType[];
 }

@@ -10,7 +10,7 @@ import {
   WASTE_PER_RESIDENT,
   WASTE_PER_TRUCK,
 } from '../constants/economy.js';
-import { contractValue } from '../constants/money.js';
+import { contractValue, getCurrencySymbol } from '../constants/money.js';
 import {
   BuildingType,
   SERVICE_BUILDING_FLEETS,
@@ -424,7 +424,7 @@ export function validateUtilityContract(req: UtilityContractRequest): string | n
   if (req.amount > UTILITY_CONTRACT_MAX_AMOUNT) return `Amount can be at most ${UTILITY_CONTRACT_MAX_AMOUNT.toLocaleString()}`;
   const maxPrice = UTILITY_EXPORT_PRICE[req.kind] * UTILITY_CONTRACT_MAX_PRICE_RATIO;
   if (!Number.isFinite(req.price) || req.price <= 0) return 'Price must be more than zero';
-  if (req.price > maxPrice + 1e-9) return `No town pays more than $${maxPrice.toFixed(2)} per unit`;
+  if (req.price > maxPrice + 1e-9) return `No town pays more than ${getCurrencySymbol()}${maxPrice.toFixed(2)} per unit`;
   return null;
 }
 

@@ -22,6 +22,7 @@ import {
   type ZoneType,
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
+import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
 import { isUnderConstruction } from './construction.js';
 import type { Grid, Position } from '../types/grid.js';
 import { UTILITY_CONTRACT_MAX_AMOUNT } from '../constants/economy.js';
@@ -32,7 +33,7 @@ import { EMERGENCY_MIN_DEVELOPED_ZONES } from './emergencies.js';
 import { CARDINAL, searchField, type Field, type Offset } from './gridSearch.js';
 import { canPlaceBuilding, clearGridBuilding, getEffectiveSize, setGridBuilding } from './placement.js';
 import { calculateNetIncome, getBuildingMaintenance } from './resources.js';
-import { BUDGET_YEAR_TICKS, FUEL_COST, WATER_RUNNING_COST } from '../constants/money.js';
+import { BUDGET_YEAR_TICKS, FUEL_COST, WATER_RUNNING_COST, getCurrencySymbol } from '../constants/money.js';
 import { getServiceCenter, getServiceRadius, getServiceRadiusAtLevel, getServiceSeries, type ServiceSeries } from './serviceCoverage.js';
 import {
   CELL_FLAG_POWER,
@@ -535,6 +536,11 @@ class Draft {
       : city.resources.waterImports ?? [];
   }
 
+  /** Whether the town's era has this building. */
+  allowed(type: BuildingType): boolean {
+    return isBuildingAllowedInEra(type, this.city);
+  }
+
   /** Industrial lots, built on or not. */
   industrialLots(): number {
     if (this.industryOf !== this.buildings) {
@@ -665,7 +671,7 @@ class Draft {
   ): PlacedBuilding | null {
     const position = { x: Math.floor(cell / this.size), z: cell % this.size };
     const { cost } = BUILDING_DEFS[type];
-    if (!this.afford(cost)) return null;
+    if (!this.allowed(type) || !this.afford(cost)) return null;
     if (!canPlaceBuilding(this.grid, position, type, this.city.resources, true, this.buildings, density, orientation).valid) return null;
 
     const building: PlacedBuilding = {
@@ -814,6 +820,7 @@ class Draft {
    * penalty): nothing that has grown is ever cleared.
    */
   openSites(type: BuildingType, needsRoad = false): OpenSite[] {
+    if (!this.allowed(type)) return [];
     const { w, d } = getEffectiveSize(type);
     const sites: OpenSite[] = [];
     for (let x = 0; x + w <= this.size; x++) {
@@ -950,7 +957,7 @@ class Planner {
       && this.draft.report().networks.power.demand.some((_, cid) => this.needsBigPlant(cid))
       && this.draft.openSites(BIG_PLANT).length) {
       const enough = Math.ceil((this.budget + this.bigPlantShortfall) / 1e8) / 10;
-      this.note('power', `With $${enough} billion or more to spend, this could start on a ${BUILDING_DEFS[BIG_PLANT].label} instead of small plants`);
+      this.note('power', `With ${getCurrencySymbol()}${enough} billion or more to spend, this could start on a ${BUILDING_DEFS[BIG_PLANT].label} instead of small plants`);
     }
     const coal = this.draft.actions.find(a => a.kind !== 'retire' && a.type === BuildingType.ENERGY_COAL_PLANT);
     if (coal) this.note(coal.category, 'Cleaner power did not fit the budget or the land, so this uses coal');
@@ -1118,6 +1125,7 @@ class Planner {
 
   /** Whether a grid uses enough, beyond what its big plants supply, to be worth another. */
   private needsBigPlant(cid: number): boolean {
+    if (!this.draft.allowed(BIG_PLANT)) return false;
     const { demand, componentOf } = this.draft.report().networks.power;
     const output = BUILDING_DEFS[BIG_PLANT].effects.powerGenerationMW!;
     const supplied = this.draft.buildings
@@ -1147,7 +1155,7 @@ class Planner {
         (cells.some(c => near[c]) ? 0 : 100) + Math.hypot(p.x - center.x, p.z - center.z) + this.siting(type, cells, p));
       return site >= 0 && draft.place(category, type, site) !== null;
     };
-    if (demand >= BUILDING_DEFS[BIG_PLANT].effects.powerGenerationMW! * BIG_PLANT_USE
+    if (draft.allowed(BIG_PLANT) && demand >= BUILDING_DEFS[BIG_PLANT].effects.powerGenerationMW! * BIG_PLANT_USE
       && this.canFundBigPlant() && draft.attempt(() => build(BIG_PLANT))) return true;
     return this.chooseCleanest(GENERATOR_TIERS.map(types => types.map(type => ({
       gain: BUILDING_DEFS[type].effects.powerGenerationMW!,
@@ -1556,6 +1564,7 @@ class Planner {
           // Never let the network end up more heavily loaded than it already is.
           const load = Math.max(RETIRE_LOAD, Math.min(LOAD_TRIGGER, demand[cid] / total));
           return tech.modern.some(type => {
+            if (!draft.allowed(type)) return false;
             const { label, size, effects } = BUILDING_DEFS[type];
             const count = !tech.several ? 1 : old.length
               ? Math.max(1, Math.ceil((demand[cid] / load - total + BUILDING_DEFS[old[0].type].effects.powerGenerationMW! * getUpgradeOutputMultiplier(old[0])) / effects.powerGenerationMW!)) : 0;
@@ -1658,6 +1667,7 @@ class Planner {
    */
   private planService({ category, types, emergency, everyZone }: (typeof SERVICE_PLANS)[number]): void {
     const { draft } = this;
+    if (!types.some(type => draft.allowed(type))) return;
     const populations = new Map((draft.city.resources.zonePopulations ?? []).map(e => [e.buildingId, e.population]));
     const lots = draft.buildings
       .filter(b => everyZone ? isZone(b.type) : b.type === BuildingType.ZONE_RESIDENTIAL)
@@ -2326,6 +2336,12 @@ function centroid(buildings: readonly PlacedBuilding[]): Position {
   };
 }
 
+/** The categories a town of this era has any use for: without electricity there is no power to look after. */
+export function categoriesInEra(categories: readonly MaintenanceCategory[], era?: Pick<CityEra, 'eraRules'>): MaintenanceCategory[] {
+  const { requiresPower, requiresWater, requiresSewage } = era?.eraRules ?? {};
+  return categories.filter(c => !(c === 'power' && requiresPower === false) && !(c === 'water' && requiresWater === false) && !(c === 'sewage' && requiresSewage === false));
+}
+
 /**
  * Works out what the city is missing (electricity, water, sewage, emergency services and
  * optionally schools, arts and parks) and the cheapest sensible way to provide it within
@@ -2336,7 +2352,7 @@ export function planMaintenance(city: CityState, options: MaintenanceOptions): M
   const draft = new Draft(city, Math.max(0, options.budget), options.waterSuppliers);
   const income = () => calculateNetIncome(draft.state()) - waterImportCost(draft.state());
   const incomeBefore = income();
-  const planner = new Planner(draft, new Set(options.categories ?? DEFAULT_MAINTENANCE_CATEGORIES), options.modernize ?? true, options.budget);
+  const planner = new Planner(draft, new Set(categoriesInEra(options.categories ?? DEFAULT_MAINTENANCE_CATEGORIES, city)), options.modernize ?? true, options.budget);
   planner.run();
   return {
     actions: draft.actions,

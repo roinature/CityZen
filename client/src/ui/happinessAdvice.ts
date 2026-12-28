@@ -3,7 +3,7 @@ import {
   BUILDING_DEFS, BuildingType, INFRA_CATEGORIES, MASLOW_NEEDS_ORDERED, MaslowNeed, TAX_COMFORT_RATE,
   calculateLocalMaslowTargets, calculateBudgetPenalty, calculateCityMaslowCapacity, calculateLoanPayments,
   calculateNetIncome, calculateTaxPenalty, canPlaceBuilding, evaluateCityUtilities, getEffectiveTaxRates,
-  getZoneLevelHappinessRequirement, isUtilityConduit, isZone,
+  getZoneLevelHappinessRequirement, isBuildingAllowedInEra, isUtilityConduit, isZone,
   type CityMaslowProfile, type CityState, type ResidentCluster, type UtilityLayer,
 } from '@cityzen/shared';
 import { formatPower } from './utilityFormat.js';
@@ -100,7 +100,7 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
       advice.push({
         title: u.activeWaterSources === 0 ? 'Build a Water Source & Pipes' : 'Extend Water Pipes to dry buildings',
         detail: u.activeWaterSources === 0
-          ? 'Place a powered Pump Station or Water Tower on a blue shoreline or aquifer tile, then connect buildings with Water Pipes.'
+          ? `Place a ${city.eraRules?.requiresPower === false ? '' : 'powered '}Pump Station or Water Tower on a blue shoreline or aquifer tile, then connect buildings with Water Pipes.`
           : `${u.unwateredBuildings} building${u.unwateredBuildings === 1 ? ' lacks' : 's lack'} piped water. Zones cannot upgrade past Level 1 without Water.`,
         action: { kind: 'layer', layer: 'water' },
       });
@@ -136,7 +136,7 @@ export function getHappinessAdvice(city: CityState): HappinessAdvice[] {
     if (baseline[need] >= 70 || (current !== undefined && current >= 60)) continue;
 
     const candidates = SERVICE_TYPES.flatMap(type => {
-      if (recommended.has(type)) return [];
+      if (recommended.has(type) || !isBuildingAllowedInEra(type, city)) return [];
       const def = BUILDING_DEFS[type];
       const contribution = def.effects.maslowContributions?.find(effect => effect.need === need);
       if (!contribution) return [];

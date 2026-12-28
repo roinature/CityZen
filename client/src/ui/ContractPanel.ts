@@ -1,5 +1,5 @@
 import {
-  contractValue, formatYearly,
+  contractValue, formatYearly, getCurrencySymbol,
   UTILITY_CONTRACT_SHORTFALL_PENALTY,
   UTILITY_EXPORT_KINDS,
   evaluateCityUtilities,
@@ -96,6 +96,7 @@ export class ContractPanel {
   private readonly amountInput: HTMLInputElement;
   private readonly amountUnitEl: HTMLSpanElement;
   private readonly priceSlider: HTMLInputElement;
+  private readonly currencyEl: HTMLSpanElement;
   private readonly priceInput: HTMLInputElement;
   private readonly priceLabelEl: HTMLSpanElement;
   private readonly priceTagEl: HTMLSpanElement;
@@ -192,8 +193,7 @@ export class ContractPanel {
     this.priceLabelEl = document.createElement('span');
     const priceValue = document.createElement('span');
     priceValue.className = 'contract-term-value';
-    const dollar = document.createElement('span');
-    dollar.textContent = '$';
+    this.currencyEl = document.createElement('span');
     this.priceInput = document.createElement('input');
     this.priceInput.type = 'number';
     this.priceInput.min = '0';
@@ -201,7 +201,7 @@ export class ContractPanel {
     this.priceInput.setAttribute('aria-label', 'Price per unit');
     this.priceTagEl = document.createElement('span');
     this.priceTagEl.className = 'contract-price-tag';
-    priceValue.append(dollar, this.priceInput, this.priceTagEl);
+    priceValue.append(this.currencyEl, this.priceInput, this.priceTagEl);
     priceHead.append(this.priceLabelEl, priceValue);
     this.priceSlider = document.createElement('input');
     this.priceSlider.type = 'range';
@@ -402,6 +402,7 @@ export class ContractPanel {
 
   private render(): void {
     if (!this.point || !this.state) return;
+    this.currencyEl.textContent = getCurrencySymbol();
     const meta = KIND_META[this.point.kind];
     const n = this.neighbor();
     const contract = this.contract();
@@ -475,10 +476,10 @@ export class ContractPanel {
     grid.append(
       this.stat('Buyer', n.name),
       this.stat('Population', n.population.toLocaleString()),
-      this.stat('Market price', `$${fmtPrice(q.marketPrice)} / ${meta.priceUnit}`),
+      this.stat('Market price', `${getCurrencySymbol()}${fmtPrice(q.marketPrice)} / ${meta.priceUnit}`),
       this.stat('Wants at market', `${formatAmount(q.marketDemand)} ${meta.unit}`),
       this.stat('You can spare', `${formatAmount(q.available)} ${meta.unit}`, q.available > 0 ? 'positive' : 'warn-soft'),
-      this.stat('Pays at most', `$${fmtPrice(q.maxPrice)} / ${meta.priceUnit}`),
+      this.stat('Pays at most', `${getCurrencySymbol()}${fmtPrice(q.maxPrice)} / ${meta.priceUnit}`),
     );
     this.marketEl.appendChild(grid);
     if (!q.connected) {
@@ -501,7 +502,7 @@ export class ContractPanel {
     const grid = document.createElement('div');
     grid.className = 'building-stat-grid';
     grid.append(
-      this.stat('Terms', `${formatAmount(contract.amount)} ${unit} @ $${fmtPrice(contract.price)} / ${KIND_META[this.point.kind].priceUnit}`),
+      this.stat('Terms', `${formatAmount(contract.amount)} ${unit} @ ${getCurrencySymbol()}${fmtPrice(contract.price)} / ${KIND_META[this.point.kind].priceUnit}`),
       this.stat('Delivered', deal ? `${formatAmount(deal.amount)} / ${formatAmount(deal.requested)} ${unit}` : 'From next tick'),
       this.stat('Income', deal ? `+${formatYearly(deal.income)}` : '—', 'positive'),
       this.stat('Penalty', deal && deal.penalty > 0 ? `−${formatYearly(deal.penalty)}` : 'None', deal && deal.penalty > 0 ? 'negative' : undefined),

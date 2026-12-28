@@ -90,6 +90,18 @@ export interface CultureModelSpec {
   buildingType?: BuildingType;
 }
 
+export interface CultureVehicleSpec {
+  id: string;
+  name?: string;
+  description?: string;
+  /** Relative path to a .glb/.gltf inside the DLC cart (nose +X, wheels on Y=0, units in metres). */
+  file: string;
+  /** Target real-world length in metres (defaults to the model's native X extent). */
+  lengthMeters?: number;
+  /** Speed multiplier relative to modern road cars (e.g. 0.55 for horse carts, default 0.7). */
+  speedFactor?: number;
+}
+
 /** A billboard ad image entry in a DLC cart: either a relative image path or an explicit spec. */
 export type BillboardAdEntry =
   | string
@@ -136,6 +148,13 @@ export interface CultureConfig {
   exclusiveResidentialModels?: boolean;
   /** Culture-scoped 3D building models bundled in the DLC cart. */
   buildings?: CultureModelSpec[];
+  /**
+   * When true, ambient road traffic spawns exclusively from this culture's registered
+   * vehicles rather than built-in modern cars, motorcycles, and trucks.
+   */
+  exclusiveVehicles?: boolean;
+  /** Culture-scoped 3D road vehicle models bundled in the DLC cart. */
+  vehicles?: CultureVehicleSpec[];
   /**
    * Relative path to a .glb inside the DLC cart with the aqueduct used when `rules.aqueducts` is on:
    * meshes pier_* (one per tile) and arm_* (a half arch towards +x), in cells; *_water is tinted by pressure.
@@ -193,4 +212,27 @@ export function getCultureBuildingLabel(
   culture?: Pick<CultureConfig, 'buildingOverrides'> | null,
 ): string {
   return culture?.buildingOverrides?.[type]?.label || fallbackLabel;
+}
+
+/** The part of a town that says which era it lives in. */
+export interface CityEra {
+  cultureId?: string;
+  startYear?: number;
+  eraRules?: CultureEraRules;
+  disabledBuildings?: BuildingType[];
+}
+
+/** Moves a town to a culture's era. The simulation and everything that builds by itself go by what this sets. */
+export function applyCultureToCity(city: CityEra, culture: CultureConfig): void {
+  const overridden = Object.entries(culture.buildingOverrides ?? {}).flatMap(([type, o]) => o?.disabled ? [type as BuildingType] : []);
+  const disabled = [...new Set([...culture.disabledBuildings ?? [], ...overridden])];
+  city.cultureId = culture.id;
+  city.startYear = culture.startYear;
+  city.eraRules = culture.rules;
+  city.disabledBuildings = disabled.length ? disabled : undefined;
+}
+
+/** Whether a town's era has this building. */
+export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'disabledBuildings'> | null): boolean {
+  return !era?.disabledBuildings?.includes(type);
 }

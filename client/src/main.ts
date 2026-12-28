@@ -48,6 +48,7 @@ import {
   type BusLine,
   type FarmUse,
   type CultureConfig,
+  applyCultureToCity,
   isBuildingAllowedInCulture,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
@@ -1589,9 +1590,7 @@ connect({
     endedTripTown = false;
     refreshBackToStreet();
     const activeCulture = getActiveCulture();
-    city.cultureId = activeCulture.id;
-    city.startYear = activeCulture.startYear;
-    city.eraRules = activeCulture.rules;
+    applyCultureToCity(city, activeCulture);
     cityState = city;
     if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
@@ -1957,6 +1956,7 @@ connect({
   },
 }).then((client) => {
   gameClient = client;
+  syncTownEra(getActiveCulture());
   syncAutoMaintenance();
 
   // Check for deep-link: ?cityId=xxx
@@ -2624,6 +2624,14 @@ function syncBuildMenus(culture: CultureConfig): void {
   utilityLayerEditor.setCulture(culture);
 }
 
+/**
+ * Moves the player's own towns to the active era. While the chosen era's cart is still loading the
+ * game runs as Modern: the towns keep the era they were saved with, rather than being modernised.
+ */
+function syncTownEra(culture: CultureConfig, chosenId = optionsPanel.getOptions().cultureId): void {
+  if (culture.id === chosenId) gameClient?.setCulture?.(culture);
+}
+
 function applyOptions(options: GameOptions): void {
   // Grid visibility (also kept in step with explore mode every frame).
   gridHelper.visible = gridShown(options);
@@ -2633,11 +2641,8 @@ function applyOptions(options: GameOptions): void {
   // Active Year & Culture ruleset (built-in Modern or mounted DLC culture)
   const activeCulture = setActiveCulture(options.cultureId);
   const eraRules = activeCulture.rules;
-  if (cityState) {
-    cityState.cultureId = activeCulture.id;
-    cityState.startYear = activeCulture.startYear;
-    cityState.eraRules = eraRules;
-  }
+  if (cityState) applyCultureToCity(cityState, activeCulture);
+  syncTownEra(activeCulture, options.cultureId);
   resourceBar.setCulture(activeCulture);
   syncBuildMenus(activeCulture);
 
@@ -2996,24 +3001,32 @@ const dlcManager = new DLCManager({
   removeGalleryModels: dlcId => modelGallery.removeModelsByDLC(dlcId),
   notify: msg => footerIndicator.toast(msg, 3000),
 });
-void dlcManager.start();
+const cartsMounted: Promise<void>[] = [dlcManager.start()];
 if (import.meta.env.DEV) {
-  void fetch('/__dev_dlc/manifest.json')
+  cartsMounted.push(fetch('/__dev_dlc/manifest.json')
     .then(res => (res.ok ? (res.json() as Promise<PngCartDLC[]>) : []))
     .then(async dlcs => {
       for (const dlc of dlcs) {
         await dlcManager.mount(dlc, false);
       }
     })
-    .catch(() => { /* dev DLC middleware unavailable */ });
+    .catch(() => { /* dev DLC middleware unavailable */ }));
 }
+// With every cart in, the active era is the real one, even if the saved one's cart is gone.
+void Promise.allSettled(cartsMounted).then(() => syncTownEra(getActiveCulture(), getActiveCulture().id));
 onActiveCultureChanged(active => {
   syncBuildMenus(active);
+  syncTownEra(active);
+  carManager.clear();
   if (cityState) {
-    cityState.cultureId = active.id;
-    cityState.startYear = active.startYear;
-    cityState.eraRules = active.rules;
+    applyCultureToCity(cityState, active);
     cityRenderer.syncState(cityState);
+    resourceBar.update(cityState.resources, cityState);
+    // Open panels show prices, which are in the era's money.
+    if (financePanel.isVisible()) financePanel.update(cityState);
+    if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
+    busLineEditor.refresh(cityState);
+    refreshConnectionPoints(cityState);
   }
 });
 

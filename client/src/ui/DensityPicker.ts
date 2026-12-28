@@ -3,6 +3,7 @@ import {
 
 export class DensityPicker {
   private container: HTMLDivElement;
+  private costs = new Map<ZoneDensity, HTMLSpanElement>();
   private onPick: ((density: ZoneDensity) => void) | null = null;
   private onOutsideClick = (event: MouseEvent): void => {
     if (!this.container.contains(event.target as Node)) this.hide();
@@ -32,7 +33,7 @@ export class DensityPicker {
 
       const costSpan = document.createElement('span');
       costSpan.className = 'density-cost';
-      costSpan.textContent = formatMoney(ZONE_DENSITY_COSTS[density]);
+      this.costs.set(density, costSpan);
 
       btn.appendChild(labelSpan);
       btn.appendChild(costSpan);
@@ -49,6 +50,7 @@ export class DensityPicker {
 
   show(anchorElement: HTMLElement, onPick: (density: ZoneDensity) => void): void {
     this.onPick = onPick;
+    for (const [density, cost] of this.costs) cost.textContent = formatMoney(ZONE_DENSITY_COSTS[density]);
     this.container.style.display = 'flex';
 
     const rect = anchorElement.getBoundingClientRect();

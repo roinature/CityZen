@@ -1,7 +1,8 @@
-import { DEFAULT_CULTURE_ID, type CultureConfig } from '@cityzen/shared';
+import { DEFAULT_CULTURE_ID, setCurrencySymbol, type CultureConfig } from '@cityzen/shared';
 import { setActiveCultureResidentialFilter } from '../world/ResidentialModels.js';
 import { setActiveCultureBillboardFilter } from '../world/BillboardAds.js';
 import { setActiveCultureBuildingFilter } from '../world/DLCBuildingModels.js';
+import { setActiveCultureVehicleFilter } from '../world/DLCVehicleModels.js';
 
 export const MODERN_CULTURE: CultureConfig = {
   id: DEFAULT_CULTURE_ID,
@@ -23,6 +24,8 @@ function notifyList(): void {
 
 function notifyActive(): void {
   const current = getActiveCulture();
+  // First, so that whatever redraws counts in the era's own money.
+  setCurrencySymbol(current.currencySymbol);
   for (const fn of activeListeners) fn(current);
 }
 
@@ -45,6 +48,7 @@ export function setActiveCulture(id: string): CultureConfig {
   const scopedId = next.id === DEFAULT_CULTURE_ID ? undefined : next.id;
   setActiveCultureResidentialFilter(scopedId, Boolean(next.exclusiveResidentialModels));
   setActiveCultureBuildingFilter(scopedId);
+  setActiveCultureVehicleFilter(scopedId, Boolean(next.exclusiveVehicles));
   setActiveCultureBillboardFilter(
     scopedId,
     Boolean(next.exclusiveBillboardAds),
@@ -61,6 +65,7 @@ export function registerCulture(culture: CultureConfig): void {
   if (activeCultureId === culture.id) {
     setActiveCultureResidentialFilter(culture.id, Boolean(culture.exclusiveResidentialModels));
     setActiveCultureBuildingFilter(culture.id);
+    setActiveCultureVehicleFilter(culture.id, Boolean(culture.exclusiveVehicles));
     setActiveCultureBillboardFilter(
       culture.id,
       Boolean(culture.exclusiveBillboardAds),
@@ -77,6 +82,7 @@ export function unregisterCulture(id: string): void {
     activeCultureId = DEFAULT_CULTURE_ID;
     setActiveCultureResidentialFilter(undefined, false);
     setActiveCultureBuildingFilter(undefined);
+    setActiveCultureVehicleFilter(undefined, false);
     setActiveCultureBillboardFilter(undefined, false, true);
     notifyActive();
   }
