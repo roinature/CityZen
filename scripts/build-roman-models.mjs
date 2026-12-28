@@ -1115,6 +1115,113 @@ function buildNecropolis() {
   return g;
 }
 
+/** 32. Ludus Litterarius (Roman Primary School for EDU_ELEMENTARY). */
+function buildLudusSchool() {
+  const g = new THREE.Group();
+  g.name = 'roman-ludus';
+  addBox(g, 15.0, 0.4, 14.0, MAT.travertineDark, 0, 0, 0);
+  addBox(g, 12.6, 4.2, 7.6, MAT.plaster, 0, 0.4, -2.0);
+  addBox(g, 13.2, 0.8, 8.2, MAT.terracotta, 0, 4.6, -2.0);
+  for (const cx of [-4.2, -1.4, 1.4, 4.2]) {
+    addCyl(g, 0.2, 0.24, 3.8, MAT.marble, cx, 0.4, 2.8, 10);
+  }
+  addBox(g, 10.6, 0.5, 1.6, MAT.travertine, 0, 4.2, 2.4);
+  addBox(g, 11.0, 0.12, 3.8, MAT.garden, 0, 0.4, 4.6);
+  addCypress(g, -5.2, 0.4, 5.0, 0.85);
+  addCypress(g, 5.2, 0.4, 5.0, 0.85);
+  return g;
+}
+
+/** 33. Grammaticus School (Classical Rhetoric Hall for EDU_HIGH_SCHOOL). */
+function buildGrammaticusSchool() {
+  const g = new THREE.Group();
+  g.name = 'roman-grammaticus';
+  addBox(g, 18.0, 0.45, 16.0, MAT.travertineDark, 0, 0, 0);
+  addBox(g, 15.0, 5.2, 6.2, MAT.marble, 0, 0.45, -3.6);
+  addBox(g, 15.6, 0.85, 6.8, MAT.terracotta, 0, 5.65, -3.6);
+  addBox(g, 4.0, 4.4, 7.2, MAT.plaster, -5.5, 0.45, 2.4);
+  addBox(g, 4.0, 4.4, 7.2, MAT.plaster, 5.5, 0.45, 2.4);
+  addBox(g, 4.5, 0.75, 7.8, MAT.terracottaDark, -5.5, 4.85, 2.4);
+  addBox(g, 4.5, 0.75, 7.8, MAT.terracottaDark, 5.5, 4.85, 2.4);
+  addBox(g, 6.4, 0.14, 6.4, MAT.garden, 0, 0.45, 2.8);
+  addCyl(g, 0.5, 0.6, 1.8, MAT.marble, 0, 0.55, 2.8, 10);
+  return g;
+}
+
+/** 34. Medicus Practice (Roman Physician & Herbalist for HEALTH_CLINIC). */
+function buildMedicusPractice() {
+  const g = new THREE.Group();
+  g.name = 'roman-medicus-practice';
+  addBox(g, 14.0, 0.4, 14.0, MAT.travertineDark, 0, 0, 0);
+  addBox(g, 10.8, 4.4, 8.2, MAT.marble, 0, 0.4, -1.6);
+  addBox(g, 11.4, 0.8, 8.8, MAT.terracotta, 0, 4.8, -1.6);
+  // Crimson healing frieze & columned porch
+  addBox(g, 11.0, 0.35, 8.4, MAT.crimson, 0, 4.45, -1.6);
+  for (const cx of [-3.2, -1.1, 1.1, 3.2]) {
+    addCyl(g, 0.2, 0.24, 3.9, MAT.marble, cx, 0.4, 3.4, 10);
+  }
+  addBox(g, 8.2, 0.5, 1.6, MAT.marble, 0, 4.3, 3.0);
+  // Herbal garden bed
+  addBox(g, 8.0, 0.25, 2.4, MAT.garden, 0, 0.4, 5.4);
+  return g;
+}
+
+/** 35. Carcer (Roman Stone Holding Prison for POLICE_JAIL). */
+function buildCarcer() {
+  const g = new THREE.Group();
+  g.name = 'roman-carcer';
+  addBox(g, 16.0, 0.5, 16.0, MAT.travertineDark, 0, 0, 0);
+  // Heavy rusticated stone keep
+  addBox(g, 12.2, 6.2, 11.4, MAT.travertineDark, 0, 0.5, -0.5);
+  addBox(g, 12.8, 0.65, 12.0, MAT.travertine, 0, 6.7, -0.5);
+  // Iron-barred high cell windows
+  for (const wx of [-3.6, 0, 3.6]) {
+    addBox(g, 1.4, 1.2, 0.25, MAT.archVoid, wx, 4.2, 5.22);
+    addBox(g, 0.14, 1.2, 0.28, MAT.iron, wx - 0.3, 4.2, 5.26);
+    addBox(g, 0.14, 1.2, 0.28, MAT.iron, wx + 0.3, 4.2, 5.26);
+  }
+  addBox(g, 2.8, 3.4, 0.3, MAT.iron, 0, 0.5, 5.22);
+  return g;
+}
+
+/** 36. Portico of Statues (Colonnaded Gallery for ART_GALLERY). */
+function buildPorticoGallery() {
+  const g = new THREE.Group();
+  g.name = 'roman-portico-gallery';
+  addBox(g, 18.0, 0.6, 14.0, MAT.travertine, 0, 0, 0);
+  addBox(g, 15.4, 5.4, 7.6, MAT.marble, 0, 0.6, -2.0);
+  addBox(g, 16.0, 0.85, 8.2, MAT.terracotta, 0, 6.0, -2.0);
+  // Long front colonnade with bronze & marble statues between columns
+  for (const cx of [-6.4, -3.2, 0, 3.2, 6.4]) {
+    addCyl(g, 0.24, 0.28, 4.8, MAT.marble, cx, 0.6, 3.6, 10);
+  }
+  addBox(g, 14.6, 0.6, 2.2, MAT.marble, 0, 5.4, 3.2);
+  for (const sx of [-4.8, -1.6, 1.6, 4.8]) {
+    addBox(g, 0.9, 1.0, 0.9, MAT.travertineDark, sx, 0.6, 4.8);
+    addCyl(g, 0.28, 0.32, 1.5, MAT.bronze, sx, 1.6, 4.8, 8);
+  }
+  return g;
+}
+
+/** 37. Forum of Statues (Open Marble Plaza for ART_SCULPTURE_PARK). */
+function buildForumStatues() {
+  const g = new THREE.Group();
+  g.name = 'roman-forum-statues';
+  addBox(g, 18.0, 0.35, 18.0, MAT.travertine, 0, 0, 0);
+  addBox(g, 14.4, 0.12, 14.4, MAT.marble, 0, 0.35, 0);
+  // Central equestrian bronze monument on marble pedestal
+  addBox(g, 3.2, 1.8, 3.2, MAT.marble, 0, 0.45, 0);
+  addBox(g, 3.5, 0.28, 3.5, MAT.gold, 0, 2.25, 0);
+  addBox(g, 1.8, 1.6, 1.2, MAT.bronze, 0, 2.53, 0);
+  // Four corner victory columns
+  for (const [cx, cz] of [[-5.6, -5.6], [5.6, -5.6], [-5.6, 5.6], [5.6, 5.6]]) {
+    addBox(g, 1.4, 0.9, 1.4, MAT.travertineDark, cx, 0.45, cz);
+    addCyl(g, 0.34, 0.4, 4.6, MAT.marble, cx, 1.35, cz, 12);
+    addCyl(g, 0.45, 0.35, 0.7, MAT.gold, cx, 5.95, cz, 10);
+  }
+  return g;
+}
+
 async function exportGlb(group, filename) {
   const exporter = new GLTFExporter();
   const buf = await exporter.parseAsync(group, { binary: true });
@@ -1156,6 +1263,12 @@ async function main() {
   await exportGlb(buildOdeon(), 'odeon.glb');
   await exportGlb(buildTabularium(), 'tabularium.glb');
   await exportGlb(buildNecropolis(), 'necropolis.glb');
+  await exportGlb(buildLudusSchool(), 'ludus-school.glb');
+  await exportGlb(buildGrammaticusSchool(), 'grammaticus-school.glb');
+  await exportGlb(buildMedicusPractice(), 'medicus-practice.glb');
+  await exportGlb(buildCarcer(), 'carcer.glb');
+  await exportGlb(buildPorticoGallery(), 'portico-gallery.glb');
+  await exportGlb(buildForumStatues(), 'forum-statues.glb');
 }
 
 main().catch(err => {

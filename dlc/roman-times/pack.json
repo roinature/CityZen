@@ -515,6 +515,54 @@
           "file": "models/necropolis.glb",
           "kind": "building",
           "buildingType": "health_cemetery"
+        },
+        {
+          "id": "ludus-school",
+          "name": "Ludus Litterarius",
+          "description": "Colonnaded Roman primary school and garden courtyard.",
+          "file": "models/ludus-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "grammaticus-school",
+          "name": "Grammaticus School",
+          "description": "Classical grammar, history, and literature academy.",
+          "file": "models/grammaticus-school.glb",
+          "kind": "building",
+          "buildingType": "edu_high_school"
+        },
+        {
+          "id": "medicus-practice",
+          "name": "Medicus Practice",
+          "description": "Roman physician's colonnaded clinic and herbal garden.",
+          "file": "models/medicus-practice.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "carcer",
+          "name": "Carcer",
+          "description": "Rusticated stone Roman holding prison with iron-barred cells.",
+          "file": "models/carcer.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "portico-gallery",
+          "name": "Portico of Statues",
+          "description": "Marble gallery lined with bronze statuary.",
+          "file": "models/portico-gallery.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "forum-statues",
+          "name": "Forum of Statues",
+          "description": "Open marble plaza with victory columns and a central equestrian monument.",
+          "file": "models/forum-statues.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
         }
       ],
       "exclusiveVehicles": true,
