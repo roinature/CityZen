@@ -1,0 +1,654 @@
+{
+  "cultures": [
+    {
+      "id": "polynesian-island",
+      "name": "Polynesian Island",
+      "description": "Found a Wayfinder Age island village of thatched palm hales on stilts, a terraced basalt marae council hall, a moai sanctuary with red scoria topknots, luau pavilions, palm and tiki groves, bamboo carts, and double-hulled voyaging catamarans and outrigger canoes on the turquoise lagoon.",
+      "eraLabel": "Wayfinder Age",
+      "startYear": 1350,
+      "currencySymbol": "◈",
+      "townNames": [
+        "Hawaiki",
+        "Raiatea",
+        "Bora Lagoon",
+        "Te Moana",
+        "Kororareka",
+        "Nuku'alofa",
+        "Rapa Nui",
+        "Savai'i",
+        "Huahine",
+        "Tahiti Nui",
+        "Aitutaki",
+        "Mangareva"
+      ],
+      "streetNames": {
+        "roots": [
+          "Coral",
+          "Lagoon",
+          "Palm",
+          "Tradewind",
+          "Wayfinder",
+          "Hibiscus",
+          "Tiki",
+          "Reef",
+          "Starpath",
+          "Banyan",
+          "Mana",
+          "Aloha",
+          "Moana",
+          "Lei",
+          "Tapa",
+          "Atoll",
+          "Coconut",
+          "Pearl",
+          "Volcano",
+          "Canoe"
+        ],
+        "xSuffixes": [
+          "Way",
+          "Shore",
+          "Lane"
+        ],
+        "zSuffixes": [
+          "Path",
+          "Cove",
+          "Trail"
+        ],
+        "separator": " "
+      },
+      "citizenColors": {
+        "tops": [
+          "#c8452f",
+          "#e8dcc0",
+          "#2f8f8a",
+          "#d98a2b",
+          "#f2efe6",
+          "#8c3b5a"
+        ],
+        "bottoms": [
+          "#b8895a",
+          "#7a4f2e",
+          "#d9c49a",
+          "#3f6f6a"
+        ]
+      },
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#d9c49a",
+        "dirt": "#c9ad7c",
+        "walk": "#e2d3b0",
+        "kerb": "#8a7a62",
+        "concrete": "#cfc3a8",
+        "lawn": "#4f9a45",
+        "paint": "#efe4c8",
+        "centreLine": "#cdbf9c",
+        "downtown": [
+          "#8a5a34",
+          "#6e4628",
+          "#a06c40"
+        ],
+        "apartments": [
+          "#9a6a3e",
+          "#7e5430",
+          "#b07c4a",
+          "#6a4a2e"
+        ],
+        "shops": [
+          "#a8743f",
+          "#8e6034",
+          "#bd8850"
+        ],
+        "houses": [
+          "#c9a25e",
+          "#b58c4c",
+          "#d8b470",
+          "#a67e42"
+        ],
+        "industry": [
+          "#5a524c",
+          "#4a4440",
+          "#6a625a"
+        ],
+        "flatRoof": "#c8a35a",
+        "houseRoofs": [
+          "#d2ad62",
+          "#c29a52",
+          "#b8894a",
+          "#dcbd74"
+        ],
+        "leaves": [
+          "#2f8a3a",
+          "#3c9c44",
+          "#267a34"
+        ],
+        "pines": [
+          "#2a7a38",
+          "#226a30"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/tiki-torch-lamp.glb",
+          "hideModernProps": true
+        }
+      },
+      "waterworksModels": {
+        "pump": "models/rainwater-cistern.glb",
+        "tower": "models/rainwater-cistern.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "utility_sewage_pipe",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "waterfront_port"
+      ],
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Coral Paths",
+            "icon": "icons/bamboo-cart.svg"
+          },
+          "Zones": {
+            "label": "Hales & Villages",
+            "icon": "icons/thatched-hale.svg"
+          },
+          "Parks": {
+            "label": "Palm & Tiki Groves",
+            "icon": "icons/palm-tree.svg"
+          },
+          "Waterfront": {
+            "label": "Lagoon & Canoe Landing",
+            "icon": "icons/voyaging-canoe.svg",
+            "types": [
+              "waterfront_dock",
+              "trans_harbor"
+            ]
+          },
+          "Services": {
+            "label": "Atoll & Lagoon",
+            "icon": "icons/volcano-marae.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "water",
+            "label": "Cisterns & Springs",
+            "icon": "icons/shell-cistern.svg",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower",
+              "water_treatment"
+            ]
+          },
+          {
+            "id": "guardians",
+            "label": "Warrior Watch",
+            "icon": "icons/woven-shield.svg",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "police_academy"
+            ]
+          },
+          {
+            "id": "marae",
+            "label": "Marae & Elders' Court",
+            "icon": "icons/moai-tiki.svg",
+            "types": [
+              "gov_city_hall",
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "festival",
+            "label": "Moai, Luau & Canoe Festival",
+            "icon": "icons/drum-pavilion.svg",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "tour_museum"
+            ]
+          },
+          {
+            "id": "village",
+            "label": "Healers, Fire Hut & Navigators",
+            "icon": "icons/tiki-torch.svg",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "fire_station",
+              "fire_hq",
+              "edu_elementary",
+              "edu_university"
+            ]
+          }
+        ]
+      },
+      "buildingOverrides": {
+        "road_dirt": {
+          "label": "Coral Sand Path",
+          "description": "Packed coral-sand path for handcarts, ox carts, and trade wagons.",
+          "icon": "icons/bamboo-cart.svg"
+        },
+        "road_street": {
+          "label": "Palm-Lined Lane",
+          "description": "Swept village lane shaded by palms and lit by tiki torches.",
+          "icon": "icons/bamboo-cart.svg"
+        },
+        "road_avenue": {
+          "label": "Chief's Way",
+          "description": "Broad coral-paved way leading to the marae council hall.",
+          "icon": "icons/bamboo-cart.svg"
+        },
+        "zone_residential": {
+          "label": "Village Hales",
+          "description": "Palm hales, lagoon stilt houses, chief long hales, and terraced island villas.",
+          "icon": "icons/thatched-hale.svg"
+        },
+        "zone_commercial": {
+          "label": "Trade Shore",
+          "description": "Tapa weavers, shell traders, and canoe outfitters.",
+          "icon": "icons/shell-cistern.svg"
+        },
+        "zone_industrial": {
+          "label": "Canoe Yard & Gardens",
+          "description": "Canoe-building yards, taro gardens, and fish-drying racks.",
+          "icon": "icons/voyaging-canoe.svg"
+        },
+        "park": {
+          "label": "Palm & Tiki Grove",
+          "description": "Swaying coconut palms, hibiscus shrubs, a stone tiki, and a turquoise tidepool.",
+          "icon": "icons/palm-tree.svg"
+        },
+        "water_tower": {
+          "label": "Rainwater Cistern",
+          "description": "Carved volcanic stone catch-basin and thatched bamboo cistern.",
+          "icon": "icons/shell-cistern.svg"
+        },
+        "water_pump_station": {
+          "label": "Bamboo Spring Cistern",
+          "description": "Bamboo aqueduct feeding a basalt freshwater cistern.",
+          "icon": "icons/shell-cistern.svg"
+        },
+        "gov_city_hall": {
+          "label": "Marae Council Hall",
+          "description": "Terraced volcanic basalt platform with a grand carved teak and thatched council pavilion.",
+          "icon": "icons/volcano-marae.svg"
+        },
+        "gov_courthouse": {
+          "label": "Elders' Court",
+          "description": "Open basalt court where the village elders settle disputes beneath a thatched roof.",
+          "icon": "icons/moai-tiki.svg"
+        },
+        "police_station": {
+          "label": "Warrior Watch Post",
+          "description": "Bamboo and timber lookout tower hung with woven shields.",
+          "icon": "icons/woven-shield.svg"
+        },
+        "police_hq": {
+          "label": "Guardian Watch Tower",
+          "description": "Central lookout tower of the village guardians.",
+          "icon": "icons/woven-shield.svg"
+        },
+        "art_theater": {
+          "label": "Luau Pavilion",
+          "description": "Open-air torchlit feast and dance pavilion with carved totems and drums.",
+          "icon": "icons/drum-pavilion.svg"
+        },
+        "tour_stadium": {
+          "label": "Canoe Festival Arena",
+          "description": "Circular coral-stone ceremonial plaza with festival banners and drums.",
+          "icon": "icons/drum-pavilion.svg"
+        },
+        "tour_landmark": {
+          "label": "Moai Sanctuary",
+          "description": "Stepped stone ahu platform with three towering carved basalt moai wearing red scoria topknots.",
+          "icon": "icons/moai-tiki.svg"
+        },
+        "tour_museum": {
+          "label": "Wayfinder House",
+          "description": "Canoe-builders and star-navigation hall with a hanging canoe model.",
+          "icon": "icons/voyaging-canoe.svg"
+        },
+        "health_hospital": {
+          "label": "Herbal Healer Hale",
+          "description": "Thatched healer hale with drying herbs, ti leaves, and healing stones.",
+          "icon": "icons/tiki-torch.svg"
+        },
+        "health_clinic": {
+          "label": "Herbalist Hale",
+          "description": "Small thatched hale of the village herbalist.",
+          "icon": "icons/tiki-torch.svg"
+        },
+        "fire_station": {
+          "label": "Bucket Fire Hut",
+          "description": "Thatched hut stacked with water gourds, buckets, and sand baskets.",
+          "icon": "icons/tiki-torch.svg"
+        },
+        "fire_hq": {
+          "label": "Firewarden Hut",
+          "description": "Central fire hut coordinating the water-gourd carts.",
+          "icon": "icons/tiki-torch.svg"
+        },
+        "edu_elementary": {
+          "label": "Navigator School",
+          "description": "Open thatched school where children learn stars, waves, and knots.",
+          "icon": "icons/voyaging-canoe.svg"
+        },
+        "edu_university": {
+          "label": "Wayfinder Lore Hall",
+          "description": "Hall of master navigators teaching star paths and ocean swells.",
+          "icon": "icons/voyaging-canoe.svg"
+        },
+        "waterfront_dock": {
+          "label": "Canoe Landing",
+          "description": "Coral-stone and timber landing for outrigger canoes.",
+          "icon": "icons/voyaging-canoe.svg"
+        },
+        "trans_harbor": {
+          "label": "Lagoon Harbor",
+          "description": "Sheltered lagoon harbor for voyaging catamarans and outrigger canoes.",
+          "icon": "icons/voyaging-canoe.svg"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "buildings": [
+        {
+          "id": "palm-hale",
+          "name": "Palm Hale",
+          "description": "Thatched beach cottage raised on low stilts beneath coconut palms.",
+          "file": "models/palm-hale.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "lagoon-stilt-house",
+          "name": "Lagoon Stilt House",
+          "description": "Elevated timber bungalow with woven walls and a shaded veranda.",
+          "file": "models/lagoon-stilt-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "chief-long-hale",
+          "name": "Chief Long Hale",
+          "description": "Grand high-peaked A-frame thatched meeting and family hall.",
+          "file": "models/chief-long-hale.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "terraced-island-villa",
+          "name": "Terraced Island Villa",
+          "description": "Basalt and teak compound with a courtyard of palms.",
+          "file": "models/terraced-island-villa.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "marae-council-hall",
+          "name": "Marae Council Hall",
+          "description": "Terraced volcanic basalt platform with a grand carved teak and thatched council pavilion.",
+          "file": "models/marae-council-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "moai-sanctuary",
+          "name": "Moai Sanctuary",
+          "description": "Stepped stone ahu platform with three towering carved basalt moai and red scoria topknots.",
+          "file": "models/moai-sanctuary.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "luau-pavilion",
+          "name": "Luau Pavilion",
+          "description": "Open-air torchlit feast and dance pavilion with carved totems and drums.",
+          "file": "models/luau-pavilion.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "wayfinder-house",
+          "name": "Wayfinder House",
+          "description": "Canoe-builders and star-navigation hall with a hanging canoe model.",
+          "file": "models/wayfinder-house.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "canoe-festival-arena",
+          "name": "Canoe Festival Arena",
+          "description": "Circular coral-stone ceremonial plaza with festival banners and drums.",
+          "file": "models/canoe-festival-arena.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "elders-court",
+          "name": "Elders' Court",
+          "description": "Open basalt court where the village elders settle disputes beneath a thatched roof.",
+          "file": "models/elders-court.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "warrior-watch-post",
+          "name": "Warrior Watch Post",
+          "description": "Bamboo and timber lookout tower hung with woven shields.",
+          "file": "models/warrior-watch-post.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "warrior-watch-post-hq",
+          "name": "Guardian Watch Tower",
+          "description": "Central lookout tower of the village guardians.",
+          "file": "models/warrior-watch-post.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "bucket-fire-hut",
+          "name": "Bucket Fire Hut",
+          "description": "Thatched hut stacked with water gourds, buckets, and sand baskets.",
+          "file": "models/bucket-fire-hut.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "bucket-fire-hut-hq",
+          "name": "Firewarden Hut",
+          "description": "Central fire hut coordinating the water-gourd carts.",
+          "file": "models/bucket-fire-hut.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "herbal-healer-hale",
+          "name": "Herbal Healer Hale",
+          "description": "Thatched healer hale with drying herbs, ti leaves, and healing stones.",
+          "file": "models/herbal-healer-hale.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "herbal-healer-hale-clinic",
+          "name": "Herbalist Hale",
+          "description": "Small thatched hale of the village herbalist.",
+          "file": "models/herbal-healer-hale.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "navigator-school",
+          "name": "Navigator School",
+          "description": "Open thatched school where children learn stars, waves, and knots.",
+          "file": "models/navigator-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "navigator-school-lore",
+          "name": "Wayfinder Lore Hall",
+          "description": "Hall of master navigators teaching star paths and ocean swells.",
+          "file": "models/navigator-school.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "palm-tiki-grove",
+          "name": "Palm & Tiki Grove",
+          "description": "Swaying coconut palms, hibiscus shrubs, a stone tiki statue, and a turquoise tidepool.",
+          "file": "models/palm-tiki-grove.glb",
+          "kind": "building",
+          "buildingType": "park"
+        }
+      ],
+      "exclusiveVehicles": true,
+      "vehicles": [
+        {
+          "id": "bamboo-handcart",
+          "name": "Bamboo Handcart",
+          "description": "Light lashed-bamboo handcart carrying fruit baskets.",
+          "file": "models/bamboo-handcart.glb",
+          "lengthMeters": 3.2,
+          "speedFactor": 0.36,
+          "hasLights": false
+        },
+        {
+          "id": "coconut-ox-cart",
+          "name": "Coconut Ox Cart",
+          "description": "Two-wheeled wooden cart piled with coconuts and palm fronds.",
+          "file": "models/coconut-ox-cart.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.4,
+          "hasLights": false
+        },
+        {
+          "id": "tapa-trade-wagon",
+          "name": "Tapa Trade Wagon",
+          "description": "Four-wheeled trading wagon loaded with rolled tapa cloth and shell bundles.",
+          "file": "models/tapa-trade-wagon.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.48,
+          "hasLights": false
+        },
+        {
+          "id": "guardian-patrol-cart",
+          "name": "Guardian Patrol Cart",
+          "description": "Timber patrol cart bearing a woven warrior shield and spears.",
+          "file": "models/guardian-patrol-cart.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.66,
+          "serviceRole": "police",
+          "hasLights": false
+        },
+        {
+          "id": "water-gourd-cart",
+          "name": "Water-Gourd Cart",
+          "description": "Fire-brigade cart carrying large water gourds and buckets.",
+          "file": "models/water-gourd-cart.glb",
+          "lengthMeters": 4.5,
+          "speedFactor": 0.6,
+          "serviceRole": "fire",
+          "hasLights": false
+        }
+      ],
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "voyaging-catamaran",
+          "name": "Voyaging Catamaran",
+          "description": "Double-hulled Polynesian waka hourua with a lashed deckhouse and twin woven pandanus crab-claw sails.",
+          "file": "models/voyaging-catamaran.glb",
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht",
+            "cargo"
+          ]
+        },
+        {
+          "id": "outrigger-canoe",
+          "name": "Outrigger Canoe",
+          "description": "Sleek carved koa waka with an outrigger float, crossbeams, and a woven crab-claw sail.",
+          "file": "models/outrigger-canoe.glb",
+          "roles": [
+            "fishing",
+            "sailboat"
+          ]
+        }
+      ]
+    }
+  ]
+}
