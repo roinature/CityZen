@@ -150,35 +150,7 @@ function addWheel(g, radius, width, x, z) {
 
 // 1. 1940s Brick Terrace Row is modelled with Bob: see build-ww2-terrace.mjs.
 
-/** 2. Wartime Brick Tenement Block (Residential 3x3). */
-function buildWartimeTenement() {
-  const g = new THREE.Group();
-  g.name = 'ww2-wartime-tenement';
-  addBox(g, 19.8, 0.35, 19.8, MAT.concrete, 0, 0, 0);
-  // 3-story U-shaped brick tenement
-  addBox(g, 17.6, 10.4, 7.2, MAT.brickDark, 0, 0.35, -4.4);
-  addBox(g, 5.2, 10.4, 9.6, MAT.brick, -6.2, 0.35, 2.6);
-  addBox(g, 5.2, 10.4, 9.6, MAT.brick, 6.2, 0.35, 2.6);
-  // Stone cornice & parapet roof
-  addBox(g, 18.0, 0.55, 7.6, MAT.stone, 0, 10.75, -4.4);
-  addBox(g, 5.6, 0.55, 10.0, MAT.stone, -6.2, 10.75, 2.6);
-  addBox(g, 5.6, 0.55, 10.0, MAT.stone, 6.2, 10.75, 2.6);
-  // Windows
-  for (const wy of [1.8, 4.8, 7.8]) {
-    for (const wx of [-6.2, 6.2]) {
-      addBox(g, 2.2, 1.6, 0.22, MAT.glass, wx, wy, 7.45);
-    }
-    for (const wx of [-2.4, 0, 2.4]) {
-      addBox(g, 1.5, 1.6, 0.22, MAT.glass, wx, wy, -0.72);
-    }
-  }
-  // Sandbagged cellar shelter entrance in courtyard
-  addBox(g, 3.6, 1.8, 2.8, MAT.concreteDark, 0, 0.35, 2.6);
-  addSandbagWall(g, 4.4, 1.1, 0, 0.35, 4.4, 0);
-  // Rooftop air-raid spotter box
-  addBox(g, 2.6, 1.8, 2.6, MAT.concrete, 0, 11.3, -4.4);
-  return g;
-}
+// 2. Wartime Brick Tenement is modelled with Bob: see build-ww2-tenement.mjs.
 
 /** 3. Nissen & Quonset Quarters (Residential 4x4). */
 function buildNissenQuarters() {
@@ -204,30 +176,7 @@ function buildNissenQuarters() {
 // CIVIC, MILITARY & LANDMARK BUILDINGS (14)
 // ---------------------------------------------------------------------------
 
-/** 4. War Cabinet Hall (GOV_CITY_HALL). */
-function buildWarCabinetHall() {
-  const g = new THREE.Group();
-  g.name = 'ww2-war-cabinet-hall';
-  addBox(g, 24.0, 0.8, 22.0, MAT.stoneDark, 0, 0, 0);
-  addBox(g, 21.0, 9.8, 14.5, MAT.stone, 0, 0.8, -1.5);
-  addBox(g, 21.6, 0.8, 15.2, MAT.stoneDark, 0, 10.6, -1.5);
-  // Central clock / siren tower
-  addBox(g, 6.2, 6.8, 6.2, MAT.stone, 0, 11.4, -1.5);
-  addGableRoof(g, 6.6, 2.4, 6.6, MAT.slate, 0, 18.2, -1.5);
-  // Front portico columns
-  for (const cx of [-6.0, -3.0, 0, 3.0, 6.0]) {
-    addCyl(g, 0.42, 0.48, 8.6, MAT.stone, cx, 0.8, 7.2, 10);
-  }
-  addBox(g, 14.4, 1.1, 3.2, MAT.stone, 0, 9.4, 6.6);
-  addGableRoof(g, 14.4, 2.4, 3.4, MAT.stoneDark, 0, 10.5, 6.6);
-  // Sandbags protecting ground floor entrance
-  addSandbagWall(g, 5.2, 1.4, -4.8, 0.8, 8.8, 0);
-  addSandbagWall(g, 5.2, 1.4, 4.8, 0.8, 8.8, 0);
-  // Flagpole & crimson banner
-  addCyl(g, 0.08, 0.1, 5.2, MAT.steel, 0, 20.4, -1.5, 8);
-  addBox(g, 2.2, 1.2, 0.08, MAT.crimson, 1.1, 24.1, -1.5);
-  return g;
-}
+// 4. War Cabinet Hall is modelled with Bob: see build-ww2-cabinet-hall.mjs.
 
 /** 5. Allied War Room Bunker (GOV_PARLIAMENT). */
 function buildAlliedWarRoom() {
@@ -853,33 +802,6 @@ function buildLibertyShip() {
   return g;
 }
 
-/** 26. WW2 Naval Patrol Corvette (roles: ferry, yacht, superyacht, sailboat — bow +X). */
-function buildPatrolCorvette() {
-  const g = new THREE.Group();
-  g.name = 'ww2-patrol-corvette';
-  addBox(g, 11.4, 1.6, 3.2, MAT.navalGrey, 0, 0, 0);
-  addBox(g, 11.6, 0.25, 3.3, MAT.navalDark, 0, -0.05, 0);
-  // Sharp warship bow (+X)
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.65, 3.8, 4).rotateY(Math.PI / 4).rotateZ(-Math.PI / 2), MAT.navalGrey);
-  bow.position.set(7.2, 0.9, 0);
-  g.add(bow);
-  // Forward bridge & radar mast
-  addBox(g, 3.4, 2.1, 2.4, MAT.navalGrey, 1.0, 1.6, 0);
-  addBox(g, 1.8, 1.1, 2.1, MAT.navalDark, 1.4, 3.7, 0);
-  addCyl(g, 0.1, 0.18, 4.6, MAT.steel, 0.8, 4.8, 0, 8);
-  addBox(g, 0.2, 0.45, 1.8, MAT.brass, 0.8, 8.6, 0);
-  // Slanted naval funnel
-  addCyl(g, 0.4, 0.46, 2.4, MAT.navalDark, -1.6, 1.6, 0, 10);
-  // Bow deck gun turret
-  addCyl(g, 0.65, 0.72, 0.85, MAT.navalDark, 4.4, 1.6, 0, 10);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 8).rotateZ(-Math.PI / 2), MAT.steel);
-  barrel.position.set(5.6, 2.1, 0);
-  g.add(barrel);
-  // Aft depth-charge racks
-  addBox(g, 1.8, 0.65, 1.6, MAT.oliveDark, -4.4, 1.6, 0);
-  return g;
-}
-
 async function exportGlb(group, filename) {
   const exporter = new GLTFExporter();
   const buf = await exporter.parseAsync(group, { binary: true });
@@ -891,10 +813,8 @@ async function exportGlb(group, filename) {
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   // Residential (3)
-  await exportGlb(buildWartimeTenement(), 'wartime-tenement.glb');
   await exportGlb(buildNissenQuarters(), 'nissen-quarters.glb');
   // Civic, Military & Landmarks (14)
-  await exportGlb(buildWarCabinetHall(), 'war-cabinet-hall.glb');
   await exportGlb(buildAlliedWarRoom(), 'allied-war-room.glb');
   await exportGlb(buildMinistryInfo(), 'ministry-info.glb');
   await exportGlb(buildVictoryCenotaph(), 'victory-cenotaph.glb');
@@ -921,9 +841,8 @@ async function main() {
   await exportGlb(buildSalvageLorry(), 'salvage-lorry.glb');
   await exportGlb(buildWartimeBus(), 'wartime-bus.glb');
   await exportGlb(buildBlackCab(), 'black-cab.glb');
-  // Boats (2)
+  // Boats (1; the Patrol Corvette is built by build-ww2-corvette.mjs)
   await exportGlb(buildLibertyShip(), 'liberty-ship.glb');
-  await exportGlb(buildPatrolCorvette(), 'patrol-corvette.glb');
 }
 
 main().catch(err => {

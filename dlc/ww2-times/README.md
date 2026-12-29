@@ -19,6 +19,9 @@ A Year & Culture DLC cart for CityZen set in **1939**.
 ```bash
 npm run dlc:ww2-models   # Regenerate WW2 .glb assets
 npm run dlc:ww2-terrace  # Rebuild brick-terrace.glb from its .pipe file (needs Bob)
+npm run dlc:ww2-tenement # Rebuild wartime-tenement.glb from its .pipe file (needs Bob)
+npm run dlc:ww2-corvette # Rebuild patrol-corvette.glb from its .pipe file (needs Bob)
+npm run dlc:ww2-cabinet-hall # Rebuild war-cabinet-hall.glb from its .pipe file (needs Bob)
 npm run dlc:pack-ww2     # Pack dlc/ww2-times/cityzen-culture-ww2-times.cart.png
 npm run dev              # Auto-mounts dlc/ww2-times in the New City Era / DLC picker
 ```
@@ -28,3 +31,11 @@ npm run dev              # Auto-mounts dlc/ww2-times in the New City Era / DLC p
 - `brick-terrace.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
   `brick-terrace.pipe` beside it. `scripts/build-ww2-terrace.mjs` joins its parts and draws its brick and slate
   pictures; nothing in it is third-party.
+- `patrol-corvette.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
+  `patrol-corvette.pipe` beside it, after the general look of a wartime escort corvette.
+  `scripts/build-ww2-corvette.mjs` builds it; nothing in it is third-party.
+- `wartime-tenement.glb`: original work for CityZen, modelled with Bob in `wartime-tenement.pipe` beside it.
+  `scripts/build-ww2-tenement.mjs` joins its parts and draws its brick picture; nothing in it is third-party.
+- `war-cabinet-hall.glb`: original work for CityZen, modelled with Bob in `war-cabinet-hall.pipe` beside it.
+  `scripts/build-ww2-cabinet-hall.mjs` joins its parts and draws its stone and slate pictures; nothing in it is
+  third-party.

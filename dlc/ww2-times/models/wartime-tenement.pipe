@@ -1,0 +1,154 @@
+# Wartime Brick Tenement, for the WW2 Times pack. Build: npm run dlc:ww2-tenement
+# Three storeys round a courtyard that opens to -y (+z in the game). z=0 is the ground; the slab is 19.8 square,
+# the spotters' post on the roof ends at 13.1.
+# A material name is a surface of scripts/build-ww2-tenement.mjs, which joins the parts of a surface into one mesh.
+G = 0.35              # top of the slab
+FRONT = -7.4          # the wings' street ends
+YARD = 0.8            # the courtyard's back wall
+REAR = 8.0
+OUT = 8.8             # outer side walls
+INN = 3.6             # the wings' courtyard walls
+DECK = 10.95          # the flat roof
+
+RED = "#94503f"
+DARK = "#713d2f"
+STONE = "#c9bfa9"
+CREAM = "#e6dfcb"
+CONC = "#8f8d86"
+GLASS = "#2f404d"
+IRON = "#353b40"
+SACK = "#a58f66"
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+# An outline in (x, z), from y0 to y1.
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+# The plan of the block, grown by g on every side.
+def plan(g) = [(-OUT - g, FRONT - g), (-INN + g, FRONT - g), (-INN + g, YARD - g), (INN - g, YARD - g), (INN - g, FRONT - g), (OUT + g, FRONT - g), (OUT + g, REAR + g), (-OUT - g, REAR + g)]
+def course(g, z0, z1) = extrude2d(plan(g), z0=z0, z1=z1)
+def ring(g, inner, z0, z1) = course(g, z0, z1) - course(inner, z0 - 0.1, z1 + 0.1)
+
+# ---- openings: each is made facing -y at y=0, then turned (a) and set on its wall ----
+# A window is (x, y, a, w, z).
+H = 1.75
+Z = [1.5, 4.8, 8.1]
+def side(x) = 1 if x > 0 else -1
+FRONTS = [(cx + d, FRONT, 0, 1.35, z) for cx in (-6.2, 6.2) for d in (-1.25, 1.25) for z in (Z[1], Z[2])] + [(cx*7.45, FRONT, 0, 1.35, Z[0]) for cx in (-1, 1)]
+BACKYARD = [(0, YARD, 0, 1.35, z) for z in (Z[1], Z[2])] + [(s*2.7, YARD, 0, 1.0, Z[0]) for s in (-1, 1)]
+INNERL = [(-INN, y, 90, 1.35, z) for y in (-5.2, -2.0) for z in Z]
+INNERR = [(INN, y, -90, 1.35, z) for y in (-5.2, -2.0) for z in Z]
+SIDEW = [(s*OUT, y, s*90, 1.35, z) for s in (-1, 1) for y in (-4.9, -1.3, 2.3, 5.9) for z in Z]
+BACKW = [(x, REAR, 180, 1.35, z) for x in (-6.6, -3.3, 0, 3.3, 6.6) for z in Z]
+ALL = FRONTS + BACKYARD + INNERL + INNERR + SIDEW + BACKW
+
+def set(s, x, y, a) = s | rot(0, 0, a) | move(x, y, 0)
+def recess(w, z, x, y, a) = set(B(-w/2, w/2, -1, 0.16, z, z + H), x, y, a)
+def rectangle(x, z, w, h) = [(x - w/2, z), (x + w/2, z), (x + w/2, z + h), (x - w/2, z + h)]
+def sash(w, z, x, y, a) = set(XZ(rectangle(0, z, w, H), 0.06, 0.17) - XZ(rectangle(0, z + 0.09, w - 0.18, H/2 - 0.12), -0.5, 0.5) - XZ(rectangle(0, z + H/2 + 0.03, w - 0.18, H/2 - 0.12), -0.5, 0.5), x, y, a)
+def pane(w, z, x, y, a) = set(B(-w/2 + 0.05, w/2 - 0.05, 0.12, 0.2, z + 0.05, z + H - 0.05), x, y, a)
+def sill(w, z, x, y, a) = set(B(-w/2 - 0.12, w/2 + 0.12, -0.13, 0.1, z - 0.13, z + 0.02), x, y, a)
+def lintel(w, z, x, y, a) = set(XZ([(-w/2 - 0.1, z + H - 0.02), (w/2 + 0.1, z + H - 0.02), (w/2 + 0.2, z + H + 0.27), (-w/2 - 0.2, z + H + 0.27)], -0.06, 0.1), x, y, a)
+# Tape against the blast: a cross on each light.
+def strip(z, w, h, y, s) = box(sqrt(w*w + h*h), 0.012, 0.06) | rot(0, s*degrees(atan(h/w)), 0) | move(0, y, z + h/2)
+def cross(z, w, h, y) = strip(z, w, h, y, 1) | add(strip(z, w, h, y - 0.0005, -1))
+def taped(w, z, x, y, a) = set(join(cross(z + 0.09, w - 0.2, H/2 - 0.12, 0.105), cross(z + H/2 + 0.03, w - 0.2, H/2 - 0.12, 0.105)), x, y, a)
+
+# Doors: (x, y, a, z), on the wings' street ends and along the galleries.
+STREETDOORS = [(s*4.95, FRONT, 0, G) for s in (-1, 1)]
+GALLERYDOORS = [(s*2.2, YARD, 0, z) for s in (-1, 1) for z in (4.05, 7.35)]
+DOORS = STREETDOORS + GALLERYDOORS
+def doorway(x, y, a, z) = set(B(-0.6, 0.6, -1, 0.18, z, z + 2.55), x, y, a)
+def leaf(x, y, a, z) = set(B(-0.5, 0.5, 0.09, 0.19, z, z + 2.0) - B(-0.34, -0.06, 0.0, 0.12, z + 1.05, z + 1.82) - B(0.06, 0.34, 0.0, 0.12, z + 1.05, z + 1.82) - B(-0.34, -0.06, 0.0, 0.12, z + 0.2, z + 0.82) - B(0.06, 0.34, 0.0, 0.12, z + 0.2, z + 0.82), x, y, a)
+def fanlight(x, y, a, z) = set(B(-0.52, 0.52, 0.12, 0.22, z + 2.05, z + 2.53), x, y, a)
+def casing(x, y, a, z) = set(XZ(rectangle(0, z, 1.2, 2.56), 0.02, 0.15) - XZ(rectangle(0, z - 0.1, 1.0, 2.1), -0.5, 0.5) - XZ(rectangle(0, z + 2.1, 1.0, 0.37), -0.5, 0.5), x, y, a)
+
+# ---- ground ----
+slab = B(-9.9, 9.9, -9.9, 9.9, 0, G) | mat("paving", color="#77766f")
+cobbles = B(-INN + 0.05, INN - 0.05, -9.7, YARD, G - 0.05, G + 0.04) | mat("paving", color="#665d54")
+paths = [B(s*4.95 - 0.7, s*4.95 + 0.7, -9.75, FRONT, G - 0.05, G + 0.05) for s in (-1, 1)] | mat("paving", color="#8f887a")
+
+# ---- walls: a brick body with recessed openings ----
+walls = course(0, G - 0.1, DECK - 0.05) - [recess(w, z, x, y, a) for (x, y, a, w, z) in ALL] - [doorway(x, y, a, z) for (x, y, a, z) in DOORS] | mat("brick", color=RED)
+plinth = course(0.07, G - 0.05, 0.98) - [doorway(x, y, a, z) for (x, y, a, z) in STREETDOORS] | mat("brick", color=DARK)
+band = course(0.07, 3.82, 4.05) | mat("trim", color=STONE)
+corbel = course(0.11, 10.42, 10.68) | mat("brick", color=DARK)
+cornice = course(0.25, 10.66, 10.92) | mat("trim", color=STONE)
+
+# ---- flat roof: tarred deck, brick parapet with stone coping, raised over each street end ----
+felt = course(-0.2, DECK - 0.1, DECK + 0.04) | mat("paving", color="#4b4a48")
+parapet = ring(0, -0.34, DECK - 0.1, 11.55) | mat("brick", color=RED)
+coping = ring(0.09, -0.43, 11.53, 11.7) | mat("trim", color=STONE)
+_ends = (-6.2, 6.2)
+gablets = [XZ([(x - 1.7, 11.65), (x + 1.7, 11.65), (x + 1.7, 11.95), (x + 0.8, 11.95), (x + 0.8, 12.3), (x - 0.8, 12.3), (x - 0.8, 11.95), (x - 1.7, 11.95)], FRONT - 0.02, FRONT + 0.32) for x in _ends] | mat("brick", color=RED)
+gablet_caps = [B(x - 0.92, x + 0.92, FRONT - 0.1, FRONT + 0.4, 12.28, 12.44) | add(B(x - 1.8, x - 0.8, FRONT - 0.1, FRONT + 0.4, 11.93, 12.07)) | add(B(x + 0.8, x + 1.8, FRONT - 0.1, FRONT + 0.4, 11.93, 12.07)) for x in _ends] | mat("trim", color=STONE)
+plaques = [B(x - 0.55, x + 0.55, FRONT - 0.07, FRONT + 0.05, 11.62, 12.08) for x in _ends] | mat("trim", color="#b5ac99")
+
+# ---- chimneys ----
+STACKS = [(-6.2, -1.6), (6.2, -1.6), (-4.6, 6.7), (4.6, 6.7)]
+stacks = [B(x - 0.75, x + 0.75, y - 0.36, y + 0.36, DECK - 0.1, 12.45) for (x, y) in STACKS] | mat("brick", color="#83493a")
+crowns = [B(x - 0.84, x + 0.84, y - 0.45, y + 0.45, 12.4, 12.62) for (x, y) in STACKS] | mat("brick", color=DARK)
+flashing = [B(x - 0.8, x + 0.8, y - 0.41, y + 0.41, DECK - 0.05, 11.18) for (x, y) in STACKS] | mat("metal", color="#6d747a")
+pots = [revolve([(0, 12.6), (0.18, 12.6), (0.13, 13.0), (0.18, 13.04), (0.1, 13.08), (0, 13.0)], segs=5) | move(x + d, y, 0) for (x, y) in STACKS for d in (-0.45, 0, 0.45)] | mat("earthen", color="#a9603f")
+
+# ---- the air-raid spotters' post: a brick hut with a slit, a slab roof and a course of bags ----
+post = B(-1.3, 1.3, 3.1, 5.7, DECK - 0.1, 12.75) - B(-1.05, 1.05, 2.8, 3.25, 12.05, 12.45) | mat("brick", color="#884939")
+post_slit = B(-1.05, 1.05, 3.2, 3.3, 12.05, 12.45) | mat("pane", color="#1d262d")
+post_roof = B(-1.55, 1.55, 2.85, 5.95, 12.72, 12.9) | mat("trim", color=CONC)
+post_door = B(1.28, 1.34, 4.0, 4.9, DECK, 12.55) | mat("paint", color="#4b5b46")
+# A filled sack, lying along x: fat in the middle, drawn in at both ends.
+def bag(x, y, z, k, a=0) = revolve([(0, -0.34), (0.85, -0.27), (1, 0), (0.85, 0.27), (0, 0.34)], segs=5) | rot(0, 90, 0) | scale(1, 0.27, 0.15) | rot(0, 0, a + rand(k)*12 - 6) | move(x, y, z)
+roof_bags = join([bag(-1.2 + 0.6*i, y, 12.95, i + 9*int(y)) for i in range(5) for y in (3.05, 5.75)] + [bag(x, 3.65 + 0.63*i, 12.95, 30 + i + int(x), 90) for i in range(4) for x in (-1.35, 1.35)]) | mat("earthen", color=SACK)
+# A hand-wound siren on a post, and the water tank.
+siren = cyl(0.09, 1.3, segs=6, at=(-7.3, 4.6, 0), z0=DECK) | add(cyl(0.34, 0.62, axis="x", segs=10, at=(-7.3, 4.6, 12.45))) | add(cone(0.12, 0.34, 0.2, segs=10) | rot(0, -90, 0) | move(-7.70, 4.6, 12.45)) | add(cone(0.12, 0.34, 0.2, segs=10) | rot(0, 90, 0) | move(-6.91, 4.6, 12.45)) | mat("metal", color="#6b3f34")
+tank_legs = [B(x - 0.07, x + 0.07, y - 0.07, y + 0.07, DECK, 11.6) for x in (5.3, 7.1) for y in (2.0, 3.6)] | mat("metal", color=IRON)
+tank = B(5.15, 7.25, 1.85, 3.75, 11.55, 12.7) | add(B(5.05, 7.35, 1.75, 3.85, 12.68, 12.8)) | mat("metal", color="#6c756b")
+
+# ---- sash windows ----
+frames = [sash(w, z, x, y, a) for (x, y, a, w, z) in ALL] | mat("trim", color=CREAM)
+panes = [pane(w, z, x, y, a) for (x, y, a, w, z) in ALL] | mat("pane", color=GLASS)
+sills = [sill(w, z, x, y, a) for (x, y, a, w, z) in ALL] | mat("trim", color=STONE)
+lintels = [lintel(w, z, x, y, a) for (x, y, a, w, z) in ALL] | mat("trim", color=STONE)
+tape = join([taped(w, z, x, y, a) for (x, y, a, w, z) in FRONTS + BACKYARD]) | mat("tape_front", color="#d8cfb4")
+tape_l = join([taped(w, z, x, y, a) for (x, y, a, w, z) in INNERL]) | mat("tape_right", color="#d8cfb4")
+tape_r = join([taped(w, z, x, y, a) for (x, y, a, w, z) in INNERR]) | mat("tape_left", color="#d8cfb4")
+
+# ---- doors ----
+casings = [casing(x, y, a, z) for (x, y, a, z) in DOORS] | mat("trim", color=CREAM)
+fanlights = [fanlight(x, y, a, z) for (x, y, a, z) in DOORS] | mat("pane", color=GLASS)
+doors_a = [leaf(x, y, a, z) for (x, y, a, z) in [STREETDOORS[0], GALLERYDOORS[1], GALLERYDOORS[2]]] | mat("paint", color="#2f4a37")
+doors_b = [leaf(x, y, a, z) for (x, y, a, z) in [STREETDOORS[1], GALLERYDOORS[0], GALLERYDOORS[3]]] | mat("paint", color="#6e2a26")
+steps = [B(s*4.95 - 0.78, s*4.95 + 0.78, FRONT - 0.5, FRONT + 0.2, G - 0.05, G + 0.14) for s in (-1, 1)] | mat("trim", color="#b5ac99")
+def hood(x) = B(x - 0.9, x + 0.9, FRONT - 0.7, FRONT + 0.05, 3.02, 3.18) | add([B(x + s*0.72 - 0.07, x + s*0.72 + 0.07, FRONT - 0.3, FRONT + 0.05, 2.6, 3.04) for s in (-1, 1)])
+hoods = [hood(s*4.95) for s in (-1, 1)] | mat("trim", color=STONE)
+
+# ---- access galleries across the back of the courtyard ----
+DECKS = [4.05, 7.35]
+galleries = [B(-INN, INN, -0.3, YARD + 0.05, z - 0.18, z) for z in DECKS] | mat("trim", color=CONC)
+brackets = [B(x - 0.08, x + 0.08, 0.15, YARD + 0.05, z - 0.5, z - 0.16) for x in (-3.35, -1.1, 1.1, 3.35) for z in DECKS] | mat("trim", color="#77746d")
+rails = [B(-INN, INN, -0.29, -0.22, z + 0.98, z + 1.06) for z in DECKS] | add([B(-3.45 + 0.46*i - 0.022, -3.45 + 0.46*i + 0.022, -0.275, -0.235, z - 0.02, z + 1.0) for i in range(16) for z in DECKS]) | mat("metal", color=IRON)
+
+# ---- the cellar shelter: a concrete head over the steps, a blast wall of bags before it ----
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+shelter = YZ([(-3.9, G - 0.05), (-1.3, G - 0.05), (-1.3, 2.3), (-3.9, 2.05)], -1.8, 1.8) - B(-0.65, 0.65, -4.4, -3.4, G - 0.2, 1.75) | mat("trim", color="#6f706b")
+shelter_slab = YZ([(-4.1, 2.02), (-1.2, 2.3), (-1.2, 2.5), (-4.1, 2.22)], -1.95, 1.95) | mat("trim", color=CONC)
+shelter_dark = B(-0.66, 0.66, -3.46, -3.38, G, 1.76) | mat("paint", color="#171513")
+shelter_door = B(-0.64, -0.05, -3.62, -3.54, G, 1.68) | mat("paint", color="#5b4633")
+shelter_jambs = [B(s*0.72 - 0.09, s*0.72 + 0.09, -3.98, -3.8, G, 1.75) for s in (-1, 1)] | add(B(-0.82, 0.82, -3.99, -3.8, 1.73, 1.9)) | mat("trim", color=CONC)
+# A white board with a black S, over the doorway.
+sign = B(0.9, 1.68, -3.96, -3.86, 1.2, 1.95) | mat("trim", color="#e8e4d6")
+sign_s = join([B(1.08, 1.47, -3.98, -3.95, z, z + 0.09) for z in (1.32, 1.53, 1.74)] + [B(1.08, 1.17, -3.981, -3.951, 1.53, 1.83), B(1.38, 1.47, -3.981, -3.951, 1.32, 1.62)]) | mat("paint", color="#22211f")
+vent = cyl(0.12, 0.85, segs=8, at=(-1.2, -1.9, 0), z0=2.25) | add(cone(0.24, 0.04, 0.18, segs=8, at=(-1.2, -1.9, 0), z0=3.08)) | mat("metal", color=IRON)
+blast_wall = join([bag(-1.98 + 0.66*i + (0.33 if j % 2 else 0), -5.3, G + 0.14 + j*0.25, i + 7*j) for j in range(3) for i in range(7 - j % 2)]) | mat("earthen", color=SACK)
+shelter_bags = join([bag(s*1.38, -4.12, G + 0.14 + j*0.25, 60 + j + s) for j in range(4) for s in (-1, 1)] + [bag(-1.5 + 0.6*i, -3.0, 2.46, 80 + i) for i in range(6)] + [bag(-1.2 + 0.6*i, -2.55, 2.5, 90 + i) for i in range(5)]) | mat("earthen", color="#94815c")
+# Bags banked under the ground-floor windows of the street ends.
+window_bags = join([bag(s*7.45 - 0.66 + 0.66*i + (0.33 if j % 2 else 0), FRONT - 0.32, G + 0.14 + j*0.25, i + 5*j + 3*s) for s in (-1, 1) for j in range(4) for i in range(3 - j % 2)]) | mat("earthen", color=SACK)
+
+# ---- rainwater goods, bins, fire buckets and the gate piers ----
+PIPES = [(-INN + 0.14, YARD - 0.62), (INN - 0.14, YARD - 0.62), (-OUT - 0.12, 0.5), (OUT + 0.12, 0.5), (-1.65, REAR + 0.12), (1.65, REAR + 0.12)]
+downpipes = join([tube([(x, y, G), (x, y, 10.45)], r=0.08, segs=5) for (x, y) in PIPES]) | mat("metal", color="#3b4145")
+hoppers = [B(x - 0.18, x + 0.18, y - 0.16, y + 0.16, 10.3, 10.62) for (x, y) in PIPES] | mat("metal", color="#3b4145")
+def bin(x, y) = cyl(0.3, 0.72, segs=8, at=(x, y, 0), z0=G) | add(cone(0.34, 0.12, 0.15, segs=8, at=(x, y, 0), z0=G + 0.7))
+bins = [bin(x, y) for (x, y) in [(3.1, -0.9), (2.4, -0.45), (-3.1, -7.0), (8.0, 8.65)]] | mat("metal", color="#7b8286")
+buckets = [cone(0.14, 0.19, 0.34, segs=8, at=(x, -7.75, 0), z0=G) for x in (-4.05, -3.65, 5.85)] | mat("earthen", color="#9c3a2c")
+piers = [B(s*3.25 - 0.25, s*3.25 + 0.25, -9.65, -9.15, G - 0.05, 1.45) for s in (-1, 1)] + [B(s*9.3 - 0.25, s*9.3 + 0.25, -9.65, -9.15, G - 0.05, 1.45) for s in (-1, 1)] | mat("brick", color=DARK)
+walling = [B(a, b, -9.55, -9.25, G - 0.05, 0.85) for (a, b) in [(-9.1, -5.75), (-4.15, -3.45), (3.45, 4.15), (5.75, 9.1)]] | mat("brick", color=RED)
+pier_caps = [B(s*x - 0.31, s*x + 0.31, -9.71, -9.09, 1.42, 1.6) for x in (3.25, 9.3) for s in (-1, 1)] | add([B(a, b, -9.6, -9.2, 0.83, 0.95) for (a, b) in [(-9.1, -5.75), (-4.15, -3.45), (3.45, 4.15), (5.75, 9.1)]]) | mat("trim", color=STONE)
