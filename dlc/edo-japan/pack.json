@@ -733,7 +733,8 @@
           "file": "models/kago-palanquin.glb",
           "lengthMeters": 4.2,
           "speedFactor": 0.45,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "daihachiguruma",
@@ -742,7 +743,8 @@
           "file": "models/daihachiguruma.glb",
           "lengthMeters": 3.4,
           "speedFactor": 0.42,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "gissha-oxcart",
@@ -751,7 +753,9 @@
           "file": "models/gissha-oxcart.glb",
           "lengthMeters": 5.2,
           "speedFactor": 0.48,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "coach"
         },
         {
           "id": "jinrikisha",
@@ -760,7 +764,8 @@
           "file": "models/jinrikisha.glb",
           "lengthMeters": 2.9,
           "speedFactor": 0.58,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "doshin-patrol-kago",
@@ -770,7 +775,8 @@
           "lengthMeters": 4.4,
           "speedFactor": 0.5,
           "serviceRole": "police",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "hikeshi-pump-cart",
@@ -780,7 +786,8 @@
           "lengthMeters": 3.6,
           "speedFactor": 0.46,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "kusushi-medical-kago",
@@ -790,7 +797,8 @@
           "lengthMeters": 4.4,
           "speedFactor": 0.45,
           "serviceRole": "ambulance",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "gomiya-refuse-cart",
@@ -800,7 +808,8 @@
           "lengthMeters": 3.6,
           "speedFactor": 0.4,
           "serviceRole": "garbage",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "shared-kago",
@@ -810,7 +819,8 @@
           "lengthMeters": 4.4,
           "speedFactor": 0.45,
           "serviceRole": "bus",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "hire-jinrikisha",
@@ -820,7 +830,8 @@
           "lengthMeters": 2.8,
           "speedFactor": 0.58,
           "serviceRole": "taxi",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         }
       ],
       "boats": [

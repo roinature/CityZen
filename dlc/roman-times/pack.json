@@ -834,7 +834,9 @@
           "description": "Gilded crimson-and-bronze two-wheeled Roman chariot pulled by twin horses.",
           "file": "models/chariot.glb",
           "lengthMeters": 4.2,
-          "speedFactor": 0.72
+          "speedFactor": 0.72,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "amphora-cart",
@@ -842,7 +844,9 @@
           "description": "Heavy oak two-wheeled cargo cart loaded with terracotta wine amphorae and grain sacks.",
           "file": "models/amphora-cart.glb",
           "lengthMeters": 4.7,
-          "speedFactor": 0.48
+          "speedFactor": 0.48,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "patrician-carriage",
@@ -850,7 +854,9 @@
           "description": "Four-wheeled covered Roman passenger carriage drawn by twin white horses.",
           "file": "models/patrician-carriage.glb",
           "lengthMeters": 5.1,
-          "speedFactor": 0.58
+          "speedFactor": 0.58,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "vigiles-wagon",
@@ -859,7 +865,9 @@
           "file": "models/vigiles-wagon.glb",
           "lengthMeters": 5,
           "speedFactor": 0.72,
-          "serviceRole": "fire"
+          "serviceRole": "fire",
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
         },
         {
           "id": "praetorian-chariot",
@@ -868,7 +876,9 @@
           "file": "models/praetorian-chariot.glb",
           "lengthMeters": 4.3,
           "speedFactor": 0.8,
-          "serviceRole": "police"
+          "serviceRole": "police",
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "medicus-cart",
@@ -877,7 +887,9 @@
           "file": "models/medicus-cart.glb",
           "lengthMeters": 4.9,
           "speedFactor": 0.74,
-          "serviceRole": "ambulance"
+          "serviceRole": "ambulance",
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "cloaca-cart",
@@ -886,7 +898,9 @@
           "file": "models/cloaca-cart.glb",
           "lengthMeters": 4.6,
           "speedFactor": 0.52,
-          "serviceRole": "garbage"
+          "serviceRole": "garbage",
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "raeda-omnibus",
@@ -896,7 +910,9 @@
           "lengthMeters": 5,
           "speedFactor": 0.55,
           "serviceRole": "bus",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "cisium-hire-cart",
@@ -906,7 +922,9 @@
           "lengthMeters": 3.9,
           "speedFactor": 0.7,
           "serviceRole": "taxi",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         }
       ],
       "exclusiveBoats": true,

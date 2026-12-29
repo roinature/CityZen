@@ -782,7 +782,9 @@
           "file": "models/conestoga-wagon.glb",
           "lengthMeters": 5.2,
           "speedFactor": 0.45,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "concord-stagecoach",
@@ -791,7 +793,9 @@
           "file": "models/concord-stagecoach.glb",
           "lengthMeters": 4.9,
           "speedFactor": 0.65,
-          "hasLights": true
+          "hasLights": true,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "buckboard-wagon",
@@ -800,7 +804,9 @@
           "file": "models/buckboard-wagon.glb",
           "lengthMeters": 4.3,
           "speedFactor": 0.52,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "overland-coach",
@@ -809,7 +815,9 @@
           "file": "models/overland-coach.glb",
           "lengthMeters": 6.4,
           "speedFactor": 0.6,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "sheriff-buggy",
@@ -819,7 +827,9 @@
           "lengthMeters": 3.8,
           "speedFactor": 0.72,
           "serviceRole": "police",
-          "hasLights": true
+          "hasLights": true,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "water-tanker-wagon",
@@ -829,7 +839,9 @@
           "lengthMeters": 4.6,
           "speedFactor": 0.62,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
         },
         {
           "id": "ambulance-wagon",
@@ -839,7 +851,9 @@
           "lengthMeters": 6.3,
           "speedFactor": 0.62,
           "serviceRole": "ambulance",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "night-soil-wagon",
@@ -849,7 +863,9 @@
           "lengthMeters": 7.7,
           "speedFactor": 0.45,
           "serviceRole": "garbage",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "passenger-stagecoach",
@@ -859,7 +875,9 @@
           "lengthMeters": 7.7,
           "speedFactor": 0.62,
           "serviceRole": "bus",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "hired-buckboard",
@@ -869,7 +887,9 @@
           "lengthMeters": 6.3,
           "speedFactor": 0.55,
           "serviceRole": "taxi",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         }
       ],
       "exclusiveBoats": true,

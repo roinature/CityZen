@@ -88,6 +88,10 @@ export type {
   CityEra,
 } from './types/culture.js';
 export { applyCultureToCity, isBuildingAllowedInEra } from './types/culture.js';
+export {
+  KNOWN_DRAFT_VEHICLES, draftSpecOf, draftProfile, gaitForSpeed, gaitLabel, draftSurfaceFactor, draftSlopeFactor,
+} from './logic/draftAnimals.js';
+export type { DraftAnimal, DraftBuild, DraftSpec, DraftProfile, DraftVehicleLike, Gait } from './logic/draftAnimals.js';
 export { isPreIndustrialCulture, isEraCulture, resolveEraServiceVehicle, eraAllowsElectricSirens, SERVICE_VEHICLE_ROLES } from './logic/eraServiceVehicles.js';
 export type { ServiceVehicleRole, EraServiceVehicleChoice, EraCultureLike, EraVehicleLike } from './logic/eraServiceVehicles.js';
 export type {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { UNITS_PER_METRE } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
-import { assembleVehicle, prepareVehicleJoints, restBounds, vehicleJointOf, walkFramesOf, type VehicleJoints, type VehiclePart } from './DLCVehicleJoints.js';
+import { draftSpecOf, type DraftSpec } from '@cityzen/shared';
+import { assembleVehicle, prepareVehicleJoints, restBounds, vehicleJointOf, draftAnimalOf, walkFramesOf, type VehicleJoints, type VehiclePart } from './DLCVehicleJoints.js';
 
 export type DLCServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
 
@@ -17,7 +18,14 @@ export interface DLCVehicleSpec {
   /** When set, this vehicle only spawns when the matching culture is active. */
   cultureId?: string;
   /** Whether this DLC vehicle has working headlights/taillights at night (default false). */
-  hasLights?: boolean;
+  hasLights?: boolean;  /** Animal that draws this vehicle, from the pack (or recognised by id). */
+  drawnBy?: string;
+  /** Build of an animal-drawn vehicle, from the pack. */
+  draftBuild?: string;
+  /** Display name, used only to recognise animal-drawn vehicles from older carts. */
+  name?: string;
+  /** Horse- or ox-drawn: drives with gaits instead of car handling. */
+  draft?: DraftSpec;
 }
 
 interface LoadedVehicleProto {
@@ -35,9 +43,14 @@ let exclusiveCultureMode = false;
 export function registerDLCVehicleModel(
   id: string,
   url: string,
-  options: { lengthMeters?: number; speedFactor?: number; serviceRole?: DLCServiceVehicleRole; cultureId?: string; hasLights?: boolean } = {},
+  options: { lengthMeters?: number; speedFactor?: number; serviceRole?: DLCServiceVehicleRole; cultureId?: string; hasLights?: boolean; drawnBy?: string; draftBuild?: string; name?: string } = {},
 ): void {
+  const draft = draftSpecOf({ id, name: options.name, drawnBy: options.drawnBy, draftBuild: options.draftBuild }) ?? undefined;
   specs.set(id, {
+    drawnBy: options.drawnBy,
+    draftBuild: options.draftBuild,
+    name: options.name,
+    draft,
     id,
     url,
     lengthMeters: options.lengthMeters,
@@ -122,6 +135,8 @@ export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group |
   body.name = `dlc-service-${spec.id}`;
   body.userData.isDlcVehicle = true;
   body.userData.hasLights = Boolean(spec.hasLights);
+  body.userData.dlcVehicleId = spec.id;
+  if (spec.draft) body.userData.draft = spec.draft;
   const scale = proto.scale / 0.9;
   body.scale.setScalar(scale);
   assembleVehicle(body, proto.parts, proto.joints, proto.scale);
@@ -151,7 +166,7 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
         if (mat) simplifyGlass(mat);
         const joint = vehicleJointOf(child);
         if (joint && !origins.has(joint.name)) origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
-        parts.push({ geometry, material: mat, joint: joint?.name, walk: walkFramesOf(child) });
+        parts.push({ geometry, material: mat, joint: joint?.name, walk: walkFramesOf(child), draft: draftAnimalOf(child) });
       });
       if (!parts.length || bounds.isEmpty()) return false;
       const size = bounds.getSize(new THREE.Vector3());
@@ -206,10 +221,24 @@ export function createDLCVehicleMesh(
   group.userData.isDlcVehicle = true;
   group.userData.hasLights = Boolean(spec.hasLights);
   group.userData.dlcVehicleId = spec.id;
+  if (spec.draft) group.userData.draft = spec.draft;
   group.userData.speedFactor = spec.speedFactor;
   group.userData.disposeVehicle = () => {
     shadow.geometry.dispose();
     (shadow.material as THREE.Material).dispose();
   };
   return group;
+}
+
+/** The draft profile of a vehicle mesh, looking through service-vehicle wrappers; null for motor vehicles. */
+export function draftOfMesh(mesh: THREE.Object3D | null | undefined): DraftSpec | null {
+  if (!mesh) return null;
+  const own = mesh.userData.draft as DraftSpec | undefined;
+  if (own) return own;
+  for (const child of mesh.children) {
+    const d = child.userData.draft as DraftSpec | undefined;
+    if (d) return d;
+  }
+  const id = mesh.userData.dlcVehicleId as string | undefined;
+  return id ? specs.get(id)?.draft ?? null : null;
 }

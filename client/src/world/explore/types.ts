@@ -36,6 +36,16 @@ export type EngineState =
     light: boolean;
   }
   | {
+    /** A horse- or ox-drawn vehicle: hoof beats and wooden-wheel creaks instead of an engine. */
+    kind: 'hooves';
+    /** Speed over the ground, km/h. */
+    kmh: number;
+    /** Oxen step slower and heavier than horses. */
+    ox: boolean;
+    /** Off the paved road the hooves fall softer. */
+    rough: boolean;
+  }
+  | {
     kind: 'jet';
     /** Jetpack power: about 0.25 idling through a glide, 1 at full thrust. */
     power: number;

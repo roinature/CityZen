@@ -452,6 +452,8 @@ export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServi
       }
     }
     group.name = `dlc-service-${kind}`;
+    group.userData.dlcVehicleId = dlcServiceSpec.id;
+    if (dlcServiceSpec.draft) group.userData.draft = dlcServiceSpec.draft;
     group.userData.disposeVehicle = () => {
       if (disposed) return;
       disposed = true;
