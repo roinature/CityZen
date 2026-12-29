@@ -49,6 +49,7 @@ import {
 } from './AutoAim.js';
 import { LaserSight3D, computeLaserBeam } from './LaserSight.js';
 import { WeaponWheel } from '../../ui/WeaponWheel.js';
+import { ExploreStatusGauge } from '../../ui/ExploreStatusGauge.js';
 import type { WheelSlot } from './WeaponWheelModel.js';
 import { HUMAN_HEIGHT } from '../HumanScale.js';
 import { PoliceOfficers } from './PoliceOfficers.js';
@@ -244,24 +245,15 @@ export class ExploreMode {
   private reflexSight: HTMLDivElement;
   /** Projected lock-on bracket over the current auto-aim target. */
   private autoAimEl: HTMLDivElement;
-  /** Tactical combat HUD: active weapon, ammo counter, reload bar, and wheel/auto-aim/laser toggles. */
+  /** Tactical combat HUD: reload bar and wheel/auto-aim/laser toggles. */
   private combatHud: HTMLDivElement;
-  private ammoWeaponEl: HTMLSpanElement;
-  private ammoCountEl: HTMLSpanElement;
-  private ammoMagEl: HTMLSpanElement;
-  private ammoReserveEl: HTMLSpanElement;
-  private ammoSightEl: HTMLSpanElement;
   private reloadBarEl: HTMLDivElement;
   private reloadFillEl: HTMLSpanElement;
   private wheelBtn: HTMLButtonElement;
   private autoAimBtn: HTMLButtonElement;
   private laserBtn: HTMLButtonElement;
-  private armorEl: HTMLDivElement;
-  private armorShown = -1;
-  private breathEl: HTMLDivElement;
-  private breathLabelEl: HTMLSpanElement;
-  private breathFillEl: HTMLSpanElement;
-  private breathShown = '';
+  /** Unified circular status gauge: health (outer), armor (middle), oxygen (inner), weapon & ammo (center). */
+  private statusGauge: ExploreStatusGauge;
   /** How far the scope sight is in, 0..1, eased with the rifle coming up. */
   private scopeAmount = 0;
   /** The camera's own field of view / orthographic zoom before the scope narrowed it. */
@@ -271,11 +263,9 @@ export class ExploreMode {
   private wantedEl: HTMLDivElement;
   private wantedShown = '';
   private callPolice: ((x: number, z: number) => boolean) | null = null;
-  /** The officers on foot after the explorer, their figures, and the explorer's health in the HUD. */
+  /** The officers on foot after the explorer, and their figures. */
   private pursuit = new Pursuit();
   private officers = new PoliceOfficers();
-  private healthEl: HTMLDivElement;
-  private healthShown = -1;
   private trafficImpactSpeed = 0;
   private trafficImpactDir: { x: number; z: number } | null = null;
   private trafficImpactCooldown = 0;
@@ -572,14 +562,7 @@ export class ExploreMode {
     this.wantedEl.title = 'Wanted by the police';
     this.wantedEl.hidden = true;
     this.gunfire.onVictim = () => this.wanted.crime();
-    this.healthEl = document.createElement('div');
-    this.healthEl.className = 'drive-health';
-    this.healthEl.setAttribute('role', 'meter');
-    this.healthEl.setAttribute('aria-label', 'Health');
-    this.healthEl.setAttribute('aria-valuemin', '0');
-    this.healthEl.setAttribute('aria-valuemax', String(FULL_HEALTH));
-    this.healthEl.hidden = true;
-    this.healthEl.append(document.createElement('span'));
+    this.statusGauge = new ExploreStatusGauge();
     this.hurtEl = document.createElement('div');
     this.hurtEl.className = 'drive-hurt';
     this.doorFadeEl = document.createElement('div');
@@ -599,29 +582,6 @@ export class ExploreMode {
         return true;
       },
     };
-    this.armorEl = document.createElement('div');
-    this.armorEl.className = 'drive-armor';
-    this.armorEl.title = 'Ballistic armor';
-    this.armorEl.hidden = true;
-    this.armorEl.append(document.createElement('span'));
-
-    this.breathEl = document.createElement('div');
-    this.breathEl.className = 'drive-breath';
-    this.breathEl.setAttribute('role', 'meter');
-    this.breathEl.setAttribute('aria-label', 'Breath');
-    this.breathEl.setAttribute('aria-valuemin', '0');
-    this.breathEl.setAttribute('aria-valuemax', '100');
-    this.breathEl.hidden = true;
-    this.breathLabelEl = document.createElement('span');
-    this.breathLabelEl.className = 'drive-breath-label';
-    this.breathLabelEl.textContent = 'Breath';
-    const breathTrack = document.createElement('div');
-    breathTrack.className = 'drive-breath-track';
-    this.breathFillEl = document.createElement('span');
-    this.breathFillEl.className = 'drive-breath-fill';
-    breathTrack.append(this.breathFillEl);
-    this.breathEl.append(this.breathLabelEl, breathTrack);
-
     this.scope = document.createElement('div');
     this.scope.className = 'sniper-scope';
     this.scope.hidden = true;
@@ -652,28 +612,10 @@ export class ExploreMode {
     this.autoAimEl.setAttribute('aria-hidden', 'true');
     this.autoAimEl.innerHTML = '<span class="aa-c tl"></span><span class="aa-c tr"></span><span class="aa-c bl"></span><span class="aa-c br"></span><span class="aa-tag">LOCK</span>';
 
-    // Combat HUD (weapon, ammo, reload bar, tactical toggles)
+    // Combat HUD (reload bar & tactical toggles; weapon & ammo live in the circular status gauge)
     this.combatHud = document.createElement('div');
     this.combatHud.className = 'combat-hud';
     this.combatHud.hidden = true;
-
-    const ammoRow = document.createElement('div');
-    ammoRow.className = 'combat-main';
-    const weaponCol = document.createElement('div');
-    weaponCol.className = 'combat-weapon-col';
-    this.ammoWeaponEl = document.createElement('span');
-    this.ammoWeaponEl.className = 'combat-weapon-name';
-    this.ammoSightEl = document.createElement('span');
-    this.ammoSightEl.className = 'combat-sight-badge';
-    weaponCol.append(this.ammoWeaponEl, this.ammoSightEl);
-    this.ammoCountEl = document.createElement('span');
-    this.ammoCountEl.className = 'combat-ammo-count';
-    this.ammoMagEl = document.createElement('span');
-    this.ammoMagEl.className = 'combat-ammo-mag';
-    this.ammoReserveEl = document.createElement('span');
-    this.ammoReserveEl.className = 'combat-ammo-reserve';
-    this.ammoCountEl.append(this.ammoMagEl, this.ammoReserveEl);
-    ammoRow.append(weaponCol, this.ammoCountEl);
 
     this.reloadBarEl = document.createElement('div');
     this.reloadBarEl.className = 'combat-reload-bar';
@@ -716,7 +658,7 @@ export class ExploreMode {
     });
 
     toggleRow.append(this.wheelBtn, this.autoAimBtn, this.laserBtn);
-    this.combatHud.append(ammoRow, this.reloadBarEl, toggleRow);
+    this.combatHud.append(this.reloadBarEl, toggleRow);
 
     this.wheel = new WeaponWheel(this.hud);
     this.wheel.onSelect = (slot) => this.applyWheelSlot(slot);
@@ -724,7 +666,7 @@ export class ExploreMode {
 
     this.hud.append(
       this.underwaterEl, this.hurtEl, this.doorFadeEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
-      this.crosshair, this.wantedEl, this.healthEl, this.armorEl, this.breathEl, this.combatHud,
+      this.crosshair, this.wantedEl, this.statusGauge.element, this.combatHud,
       this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.keysTipEl, this.keysEl,
       this.exitEl, this.buildEl, pad, this.aircraftPicker,
     );
@@ -1305,41 +1247,15 @@ export class ExploreMode {
     return overlap(vehicleBoxesNear(cars, x, z), x, z) > 0;
   }
 
-  /** Keep the life meter visible throughout exploration. */
+  /** Keep the life and armor rings synchronized throughout exploration. */
   private showHealth(): void {
-    const health = Math.round(this.pursuit.health);
-    if (health !== this.healthShown) {
-      this.healthShown = health;
-      this.healthEl.hidden = false;
-      this.healthEl.setAttribute('aria-valuenow', String(health));
-      this.healthEl.title = `Health · ${health} / ${FULL_HEALTH}`;
-      (this.healthEl.firstElementChild as HTMLElement).style.width = `${(health / FULL_HEALTH) * 100}%`;
-      this.healthEl.classList.toggle('drive-health-low', health <= 30);
-    }
-    const armorPct = this.pursuit.armor > 0 ? Math.round((this.pursuit.armor / MAX_ARMOR) * 100) : -1;
-    if (armorPct !== this.armorShown) {
-      this.armorShown = armorPct;
-      this.armorEl.hidden = armorPct < 0;
-      (this.armorEl.firstElementChild as HTMLElement).style.width = `${Math.max(0, armorPct)}%`;
-    }
+    this.statusGauge.setHealth(this.pursuit.health, FULL_HEALTH);
+    this.statusGauge.setArmor(this.pursuit.armor, MAX_ARMOR);
   }
 
-  /** Shows the underwater breathing meter while submerged or refilling at the surface. */
-  private showBreath(oxygen: number, visible: boolean, scuba: boolean): void {
-    const pct = Math.round(THREE.MathUtils.clamp(oxygen, 0, 1) * 100);
-    const low = oxygen <= BREATH_LOW_THRESHOLD;
-    const key = visible ? `${pct}:${scuba ? 1 : 0}:${low ? 1 : 0}` : 'hidden';
-    if (key === this.breathShown) return;
-    this.breathShown = key;
-    this.breathEl.hidden = !visible;
-    if (!visible) return;
-    const label = scuba ? 'O₂ Tank' : 'Breath';
-    this.breathLabelEl.textContent = label;
-    this.breathEl.setAttribute('aria-label', label);
-    this.breathEl.setAttribute('aria-valuenow', String(pct));
-    this.breathEl.title = `${label} · ${pct}%`;
-    this.breathFillEl.style.width = `${pct}%`;
-    this.breathEl.classList.toggle('drive-breath-low', low);
+  /** Keeps the oxygen ring synchronized throughout exploration. */
+  private showBreath(oxygen: number, _visible: boolean, scuba: boolean): void {
+    this.statusGauge.setOxygen(oxygen, oxygen <= BREATH_LOW_THRESHOLD, scuba);
   }
 
   /** Counts the wanted level on: sends the police, lets it fade out of their sight, and makes the arrest. */
@@ -1520,6 +1436,10 @@ export class ExploreMode {
     this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.laser.group, this.officers.group, this.marineLife.group);
     this.sceneManager.setCloseUp(true, from);
     this.hud.hidden = false;
+    this.statusGauge.setVisible(true);
+    this.showHealth();
+    this.showBreath(1, false, Boolean(this.wallet?.hasScubaSuit()));
+    this.updateStatusWeapon(traveller instanceof WalkTraveller ? traveller : null);
     document.body.classList.add('driving');
     return true;
   }
@@ -1878,8 +1798,7 @@ export class ExploreMode {
     this.autoAimLock = null;
     this.autoAimEl.hidden = true;
     this.combatHud.hidden = true;
-    this.armorEl.hidden = true;
-    this.armorShown = -1;
+    this.statusGauge.setVisible(false);
     this.crosshair.hidden = true;
     this.updateOptics(null);
     this.restoreIndoorFov();
@@ -1891,8 +1810,7 @@ export class ExploreMode {
     this.trafficImpactSpeed = this.trafficImpactCooldown = 0;
     this.officers.clear();
     this.officers.group.removeFromParent();
-    this.healthEl.hidden = true;
-    this.healthShown = -1;
+    this.showHealth();
     this.showBreath(1, false, false);
     this.wantedEl.hidden = true;
     this.wantedShown = '';
@@ -2061,6 +1979,7 @@ export class ExploreMode {
     this.updateCamera(dt);
     this.updateAutoAim(armed ? walker : null, rawDt, lookMag);
     this.updateLaserSight(armed ? walker : null);
+    this.updateStatusWeapon(walker);
     this.updateCombatHud(walker && !this.building && !this.isShopping() && !this.map.isOpen() ? walker : null);
     this.showTown();
     this.updateGps(dt);
@@ -2605,7 +2524,55 @@ export class ExploreMode {
     this.laser.updateBeam(muzzle, endWorld, result.hit.kind !== 'none', walker.aimWeight > 0.2 ? 1 : 0.78);
   }
 
-  /** Keeps the bottom-right combat HUD synchronized with active weapon, ammo, reload, and toggles. */
+  /** Keeps the center weapon model and ammo count of the circular status gauge in sync. */
+  private updateStatusWeapon(walker: WalkTraveller | null): void {
+    const gun = walker ? walker.gunInHand : (this.wallet?.getLook().gun ?? null);
+    if (!gun) {
+      this.statusGauge.setWeapon({
+        gun: null,
+        label: 'Fists',
+        icon: '✊',
+        melee: true,
+        mag: 0,
+        reserve: 0,
+        low: false,
+        empty: false,
+        reloading: false,
+      });
+      return;
+    }
+    const meta = GUN_LABELS[gun];
+    if (isMeleeWeapon(gun) || !this.wallet) {
+      this.statusGauge.setWeapon({
+        gun,
+        label: meta.short,
+        icon: meta.icon,
+        melee: true,
+        mag: 0,
+        reserve: 0,
+        low: false,
+        empty: false,
+        reloading: false,
+      });
+      return;
+    }
+    const ammo = this.wallet.getAmmo(gun);
+    const spec = AMMO_SPECS[gun];
+    const reloading = !!walker && this.reload.reloading;
+    this.statusGauge.setWeapon({
+      gun,
+      label: meta.short,
+      icon: meta.icon,
+      melee: false,
+      mag: ammo.mag,
+      reserve: ammo.reserve,
+      low: ammo.mag > 0 && ammo.mag <= Math.ceil(spec.magSize * 0.25),
+      empty: ammo.mag === 0 || this.emptyFlash > 0,
+      reloading,
+    });
+  }
+
+  /** Keeps the bottom-right combat HUD synchronized with reload progress and tactical toggles. */
   private updateCombatHud(walker: WalkTraveller | null): void {
     if (!walker || !this.wallet) {
       this.combatHud.hidden = true;
@@ -2613,40 +2580,15 @@ export class ExploreMode {
     }
     this.combatHud.hidden = false;
     const gun = walker.gunInHand;
-    if (!gun) {
-      this.ammoWeaponEl.textContent = 'Fists';
-      this.ammoSightEl.textContent = 'Melee';
-      this.ammoCountEl.hidden = true;
-      this.ammoCountEl.classList.remove('low', 'empty');
+    if (!gun || isMeleeWeapon(gun)) {
       this.reloadBarEl.hidden = true;
-    } else if (isMeleeWeapon(gun)) {
-      this.ammoWeaponEl.textContent = GUN_LABELS[gun].short;
-      this.ammoSightEl.textContent = 'Melee';
-      this.ammoCountEl.hidden = true;
-      this.ammoCountEl.classList.remove('low', 'empty');
-      this.reloadBarEl.hidden = true;
+    } else if (this.reload.reloading) {
+      this.reloadBarEl.hidden = false;
+      this.reloadFillEl.style.width = `${Math.round(this.reload.progress * 100)}%`;
     } else {
-      const ammo = this.wallet.getAmmo(gun);
-      const spec = AMMO_SPECS[gun];
-      const sight = SIGHT_SPECS[gun];
-      this.ammoWeaponEl.textContent = GUN_LABELS[gun].short;
-      this.ammoSightEl.textContent = sight.label;
-      this.ammoCountEl.hidden = false;
-      if (this.reload.reloading) {
-        this.ammoMagEl.textContent = 'Reloading';
-        this.ammoReserveEl.textContent = '';
-        this.reloadBarEl.hidden = false;
-        this.reloadFillEl.style.width = `${Math.round(this.reload.progress * 100)}%`;
-      } else {
-        this.ammoMagEl.textContent = String(ammo.mag);
-        this.ammoReserveEl.textContent = `/ ${ammo.reserve}`;
-        this.reloadBarEl.hidden = true;
-      }
-      this.ammoCountEl.classList.toggle('low', ammo.mag > 0 && ammo.mag <= Math.ceil(spec.magSize * 0.25));
-      this.ammoCountEl.classList.toggle('empty', ammo.mag === 0 || this.emptyFlash > 0);
+      this.reloadBarEl.hidden = true;
     }
     this.combatHud.classList.toggle('unarmed', !gun);
-    this.ammoCountEl.classList.toggle('reloading', !!gun && this.reload.reloading);
     this.autoAimBtn.classList.toggle('active', this.autoAimOn);
     this.autoAimBtn.classList.toggle('locked', this.autoAimOn && !!this.autoAimLock);
     const greenLaser = this.wallet.hasGreenLaser();

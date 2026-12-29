@@ -4248,34 +4248,233 @@ body.driving .compass-indicator {
   to { opacity: 0.45; }
 }
 
-/* The explorer's health, under the stars */
-.drive-health {
+/* Unified circular Explore status gauge: health (outer), armor (middle), oxygen (inner), weapon & ammo (center) */
+.explore-status-gauge {
   position: fixed;
-  left: 50%;
-  top: 116px;
-  width: 150px;
-  height: 8px;
-  transform: translateX(-50%);
+  right: 24px;
+  top: 82px;
+  z-index: 9;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
   border: 1px solid var(--hud-edge);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--hud-surface) 88%, transparent);
-  overflow: hidden;
+  background: color-mix(in srgb, var(--hud-surface) 90%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  color: var(--hud-text);
   pointer-events: none;
+  user-select: none;
 }
 
-.drive-health[hidden] {
+.explore-status-gauge[hidden] {
   display: none;
 }
 
-.drive-health span {
-  display: block;
+.explore-status-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
-  background: #58c26a;
-  transition: width 0.15s;
+  transform: rotate(-90deg);
 }
 
-.drive-health-low span {
-  background: #e0483a;
+.esg-track {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.esg-health-track {
+  stroke: rgba(255, 255, 255, 0.13);
+  stroke-width: 6.5;
+}
+
+.esg-armor-track {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 5;
+}
+
+.esg-oxygen-track {
+  stroke: rgba(255, 255, 255, 0.09);
+  stroke-width: 5;
+}
+
+.esg-arc {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.15s ease-out, stroke 0.18s ease, opacity 0.18s ease;
+}
+
+.esg-health-arc {
+  stroke: #58c26a;
+  stroke-width: 6.5;
+}
+
+.esg-health-low .esg-health-arc {
+  stroke: #e0483a;
+  animation: drive-breath-pulse 0.8s ease-in-out infinite alternate;
+}
+
+.esg-armor-arc {
+  stroke: #4fa8ff;
+  stroke-width: 5;
+  opacity: 0;
+}
+
+.esg-has-armor .esg-armor-arc {
+  opacity: 1;
+}
+
+.esg-oxygen-arc {
+  stroke: #22d3ee;
+  stroke-width: 5;
+}
+
+.esg-oxygen-scuba .esg-oxygen-arc {
+  stroke: #38bdf8;
+}
+
+.esg-oxygen-low .esg-oxygen-arc {
+  stroke: #f59e0b;
+  animation: drive-breath-pulse 0.7s ease-in-out infinite alternate;
+}
+
+.explore-status-center {
+  position: absolute;
+  inset: 27px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0 2px;
+  text-align: center;
+}
+
+.explore-status-ammo {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  min-height: 15px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.explore-status-ammo[hidden] {
+  display: none;
+}
+
+.explore-status-ammo-mag {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--hud-text);
+}
+
+.explore-status-ammo-reserve {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--hud-muted);
+}
+
+.explore-status-ammo.low .explore-status-ammo-mag {
+  color: #f5b942;
+}
+
+.explore-status-ammo.empty .explore-status-ammo-mag {
+  color: #ff5f5f;
+}
+
+.explore-status-ammo.reloading .explore-status-ammo-mag {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--hud-accent);
+}
+
+.explore-status-weapon {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+
+.explore-status-weapon-img {
+  display: block;
+  max-width: 66px;
+  max-height: 38px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+}
+
+.explore-status-weapon-img[hidden] {
+  display: none;
+}
+
+.explore-status-weapon-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--hud-text) 82%, transparent);
+}
+
+.explore-status-weapon-fallback[hidden] {
+  display: none;
+}
+
+.explore-status-weapon-fallback.is-emoji {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.explore-status-label {
+  max-width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hud-muted);
+  line-height: 1.1;
+}
+
+@media (pointer: coarse) {
+  .explore-status-gauge {
+    right: 16px;
+    top: max(176px, calc(env(safe-area-inset-top) + 168px));
+    width: 112px;
+    height: 112px;
+  }
+
+  .explore-status-center {
+    inset: 22px;
+    padding: 2px 0 1px;
+  }
+
+  .explore-status-ammo-mag {
+    font-size: 11px;
+  }
+
+  .explore-status-ammo-reserve {
+    font-size: 9px;
+  }
+
+  .explore-status-weapon-img {
+    max-width: 54px;
+    max-height: 30px;
+  }
+
+  .explore-status-label {
+    font-size: 7.5px;
+  }
+}
+
+@keyframes drive-breath-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.42; }
 }
 
 /* Underwater screen tint, cool blue-teal vignette, and subtle top-down light sheen */
@@ -4383,90 +4582,6 @@ body.driving .compass-indicator {
 
 .sniper-scope[hidden] {
   display: none;
-}
-
-/* Ballistic armor bar, stacked neatly below the health bar */
-.drive-armor {
-  position: fixed;
-  left: 50%;
-  top: 128px;
-  width: 150px;
-  height: 6px;
-  transform: translateX(-50%);
-  border: 1px solid var(--hud-edge);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--hud-surface) 88%, transparent);
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.drive-armor[hidden] {
-  display: none;
-}
-
-.drive-armor span {
-  display: block;
-  height: 100%;
-  background: #4fa8ff;
-  transition: width 0.15s;
-}
-
-/* Underwater breathing / O₂ tank meter, visible only while submerged or refilling */
-.drive-breath {
-  position: fixed;
-  left: 50%;
-  top: 138px;
-  width: 150px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  pointer-events: none;
-}
-
-.drive-breath[hidden] {
-  display: none;
-}
-
-.drive-breath-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #bae6fd;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-  line-height: 1;
-}
-
-.drive-breath-track {
-  width: 100%;
-  height: 7px;
-  border: 1px solid var(--hud-edge);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--hud-surface) 88%, transparent);
-  overflow: hidden;
-}
-
-.drive-breath-fill {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #06b6d4, #22d3ee);
-  transition: width 0.15s;
-}
-
-.drive-breath-low .drive-breath-label {
-  color: #fca5a5;
-}
-
-.drive-breath-low .drive-breath-fill {
-  background: linear-gradient(90deg, #dc2626, #f59e0b);
-  animation: drive-breath-pulse 0.75s ease-in-out infinite alternate;
-}
-
-@keyframes drive-breath-pulse {
-  from { opacity: 1; }
-  to { opacity: 0.42; }
 }
 
 /* Tactical rifle sight (AK-74 PSO / HK416 Holo-ACOG): illuminated reticle + soft housing vignette */
@@ -4645,7 +4760,7 @@ body.driving .compass-indicator {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }
 
-/* Combat HUD: a compact weapon card, bottom-right under the exit button. */
+/* Combat HUD: compact reload bar & tactical toggles, bottom-right under the exit button. */
 .combat-hud {
   position: fixed;
   right: 24px;
@@ -4653,9 +4768,9 @@ body.driving .compass-indicator {
   z-index: 8;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   width: 232px;
-  padding: 10px 12px 9px;
+  padding: 8px 10px;
   border-radius: 12px;
   border: 1px solid var(--hud-edge);
   background: color-mix(in srgb, var(--hud-surface) 90%, transparent);
@@ -4669,81 +4784,9 @@ body.driving .compass-indicator {
   display: none;
 }
 
-.combat-main {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 30px;
-}
-
-.combat-weapon-col {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.combat-weapon-name {
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.15;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.combat-sight-badge {
-  color: var(--hud-muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.combat-ammo-count {
-  display: flex;
-  align-items: baseline;
-  gap: 3px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.combat-ammo-count[hidden] {
-  display: none;
-}
-
-.combat-ammo-mag {
-  font-size: 24px;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.combat-ammo-reserve {
-  color: var(--hud-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.combat-ammo-count.reloading .combat-ammo-mag {
-  color: var(--hud-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.combat-ammo-count.low .combat-ammo-mag {
-  color: #f5b942;
-}
-
-.combat-ammo-count.empty .combat-ammo-mag {
-  color: #ff5f5f;
-}
-
 .combat-reload-bar {
   width: 100%;
   height: 3px;
-  margin-top: -4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
@@ -4763,8 +4806,6 @@ body.driving .compass-indicator {
 .combat-toggles {
   display: flex;
   gap: 4px;
-  padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--hud-edge) 70%, transparent);
 }
 
 .combat-pill {
@@ -4849,11 +4890,11 @@ body.driving .compass-indicator {
 
 @media (pointer: fine) {
   .drive-hud[data-mode='walk'] .drive-exit {
-    bottom: 132px;
+    bottom: 84px;
   }
 
   .drive-hud[data-mode='walk'] .drive-build {
-    bottom: 176px;
+    bottom: 128px;
   }
 }
 
