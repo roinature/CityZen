@@ -149,12 +149,28 @@ body.in-city {
   width: fit-content;
   max-width: 100%;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  border-radius: 12px;
+  padding: 7px 12px 5px;
+}
+
+.resource-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 6px 14px;
-  border-radius: 12px;
-  padding: 7px 12px 7px 14px;
+}
+
+.resource-date {
+  border-top: 1px solid var(--hud-edge);
+  padding-top: 4px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .app-version {
@@ -168,12 +184,28 @@ body.in-city {
 .resource-identity {
   display: flex;
   align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
+.resource-era-cover {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 34px;
+  overflow: hidden;
+  border: 1px solid var(--hud-edge);
+  border-radius: 6px;
+  color: var(--hud-accent);
+}
+
+.resource-era-cover img { width: 100%; height: 100%; object-fit: cover; }
+.resource-era-cover [hidden] { display: none; }
+.resource-era-icon { width: 22px; height: 22px; }
+.resource-title { display: grid; justify-items: start; min-width: 0; }
+
 .resource-city {
-  flex: 0 1 auto;
-  min-width: 72px;
   max-width: 170px;
   overflow: hidden;
   padding: 0;
@@ -186,26 +218,9 @@ body.in-city {
 
 .resource-city:enabled { cursor: pointer; }
 .resource-city:enabled:hover strong { text-decoration: underline; text-underline-offset: 2px; }
-.resource-city .toolbar-svg { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; }
-.resource-city:disabled .toolbar-svg { display: none; }
-
-.resource-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  padding-left: 14px;
-  border-left: 1px solid var(--hud-edge);
-}
-
-.resource-city,
-.resource-item {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
 
 .resource-city strong {
+  display: block;
   font-size: 16px;
   line-height: 1.15;
   white-space: nowrap;
@@ -213,18 +228,28 @@ body.in-city {
   text-overflow: ellipsis;
 }
 
-.resource-label {
+.resource-era {
+  max-width: 170px;
   color: var(--hud-muted);
   font-size: 10.5px;
-  letter-spacing: 0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.resource-city .resource-label {
-  color: var(--hud-accent);
-  font-weight: 600;
+.resource-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.resource-icon {
+  display: inline-flex;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--hud-muted);
 }
 
 .resource-value {
@@ -248,9 +273,9 @@ body.in-city {
   font: inherit;
 }
 
-.treasury-btn:hover .resource-label,
-.happiness-advisor:hover .resource-label {
-  text-decoration: underline;
+.treasury-btn:hover .resource-icon,
+.happiness-advisor:hover {
+  color: var(--hud-accent);
 }
 
 .resource-city:focus-visible,
@@ -260,20 +285,22 @@ body.in-city {
   outline-offset: 2px;
 }
 
-.happiness-advisor.low .resource-label,
-.happiness-advisor.low .resource-value {
-  color: #ffd37e;
+.happiness-advisor {
+  display: grid;
+  justify-items: center;
 }
 
-.happiness-advisor.low .resource-value::after {
-  content: " · Advice";
-  font-size: 10px;
-  font-weight: 500;
+.happiness-advisor .resource-value {
+  margin-top: -11px;
+  font-size: 11px;
+  line-height: 11px;
 }
 
-@media (max-width: 480px) {
-  .happiness-advisor.low .resource-value::after { content: " !"; }
-}
+.happiness-gauge { width: 48px; height: 27px; fill: none; stroke-width: 5; stroke-linecap: round; }
+.gauge-track { stroke: #ffffff26; }
+.gauge-fill { stroke: var(--hud-accent); transition: stroke-dasharray 0.4s; }
+.happiness-advisor.low .gauge-fill { stroke: #ffd37e; }
+.happiness-advisor.low .resource-value { color: #ffd37e; }
 
 .city-advisor {
   margin: auto;
@@ -339,10 +366,13 @@ body.in-city {
 }
 
 .resource-actions {
-  flex-wrap: wrap;
   gap: 4px;
-  padding-left: 10px;
-  border-left: 1px solid var(--hud-edge);
+}
+
+.speed-cycle {
+  width: 36px;
+  height: 31px;
+  padding: 0;
 }
 
 .budget-negative {
@@ -350,7 +380,6 @@ body.in-city {
 }
 
 .hud-button,
-.speed-btn,
 .build-item,
 .build-service-select,
 .density-option {
@@ -385,7 +414,6 @@ body.in-city {
 }
 
 .hud-button:hover,
-.speed-btn:hover,
 .build-item:hover,
 .density-option:hover {
   background: #ffffff1f;
@@ -393,7 +421,6 @@ body.in-city {
 
 .hud-button[aria-pressed="true"],
 .hud-button[aria-expanded="true"],
-.speed-btn[aria-pressed="true"],
 .build-item[aria-pressed="true"] {
   border-color: #638d70;
   background: #314c3b;
@@ -401,7 +428,6 @@ body.in-city {
 }
 
 .hud-button:focus-visible,
-.speed-btn:focus-visible,
 .build-item:focus-visible,
 .build-service-select:focus-visible,
 .density-option:focus-visible {
@@ -1040,19 +1066,6 @@ body.in-city {
 
 .options-buttons .menu-btn {
   flex: 1;
-}
-
-/* Clock & Speed Controls */
-.speed-controls {
-  display: flex;
-  gap: 3px;
-}
-
-.speed-btn {
-  min-width: 26px;
-  padding: 2px 4px;
-  font-size: 11px;
-  font-weight: 650;
 }
 
 /* World Map */
@@ -2978,18 +2991,8 @@ body:not(.in-city) .weather-control {
   min-width: 0;
 }
 
-.speed-select,
-.hud-label-compact,
 .zoom-control .rotate-map {
   display: none;
-}
-
-@media (max-width: 1040px) {
-  .resource-metrics,
-  .resource-actions {
-    padding-left: 0;
-    border-left: 0;
-  }
 }
 
 @media (max-width: 800px), (pointer: coarse) {
@@ -3003,53 +3006,16 @@ body:not(.in-city) .weather-control {
 
   .resource-bar {
     grid-column: 1 / -1;
-    justify-content: space-between;
-    gap: 4px 10px;
     width: 100%;
-    padding: 6px 8px;
+    padding: 6px 8px 4px;
   }
 
-  .resource-identity,
-  .resource-metrics {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-    padding-left: 0;
-    border-left: 0;
-  }
-
-  .resource-actions {
-    flex: 1 1 auto;
-    justify-content: flex-end;
-    gap: 4px;
-    padding-left: 0;
-    border-left: 0;
-  }
-
+  .resource-row { gap: 6px 10px; }
   .resource-stats { gap: clamp(8px, 2vw, 14px); }
   .resource-city { max-width: 140px; }
   .resource-city strong { font-size: 14px; }
-  .resource-actions .hud-button:not(.hud-icon-button) { padding-inline: 7px; font-size: 11px; }
-  .resource-label { font-size: 10px; }
-  .resource-label-rest { display: none; }
-  .happiness-advisor, .treasury-btn { align-content: center; }
-  .clock-item { display: flex; align-items: center; gap: 5px; }
-  #res-clock { max-width: 64px; white-space: normal; font-size: 11px; }
-  .speed-controls { display: none; }
-
-  .speed-select {
-    display: block;
-    padding: 0 4px;
-    border: 1px solid var(--hud-edge);
-    border-radius: 7px;
-    background: var(--hud-surface);
-    color: var(--hud-text);
-    color-scheme: dark;
-    font-size: 15px;
-  }
+  .resource-era { max-width: 140px; }
+  .resource-era-cover { width: 42px; height: 30px; }
 
   .compass-indicator {
     bottom: calc(var(--ui-bottom) + 64px);
@@ -3164,7 +3130,7 @@ body:not(.in-city) .weather-control {
     padding-inline: 7px;
   }
 
-  :is(.hud-button, .speed-select, .happiness-advisor, .treasury-btn, .build-service-select, .density-option,
+  :is(.hud-button, .happiness-advisor, .treasury-btn, .build-service-select, .density-option,
       .lobby-panel button, .menu-btn, .worldmap-claim-dialog button) {
     min-height: 38px;
     touch-action: manipulation;
@@ -3192,24 +3158,7 @@ body:not(.in-city) .weather-control {
   .worldmap-city-owner, .worldmap-city-pop { font-size: 8px; }
 }
 
-/* Stack the date over the speed, so both fit beside the city's figures. */
-@media (max-width: 480px) {
-  .clock-item {
-    display: grid;
-    justify-items: end;
-    gap: 2px;
-  }
-
-  #res-clock {
-    max-width: none;
-    white-space: nowrap;
-  }
-}
-
 @media (max-width: 350px) {
-  .hud-label-full { display: none; }
-  .hud-label-compact { display: inline; }
-
   .footer-indicator {
     grid-row: 3;
     grid-column: 1 / -1;

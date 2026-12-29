@@ -11,18 +11,36 @@ import {
 } from '@cityzen/shared';
 import { LOW_DEMAND, type DemandKind } from './demandAdvice.js';
 import { LOW_HAPPINESS } from './happinessAdvice.js';
-import { PENCIL_ICON } from './ToolbarIcons.js';
+import { resolveDlcCatalog } from './dlcCatalogData.js';
+import { svg } from './ToolbarIcons.js';
 
 const SPEED_LABELS = ['Ⅱ', '1×', '2×', '3×'];
+const speedName = (speed: number): string => speed === 0 ? 'paused' : SPEED_LABELS[speed];
+
+const TREASURY_ICON = svg('<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 10c0 1.7 3.1 3 7 3s7-1.3 7-3M5 14c0 1.7 3.1 3 7 3s7-1.3 7-3"/>');
+const POPULATION_ICON = svg('<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21c0-4.4 3.1-7 7-7s7 2.6 7 7"/>');
+const WORLD_ICON = svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>');
+const MAP_ICON = svg('<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15M15 6v15"/>');
+/** Stands in for the eras that have no cover art, such as the modern day. */
+const SKYLINE_ICON = svg('<path d="M3 21h18M5 21V10h5v11M10 21V4h6v17M16 21v-8h3v8M7 13h1M7 16h1M12.5 8h1M12.5 11h1M12.5 14h1"/>');
+
+/** The DLC cover of a culture's era, or null when it has none. */
+function eraCover(culture: CultureConfig): string | null {
+  const path = resolveDlcCatalog([culture]).find(item => item.mounted?.id === culture.id)?.entry.previewImage;
+  if (!path) return null;
+  const base = import.meta.env.BASE_URL || './';
+  return `${base.endsWith('/') ? base : `${base}/`}${path}`;
+}
 
 export class ResourceBar {
   private container: HTMLDivElement;
   private moneyEl: HTMLSpanElement;
   private treasuryButton: HTMLButtonElement;
   private popEl: HTMLSpanElement;
-  private popLabelEl: HTMLSpanElement;
+  private popItem: HTMLDivElement;
   private worldPopEl: HTMLSpanElement;
   private happyEl: HTMLSpanElement;
+  private happyArc: SVGPathElement;
   private happinessButton: HTMLButtonElement;
   private cityButton: HTMLButtonElement;
   private cityNameEl: HTMLSpanElement;
@@ -34,8 +52,11 @@ export class ResourceBar {
   private demandComEl: HTMLDivElement;
   private demandIndEl: HTMLDivElement;
   private clockEl: HTMLSpanElement;
-  private speedSelect: HTMLSelectElement;
-  private speedBtns: HTMLButtonElement[] = [];
+  private speedButton: HTMLButtonElement;
+  private speed = 1;
+  private eraImage: HTMLImageElement;
+  private eraIcon: HTMLSpanElement;
+  private eraNameEl: HTMLSpanElement;
   private requestedSpeed: { speed: number; expiresAt: number } | null = null;
 
   onGameSpeedChange: ((speed: number) => void) | null = null;
@@ -43,6 +64,7 @@ export class ResourceBar {
   onOpenAdvisor: (() => void) | null = null;
   onOpenFinance: (() => void) | null = null;
   onRenameCity: (() => void) | null = null;
+  onBackToMap: (() => void) | null = null;
   /** Told what the city can spend whenever the treasury is refreshed; Infinity with unlimited money. */
   onFundsChange: ((funds: number) => void) | null = null;
   private unlimited = false;
@@ -54,38 +76,44 @@ export class ResourceBar {
     this.container = document.createElement('div');
     this.container.className = 'resource-bar';
     this.container.innerHTML = `
-      <div class="resource-identity">
-        <button type="button" class="resource-city" disabled>
-          <span class="resource-label">CityZen ${PENCIL_ICON}</span>
-          <strong id="res-city-name"></strong>
-        </button>
-      </div>
-      <div class="resource-metrics">
+      <div class="resource-row">
+        <button type="button" class="hud-button hud-icon-button map-back" title="Back to map" aria-label="Back to map">${MAP_ICON}</button>
+        <div class="resource-identity">
+          <span class="resource-era-cover">
+            <img alt="" hidden />
+            <span class="resource-era-icon">${SKYLINE_ICON}</span>
+          </span>
+          <div class="resource-title">
+            <button type="button" class="resource-city" disabled><strong id="res-city-name"></strong></button>
+            <span class="resource-era" id="res-era"></span>
+          </div>
+        </div>
         <div class="resource-stats">
           <button type="button" class="resource-item treasury-btn" title="Open City Finances">
-            <span class="resource-label">Treasury</span>
+            <span class="resource-icon" role="img" aria-label="Treasury">${TREASURY_ICON}</span>
             <span class="resource-value" id="res-money"></span>
           </button>
-          <div class="resource-item">
-            <span class="resource-label" id="res-pop-label">Population</span>
+          <div class="resource-item" id="res-pop-item">
+            <span class="resource-icon" role="img" aria-label="Population">${POPULATION_ICON}</span>
             <span class="resource-value" id="res-pop"></span>
           </div>
-          <div class="resource-item">
-            <span class="resource-label">World<span class="resource-label-rest"> population</span></span>
+          <div class="resource-item" id="res-world-item">
+            <span class="resource-icon" role="img" aria-label="World population">${WORLD_ICON}</span>
             <span class="resource-value" id="res-world-pop"></span>
           </div>
-          <button type="button" class="resource-item happiness-advisor" aria-haspopup="dialog" aria-controls="city-advisor">
-            <span class="resource-label">Happiness</span>
+          <button type="button" class="happiness-advisor" aria-haspopup="dialog" aria-controls="city-advisor">
+            <svg class="happiness-gauge" viewBox="0 0 48 27" aria-hidden="true">
+              <path class="gauge-track" d="M4 24a20 20 0 0 1 40 0" />
+              <path class="gauge-fill" d="M4 24a20 20 0 0 1 40 0" pathLength="100" stroke-dasharray="0 100" />
+            </svg>
             <span class="resource-value" id="res-happy"></span>
           </button>
         </div>
-        <div class="resource-item clock-item">
-          <span class="resource-value" id="res-clock"></span>
-          <div class="speed-controls" id="speed-controls" role="group" aria-label="Game speed"></div>
-          <select class="speed-select" aria-label="Game speed"></select>
+        <div class="resource-actions">
+          <button type="button" class="hud-button speed-cycle"></button>
         </div>
       </div>
-      <div class="resource-actions"></div>
+      <div class="resource-date" id="res-clock"></div>
     `;
     this.actions = this.container.querySelector('.resource-actions')!;
     parent.appendChild(this.container);
@@ -120,30 +148,25 @@ export class ResourceBar {
     this.treasuryButton = this.container.querySelector('.treasury-btn')!;
     this.treasuryButton.addEventListener('click', () => this.onOpenFinance?.());
     this.popEl = this.container.querySelector('#res-pop')!;
-    this.popLabelEl = this.container.querySelector('#res-pop-label')!;
+    this.popItem = this.container.querySelector('#res-pop-item')!;
     this.worldPopEl = this.container.querySelector('#res-world-pop')!;
     this.happyEl = this.container.querySelector('#res-happy')!;
+    this.happyArc = this.container.querySelector('.gauge-fill')!;
+    this.eraImage = this.container.querySelector('.resource-era-cover img')!;
+    this.eraIcon = this.container.querySelector('.resource-era-icon')!;
+    this.eraNameEl = this.container.querySelector('#res-era')!;
+    this.eraImage.addEventListener('error', () => this.showEraImage(false));
+    this.container.querySelector('.map-back')!.addEventListener('click', () => this.onBackToMap?.());
     this.happinessButton = this.container.querySelector('.happiness-advisor')!;
     this.happinessButton.addEventListener('click', () => this.onOpenAdvisor?.());
     this.demandResEl = this.demand.querySelector('#demand-res')!;
     this.demandComEl = this.demand.querySelector('#demand-com')!;
     this.demandIndEl = this.demand.querySelector('#demand-ind')!;
 
-    // Build speed control buttons
-    this.speedSelect = this.container.querySelector('.speed-select')!;
-    this.speedSelect.addEventListener('change', () => this.requestGameSpeed(Number(this.speedSelect.value)));
-    const speedContainer = this.container.querySelector('#speed-controls')!;
-    for (let i = 0; i <= MAX_GAME_SPEED; i++) {
-      this.speedSelect.add(new Option(i === 0 ? 'Paused' : SPEED_LABELS[i], String(i)));
-      const btn = document.createElement('button');
-      btn.className = 'speed-btn';
-      btn.textContent = SPEED_LABELS[i];
-      btn.setAttribute('aria-label', i === 0 ? 'Pause' : `${i}× speed`);
-      const speed = i;
-      btn.addEventListener('click', () => this.requestGameSpeed(speed));
-      speedContainer.appendChild(btn);
-      this.speedBtns.push(btn);
-    }
+    // One button for the tempo: each click goes faster, and from the fastest to a pause.
+    this.speedButton = this.container.querySelector('.speed-cycle')!;
+    this.speedButton.addEventListener('click', () => this.requestGameSpeed((this.speed + 1) % (MAX_GAME_SPEED + 1)));
+    this.showSpeed(this.speed);
   }
 
   /** Whether a click on the city's name renames it. */
@@ -167,20 +190,26 @@ export class ResourceBar {
   updateWorld(world: WorldState): void {
     const population = world.cities.reduce((sum, city) => sum + city.population, 0);
     this.worldPopEl.textContent = population.toLocaleString();
-    this.worldPopEl.title = `Residents of all ${world.cities.length} towns in this world`;
+    this.worldPopEl.parentElement!.title = `World population: residents of all ${world.cities.length} towns in this world`;
   }
 
   setCulture(culture: CultureConfig | null): void {
     this.activeCulture = culture;
+    this.eraNameEl.textContent = culture?.eraLabel ?? culture?.name ?? '';
+    const cover = culture && eraCover(culture);
+    if (cover) this.eraImage.src = cover;
+    this.showEraImage(!!cover);
     if (this.lastClock) this.renderClockText(this.lastClock);
+  }
+
+  private showEraImage(shown: boolean): void {
+    this.eraImage.hidden = !shown;
+    this.eraIcon.hidden = shown;
   }
 
   private renderClockText(clock: GameClock): void {
     const yearText = formatCalendarYear(clock.gameYear, this.activeCulture?.startYear);
     this.clockEl.textContent = `Day ${clock.gameDay + 1}, ${yearText}`;
-    this.clockEl.title = this.activeCulture?.eraLabel
-      ? `${this.activeCulture.name} · ${this.activeCulture.eraLabel}`
-      : (this.activeCulture?.name ?? '');
   }
 
   updateClock(clock: GameClock): void {
@@ -189,21 +218,23 @@ export class ResourceBar {
     if (this.requestedSpeed && (this.requestedSpeed.speed === clock.speed || Date.now() >= this.requestedSpeed.expiresAt)) {
       this.requestedSpeed = null;
     }
-    const selectedSpeed = this.requestedSpeed?.speed ?? clock.speed;
-    this.speedSelect.value = String(selectedSpeed);
-    for (let i = 0; i < this.speedBtns.length; i++) {
-      this.speedBtns[i].setAttribute('aria-pressed', String(i === selectedSpeed));
-    }
+    this.showSpeed(this.requestedSpeed?.speed ?? clock.speed);
   }
 
   private requestGameSpeed(speed: number): void {
     // Reflect the click immediately; the server clock is broadcast every tick.
     this.requestedSpeed = { speed, expiresAt: Date.now() + 5000 };
-    this.speedSelect.value = String(speed);
-    for (let i = 0; i < this.speedBtns.length; i++) {
-      this.speedBtns[i].setAttribute('aria-pressed', String(i === speed));
-    }
+    this.showSpeed(speed);
     this.onGameSpeedChange?.(speed);
+  }
+
+  private showSpeed(speed: number): void {
+    this.speed = speed;
+    const next = (speed + 1) % (MAX_GAME_SPEED + 1);
+    const label = `Game speed ${speedName(speed)}. Click for ${speedName(next)}`;
+    this.speedButton.textContent = SPEED_LABELS[speed];
+    this.speedButton.title = label;
+    this.speedButton.setAttribute('aria-label', label);
   }
 
   update(resources: ResourceState, state?: CityState): void {
@@ -224,17 +255,19 @@ export class ResourceBar {
 
     // A town nobody lives in can still be full of people who commute to it.
     const workers = state && resources.population === 0 ? Math.round(calculateLaborStats(state).employed) : 0;
-    this.popLabelEl.textContent = workers > 0 ? 'Workers' : 'Population';
+    const popLabel = workers > 0 ? 'Workers' : 'Population';
+    this.popItem.querySelector('.resource-icon')!.setAttribute('aria-label', popLabel);
     this.popEl.textContent = (workers || resources.population).toLocaleString();
     const happiness = Math.floor(resources.happiness);
     this.happyEl.textContent = `${happiness}%`;
+    this.happyArc.setAttribute('stroke-dasharray', `${Math.max(0, Math.min(100, happiness))} 100`);
     this.happinessButton.classList.toggle('low', resources.population > 0 && resources.happiness < LOW_HAPPINESS);
     this.happinessButton.setAttribute('aria-label', `Happiness ${happiness}%. Open City Advisor`);
-    this.happinessButton.title = 'Open City Advisor';
+    this.happinessButton.title = `Happiness ${happiness}%. Open City Advisor`;
 
     // Update demographics tooltip
     const summary = resources.populationSummary;
-    this.popEl.title = workers > 0
+    this.popItem.title = workers > 0
       ? 'Nobody lives here: these people commute in from other towns'
       : summary
       ? `Children: ${summary.children}\n` +
@@ -242,7 +275,7 @@ export class ResourceBar {
         `Young Adults: ${summary.youngAdults}\n` +
         `Adults: ${summary.adults}\n` +
         `Elders: ${summary.elders}`
-      : '';
+      : popLabel;
 
     if (state) {
       this.cityNameEl.textContent = state.name;

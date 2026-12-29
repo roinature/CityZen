@@ -989,6 +989,7 @@ const toggleFinancePanel = () => {
 };
 
 resourceBar.onOpenFinance = toggleFinancePanel;
+resourceBar.onBackToMap = () => { void exitToEarth(); };
 resourceBar.onFundsChange = funds => {
   toolbar.setFunds(funds);
   utilityLayerEditor.setFunds(funds);
@@ -1159,44 +1160,6 @@ function refreshCityAdvisor(city: CityState): void {
   soundManager.triggerNotification();
 }
 
-interface HudActionOptions {
-  compactLabel?: string;
-  title?: string;
-  iconSvg?: string;
-  iconOnly?: boolean;
-}
-
-function addHudAction(label: string, onClick: () => void, options: HudActionOptions = {}): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = options.iconOnly ? 'hud-button hud-icon-button' : 'hud-button';
-  button.title = options.title ?? label;
-  button.setAttribute('aria-label', label);
-
-  if (options.iconOnly && options.iconSvg) {
-    button.innerHTML = options.iconSvg;
-  } else if (options.compactLabel || options.iconSvg) {
-    const iconHtml = options.iconSvg ? `<span class="hud-btn-icon" aria-hidden="true">${options.iconSvg}</span>` : '';
-    if (options.compactLabel) {
-      button.innerHTML = `${iconHtml}<span class="hud-label-full">${label}</span><span class="hud-label-compact">${options.compactLabel}</span>`;
-    } else {
-      button.innerHTML = `${iconHtml}<span>${label}</span>`;
-    }
-  } else {
-    button.textContent = label;
-  }
-
-  button.addEventListener('click', onClick);
-  resourceBar.actions.appendChild(button);
-  return button;
-}
-
-addHudAction('Needs', () => {
-  if (!cityState) return;
-  toolbar.close();
-  if (cityState.resources.populationSummary) maslowPanel.update(cityState.resources.populationSummary);
-  maslowPanel.toggle();
-}, { title: 'Citizen Needs (Maslow Pyramid)' });
 // --- Explore mode: drive, walk, fly or sail through the city ---
 // Explore → pick a mode → click a spot on the map → set off from the nearest suitable place.
 const exploreRaycaster = new GridRaycaster(canvas);
@@ -1719,11 +1682,6 @@ function shareWorldInvite(): void {
   const base = inviteBaseUrl(window.location, __DESKTOP_BUILD__ || !!window.pngcart, import.meta.env.VITE_PUBLIC_WEB_URL);
   shareModal.show(buildInviteLink(base, { worldId: P2P_WORLD, cityId: cityState?.id }));
 }
-
-addHudAction('Invite', shareWorldInvite, {
-  title: 'Invite friends to this Earth',
-  iconSvg: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.5" r="2"/><circle cx="4" cy="8" r="2"/><circle cx="12" cy="12.5" r="2"/><path d="M5.8 7l4.4-2.5M5.8 9l4.4 2.5"/></svg>',
-});
 
 // Quick sound switches; volumes live in Options. optionsPanel is read only on click.
 const soundControl = new SoundControl(resourceBar.actions, patch => optionsPanel.updateSound(patch), () => optionsPanel.show());
@@ -2605,6 +2563,13 @@ const worldMap = new WorldMap(uiRoot, {
   },
 });
 
+/** Saves and leaves the town on screen for the globe. */
+async function exitToEarth(): Promise<void> {
+  await gameClient.save(playerId);
+  await gameClient.leave(playerId);
+  closeCity();
+}
+
 /** Clears the town on screen and goes back to the globe. */
 function closeCity(): void {
   exploreMode.stop(false, false);
@@ -2691,11 +2656,7 @@ const gameMenu = new GameMenu(uiRoot, {
     trainManager.clear();
     gameClient.restart(playerId);
   },
-  onEndGame: async () => {
-    await gameClient.save(playerId);
-    await gameClient.leave(playerId);
-    closeCity();
-  },
+  onEndGame: exitToEarth,
   getOwnTownNames: () => (worldState?.cities ?? []).filter(town => town.ownerId === playerId).map(town => town.name),
   onResetMap: async () => {
     await gameClient.leave(playerId);

@@ -46,6 +46,18 @@ import { LocalCityHost, createEmptyWorldRecord, type CommandResult, type LandHol
 import { buildIceConfig } from './rtcConfig.js';
 
 const APP_ID = 'cityzen-p2p-v2';
+/**
+ * The public Nostr relays players find each other through. Trystero's own pick for our app id included
+ * two that no longer work. The first three are the rest of that pick, so older builds still meet newer ones.
+ */
+const RELAY_URLS = [
+  'wss://relay.notoshi.win',
+  'wss://no.str.cr',
+  'wss://relay.nostrhub.fr',
+  'wss://relay.primal.net',
+  'wss://relay.snort.social',
+  'wss://relay.ditto.pub',
+];
 const COMMAND_TIMEOUT_MS = 15_000;
 const MIGRATION_TIMEOUT_MS = 10_000;
 const PEER_CITY_DISCOVERY_TIMEOUT_MS = 10_000;
@@ -252,6 +264,7 @@ export class P2PGameClient implements CityConnection {
         // password after every app update. Players are identified by playerId, so
         // the desktop app and Cart Launcher keep that key in memory only.
         ...(__DESKTOP_BUILD__ || (typeof window !== 'undefined' && window.pngcart) ? { identity: 'none' as const } : {}),
+        relayConfig: { urls: RELAY_URLS },
         rtcConfig: ice.rtcConfig,
         ...(ice.hasTurn ? { turnConfig: ice.turnConfig } : {}),
       },
