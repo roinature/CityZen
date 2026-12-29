@@ -14,6 +14,8 @@ import {
   BUILDING_DEFS,
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
+  computeWaterFlooding,
+  syncCityTerrainWater,
   EMERGENCY_LABELS,
   canPlaceBuilding,
   clearGridBuilding,
@@ -77,7 +79,7 @@ import { BusLineEditor } from './ui/BusLineEditor.js';
 import { BusLineOverlay } from './scene/BusLineOverlay.js';
 import { UnconnectedRoadOverlay } from './scene/UnconnectedRoadOverlay.js';
 import { createTerrain } from './world/Terrain.js';
-import { setTerrainRelief } from './world/terrainScale.js';
+import { setTerrainRelief, terrainScale } from './world/terrainScale.js';
 import { CityRenderer } from './world/CityRenderer.js';
 import { MIN_STRIKE_SPEED } from './world/people/Crowd.js';
 import { BuildMode } from './input/BuildMode.js';
@@ -254,7 +256,7 @@ const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const weatherSystem = new WeatherSystem(sceneManager.scene);
 const underwaterEnvironment = new UnderwaterEnvironment(sceneManager.scene);
-const { setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
+const { setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, syncWaterFlooding, updateWater: updateTerrainWater, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -630,16 +632,38 @@ const terrainEditor = new TerrainEditorController(terrainRaycaster, terrainBrush
     previewTerrainField(field);
     GridRaycaster.setGround(field);
     drapeGridOverlay(gridHelper, field);
+    if (cityState) {
+      const flooding = computeWaterFlooding({
+        grid: cityState.grid,
+        field,
+        siteId: cityState.siteId,
+        tile: cityState.tile,
+        previousEdits: cityState.terrainEdits,
+      });
+      syncWaterFlooding(flooding, field, false);
+    }
     regionView.setHomeTerrainEdits(edits, field);
   },
   onCommitEdits: (edits) => {
     if (!cityState) return;
-    cityState = { ...cityState, terrainEdits: edits };
-    setTerrainEdits(edits);
+    const prevEdits = cityState.terrainEdits;
+    const synced = syncCityTerrainWater(cityState, edits, {
+      previousEdits: prevEdits,
+      baseField: getNaturalHeightField(),
+      terrainScale: terrainScale(),
+    });
+    cityState = { ...cityState, terrainEdits: synced.edits };
+    setTerrainEdits(synced.edits);
     const live = cityRenderer.getGradedGround() ?? getGround();
-    regionView.setHomeTerrainEdits(edits, live);
+    syncWaterFlooding(synced.flooding, live, false);
+    if (synced.applied.changed) {
+      buildMode.setCityState(cityState);
+      cityRenderer.syncState(cityState);
+      utilityLayerEditor.update(cityState);
+    }
+    regionView.setHomeTerrainEdits(synced.edits, live);
     if (!isReadOnlyCity && gameClient) {
-      void gameClient.setTerrainEdits(edits, playerId);
+      void gameClient.setTerrainEdits(synced.edits, playerId, terrainScale());
     }
   },
   onStateChange: () => terrainEditorBar.sync(),
@@ -1790,7 +1814,16 @@ connect({
     pascalEditor.setCity(city.id);
     buildMode.setCityState(city);
     cityRenderer.syncState(city);
-    regionView.setHomeTerrainEdits(city.terrainEdits, cityRenderer.getGradedGround() ?? getGround());
+    const loadedGround = cityRenderer.getGradedGround() ?? getGround();
+    const loadedFlooding = computeWaterFlooding({
+      grid: city.grid,
+      field: loadedGround,
+      siteId: city.siteId,
+      tile: city.tile,
+      previousEdits: city.terrainEdits,
+    });
+    syncWaterFlooding(loadedFlooding, loadedGround, true);
+    regionView.setHomeTerrainEdits(city.terrainEdits, loadedGround);
     if (!sameCity) terrainEditor.resetForCity();
     utilityLayerEditor.update(city);
     refreshConnectionPoints(city);
@@ -3444,6 +3477,7 @@ function gameLoop(now = performance.now()): void {
   if (exploreMode.isActive()) exploreMode.update(deltaTime, cityRenderer.getOperatingCity());
   else cameraController.update(deltaTime);
   ocean.update(deltaTime, sceneManager.camera, lighting, sceneManager.renderer);
+  updateTerrainWater(deltaTime, ocean.isVisible());
   // Paused, the sky's own clock stands still with everything else.
   dayCycle.update(deltaTime, cityState?.clock ?? null);
   const underwater = exploreMode.isActive() ? exploreMode.underwaterState() : { active: false, depth: 0 };

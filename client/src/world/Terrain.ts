@@ -1,5 +1,6 @@
 import type { DeckGround } from './bridgeDeck.js';
-import { HOME_TILE, REGION_RADIUS, SCULPT_SUBDIVISIONS, applyTerrainSculpt, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TerrainEdits, type TilePosition } from '@cityzen/shared';
+import { HOME_TILE, REGION_RADIUS, SCULPT_SUBDIVISIONS, applyTerrainSculpt, buildHeightField, getSite, hasSiteRegion, isHomeTile, loadSiteRegion, type Grid, type HeightField, type SiteId, type TerrainEdits, type TilePosition, type WaterFloodingResult } from '@cityzen/shared';
+import { FloodedWaterMesh } from './FloodedWaterMesh.js';
 import { REGION_GROUND_LIFT, extendField, lowestPoint, outerWallGeometry, type GroundTile } from './regionGround.js';
 import { landTexture } from './LandMap.js';
 import { RegionCountryside } from './RegionCountryside.js';
@@ -120,6 +121,9 @@ export function createTerrain(scene: THREE.Scene) {
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   scene.add(mesh);
+
+  const floodedWater = new FloodedWaterMesh(scene);
+  let lastWaterMaskKey = '';
 
   // Surrounding countryside, so the city doesn't float in an empty void
   const outerSize = size * 40;
@@ -277,14 +281,23 @@ export function createTerrain(scene: THREE.Scene) {
   }
 
   let activeSite: string | undefined;
+  let activeSiteId: string | undefined;
+  let activeTile: TilePosition | undefined;
   let activeGrid: Grid | undefined;
   let siteTexture: THREE.Texture | undefined;
   /** Paint the plot with its tile's land; a tile beyond home is redrawn once its terrain has loaded. */
   function setSite(siteId?: string, grid?: Grid, tile?: TilePosition) {
     const key = `${siteId ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}`;
     if (activeSite === key && !grid) return;
+    const siteChanged = activeSite !== key;
     activeSite = key;
+    activeSiteId = siteId;
+    activeTile = tile;
     activeGrid = grid;
+    if (siteChanged) {
+      floodedWater.reset();
+      lastWaterMaskKey = '';
+    }
     siteTexture?.dispose();
     const site = getSite(siteId);
     siteTexture = site ? landTexture(site.id, grid, tile) : undefined;
@@ -355,6 +368,25 @@ export function createTerrain(scene: THREE.Scene) {
       rebuildTerrainMesh(field, activeDeck);
       border.geometry.dispose();
       border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
+    },
+    /** Sync 3D flooded water surface & shoreline land texture from a WaterFloodingResult. */
+    syncWaterFlooding(flooding: WaterFloodingResult, field: HeightField | null, instant = false) {
+      floodedWater.sync(flooding, field ?? heightField, instant);
+      const maskKey = `${flooding.floodedCells.join(',')}|r:${flooding.reclaimedCells.join(',')}`;
+      if (maskKey !== lastWaterMaskKey) {
+        lastWaterMaskKey = maskKey;
+        const site = getSite(activeSiteId);
+        if (site) {
+          siteTexture?.dispose();
+          siteTexture = landTexture(site.id, activeGrid, activeTile, flooding.waterMask);
+          mesh.material.map = siteTexture;
+          mesh.material.needsUpdate = true;
+        }
+      }
+    },
+    /** Advance streaming water fill/drain animations and surface ripples. */
+    updateWater(dt: number, oceanVisible = false) {
+      floodedWater.update(dt, oceanVisible);
     },
     /** Raise the ground again after the terrain height setting changes; a no-op when it has not. */
     refreshHeightField: () => updateHeightField(groundSite, groundTile),

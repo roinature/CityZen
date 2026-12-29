@@ -33,7 +33,7 @@ const ease = (from: number, to: number, value: number) => {
  * terrain, levelled by roads, decides what is water or steep, as in
  * drawSiteMap. A tile whose region hasn't loaded yet is drawn flat.
  */
-export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition): Uint8Array {
+export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, waterMaskOverride?: Uint8Array): Uint8Array {
   const x0 = (tile?.tx ?? 0) * N;
   const z0 = (tile?.tz ?? 0) * N;
   const region = hasSiteRegion(siteId);
@@ -50,7 +50,9 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition): Ui
         ? terrainCell(siteId, x0 + x, z0 + z)
         : { east: 0, south: 0, water: false, steep: false };
       const own = grid?.[x]?.[z];
-      water[at] = (own ? own.terrain === 'water' : cell.water) ? 1 : 0;
+      const inTile = x >= 0 && x < N && z >= 0 && z < N;
+      const overrideWater = waterMaskOverride && inTile ? waterMaskOverride[z * N + x] === 1 : undefined;
+      water[at] = (overrideWater !== undefined ? overrideWater : own ? own.terrain === 'water' : cell.water) ? 1 : 0;
       steep[at] = (own ? own.terrain === 'steep' : cell.steep) ? 1 : 0;
       // The sun lights the raised ground itself; this only helps the shape of the land read.
       light[at] = Math.max(-0.2, Math.min(0.16, (cell.east + cell.south) * 0.35));
@@ -103,8 +105,8 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition): Ui
 }
 
 /** The same as a texture for a ground plane, whose north edge is at v = 1. */
-export function landTexture(siteId: SiteId, grid?: Grid, tile?: TilePosition): THREE.DataTexture {
-  const pixels = landPixels(siteId, grid, tile);
+export function landTexture(siteId: SiteId, grid?: Grid, tile?: TilePosition, waterMaskOverride?: Uint8Array): THREE.DataTexture {
+  const pixels = landPixels(siteId, grid, tile, waterMaskOverride);
   const row = LAND_MAP_SIZE * 4;
   const flipped = new Uint8Array(pixels.length);
   for (let z = 0; z < LAND_MAP_SIZE; z++) flipped.set(pixels.subarray(z * row, (z + 1) * row), (LAND_MAP_SIZE - 1 - z) * row);

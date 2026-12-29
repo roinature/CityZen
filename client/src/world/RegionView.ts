@@ -793,6 +793,7 @@ export class RegionView {
               const cx = tree.x / CELL_SIZE;
               const cz = tree.z / CELL_SIZE;
               if (grid && !unbuilt(grid, cx, cz)) continue;
+              if (grid && grid[Math.floor(cx)]?.[Math.floor(cz)]?.terrain === 'water') continue;
               if (isNativeTreeCleared(zones, cx, cz)) continue;
               const y = homeField ? homeField.heightAt(cx, cz) : tree.y;
               if (y < TERRAIN_WATER_LEVEL) continue;
