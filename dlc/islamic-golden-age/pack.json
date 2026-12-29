@@ -205,49 +205,235 @@
         "edu_library": {
           "label": "House of Books",
           "description": "Library and translation workshop supporting scholarship.",
-          "icon": "icons/library.svg"
+          "icon": "icons/library.webp"
         },
         "tour_museum": {
           "label": "Covered Bazaar",
           "description": "A market for local craft and long-distance exchange.",
-          "icon": "icons/market.svg"
+          "icon": "icons/market.webp"
         },
         "health_hospital": {
           "label": "Bimaristan",
           "description": "Hospital providing care and medical learning.",
-          "icon": "icons/hospital.svg"
+          "icon": "icons/hospital.webp"
         },
         "gov_city_hall": {
           "label": "City Administration",
           "description": "Civic administration for a connected city.",
-          "icon": "icons/courtyard.svg"
+          "icon": "icons/courtyard.webp"
+        },
+        "road_dirt": {
+          "icon": "icons/caravanserai.webp"
+        },
+        "road_street": {
+          "icon": "icons/caravanserai.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/caravanserai.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/caravanserai.webp"
+        },
+        "police_station": {
+          "icon": "icons/caravanserai.webp"
+        },
+        "police_hq": {
+          "icon": "icons/caravanserai.webp"
+        },
+        "police_jail": {
+          "icon": "icons/caravanserai.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/courtyard.webp"
+        },
+        "gov_courthouse": {
+          "icon": "icons/courtyard.webp"
+        },
+        "gov_parliament": {
+          "icon": "icons/courtyard.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/market.webp"
+        },
+        "art_gallery": {
+          "icon": "icons/market.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/market.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/fountain-garden.webp"
+        },
+        "park": {
+          "icon": "icons/fountain-garden.webp"
+        },
+        "art_sculpture_park": {
+          "icon": "icons/fountain-garden.webp"
+        },
+        "health_cemetery": {
+          "icon": "icons/fountain-garden.webp"
+        },
+        "waterfront_dock": {
+          "icon": "icons/river-barge.webp"
+        },
+        "waterfront_port": {
+          "icon": "icons/river-barge.webp"
+        },
+        "trans_harbor": {
+          "icon": "icons/river-barge.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/waterwheel.webp"
+        },
+        "water_tower": {
+          "icon": "icons/waterwheel.webp"
+        },
+        "water_pump_station": {
+          "icon": "icons/waterwheel.webp"
+        },
+        "fire_station": {
+          "icon": "icons/waterwheel.webp"
+        },
+        "fire_hq": {
+          "icon": "icons/waterwheel.webp"
+        },
+        "fire_training": {
+          "icon": "icons/waterwheel.webp"
+        },
+        "gov_monument": {
+          "icon": "icons/mosque-minaret.webp"
+        },
+        "tour_landmark": {
+          "icon": "icons/mosque-minaret.webp"
+        },
+        "art_theater": {
+          "icon": "icons/mosque-minaret.webp"
+        },
+        "art_concert_hall": {
+          "icon": "icons/mosque-minaret.webp"
+        },
+        "health_clinic": {
+          "icon": "icons/hospital.webp"
+        },
+        "edu_elementary": {
+          "icon": "icons/astrolabe.webp"
+        },
+        "tour_stadium": {
+          "icon": "icons/astrolabe.webp"
+        },
+        "edu_university": {
+          "icon": "icons/astrolabe.webp"
         }
       },
       "toolbar": {
         "categories": {
           "Roads": {
-            "label": "Paths and Roads",
-            "icon": "icons/library.svg"
+            "label": "Caravan Roads",
+            "icon": "icons/caravanserai.webp"
           },
           "Zones": {
-            "label": "Neighborhoods and Fields",
-            "icon": "icons/market.svg"
+            "label": "Neighborhoods & Markets",
+            "icon": "icons/market.webp"
+          },
+          "Parks": {
+            "label": "Fountain Gardens",
+            "icon": "icons/fountain-garden.webp"
+          },
+          "Waterfront": {
+            "label": "River Landings",
+            "icon": "icons/river-barge.webp",
+            "types": [
+              "waterfront_dock",
+              "waterfront_port",
+              "trans_harbor"
+            ]
           },
           "Services": {
             "label": "Abbasid Cities",
-            "icon": "icons/library.svg"
+            "icon": "icons/courtyard.webp"
           }
         },
         "services": [
           {
             "id": "era",
             "label": "Abbasid Cities",
-            "icon": "icons/library.svg",
+            "icon": "icons/library.webp",
             "types": [
               "edu_library",
               "tour_museum",
               "health_hospital",
               "gov_city_hall"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Waterwheels & Irrigation",
+            "icon": "icons/waterwheel.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower",
+              "water_pump_station"
+            ]
+          },
+          {
+            "id": "watch",
+            "label": "City Watch",
+            "icon": "icons/caravanserai.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail"
+            ]
+          },
+          {
+            "id": "government",
+            "label": "Courts & Administration",
+            "icon": "icons/courtyard.webp",
+            "types": [
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire Watch",
+            "icon": "icons/waterwheel.webp",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "fire_training"
+            ]
+          },
+          {
+            "id": "health",
+            "label": "Clinics & Care",
+            "icon": "icons/hospital.webp",
+            "types": [
+              "health_clinic",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "education",
+            "label": "Schools & Astronomy",
+            "icon": "icons/astrolabe.webp",
+            "types": [
+              "edu_elementary",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "gatherings",
+            "label": "Landmarks & Gatherings",
+            "icon": "icons/mosque-minaret.webp",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "art_gallery",
+              "art_theater",
+              "art_concert_hall",
+              "art_sculpture_park"
             ]
           }
         ]

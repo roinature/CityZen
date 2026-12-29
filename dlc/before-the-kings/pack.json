@@ -192,49 +192,221 @@
         "gov_city_hall": {
           "label": "Village Assembly",
           "description": "A shared meeting place for village decisions.",
-          "icon": "icons/hall.svg"
+          "icon": "icons/hall.webp"
         },
         "tour_museum": {
           "label": "Communal Granary",
           "description": "Stone and timber storage for lean seasons.",
-          "icon": "icons/granary.svg"
+          "icon": "icons/granary.webp"
         },
         "water_pump_station": {
           "label": "Spring House",
           "description": "Sheltered access to a reliable spring.",
-          "icon": "icons/well.svg"
+          "icon": "icons/well.webp"
         },
         "police_station": {
           "label": "Village Watch",
           "description": "A lookout and muster point for neighboring settlements.",
-          "icon": "icons/tower.svg"
+          "icon": "icons/tower.webp"
+        },
+        "road_dirt": {
+          "icon": "icons/hill-path.webp"
+        },
+        "road_street": {
+          "icon": "icons/hill-path.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/hill-path.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/hill-path.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/terrace-fields.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/terrace-fields.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/terrace-fields.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/terrace-fields.webp"
+        },
+        "park": {
+          "icon": "icons/olive-grove.webp"
+        },
+        "art_sculpture_park": {
+          "icon": "icons/olive-grove.webp"
+        },
+        "waterfront_dock": {
+          "icon": "icons/river-ford.webp"
+        },
+        "waterfront_port": {
+          "icon": "icons/river-ford.webp"
+        },
+        "trans_harbor": {
+          "icon": "icons/river-ford.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/well.webp"
+        },
+        "water_tower": {
+          "icon": "icons/well.webp"
+        },
+        "police_hq": {
+          "icon": "icons/tower.webp"
+        },
+        "police_jail": {
+          "icon": "icons/tower.webp"
+        },
+        "gov_courthouse": {
+          "icon": "icons/elders-gate.webp"
+        },
+        "gov_parliament": {
+          "icon": "icons/elders-gate.webp"
+        },
+        "gov_monument": {
+          "icon": "icons/elders-gate.webp"
+        },
+        "fire_station": {
+          "icon": "icons/clay-hearth.webp"
+        },
+        "fire_hq": {
+          "icon": "icons/clay-hearth.webp"
+        },
+        "fire_training": {
+          "icon": "icons/clay-hearth.webp"
+        },
+        "health_clinic": {
+          "icon": "icons/clay-hearth.webp"
+        },
+        "health_hospital": {
+          "icon": "icons/clay-hearth.webp"
+        },
+        "health_cemetery": {
+          "icon": "icons/elders-gate.webp"
+        },
+        "edu_elementary": {
+          "icon": "icons/hall.webp"
+        },
+        "edu_university": {
+          "icon": "icons/hall.webp"
+        },
+        "edu_library": {
+          "icon": "icons/granary.webp"
+        },
+        "tour_landmark": {
+          "icon": "icons/elders-gate.webp"
+        },
+        "tour_stadium": {
+          "icon": "icons/hall.webp"
+        },
+        "art_gallery": {
+          "icon": "icons/granary.webp"
+        },
+        "art_theater": {
+          "icon": "icons/hall.webp"
+        },
+        "art_concert_hall": {
+          "icon": "icons/hall.webp"
         }
       },
       "toolbar": {
         "categories": {
           "Roads": {
-            "label": "Paths and Roads",
-            "icon": "icons/hall.svg"
+            "label": "Hill Paths",
+            "icon": "icons/hill-path.webp"
           },
           "Zones": {
-            "label": "Neighborhoods and Fields",
-            "icon": "icons/granary.svg"
+            "label": "Villages & Terraced Fields",
+            "icon": "icons/terrace-fields.webp"
+          },
+          "Parks": {
+            "label": "Olive Groves",
+            "icon": "icons/olive-grove.webp"
+          },
+          "Waterfront": {
+            "label": "Streams & Fords",
+            "icon": "icons/river-ford.webp",
+            "types": [
+              "waterfront_dock",
+              "waterfront_port",
+              "trans_harbor"
+            ]
           },
           "Services": {
             "label": "Hill Country Communities",
-            "icon": "icons/hall.svg"
+            "icon": "icons/hall.webp"
           }
         },
         "services": [
           {
             "id": "era",
             "label": "Hill Country Communities",
-            "icon": "icons/hall.svg",
+            "icon": "icons/hall.webp",
             "types": [
               "gov_city_hall",
               "tour_museum",
               "water_pump_station",
               "police_station"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Springs & Cisterns",
+            "icon": "icons/well.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower"
+            ]
+          },
+          {
+            "id": "watch",
+            "label": "Village Watch",
+            "icon": "icons/tower.webp",
+            "types": [
+              "police_hq",
+              "police_jail"
+            ]
+          },
+          {
+            "id": "elders",
+            "label": "Elders & Council",
+            "icon": "icons/elders-gate.webp",
+            "types": [
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "hearth",
+            "label": "Hearths, Healing & Learning",
+            "icon": "icons/clay-hearth.webp",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "fire_training",
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery",
+              "edu_elementary",
+              "edu_university",
+              "edu_library"
+            ]
+          },
+          {
+            "id": "gatherings",
+            "label": "Shrines, Gatherings & Crafts",
+            "icon": "icons/granary.webp",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "art_gallery",
+              "art_theater",
+              "art_concert_hall",
+              "art_sculpture_park"
             ]
           }
         ]

@@ -192,49 +192,228 @@
         "gov_city_hall": {
           "label": "Royal Court",
           "description": "Administrative center of the kingdom.",
-          "icon": "icons/palace.svg"
+          "icon": "icons/palace.webp"
         },
         "tour_museum": {
           "label": "Royal Storehouse",
           "description": "Storehouse for regional produce and tribute.",
-          "icon": "icons/granary.svg"
+          "icon": "icons/granary.webp"
         },
         "police_station": {
           "label": "City Gate Watch",
           "description": "Fortified city gate and watch post.",
-          "icon": "icons/gate.svg"
+          "icon": "icons/gate.webp"
         },
         "gov_courthouse": {
           "label": "Council Chamber",
           "description": "A place for petitions and royal judgments.",
-          "icon": "icons/hall.svg"
+          "icon": "icons/hall.webp"
+        },
+        "road_dirt": {
+          "icon": "icons/royal-road.webp"
+        },
+        "road_street": {
+          "icon": "icons/royal-road.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/royal-road.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/royal-road.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/town-houses.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/town-houses.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/town-houses.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/vineyard.webp"
+        },
+        "park": {
+          "icon": "icons/vineyard.webp"
+        },
+        "art_sculpture_park": {
+          "icon": "icons/vineyard.webp"
+        },
+        "waterfront_dock": {
+          "icon": "icons/river-quay.webp"
+        },
+        "waterfront_port": {
+          "icon": "icons/river-quay.webp"
+        },
+        "trans_harbor": {
+          "icon": "icons/river-quay.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/cistern.webp"
+        },
+        "water_tower": {
+          "icon": "icons/cistern.webp"
+        },
+        "water_pump_station": {
+          "icon": "icons/cistern.webp"
+        },
+        "police_hq": {
+          "icon": "icons/gate.webp"
+        },
+        "police_jail": {
+          "icon": "icons/gate.webp"
+        },
+        "gov_parliament": {
+          "icon": "icons/hall.webp"
+        },
+        "gov_monument": {
+          "icon": "icons/palace.webp"
+        },
+        "fire_station": {
+          "icon": "icons/brazier.webp"
+        },
+        "fire_hq": {
+          "icon": "icons/brazier.webp"
+        },
+        "fire_training": {
+          "icon": "icons/brazier.webp"
+        },
+        "health_clinic": {
+          "icon": "icons/granary.webp"
+        },
+        "health_hospital": {
+          "icon": "icons/granary.webp"
+        },
+        "health_cemetery": {
+          "icon": "icons/palace.webp"
+        },
+        "edu_elementary": {
+          "icon": "icons/hall.webp"
+        },
+        "edu_university": {
+          "icon": "icons/hall.webp"
+        },
+        "edu_library": {
+          "icon": "icons/granary.webp"
+        },
+        "tour_landmark": {
+          "icon": "icons/palace.webp"
+        },
+        "tour_stadium": {
+          "icon": "icons/town-houses.webp"
+        },
+        "art_gallery": {
+          "icon": "icons/granary.webp"
+        },
+        "art_theater": {
+          "icon": "icons/town-houses.webp"
+        },
+        "art_concert_hall": {
+          "icon": "icons/town-houses.webp"
         }
       },
       "toolbar": {
         "categories": {
           "Roads": {
-            "label": "Paths and Roads",
-            "icon": "icons/palace.svg"
+            "label": "Royal Roads",
+            "icon": "icons/royal-road.webp"
           },
           "Zones": {
-            "label": "Neighborhoods and Fields",
-            "icon": "icons/granary.svg"
+            "label": "Towns & Fields",
+            "icon": "icons/town-houses.webp"
+          },
+          "Parks": {
+            "label": "Vineyards & Gardens",
+            "icon": "icons/vineyard.webp"
+          },
+          "Waterfront": {
+            "label": "River Landings",
+            "icon": "icons/river-quay.webp",
+            "types": [
+              "waterfront_dock",
+              "waterfront_port",
+              "trans_harbor"
+            ]
           },
           "Services": {
             "label": "Northern Kingdom",
-            "icon": "icons/palace.svg"
+            "icon": "icons/palace.webp"
           }
         },
         "services": [
           {
             "id": "era",
             "label": "Northern Kingdom",
-            "icon": "icons/palace.svg",
+            "icon": "icons/palace.webp",
             "types": [
               "gov_city_hall",
               "tour_museum",
               "police_station",
               "gov_courthouse"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Cisterns & Waterworks",
+            "icon": "icons/cistern.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower",
+              "water_pump_station"
+            ]
+          },
+          {
+            "id": "watch",
+            "label": "Gate Watch",
+            "icon": "icons/gate.webp",
+            "types": [
+              "police_hq",
+              "police_jail"
+            ]
+          },
+          {
+            "id": "crown",
+            "label": "Royal Administration",
+            "icon": "icons/hall.webp",
+            "types": [
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire Braziers & Watch",
+            "icon": "icons/brazier.webp",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "fire_training"
+            ]
+          },
+          {
+            "id": "welfare",
+            "label": "Healing & Scribal Schools",
+            "icon": "icons/granary.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery",
+              "edu_elementary",
+              "edu_university",
+              "edu_library"
+            ]
+          },
+          {
+            "id": "gatherings",
+            "label": "High Places, Markets & Feasts",
+            "icon": "icons/town-houses.webp",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "art_gallery",
+              "art_theater",
+              "art_concert_hall",
+              "art_sculpture_park"
             ]
           }
         ]

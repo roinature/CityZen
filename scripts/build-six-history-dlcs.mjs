@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Build six history DLC cultures with era models, missions, events and scenarios. */
 import path from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { THREE, mat, addBox, addCyl, addCone, addGableRoof, addArch, addColonnade, exportGLB } from './lib/dlcModelKit.mjs';
 
 const ROOT = path.resolve('dlc');
@@ -310,11 +310,18 @@ for(const s of packs) {
   const dir=path.join(ROOT,s.id); await mkdir(path.join(dir,'models'),{recursive:true}); await mkdir(path.join(dir,'icons'),{recursive:true});
   for(const [type,label,form] of s.buildings) {
     await exportGLB(buildModel(form,s.scheme),path.join(dir,'models',`${form}.glb`));
-    await writeFile(path.join(dir,'icons',`${form}.svg`),svgIcon(form,s.scheme));
+    // Placeholder SVGs are only written while a pack has no painted .webp icon for that building.
+    try { await stat(path.join(dir,'icons',`${form}.webp`)); }
+    catch { await writeFile(path.join(dir,'icons',`${form}.svg`),svgIcon(form,s.scheme)); }
   }
   if(!s.modern && !s.buildings.some(([, , form])=>form==='well')) await exportGLB(buildModel('well',s.scheme),path.join(dir,'models','well.glb'));
   if(s.id==='islamic-golden-age') await exportGLB(buildRiverBarge(s.scheme),path.join(dir,'models','river-barge.glb')); 
-  await writeFile(path.join(dir,'pack.json'),JSON.stringify(makePack(s),null,2)+'\n');
+  // Packs that already ship painted .webp toolbar icons keep their hand-finished pack.json
+  // (toolbar layout and icon mappings); only their models are regenerated.
+  const packPath=path.join(dir,'pack.json');
+  const hasPaintedIcons=(await readdir(path.join(dir,'icons'))).some(f=>f.endsWith('.webp'));
+  if(hasPaintedIcons) console.log(`Keeping existing ${s.id}/pack.json (painted WebP icons)`);
+  else await writeFile(packPath,JSON.stringify(makePack(s),null,2)+'\n');
   await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${s.missions.length} missions, ${s.scenarios.length} scenarios, ${s.facts.length} sourced Chronicle facts and story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n`);
   console.log(`Built ${s.id}`);
 }
