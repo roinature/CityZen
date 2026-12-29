@@ -114,4 +114,32 @@ describe('Era DLC catalog promotion data', () => {
     assert.equal(greece.entry.cartFilename, 'cityzen-culture-ancient-greece.cart.png');
     assert.equal(resolved.some(i => i.entry.id === 'other-game-pack'), false);
   });
+  it('shows preview artwork for discovered historical DLCs and Ancient Greece', async () => {
+    const ids = [
+      'ancient-greece',
+      'before-the-kings',
+      'early-israel-1933-1950',
+      'hasmonean-crossroads',
+      'islamic-golden-age',
+      'kingdom-of-israel',
+      'second-temple-days',
+    ];
+    const mounted: CultureConfig[] = ids.map(id => ({ id: `dev-${id}:${id}`, name: id, startYear: 1000 }));
+    const registry = ids.map(id => ({
+      id: `cityzen-culture-${id}`,
+      title: id,
+      kind: 'dlc',
+      path: `carts/dlc/cityzen/cityzen-culture-${id}.cart.png`,
+    }));
+    for (const resolved of [resolveDlcCatalog(mounted), resolveDlcCatalog([], registry)]) {
+      for (const id of ids) {
+        const item = resolved.find(i => matchesCultureBaseId(i.entry.id, id));
+        assert.equal(item?.entry.previewImage, `dlc-previews/${id}.jpg`);
+        const info = await stat(new URL(`../public/dlc-previews/${id}.jpg`, import.meta.url));
+        assert.ok(info.size > 10_000);
+      }
+    }
+    const unknown = resolveDlcCatalog([{ id: 'dev-unknown:unknown', name: 'Unknown', startYear: 1000 }]);
+    assert.equal(unknown[unknown.length - 1].entry.previewImage, undefined);
+  });
 });
