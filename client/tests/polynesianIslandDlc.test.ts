@@ -200,7 +200,7 @@ describe('Polynesian Island (1350) DLC Pack', () => {
     assert.equal(vehicles.length, 10);
     assert.deepEqual(
       vehicles.map((v: { id: string }) => v.id).sort(),
-      ['bamboo-handcart', 'coconut-ox-cart', 'guardian-patrol-cart', 'healer-litter-cart', 'hired-handcart', 'refuse-basket-cart', 'thatch-log-handcart', 'tapa-trade-wagon', 'village-wagon', 'water-gourd-cart'],
+      ['bamboo-handcart', 'coconut-ox-cart', 'guardian-patrol-cart', 'healer-litter-cart', 'hired-handcart', 'refuse-basket-cart', 'tapa-trade-wagon', 'thatch-log-handcart', 'village-wagon', 'water-gourd-cart'],
     );
     for (const v of vehicles) {
       assert.equal(v.hasLights, false, `expected vehicle "${v.id}" to have hasLights: false`);

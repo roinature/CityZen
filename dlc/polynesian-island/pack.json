@@ -716,7 +716,8 @@
           "file": "models/bamboo-handcart.glb",
           "lengthMeters": 3.2,
           "speedFactor": 0.36,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "coconut-ox-cart",
@@ -725,7 +726,9 @@
           "file": "models/coconut-ox-cart.glb",
           "lengthMeters": 4.4,
           "speedFactor": 0.4,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "tapa-trade-wagon",
@@ -734,7 +737,9 @@
           "file": "models/tapa-trade-wagon.glb",
           "lengthMeters": 4.8,
           "speedFactor": 0.48,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "guardian-patrol-cart",
@@ -744,7 +749,9 @@
           "lengthMeters": 4.2,
           "speedFactor": 0.66,
           "serviceRole": "police",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "water-gourd-cart",
@@ -754,7 +761,9 @@
           "lengthMeters": 4.5,
           "speedFactor": 0.6,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "healer-litter-cart",
@@ -764,7 +773,9 @@
           "lengthMeters": 7.1,
           "speedFactor": 0.46,
           "serviceRole": "ambulance",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "refuse-basket-cart",
@@ -774,7 +785,8 @@
           "lengthMeters": 3.4,
           "speedFactor": 0.36,
           "serviceRole": "garbage",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "village-wagon",
@@ -784,7 +796,9 @@
           "lengthMeters": 7.1,
           "speedFactor": 0.46,
           "serviceRole": "bus",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "hired-handcart",
@@ -794,7 +808,8 @@
           "lengthMeters": 3.4,
           "speedFactor": 0.36,
           "serviceRole": "taxi",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "thatch-log-handcart",
@@ -804,7 +819,8 @@
           "speedFactor": 0.36,
           "file": "models/thatch-log-handcart.glb",
           "serviceRole": "construction",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         }
       ],
       "exclusiveBoats": true,

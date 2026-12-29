@@ -634,7 +634,8 @@
           "file": "models/amphora-handcart.glb",
           "lengthMeters": 3.4,
           "speedFactor": 0.36,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "olive-ox-cart",
@@ -643,7 +644,9 @@
           "file": "models/olive-ox-cart.glb",
           "lengthMeters": 4.6,
           "speedFactor": 0.4,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "greek-chariot",
@@ -652,7 +655,9 @@
           "file": "models/greek-chariot.glb",
           "lengthMeters": 4.4,
           "speedFactor": 0.62,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "hoplite-patrol-chariot",
@@ -662,7 +667,9 @@
           "lengthMeters": 4.4,
           "speedFactor": 0.66,
           "serviceRole": "police",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "water-amphora-wagon",
@@ -672,7 +679,9 @@
           "lengthMeters": 4.8,
           "speedFactor": 0.58,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "asclepius-healer-wagon",
@@ -682,7 +691,9 @@
           "lengthMeters": 5.6,
           "speedFactor": 0.42,
           "serviceRole": "ambulance",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "kopros-refuse-cart",
@@ -692,7 +703,8 @@
           "lengthMeters": 3.7,
           "speedFactor": 0.36,
           "serviceRole": "garbage",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "agora-handcart-omnibus",
@@ -702,7 +714,9 @@
           "lengthMeters": 5.6,
           "speedFactor": 0.4,
           "serviceRole": "bus",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "hire-chariot",
@@ -712,7 +726,9 @@
           "lengthMeters": 5.4,
           "speedFactor": 0.6,
           "serviceRole": "taxi",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "marble-ox-wagon",
@@ -722,7 +738,9 @@
           "speedFactor": 0.4,
           "file": "models/marble-ox-wagon.glb",
           "serviceRole": "construction",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

@@ -35,12 +35,13 @@ import {
   isRoad,
   isRoadDrivable,
 } from '@cityzen/shared';
-import { getTransitTrafficFactor, type BusLine } from '@cityzen/shared';
+import { getTransitTrafficFactor, draftProfile, type BusLine, type DraftProfile } from '@cityzen/shared';
 import {
   DX,
   DZ,
   RoadNetwork,
   TURN_SPEED,
+  BASE_SPEED,
   isXAxis,
   movementsConflict,
   positionAt,
@@ -75,6 +76,7 @@ import { alignTrailerToRoad, groundAt, pitchOf, placeOnGround } from './ground.j
 import { CarLights, LAMPS_OFF, type LampState } from './CarLights.js';
 import {
   createDLCVehicleMesh,
+  draftOfMesh,
   getActiveDLCVehicleSpecs,
   isExclusiveCultureVehicleMode,
 } from './DLCVehicleModels.js';
@@ -92,6 +94,35 @@ const CAR_COLORS = [
 const CARS_PER_ROAD = 0.15; // one car per ~7 road tiles
 /** People driving to or from work in another town for each car they add to the streets. */
 const COMMUTERS_PER_CAR = 20;
+/**
+ * Traffic speed of an animal-drawn vehicle on a path segment, cells/s. It cruises at its gait pace
+ * (a trot for horses, a walk for oxen), scaled down on slow roads, and takes turns slower still.
+ */
+export function draftTrafficSpeed(profile: DraftProfile, segmentSpeed: number, pathTop = segmentSpeed): number {
+  const cruise = profile.cruise / TRAFFIC_KMH_PER_CELL;
+  // Relative to the fastest stretch of its route: slower segments are turns, roundabouts, dirt roads or driveways.
+  const ratio = pathTop > 1e-6 ? Math.min(1, segmentSpeed / pathTop) : 1;
+  const slow = ratio < 0.7 ? (profile.drawnBy === 'ox' ? 0.75 : 0.8) : Math.max(0.6, ratio);
+  return Math.min(segmentSpeed, cruise * slow);
+}
+
+const pathTops = new WeakMap<Path, number>();
+/** Fastest segment speed of a path, cached until the path is rebuilt. */
+function pathTopSpeed(path: Path): number {
+  const cached = pathTops.get(path);
+  if (cached !== undefined && cached >= 0) {
+    // Paths are extended in place; recompute cheaply when the cached top is exceeded.
+    let top = cached;
+    for (const v of path.speed) if (v > top) top = v;
+    if (top !== cached) pathTops.set(path, top);
+    return top;
+  }
+  let top = 0;
+  for (const v of path.speed) if (v > top) top = v;
+  pathTops.set(path, top);
+  return top;
+}
+
 const CAR_Y = 0.03; // wheels sit just above the road surface (road at 0.02)
 
 // All distances in cells, speeds in cells per second.
@@ -108,6 +139,11 @@ const LANE_TOL = 0.2;
 const CROSS_TOL = 0.2;
 const ACCEL = 2.2;
 const BRAKE = 4;
+/** km/h per cell/s of traffic speed (1 cell is 10 m of driving). */
+const TRAFFIC_KMH_PER_CELL = 36;
+/** Extra stopping distance (cells) kept behind the vehicle in front, for animal-drawn vehicles and for anyone following one. */
+const DRAFT_FOLLOW_GAP = 0.22;
+const FOLLOW_DRAFT_GAP = 0.12;
 const BRAKE_MAX = 10;
 const APPROACH = 3;
 /** Seconds into a green that people still step out onto a signalled crossing. */
@@ -3803,18 +3839,29 @@ export class CarManager {
     const path = car.path;
     car.age += dt;
     car.ghost -= dt;
+    // Animal-drawn vehicles: gait-paced cruise, slower through turns, gentle pull-away and braking.
+    const draft = draftOfMesh(car.mesh);
+    const draftProfileNow = draft ? draftProfile(draft) : null;
+    const brakeEase = draftProfileNow ? BRAKE * 0.45 : BRAKE;
     let vmax = path.speed[car.seg];
-    // Era service vehicles (carts, chariots, litters) keep their era pace on every leg of a trip.
+    // Animal-drawn vehicles already move at their gait pace. Other era service vehicles (handcarts, litters)
+    // keep their era pace on every leg of a trip.
     const eraPace = car.service || car.constructionTrip ? (car.mesh.userData.serviceSpeedFactor as number | undefined) : undefined;
-    if (eraPace !== undefined && eraPace !== 1) vmax *= eraPace;
+    if (draftProfileNow) vmax = draftTrafficSpeed(draftProfileNow, vmax, pathTopSpeed(path));
+    else if (eraPace !== undefined && eraPace !== 1) vmax *= eraPace;
     for (let k = car.seg + 1; k < path.ss.length - 1 && path.ss[k] < car.s + 2; k++) {
-      vmax = Math.min(vmax, Math.sqrt(path.speed[k] ** 2 + 2 * BRAKE * Math.max(0, path.ss[k] - car.s)));
+      const ahead = draftProfileNow ? draftTrafficSpeed(draftProfileNow, path.speed[k], pathTopSpeed(path)) : path.speed[k];
+      vmax = Math.min(vmax, Math.sqrt(ahead ** 2 + 2 * brakeEase * Math.max(0, path.ss[k] - car.s)));
     }
-    if (!car.exiting) vmax = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, path.length - car.s)) + 0.15);
-    const leaderFree = car.ignoreLeader || car.ghost > 0 ? Infinity : car.leaderGap - MIN_GAP;
+    if (!car.exiting) vmax = Math.min(vmax, Math.sqrt(2 * brakeEase * Math.max(0, path.length - car.s)) + 0.15);
+    const leaderDraft = car.leader?.mesh ? draftOfMesh(car.leader.mesh) : null;
+    const gap = MIN_GAP + (draftProfileNow ? DRAFT_FOLLOW_GAP : 0) + (leaderDraft ? FOLLOW_DRAFT_GAP : 0);
+    const leaderFree = car.ignoreLeader || car.ghost > 0 ? Infinity : car.leaderGap - gap;
     const free = Math.min(leaderFree, car.controlGap - 0.03);
-    const target = Math.min(vmax, Math.sqrt(2 * BRAKE * Math.max(0, free)));
-    car.v = target > car.v ? Math.min(target, car.v + ACCEL * dt) : Math.max(target, car.v - BRAKE_MAX * dt);
+    const target = Math.min(vmax, Math.sqrt(2 * brakeEase * Math.max(0, free)));
+    const accel = draftProfileNow ? Math.min(ACCEL, draftProfileNow.accel / TRAFFIC_KMH_PER_CELL * 1.3) : ACCEL;
+    const brakeMax = draftProfileNow ? BRAKE_MAX * 0.4 : BRAKE_MAX;
+    car.v = target > car.v ? Math.min(target, car.v + accel * dt) : Math.max(target, car.v - brakeMax * dt);
     let ds = car.v * dt;
     if (ds > free) ds = Math.max(0, free);
     const previousS = car.s, previousYaw = car.yaw;
