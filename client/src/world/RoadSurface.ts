@@ -126,6 +126,7 @@ class RoadSurfaceBuilder {
   private o: RoadSurfaceOptions;
 
   constructor(roads: RoadMap, gridSize: number, o: RoadSurfaceOptions) {
+    this.detail.enableWear();
     this.roads = roads;
     this.gridSize = gridSize;
     this.o = o;
@@ -444,13 +445,21 @@ class RoadSurfaceBuilder {
 
   // ── Surface detail ────────────────────────────────────────
 
-  /** Darker wheel paths worn into each lane by traffic. */
+  /** Soft wheel paths worn into each lane by traffic; the shader fades them at a distance. */
   private wear(axis: Axis, a0: number, a1: number, lanes: readonly number[], asphalt: number): void {
-    const track = shade(asphalt, 0.92);
+    const old = !hasRoadMarkings(this.o.eraRules);
+    const strength = old ? 0.09 : 0.14;
     for (const lane of lanes) {
       for (const wheel of [-0.075, 0.075]) {
         const c = lane + wheel;
-        this.detail.polygon([axis.point(a0, c - 0.022), axis.point(a1, c - 0.022), axis.point(a1, c + 0.022), axis.point(a0, c + 0.022)], WEAR_Y, track);
+        const left = axis.point(a0, c - 0.022), right = axis.point(a0, c + 0.022);
+        const dx = right[0] - left[0], dz = right[1] - left[1], len = Math.hypot(dx, dz) || 1;
+        const across: Point = [dx / len, dz / len];
+        const a = axis.point(a0, c), b = axis.point(a1, c);
+        this.detail.wear([left, axis.point(a1, c - 0.022), b, a], WEAR_Y, asphalt,
+          [0, 0, strength, strength], across);
+        this.detail.wear([a, b, axis.point(a1, c + 0.022), right], WEAR_Y, asphalt,
+          [strength, strength, 0, 0], across);
       }
     }
   }
@@ -795,14 +804,14 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
  * - At street level (StreetTextures) asphalt and paving also take the detail of
  *   photographed asphalt and concrete: cracks, patches, stains and their bumps.
  */
-export function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
+export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.85,
     metalness: 0.04,
     side: THREE.DoubleSide,
   });
-  material.customProgramCacheKey = () => 'cityzen-road-pbr-v2';
+  material.customProgramCacheKey = () => withWear ? 'cityzen-road-pbr-v2-wear' : 'cityzen-road-pbr-v2';
   const finishes = streetFinishes();
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { streetDetail },
@@ -907,7 +916,19 @@ export function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
           float mottle = (roadNoise(rp * 6.5) - 0.5) * 0.14 + (roadNoise(rp * 22.0) - 0.5) * 0.09;
           diffuseColor.rgb *= 1.0 + mottle * isLawn;
           roadSurfaceRough = mix(roadSurfaceRough, 0.95, isLawn);
-        }`)
+        }
+        ${withWear ? `
+          {
+            // How much ground one pixel covers across the wheel track.
+            vec2 wearAcross = vRoadWear.yz;
+            float wearFootprint = abs(dot(dFdx(rp), wearAcross)) + abs(dot(dFdy(rp), wearAcross));
+            float wearPixels = ${(CELL_SIZE * 0.044).toFixed(6)} / max(wearFootprint, 0.000001);
+            float wearFade = smoothstep(3.0, 10.0, wearPixels);
+            // Uneven wear breaks up continuous lines without changing the road beneath.
+            float wearVariation = 0.55 + 0.45 * roadNoise(rp / ${CELL_SIZE.toFixed(6)} * 5.0);
+            diffuseColor.rgb *= 1.0 - vRoadWear.x * wearFade * wearVariation;
+          }
+          ` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = roadSurfaceRough;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -915,6 +936,15 @@ export function createRoadSurfaceMaterial(): THREE.MeshStandardMaterial {
           if (roadAsphaltShare > 0.0) normal = normalize(mix(normal, finishNormal(normal, roadAsphaltPlace, roadAsphaltFinish.normal), roadAsphaltShare));
           if (roadConcreteShare > 0.0) normal = normalize(mix(normal, finishNormal(normal, roadConcretePlace, roadConcreteFinish.normal), roadConcreteShare));
         }`);
+    if (withWear) {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+          attribute vec3 roadWear;
+          varying vec3 vRoadWear;`);
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          vRoadWear = roadWear;`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vRoadWear;`);
+    }
   };
   return material;
 }
@@ -926,6 +956,7 @@ export function createRoadSurface(
 }
 
 const SURFACE_ATTRIBUTES = ['position', 'normal', 'color'] as const;
+const DETAIL_ATTRIBUTES = [...SURFACE_ATTRIBUTES, 'roadWear'] as const;
 /** The values of each of SURFACE_ATTRIBUTES, for one part of the surface as it lies on the ground. */
 type SurfacePiece = readonly Float32Array[];
 /** One part of the town's surface as laid, and its fine detail (see RoadSurfaceBuilder.detail). */
@@ -972,7 +1003,7 @@ export class RoadSurface {
       }
       const drawn = draw();
       const [surface, detail] = drawn instanceof MeshBuilder ? [drawn, null] : drawn;
-      this.pieces.set(key, { surface: layOnGround(surface, ground), detail: detail ? layOnGround(detail, ground) : NOTHING });
+      this.pieces.set(key, { surface: layOnGround(surface, ground), detail: detail ? layOnGround(detail, ground, true) : NO_DETAIL });
     };
 
     // The decks depend on the water as well as the roads.
@@ -1003,21 +1034,40 @@ export class RoadSurface {
     const mesh = new THREE.Mesh(joinPieces([...this.pieces.values()].map(piece => piece.surface)), material);
     mesh.name = 'road-surface';
     mesh.receiveShadow = true;
+    // Wheel wear is a colour on the road, not a raised object. Keep its depth out
+    // of the buffer so screen-space ambient occlusion does not draw dark lines
+    // along every track. Draw it after the opaque road and the other details,
+    // still testing depth so anything above it hides it.
+    const wearMaterial = createRoadSurfaceMaterial(true);
+    wearMaterial.depthWrite = false;
     this.chunks = chunkDetail([...this.pieces.values()].map(piece => piece.detail)).map(geometry => {
-      const chunk = new THREE.Mesh(geometry, material);
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox!.clone();
+      const [details, wearGeometry] = splitWear(geometry);
+      geometry.dispose();
+      const chunk = new THREE.Mesh(details, material);
       chunk.name = 'road-details';
       chunk.receiveShadow = true;
       chunk.visible = false;
       mesh.add(chunk);
-      geometry.computeBoundingBox();
-      return { mesh: chunk, box: geometry.boundingBox!, level: 2 };
+      if (wearGeometry.getAttribute('position').count > 0) {
+        const wear = new THREE.Mesh(wearGeometry, wearMaterial);
+        wear.name = 'road-wear';
+        wear.receiveShadow = true;
+        wear.renderOrder = 0.5;
+        chunk.add(wear);
+      }
+      return { mesh: chunk, box, level: 2 };
     });
     return mesh;
   }
 
   /** The surface's fine detail, in patches that are children of the mesh `build` returned. */
   detailMeshes(): THREE.Mesh[] {
-    return this.chunks.map(chunk => chunk.mesh);
+    return this.chunks.flatMap(chunk => [
+      chunk.mesh,
+      ...chunk.mesh.children.filter(child => child.name === 'road-wear') as THREE.Mesh[],
+    ]);
   }
 
   /**
@@ -1043,9 +1093,9 @@ export class RoadSurface {
 }
 
 /** Pieces of surface as one geometry. */
-function joinPieces(pieces: readonly SurfacePiece[]): THREE.BufferGeometry {
+function joinPieces(pieces: readonly SurfacePiece[], attributes: readonly string[] = SURFACE_ATTRIBUTES): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
-  SURFACE_ATTRIBUTES.forEach((name, i) => {
+  attributes.forEach((name, i) => {
     let length = 0;
     for (const piece of pieces) length += piece[i].length;
     const values = new Float32Array(length);
@@ -1070,23 +1120,63 @@ function chunkDetail(pieces: readonly SurfacePiece[]): THREE.BufferGeometry[] {
       const z = (positions[t + 2] + positions[t + 5] + positions[t + 8]) / 3 / CELL_SIZE;
       const key = Math.floor(x / DETAIL_CHUNK) * 4096 + Math.floor(z / DETAIL_CHUNK);
       let chunk = chunks.get(key);
-      if (!chunk) chunks.set(key, chunk = SURFACE_ATTRIBUTES.map(() => []));
-      SURFACE_ATTRIBUTES.forEach((_, i) => {
+      if (!chunk) chunks.set(key, chunk = DETAIL_ATTRIBUTES.map(() => []));
+      DETAIL_ATTRIBUTES.forEach((_, i) => {
         for (let k = 0; k < 9; k++) chunk[i].push(piece[i][t + k]);
       });
     }
   }
-  return [...chunks.values()].map(chunk => joinPieces([chunk.map(values => Float32Array.from(values))]));
+  return [...chunks.values()].map(chunk => joinPieces([chunk.map(values => Float32Array.from(values))], DETAIL_ATTRIBUTES));
 }
 
 const footprintKey = (b: PlacedBuilding) => `${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}`;
 
 const NOTHING: SurfacePiece = SURFACE_ATTRIBUTES.map(() => new Float32Array(0));
 
-function layOnGround(mesh: MeshBuilder, ground: HeightField | null): SurfacePiece {
+const NO_DETAIL: SurfacePiece = DETAIL_ATTRIBUTES.map(() => new Float32Array(0));
+
+function layOnGround(mesh: MeshBuilder, ground: HeightField | null, detailed = false): SurfacePiece {
   const flat = mesh.build();
-  if (!flat.getAttribute('position').count) return NOTHING;
+  const attributes: readonly string[] = detailed ? DETAIL_ATTRIBUTES : SURFACE_ATTRIBUTES;
+  if (!flat.getAttribute('position').count) return detailed ? NO_DETAIL : NOTHING;
   flat.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
   const laid = drapeGeometry(flat, ground);
-  return SURFACE_ATTRIBUTES.map(name => laid.getAttribute(name).array as Float32Array);
+  return attributes.map(name => {
+    const attribute = laid.getAttribute(name);
+    if (attribute) return attribute.array as Float32Array;
+    return new Float32Array(laid.getAttribute('position').count * 3);
+  });
+}
+
+/** Separate wheel wear from the other fine details of one patch. */
+function splitWear(geometry: THREE.BufferGeometry): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const wear = geometry.getAttribute('roadWear');
+  const count = geometry.getAttribute('position').count;
+  let wearCount = 0;
+  const isWear = new Uint8Array(count / 3);
+  for (let t = 0; t < count; t += 3) {
+    if (wear && (wear.getY(t) !== 0 || wear.getZ(t) !== 0)) {
+      isWear[t / 3] = 1;
+      wearCount += 3;
+    }
+  }
+  const build = (surface: boolean): THREE.BufferGeometry => {
+    const size = surface ? wearCount : count - wearCount;
+    const out = new THREE.BufferGeometry();
+    for (const name of surface ? DETAIL_ATTRIBUTES : SURFACE_ATTRIBUTES) {
+      const source = geometry.getAttribute(name).array as Float32Array;
+      const values = new Float32Array(size * 3);
+      let at = 0;
+      for (let t = 0; t < count; t += 3) {
+        if ((isWear[t / 3] === 1) !== surface) continue;
+        values.set(source.subarray(t * 3, t * 3 + 9), at);
+        at += 9;
+      }
+      out.setAttribute(name, new THREE.BufferAttribute(values, 3));
+    }
+    out.computeBoundingBox();
+    out.computeBoundingSphere();
+    return out;
+  };
+  return [build(false), build(true)];
 }
