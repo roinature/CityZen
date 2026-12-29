@@ -586,7 +586,8 @@
           "file": "models/amphora-handcart.glb",
           "lengthMeters": 3.4,
           "speedFactor": 0.36,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "olive-ox-cart",
@@ -595,7 +596,9 @@
           "file": "models/olive-ox-cart.glb",
           "lengthMeters": 4.6,
           "speedFactor": 0.4,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "greek-chariot",
@@ -604,7 +607,9 @@
           "file": "models/greek-chariot.glb",
           "lengthMeters": 4.4,
           "speedFactor": 0.62,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "hoplite-patrol-chariot",
@@ -614,7 +619,9 @@
           "lengthMeters": 4.4,
           "speedFactor": 0.66,
           "serviceRole": "police",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "water-amphora-wagon",
@@ -624,7 +631,9 @@
           "lengthMeters": 4.8,
           "speedFactor": 0.58,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

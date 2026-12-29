@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+/** Model units per metre: DLC vehicle geometry stays in metres inside its scaled root. */
+const UNITS_PER_METRE_SAFE = 1;
 
 /**
  * Moving parts of a DLC vehicle, read from the names of its GLB nodes:
@@ -24,7 +26,27 @@ const FULL_STRIDE_SPEED = 0.8;
 /** How quickly the steps grow and shrink, per second. */
 const STRIDE_EASE = 7;
 
-export interface VehiclePart { geometry: THREE.BufferGeometry; material: THREE.Material; joint?: string; walk?: number[] }
+export interface VehiclePart { geometry: THREE.BufferGeometry; material: THREE.Material; joint?: string; walk?: number[]; /** Part of a static draft horse or ox (node `draft-horse` / `draft-ox`), bobbed with its gait. */
+  draft?: boolean }
+
+/** Nodes holding a draft animal added in front of a wagon. */
+const DRAFT_NODE = /^draft-(horse|ox|animal)/;
+
+/** Whether a mesh belongs to a draft animal group. */
+export function draftAnimalOf(mesh: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = mesh; node; node = node.parent) if (DRAFT_NODE.test(node.name)) return true;
+  return false;
+}
+
+/**
+ * Strides per second of a draft animal covering `speed` metres per second: about 1 at a walk,
+ * 1.6 at a trot, 2.2 at a canter and up to 2.8 at a gallop.
+ */
+export function draftStrideRate(speed: number): number {
+  const kmh = Math.abs(speed) * 3.6;
+  if (kmh < 0.3) return 0;
+  return Math.min(2.8, 0.45 + kmh * 0.075);
+}
 export interface VehicleJoints {
   /** Origin of each joint in the model's normalized space. */
   origins: Map<string, THREE.Vector3>;
@@ -73,15 +95,38 @@ export function prepareVehicleJoints(parts: readonly VehiclePart[], origins: Map
  * a turn, the cart swings in behind it and the wheels roll. `scale` is the size of the model in the world.
  */
 export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[], joints: VehicleJoints | undefined, scale: number): void {
+  // Static draft animals ride a pivot at their hoof line so they can bob and nod with their gait.
+  let draftPivot: THREE.Group | null = null;
+  if (parts.some(part => part.draft)) {
+    draftPivot = new THREE.Group();
+    draftPivot.name = 'draft-gait';
+    root.add(draftPivot);
+  }
   const add = (parent: THREE.Object3D, part: VehiclePart) => {
     const mesh = new THREE.Mesh(part.geometry, part.material);
     mesh.receiveShadow = true;
-    parent.add(mesh);
+    (part.draft && draftPivot ? draftPivot : parent).add(mesh);
     if (part.walk) walkers.push({ weights: mesh.morphTargetInfluences!, frames: part.walk });
   };
   const walkers: Array<{ weights: number[]; frames: number[] }> = [];
+  let gaitPhase = 0, gaitAmount = 0;
+  /** Bobs and nods the draft animals in time with their strides; still when the vehicle is stopped. */
+  const gait = (distance: number, dt: number) => {
+    if (!draftPivot || dt <= 0) return;
+    const metres = Math.abs(distance) / scale / UNITS_PER_METRE_SAFE;
+    const speed = metres / dt;
+    const target = Math.min(1, speed / 1.2);
+    gaitAmount += (target - gaitAmount) * (1 - Math.exp(-6 * dt));
+    if (gaitAmount < 0.003 && !target) gaitAmount = 0;
+    gaitPhase = (gaitPhase + draftStrideRate(speed) * dt) % 1;
+    const a = gaitPhase * Math.PI * 2;
+    // Model units are metres.
+    draftPivot.position.y = Math.abs(Math.sin(a)) * 0.07 * gaitAmount;
+    draftPivot.rotation.z = Math.sin(a) * 0.035 * gaitAmount;
+  };
   if (!joints) {
     for (const part of parts) add(root, part);
+    if (draftPivot) root.userData.updateVehicleMotion = (distance: number, _steer: number, dt = 1 / 60) => gait(distance, dt);
     return;
   }
   const hinge = joints.origins.get('joint-horse');
@@ -115,7 +160,11 @@ export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[]
     if (!target && !stepping) return;
     stepping += (target - stepping) * (1 - Math.exp(-STRIDE_EASE * dt));
     if (stepping < 0.002 && !target) stepping = 0;
-    phase = (phase + Math.sign(distance) * Math.min(travelled / joints.stride, MAX_CADENCE * dt) + 1) % 1;
+    const strideSpeed = dt > 0 ? travelled / dt / UNITS_PER_METRE_SAFE : 0;
+    const cadence = walkers.length ? Math.min(MAX_CADENCE, travelled / Math.max(joints.stride, 1e-6) / Math.max(dt, 1e-6)) : 0;
+    // Walking horses keep their stride length; faster gaits step quicker, up to a gallop.
+    const rate = Math.max(cadence, Math.min(2.8, draftStrideRate(strideSpeed)));
+    phase = (phase + Math.sign(distance) * rate * dt + 1) % 1;
     for (const { weights, frames } of walkers) {
       const at = phase * frames.length, frame = Math.floor(at) % frames.length, blend = at - Math.floor(at);
       weights.fill(0);
@@ -126,6 +175,7 @@ export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[]
   // Signed travel drives everything: a waiting cart keeps its bend and its wheels still, and its horse comes to a stand.
   root.userData.updateVehicleMotion = (distance: number, steer: number, dt = 1 / 60) => {
     walk(distance, dt);
+    gait(distance, dt);
     if (!distance) return;
     for (const axle of axles) axle.rotation.z = (axle.rotation.z - distance / (axle.position.y * scale)) % (2 * Math.PI);
     if (!horse) return;

@@ -720,7 +720,9 @@
           "file": "models/norse-ox-cart.glb",
           "lengthMeters": 4.4,
           "speedFactor": 0.4,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "timber-sledge",
@@ -729,7 +731,9 @@
           "file": "models/timber-sledge.glb",
           "lengthMeters": 3.8,
           "speedFactor": 0.38,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "merchant-wagon",
@@ -738,7 +742,9 @@
           "file": "models/merchant-wagon.glb",
           "lengthMeters": 4.8,
           "speedFactor": 0.48,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "huskarl-patrol-cart",
@@ -748,7 +754,9 @@
           "lengthMeters": 4.2,
           "speedFactor": 0.66,
           "serviceRole": "police",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "water-cask-wagon",
@@ -758,7 +766,9 @@
           "lengthMeters": 4.5,
           "speedFactor": 0.6,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

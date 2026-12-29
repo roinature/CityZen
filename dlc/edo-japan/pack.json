@@ -733,7 +733,8 @@
           "file": "models/kago-palanquin.glb",
           "lengthMeters": 4.2,
           "speedFactor": 0.45,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "daihachiguruma",
@@ -742,7 +743,8 @@
           "file": "models/daihachiguruma.glb",
           "lengthMeters": 3.4,
           "speedFactor": 0.42,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "gissha-oxcart",
@@ -751,7 +753,9 @@
           "file": "models/gissha-oxcart.glb",
           "lengthMeters": 5.2,
           "speedFactor": 0.48,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "coach"
         },
         {
           "id": "jinrikisha",
@@ -760,7 +764,8 @@
           "file": "models/jinrikisha.glb",
           "lengthMeters": 2.9,
           "speedFactor": 0.58,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         }
       ],
       "boats": [

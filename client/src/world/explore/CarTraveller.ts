@@ -16,7 +16,9 @@ import { BicycleTricks, type BicycleTrickStep } from './BicycleTricks.js';
 import { MotorcycleHandling, type MotorcycleHandlingStep } from './MotorcycleHandling.js';
 import type { StreetBike, StreetBikes } from '../BikeRacks.js';
 import type { BuiltinCarModelId, CarModelId } from './PlayerWallet.js';
-import { createDLCVehicleMesh, getDLCVehicleSpecById, loadDLCVehicleModel } from '../DLCVehicleModels.js';
+import { createDLCVehicleMesh, draftOfMesh, getDLCVehicleSpecById, loadDLCVehicleModel } from '../DLCVehicleModels.js';
+import { DraftDynamics, isDraftDynamics } from './DraftDynamics.js';
+import { draftSpecOf, gaitLabel, type DraftSpec } from '@cityzen/shared';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
 import { autoCloseVehicleDoors, closedVehicleBounds, hasVehicleDoors, poseVehicleDoor, setVehicleDoor, vehicleDoorHandle, vehicleDoorsInUse, vehicleDoorIsOpen, type DoorSide } from '../VehicleDoors.js';
@@ -95,6 +97,14 @@ const REBOARD_DELAY = 0.25;
 /** Least share of its heading a car on the ground must point along a track to drive onto it. */
 const BOARD_ALIGN = 0.5;
 /** The cars a player can own: how each is fetched and built. */
+/** The draft profile of a DLC vehicle id (culture-scoped, e.g. "wild-west:concord-stagecoach"), if it is animal-drawn. */
+function draftOfId(id: string | undefined): DraftSpec | null {
+  if (!id) return null;
+  const spec = getDLCVehicleSpecById(id);
+  if (spec?.draft) return spec.draft;
+  return draftSpecOf({ id, name: spec?.name, drawnBy: spec?.drawnBy, draftBuild: spec?.draftBuild });
+}
+
 const PLAYER_CARS: Record<BuiltinCarModelId, { load(): Promise<void>; create(paint: number): THREE.Group | null }> = {
   civic: { load: loadCivic, create: paint => createCivic(paint, createContactShadow) },
   fiesta: { load: loadFiesta, create: paint => createFiesta(paint, createContactShadow) },
@@ -310,7 +320,10 @@ export class CarTraveller implements Traveller {
   z = 0;
   yaw = 0;
   v = 0;
-  private dynamics = new CarDynamics();
+  private dynamics: CarDynamics = new CarDynamics();
+  /** Distance rolled by an animal-drawn vehicle, for its sway and bounce. */
+  private draftBob = 0;
+  private draftBounce = 0;
   /** A pedal was held last frame (for the engine note). */
   private throttle = false;
   private pitch = 0;
@@ -462,7 +475,8 @@ export class CarTraveller implements Traveller {
     this.object.add(this.body, this.driverRoot);
     if (!loadDefault) return;
     const dynamicsModel: BuiltinCarModelId = own.model in PLAYER_CARS ? (own.model as BuiltinCarModelId) : 'civic';
-    this.dynamics = new CarDynamics(dynamicsModel);
+    const ownDraft = own.model in PLAYER_CARS ? null : draftOfId(own.model);
+    this.dynamics = ownDraft ? new DraftDynamics(ownDraft) : new CarDynamics(dynamicsModel);
     void preloadPlayerCar(own.model).then(() => {
       if (this.disposed || this.target) return;
       const model = createPlayerCarMesh(own.model, own.paint);
@@ -539,7 +553,8 @@ export class CarTraveller implements Traveller {
     this.target = target;
     this.owner = world.traffic;
     const model = target.mesh.userData.vehicleModel as DriveModel | undefined;
-    this.dynamics = new CarDynamics(model ?? 'default');
+    const boardedDraft = draftOfMesh(target.mesh) ?? draftOfId(target.mesh.userData.dlcVehicleId as string | undefined);
+    this.dynamics = boardedDraft ? new DraftDynamics(boardedDraft) : new CarDynamics(model ?? 'default');
     ({ x: this.x, z: this.z, yaw: this.yaw, v: this.v } = target);
     this.dynamics.synchronize(this.v);
     const mesh = target.mesh;
@@ -731,6 +746,15 @@ export class CarTraveller implements Traveller {
   engineState(): EngineState | null {
     // A bicycle is pedalled: there is no engine to hear.
     if (isPedalled(this.body.children[0])) return null;
+    // Horses and oxen have no engine: hoof beats and wheel creaks instead.
+    if (isDraftDynamics(this.dynamics)) {
+      return {
+        kind: 'hooves',
+        kmh: Math.abs(this.v) * DRIVING_METRES_PER_CELL * 3.6,
+        ox: this.dynamics.draft.drawnBy === 'ox',
+        rough: false,
+      };
+    }
     const rawModel = this.body.children[0]?.userData?.vehicleModel as string | undefined;
     return {
       kind: 'car',
@@ -848,6 +872,7 @@ export class CarTraveller implements Traveller {
       // In the air the wheels have no grip: the car keeps its speed and heading.
       if (!this.airborne) {
         const onRoad = world.surfaceAt(this.x, this.z) === 'road';
+        if (isDraftDynamics(this.dynamics)) this.dynamics.setSlope(this.climb);
         this.v = this.dynamics.step(h, this.v, stepInput, onRoad, world.roadSpeedAt(this.x, this.z), boost);
         if (stoppieBrake > 0 && this.v > 0) {
           this.v = Math.max(0, this.v - stoppieBrake * h);
@@ -906,6 +931,18 @@ export class CarTraveller implements Traveller {
     }
     if (motoStep) {
       this.roll = motoStep.roll;
+    } else if (isDraftDynamics(this.dynamics)) {
+      // Wooden wheels and unsprung axles: a mild sway and bounce that grows with pace and on rough ground.
+      const d = this.dynamics;
+      const pace = Math.min(1, Math.abs(this.v) * 36 / Math.max(1, d.draft.canter));
+      const rough = world.surfaceAt(this.x, this.z) === 'road' && world.roadSpeedAt(this.x, this.z) > 0.6 ? 1 : 1.7;
+      this.draftBob += dt * Math.abs(this.v) * CELL_SIZE;
+      const hz = d.draft.drawnBy === 'ox' ? 1.6 : 2.2 + 1.2 * pace;
+      const phase = this.draftBob * hz * 2.2;
+      const amp = (this.airborne ? 0 : 1) * (0.006 + 0.016 * pace) * rough;
+      this.pitch += (Math.sin(phase) * amp - this.pitch) * Math.min(1, dt * 14);
+      this.roll += (Math.sin(phase * 0.5 + 1.3) * amp * 1.3 + THREE.MathUtils.clamp(yawRate * this.v * 0.02, -0.05, 0.05) - this.roll) * Math.min(1, dt * 10);
+      this.draftBounce = Math.abs(Math.sin(phase)) * amp * 0.5;
     } else {
       const bank = this.motorcycle
         ? -THREE.MathUtils.clamp(Math.atan(yawRate * this.v * DRIVING_METRES_PER_CELL / 9.81), -.55, .55)
@@ -1695,7 +1732,7 @@ export class CarTraveller implements Traveller {
     const activePivot = this.lastBikeTrick ?? this.lastMotoStep;
     const px = !ride && activePivot ? activePivot.pivotOffsetX : 0;
     const py = !ride && activePivot ? activePivot.pivotOffsetY : 0;
-    this.body.position.set(px, this.squat + py, 0);
+    this.body.position.set(px, this.squat + py + (isDraftDynamics(this.dynamics) ? this.draftBounce : 0), 0);
     this.driverRoot.position.copy(this.body.position);
   }
 
@@ -1948,6 +1985,13 @@ export class CarTraveller implements Traveller {
       if (trick) return trick;
       if (pct < 99) return `gear ${this.dynamics.gear} · boost ${pct}%`;
       return `gear ${this.dynamics.gear}`;
+    }
+    if (isDraftDynamics(this.dynamics)) {
+      const d = this.dynamics;
+      const animal = d.draft.drawnBy === 'ox' ? 'oxen' : 'horses';
+      const gait = gaitLabel(d.gait);
+      if (d.draft.gallop > d.draft.canter + 0.5) return `${animal} · ${gait} · stamina ${Math.round(d.stamina * 100)}%`;
+      return `${animal} · ${gait}`;
     }
     const gear = this.v < -0.01 ? 'R' : `${this.dynamics.gear} · ${this.dynamics.rpm} rpm`;
     const fuel = `fuel ${Math.round(vehicleFuel(this.body.children[0]) * 100)}%`;
