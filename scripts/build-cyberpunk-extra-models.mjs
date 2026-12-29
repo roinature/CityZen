@@ -18,8 +18,19 @@ const M = {
   neonMagenta: mat(0xff28a8, { roughness: 0.2, emissive: 0xff1490, emissiveIntensity: 1.25 }),
   neonAmber: mat(0xffb020, { roughness: 0.2, emissive: 0xff9000, emissiveIntensity: 1.15 }),
   neonLime: mat(0x40ff70, { roughness: 0.2, emissive: 0x20e050, emissiveIntensity: 1.1 }),
+  // Lighter than the walls' shadow side, so a cloudy town seen from high up does not go black.
+  roof: mat(0x68748c, { roughness: 0.8, metalness: 0.1 }),
   asphalt: mat(0x484f5c, { roughness: 0.92 }),
 };
+
+const ROOF_PLATE = 0.2;
+
+/** A roof or deck slab: neon round the edge, with a dark plate over the rest so it does not glow from above. */
+function addNeonEdgedSlab(g, w, h, d, neon, x, y, z, plate = M.roof) {
+  const rim = Math.min(0.7, Math.min(w, d) * 0.085);
+  addBox(g, w, h, d, neon, x, y, z);
+  addBox(g, w - rim * 2, ROOF_PLATE, d - rim * 2, plate, x, y + h, z);
+}
 
 function buildCyberTower(name, w, d, h, opts = {}) {
   const g = new THREE.Group();
@@ -29,10 +40,10 @@ function buildCyberTower(name, w, d, h, opts = {}) {
   addBox(g, w, 0.4, d, M.asphalt, 0, 0, 0);
   // Brutalist podium
   addBox(g, w * 0.84, h * 0.45, d * 0.8, M.obsidian, 0, 0.4, 0);
-  addBox(g, w * 0.86, 0.24, d * 0.82, neon, 0, 0.4 + h * 0.45, 0);
+  addNeonEdgedSlab(g, w * 0.86, 0.24, d * 0.82, neon, 0, 0.4 + h * 0.45, 0);
   // Angled upper megablock
   addBox(g, w * 0.64, h * 0.55, d * 0.6, M.gunmetal, 0, 0.64 + h * 0.45, 0);
-  addBox(g, w * 0.66, 0.24, d * 0.62, accent, 0, 0.64 + h, 0);
+  addNeonEdgedSlab(g, w * 0.66, 0.24, d * 0.62, accent, 0, 0.64 + h, 0);
   if (opts.holoSign) {
     addBox(g, w * 0.48, 2.2, 0.25, accent, 0, h * 0.65, d * 0.42);
     addBox(g, w * 0.56, 0.28, 1.4, neon, 0, 3.0, d * 0.44);
@@ -48,8 +59,10 @@ function buildCyberTower(name, w, d, h, opts = {}) {
     }
   }
   if (opts.helipad) {
-    addCyl(g, w * 0.28, w * 0.3, 0.35, M.chrome, 0, 0.88 + h, 0, 16);
-    addCyl(g, w * 0.22, w * 0.22, 0.38, neon, 0, 0.88 + h, 0, 16);
+    const roof = 0.88 + h + ROOF_PLATE;
+    addCyl(g, w * 0.28, w * 0.3, 0.35, M.chrome, 0, roof, 0, 16);
+    addCyl(g, w * 0.22, w * 0.22, 0.45, neon, 0, roof, 0, 16);
+    addCyl(g, w * 0.195, w * 0.195, 0.6, M.asphalt, 0, roof, 0, 16);
   }
   if (opts.reactors) {
     for (const rx of [-w * 0.25, w * 0.25]) {
@@ -64,9 +77,9 @@ function buildCyberPier(name, w, d, cranes = false) {
   const g = new THREE.Group();
   g.name = name;
   addDockPier(g, w, d, M.obsidian, M.chrome, 1.4);
-  addBox(g, w * 0.9, 0.18, d * 0.9, M.neonCyan, 0, 1.42, 0);
+  addNeonEdgedSlab(g, w * 0.9, 0.18, d * 0.9, M.neonCyan, 0, 1.42, 0);
   addBox(g, w * 0.72, 4.2, d * 0.38, M.gunmetal, 0, 1.6, -d * 0.24);
-  addBox(g, w * 0.74, 0.24, d * 0.4, M.neonMagenta, 0, 5.8, -d * 0.24);
+  addNeonEdgedSlab(g, w * 0.74, 0.24, d * 0.4, M.neonMagenta, 0, 5.8, -d * 0.24);
   if (cranes) {
     for (const cx of [-w * 0.28, w * 0.28]) {
       addBox(g, 1.2, 6.8, 1.2, M.chrome, cx, 1.6, d * 0.22);
@@ -87,7 +100,7 @@ const MODELS = [
     addBox(g, 11, 0.35, 11, M.asphalt, 0, 0, 0);
     addBox(g, 7.6, 3.6, 3.8, M.obsidian, 0, 0.35, -2.6);
     addBox(g, 8.8, 0.45, 4.6, M.gunmetal, 0, 3.8, 1.6);
-    addBox(g, 9.0, 0.2, 4.8, M.neonCyan, 0, 4.25, 1.6);
+    addNeonEdgedSlab(g, 9.0, 0.2, 4.8, M.neonCyan, 0, 4.25, 1.6);
     for (const px of [-2.6, 2.6]) {
       addBox(g, 0.5, 3.45, 0.5, M.chrome, px, 0.35, 3.0);
       addBox(g, 0.7, 1.8, 0.5, M.neonMagenta, px, 0.35, 1.4);
