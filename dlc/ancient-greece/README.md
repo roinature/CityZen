@@ -5,7 +5,7 @@ A self-contained CityZen culture pack for the Classical Greek city-state.
 - **Identity:** `ancient-greece` ("Classical Age", 450 BCE, currency `Δ` drachma), 12 polis town names (Athens, Sparta, Corinth, Delphi, Olympia, Rhodes, Syracuse, Miletus, Thebes, Epidaurus, Knossos, Delos) and 20 Classical street-name roots (Acropolis, Agora, Athena, …) with Odos / Way / Avenue / Lane / Terrace / Walk suffixes.
 - **Look:** sun-bleached Pentelic marble, whitewashed lime plaster, Aegean-blue trim and painted friezes, terracotta roof tiles, bronze and gold accents, olive-green foliage. Citizens wear chiton and himation colors: white, Aegean blue, saffron ochre, terracotta, and royal purple.
 - **Pre-industrial Classical rules:** no power or sewage requirement, no road markings, traffic signals, rail, air traffic, or billboards; docks and harbors stay open for triremes and merchant galleys; modern highways, rail, airports, and power plants are disabled. Streets are lit by the bronze tripod oil-flame lamp (`greek-tripod-lamp.glb`), and waterworks use the marble nine-spout fountain house (`marble-fountain-house.glb`).
-- **Custom Polis & Agora toolbar** with 10 Classical Greek SVG icons in `icons/`.
+- **Custom Polis & Agora toolbar** with 35 colour WebP icons in `icons/`: a distinct icon for each of the 31 enabled building buttons, three editing-tool icons, and matching category and service-group artwork. Icons are 160 × 160 pixels.
 
 ## 24 Custom Low-Poly 3D Models
 
@@ -25,6 +25,10 @@ The pack bundles Classical Age history for the city history engine (Chronicle pa
 - **2 scenarios:** *The Age of Pericles: Founding a Polis* (story, all 6 missions) and *Apoikia: A Colony Across the Sea* (challenge, first 3 missions).
 
 Every objective uses only building types and zones enabled in `ancient-greece`.
+
+## Icon parity
+
+Run `npm run dlc:icon-report` to refresh the visual audit after changing icons or toolbar mappings. Icon coverage is complete; eight slots still use base-game models, tracked separately by the report.
 
 ## Build & Pack
 

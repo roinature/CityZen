@@ -49,7 +49,7 @@ async function loadCulture() {
 }
 
 describe('Ancient Greece (450 BCE) DLC Pack', () => {
-  it('passes validateCultureConfig with zero errors and all referenced GLBs and SVGs on disk', async () => {
+  it('passes validateCultureConfig with zero errors and all referenced GLBs and icons on disk', async () => {
     const raw = await loadCulture();
     assert.equal(Array.isArray(raw.cultures), true);
     assert.equal(raw.cultures.length, 1);
@@ -72,9 +72,9 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
     assert.deepEqual(errors, [], `unexpected validation errors: ${errors.join('; ')}`);
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
-    const svgs = files.filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
+    const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     assert.equal(glbs.length, 24, 'expected 24 Ancient Greece GLB models');
-    assert.equal(svgs.length, 10, 'expected 10 custom Ancient Greece SVG icons');
+    assert.equal(icons.length, 35, 'expected 35 custom Ancient Greece colour icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 
     for (const f of glbs) {
@@ -93,18 +93,29 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
     for (const m of expectedModels) assert.ok(glbs.includes(m), `missing model ${m}`);
   });
 
-  it('ships 10 crisp geometric SVG icons with viewBox 0 0 24 24 and currentColor strokes', async () => {
-    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.svg'));
-    assert.equal(files.length, 10);
+  it('ships distinct colour building and tool icons with no generic service-group fallback', async () => {
+    const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/'));
+    assert.equal(files.length, 35);
     for (const f of files) {
-      const svg = (await readFile(path.join(PACK_DIR, f), 'utf8')).trim();
-      assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), `${f} invalid SVG markup`);
-      assert.match(svg, /viewBox="0 0 24 24"/, `${f} viewBox`);
-      assert.match(svg, /stroke="currentColor"/, `${f} stroke`);
-      assert.match(svg, /stroke-width="1.8"/, `${f} stroke width`);
+      const bytes = await readFile(path.join(PACK_DIR, f));
+      assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', f);
+      assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', f);
     }
-    const raw = await loadCulture();
-    assert.equal(raw.cultures[0].toolbar.categories.Services.label, 'Polis & Agora');
+    const culture = (await loadCulture()).cultures[0];
+    const { getCultureToolIcon, serviceCategories } = await import('../src/ui/cultureToolbar.ts');
+    const buildingIcons = Object.values(culture.buildingOverrides as Record<string, { icon: string }>).map(entry => entry.icon);
+    assert.equal(buildingIcons.length, 31);
+    assert.equal(new Set(buildingIcons).size, 31, 'each building button has distinct artwork');
+    for (const icon of [
+      ...buildingIcons,
+      ...(['pointer', 'bulldoze', 'terrain'] as const).map(tool => getCultureToolIcon(tool, culture)),
+      ...serviceCategories(culture).map(group => group.icon),
+      ...Object.values(culture.toolbar.categories as Record<string, { icon: string }>).map(entry => entry.icon),
+    ]) {
+      assert.match(icon, /^icons\/[^/]+\.webp$/);
+      assert.ok(files.includes(icon), icon);
+    }
+    assert.equal(culture.toolbar.categories.Services.label, 'Polis & Agora');
   });
 
   it('enforces pre-industrial Classical Age rules, tripod lamp street furniture, and keeps the harbor open', async () => {
@@ -239,12 +250,15 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
     );
   });
 
-  it('packs cleanly into cityzen-culture-ancient-greece.cart.png with pack.json, GLBs, and SVGs', async () => {
+  it('packs cleanly with matching toolbar mappings, GLBs, and every colour icon', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-ancient-greece.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);
     assert.ok(packBytes, 'pack.json missing inside packed Ancient Greece cart');
     const packed = JSON.parse(new TextDecoder().decode(packBytes));
     assert.equal(packed.cultures[0].id, 'ancient-greece');
+    const source = (await loadCulture()).cultures[0];
+    assert.deepEqual(packed.cultures[0].toolbar, source.toolbar);
+    assert.deepEqual(packed.cultures[0].buildingOverrides, source.buildingOverrides);
 
     for (const rel of [
       'models/bouleuterion-hall.glb',
@@ -259,13 +273,13 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
       'models/greek-trireme.glb',
       'models/aegean-merchant-galley.glb',
       'models/greek-tripod-lamp.glb',
-      'icons/parthenon-pediment.svg',
-      'icons/trireme.svg',
-      'icons/olive-laurel.svg',
-      'icons/hoplite-shield.svg',
+      ...(await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.webp')),
     ]) {
       const asset = await readCartFile(cartBytes, rel, 2 << 20);
       assert.ok(asset && asset.byteLength > 100, `packed cart missing ${rel}`);
+      if (rel.startsWith('icons/')) {
+        assert.deepEqual(Buffer.from(asset), await readFile(path.join(PACK_DIR, rel)), rel);
+      }
     }
   });
 });

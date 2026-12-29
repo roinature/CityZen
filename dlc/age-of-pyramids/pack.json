@@ -221,7 +221,7 @@
         "edu_library": {
           "label": "House of Life (Per-Ankh)",
           "description": "Sacred papyrus scroll archive and seat of Egyptian learning.",
-          "icon": "icons/scribe-papyrus.webp"
+          "icon": "icons/house-of-life.webp"
         },
         "gov_city_hall": {
           "label": "Royal Palace of Memphis",
@@ -231,12 +231,12 @@
         "gov_courthouse": {
           "label": "Hall of Ma'at",
           "description": "Columned hall of cosmic order and royal magistrates.",
-          "icon": "icons/pharaoh-palace.webp"
+          "icon": "icons/hall-of-maat.webp"
         },
         "gov_parliament": {
           "label": "Hall of the Vizier",
           "description": "Grand royal council chamber and treasury.",
-          "icon": "icons/pharaoh-palace.webp"
+          "icon": "icons/vizier-hall.webp"
         },
         "gov_monument": {
           "label": "Great Sphinx & Obelisks",
@@ -266,7 +266,7 @@
         "health_cemetery": {
           "label": "Royal Necropolis",
           "description": "Sacred desert valley of mastabas and pyramid tombs.",
-          "icon": "icons/step-pyramid.webp"
+          "icon": "icons/royal-necropolis.webp"
         },
         "art_theater": {
           "label": "Sun Temple of Ra",
@@ -276,32 +276,32 @@
         "waterfront_dock": {
           "label": "Nile Pier",
           "description": "Sandstone river quay with linen canopy.",
-          "icon": "icons/nile-barque.webp"
+          "icon": "icons/nile-pier.webp"
         },
         "police_hq": {
           "label": "Medjay Citadel",
           "description": "Fortified Medjay garrison and twin pylons.",
-          "icon": "icons/medjay-garrison.webp"
+          "icon": "icons/medjay-citadel.webp"
         },
         "police_jail": {
           "label": "Holding Vault",
           "description": "Mudbrick detention compound.",
-          "icon": "icons/medjay-garrison.webp"
+          "icon": "icons/holding-vault.webp"
         },
         "fire_hq": {
           "label": "Grand Bucket Brigade",
           "description": "Central fire lookout and twin cisterns.",
-          "icon": "icons/water-bearer.webp"
+          "icon": "icons/grand-bucket-brigade.webp"
         },
         "health_clinic": {
           "label": "House of Herbs",
           "description": "Limestone apothecary and herbal clinic.",
-          "icon": "icons/healing-ankh.webp"
+          "icon": "icons/house-of-herbs.webp"
         },
         "art_sculpture_park": {
           "label": "Avenue of Sphinxes",
           "description": "Processional walkway of sphinxes and obelisks.",
-          "icon": "icons/great-sphinx.webp"
+          "icon": "icons/avenue-of-sphinxes.webp"
         },
         "road_roundabout": {
           "icon": "icons/stone-roundabout.webp"
@@ -809,7 +809,12 @@
               "art_sculpture_park"
             ]
           }
-        ]
+        ],
+        "tools": {
+          "pointer": "icons/egyptian-pointer.webp",
+          "bulldoze": "icons/egyptian-bulldoze.webp",
+          "terrain": "icons/egyptian-terrain.webp"
+        }
       },
       "farmAnimals": {
         "cattle": [
