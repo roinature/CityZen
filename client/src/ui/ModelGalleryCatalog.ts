@@ -35,6 +35,8 @@ export interface GalleryModel {
   url?: string;
   /** DLC cart ID that owns this entry, when mounted via pngcart. */
   dlcId?: string;
+  /** That cart's readable name, for the gallery's DLC filter. */
+  dlcTitle?: string;
   /** The credits file, when it is not ATTRIBUTION.txt beside the model. */
   credit?: string;
   create?: () => GalleryObject | Promise<GalleryObject>;

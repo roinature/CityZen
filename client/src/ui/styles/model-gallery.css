@@ -55,6 +55,7 @@
   .gallery-browser { grid-row: 2; padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; border-right: 0; border-top: 1px solid #ffffff14; }
   .gallery-search-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .gallery-browser input, .gallery-browser select { margin: 0; padding: 8px; min-width: 0; }
+  .gallery-browser [data-filter="dlc"] { grid-column: 1 / -1; }
   .gallery-count { grid-column: 1 / -1; margin: 0; }
   .gallery-list { grid-column: 1 / -1; display: flex; overflow-x: auto; padding: 3px 2px; gap: 8px; }
   .gallery-model-card { flex: 0 0 175px; margin: 0; padding: 9px; }

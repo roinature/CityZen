@@ -15,6 +15,7 @@
     "dlc:egypt-models": "node scripts/build-egypt-models.mjs",
     "dlc:egypt-carts": "node scripts/build-egypt-carts.mjs",
     "dlc:ww2-models": "node scripts/build-ww2-models.mjs",
+    "dlc:ww2-terrace": "node scripts/build-ww2-terrace.mjs",
     "dlc:edo-models": "node scripts/build-edo-models.mjs",
     "dlc:pack": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs",
     "dlc:pack-egypt": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs dlc/age-of-pyramids",

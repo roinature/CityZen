@@ -1,0 +1,168 @@
+# 1940s Brick Terrace Row, for the WW2 Times pack. Build: npm run dlc:ww2-terrace
+# Three houses in a row, facing -y (+z in the game). z=0 is the ground; the slab is 19.6 square, the pots end at 11.2.
+# A material name is a surface of scripts/build-ww2-terrace.mjs, which joins the parts of a surface into one mesh.
+HOUSES = [-6, 0, 6]
+G = 0.3          # top of the slab
+FRONT = -1.6     # wall faces
+REAR = 6.6
+EAVES = 6.5
+RIDGE = 9.3
+MID = 2.5        # the ridge, front to back
+DX = -1.4        # the door, and the window over it, from the middle of a house
+BX = 1.0         # the bay, and the window over it
+
+RED = "#94503f"
+DARK = "#74402f"
+STONE = "#c9bfa9"
+CREAM = "#e6dfcb"
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+# An outline in (y, z), from x0 to x1.
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+# An outline in (x, z), from y0 to y1.
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+
+# ---- ground ----
+slab = B(-9.8, 9.8, -9.8, 9.8, 0, G) | mat("paving", color="#8b8a84")
+turf = B(-9, 9, -9.25, -1.75, G - 0.05, G + 0.10) | mat("garden", color="#566f41")
+paths = [B(h + DX - 0.5, h + DX + 0.5, -9.55, -1.7, G - 0.05, G + 0.14) for h in HOUSES] | mat("paving", color="#a39c8d")
+yard = B(-9, 9, 6.5, 9.4, G - 0.05, G + 0.06) | mat("paving", color="#7d7369")
+
+# ---- walls: a brick body with recessed openings ----
+_gable = YZ([(FRONT, G - 0.1), (REAR, G - 0.1), (REAR, EAVES), (MID, RIDGE - 0.1), (FRONT, EAVES)], -9, 9)
+_up = [B(h + x - 0.75, h + x + 0.75, FRONT - 1, FRONT + 0.16, 4.1, 5.75) for h in HOUSES for x in (DX, BX)]
+_door = [B(h + DX - 0.55, h + DX + 0.55, FRONT - 1, FRONT + 0.22, G + 0.2, 2.95) for h in HOUSES]
+_back = [B(h + x - 0.6, h + x + 0.6, REAR - 0.16, REAR + 1, 4.2, 5.7) for h in HOUSES for x in (-1.4, 1.2)]
+_backlow = [B(h - 1.9, h - 0.7, REAR - 0.16, REAR + 1, 1.4, 2.8) for h in HOUSES]
+walls = _gable - _up - _door - _back - _backlow | mat("brick", color=RED)
+# A darker plinth, a band between the storeys and a corbelled eaves course.
+plinth = B(-9.06, 9.06, FRONT - 0.06, REAR + 0.06, G - 0.05, G + 0.42)
+ | cut([B(h + DX - 0.55, h + DX + 0.55, FRONT - 1, FRONT + 0.3, G - 1, 3) for h in HOUSES]) | mat("brick", color=DARK)
+band = B(-9.05, 9.05, FRONT - 0.05, REAR + 0.05, 3.62, 3.80) | mat("trim", color=STONE)
+corbel = B(-9.0, 9.0, FRONT - 0.07, FRONT + 0.3, 6.16, 6.5) | add(B(-9.0, 9.0, REAR - 0.3, REAR + 0.07, 6.16, 6.5)) | mat("brick", color=DARK)
+
+# ---- roof: two slate slopes, clay ridge, raised party walls ----
+SL = (RIDGE - 6.42)/(MID + 1.95)
+EDGE = 6.42 + SL*0.09  # the slates' height where the copings end
+def slope(s) = YZ([(MID, RIDGE), (MID + s*4.45, 6.42), (MID + s*4.45, 6.30), (MID, RIDGE - 0.16)] if s < 0 else [(MID, RIDGE - 0.16), (MID + s*4.45, 6.30), (MID + s*4.45, 6.42), (MID, RIDGE)], -9.2, 9.2)
+roof = slope(-1) | add(slope(1)) | mat("slate", color="#596069")
+# The build leaves out the underside of the slates; these boards close the eaves.
+soffits = B(-9.12, 9.12, -1.93, FRONT + 0.05, 6.23, 6.31) | add(B(-9.12, 9.12, REAR - 0.05, 6.93, 6.23, 6.31)) | mat("trim", color=CREAM)
+ridge = YZ([(MID - 0.2, RIDGE - 0.15), (MID + 0.2, RIDGE - 0.15), (MID + 0.09, RIDGE + 0.09), (MID - 0.09, RIDGE + 0.09)], -9.22, 9.22) | mat("earthen", color="#8f523c")
+def firewall(x, w, up) = YZ([(FRONT - 0.2, EDGE + SL*0.06 + up), (FRONT - 0.2, 6.2), (MID, 9.0), (REAR + 0.2, 6.2), (REAR + 0.2, EDGE + SL*0.06 + up), (MID, RIDGE + up)], x - w, x + w)
+party = firewall(-3, 0.17, 0.26) | add(firewall(3, 0.17, 0.26)) | mat("brick", color=DARK)
+def cope(x, w, a, b) = YZ([(FRONT - 0.26, EDGE + a), (MID, RIDGE + a), (REAR + 0.26, EDGE + a), (REAR + 0.26, EDGE + b), (MID, RIDGE + b), (FRONT - 0.26, EDGE + b)], x - w, x + w)
+coping = cope(-3, 0.23, 0.24, 0.34) | add(cope(3, 0.23, 0.24, 0.34)) | mat("trim", color="#b5ac99")
+verge = cope(-9.17, 0.07, -0.2, 0.03) | add(cope(9.17, 0.07, -0.2, 0.03)) | mat("trim", color=CREAM)
+
+# ---- chimneys: one a house, with oversailing courses, lead flashing and two pots ----
+def stack(h) = B(h - 0.55, h + 0.55, MID - 0.5, MID + 0.5, 8.4, 10.36) | mat("brick", color=RED)
+def crown(h) = B(h - 0.62, h + 0.62, MID - 0.57, MID + 0.57, 10.12, 10.28) | add(B(h - 0.68, h + 0.68, MID - 0.63, MID + 0.63, 10.28, 10.52))
+stacks = [stack(h) for h in HOUSES] | mat("brick", color="#83493a")
+crowns = [crown(h) for h in HOUSES] | mat("brick", color=DARK)
+flaunching = [B(h - 0.56, h + 0.56, MID - 0.5, MID + 0.5, 10.5, 10.6) for h in HOUSES] | mat("trim", color="#a59d8c")
+flashing = [B(h - 0.61, h + 0.61, MID - 0.56, MID + 0.56, 8.62, 9.42) for h in HOUSES] | mat("metal", color="#6d747a")
+pots = [revolve([(0, 10.55), (0.19, 10.55), (0.14, 11.02), (0.19, 11.06), (0.19, 11.2), (0.11, 11.2), (0.11, 11.0), (0, 11.0)], segs=6) | move(h + s*0.27, MID, 0) for h in HOUSES for s in (-1, 1)] | mat("earthen", color="#a9603f")
+
+# ---- sash windows: glass, a frame with two lights, sill and lintel, and tape against the blast ----
+def rectangle(x, z, w, h) = [(x - w/2, z), (x + w/2, z), (x + w/2, z + h), (x - w/2, z + h)]
+def sash(x, z, w, h, y0, y1) = extrude2d(rectangle(x, z, w, h), z0=0, z1=y1 - y0, holes=[rectangle(x, z + 0.09, w - 0.18, h/2 - 0.12), rectangle(x, z + h/2 + 0.03, w - 0.18, h/2 - 0.12)]) | rot(90, 0, 0) | move(0, y1, 0)
+def strip(x, z, w, h, y, s) = box(sqrt(w*w + h*h), 0.012, 0.055) | rot(0, s*degrees(atan(h/w)), 0) | move(x, y, z + h/2)
+def cross(x, z, w, h, y) = strip(x, z, w, h, y, 1) | add(strip(x, z, w, h, y - 0.0005, -1))
+def taped(x, z, w, h, y) = join(cross(x, z + 0.09, w - 0.2, h/2 - 0.12, y), cross(x, z + h/2 + 0.03, w - 0.2, h/2 - 0.12, y))
+
+FW = [h + x for h in HOUSES for x in (DX, BX)]
+BW = [h + x for h in HOUSES for x in (-1.4, 1.2)]
+LW = [h - 1.3 for h in HOUSES]
+frames = [sash(x, 4.1, 1.5, 1.65, FRONT + 0.05, FRONT + 0.17) for x in FW] | mat("trim", color=CREAM)
+frames_rear = [sash(x, 4.2, 1.2, 1.5, REAR - 0.17, REAR - 0.05) for x in BW] | add([sash(x, 1.4, 1.2, 1.4, REAR - 0.17, REAR - 0.05) for x in LW]) | mat("trim", color=CREAM)
+panes = [B(x - 0.7, x + 0.7, FRONT + 0.12, FRONT + 0.2, 4.15, 5.7) for x in FW]
+ | add([B(x - 0.55, x + 0.55, REAR - 0.2, REAR - 0.12, 4.25, 5.65) for x in BW]) | add([B(x - 0.55, x + 0.55, REAR - 0.2, REAR - 0.12, 1.45, 2.75) for x in LW]) | mat("pane", color="#2f404d")
+tape = join([taped(x, 4.1, 1.5, 1.65, FRONT + 0.105) for x in FW]) | mat("tape_front", color="#d8cfb4")
+tape_rear = join([taped(x, 4.2, 1.2, 1.5, REAR - 0.105) for x in BW] + [taped(x, 1.4, 1.2, 1.4, REAR - 0.105) for x in LW]) | mat("tape_rear", color="#d8cfb4")
+def sill(x, z, w, y, s) = B(x - w/2 - 0.12, x + w/2 + 0.12, min(y + s*0.13, y - s*0.1), max(y + s*0.13, y - s*0.1), z - 0.13, z + 0.02)
+def lintel(x, z, w, y, s) = XZ([(x - w/2 - 0.1, z), (x + w/2 + 0.1, z), (x + w/2 + 0.2, z + 0.27), (x - w/2 - 0.2, z + 0.27)], min(y + s*0.05, y - s*0.1), max(y + s*0.05, y - s*0.1))
+sills = [sill(x, 4.1, 1.5, FRONT, -1) for x in FW] | add([sill(x, 4.2, 1.2, REAR, 1) for x in BW]) | add([sill(x, 1.4, 1.2, REAR, 1) for x in LW]) | mat("trim", color=STONE)
+lintels = [lintel(x, 5.73, 1.5, FRONT, -1) for x in FW] | add([lintel(x, 5.68, 1.2, REAR, 1) for x in BW]) | add([lintel(x, 2.78, 1.2, REAR, 1) for x in LW]) | mat("trim", color=STONE)
+
+# ---- bays: a canted ground-floor window under a hipped slate roof ----
+# The outline of a bay, grown by g on every side.
+def canted(x, g, y1=FRONT + 0.1) = [(x - 1.2 - g, y1), (x - 1.2 - g, FRONT), (x - 0.72 - g*0.5, FRONT - 0.62 - g), (x + 0.72 + g*0.5, FRONT - 0.62 - g), (x + 1.2 + g, FRONT), (x + 1.2 + g, y1)]
+BAYS = [h + BX for h in HOUSES]
+bays = [extrude2d(canted(x, 0), z0=G - 0.1, z1=1.2) for x in BAYS] | mat("brick", color=RED)
+bay_glass = [extrude2d(canted(x, -0.09), z0=1.15, z1=2.95) for x in BAYS] | mat("pane", color="#2f404d")
+def post(x, y, a, w=0.15) = box(w, 0.15, 1.7, at=(0, 0, 2.05)) | rot(0, 0, a) | move(x, y, 0)
+def mullions(x) = post(x - 0.69, FRONT - 0.56, -26) | add(post(x + 0.69, FRONT - 0.56, 26)) | add(post(x - 1.13, FRONT - 0.02, 0)) | add(post(x + 1.13, FRONT - 0.02, 0)) | add(B(x - 0.72, x + 0.72, FRONT - 0.6, FRONT - 0.45, 2.36, 2.44)) | add(B(x - 0.035, x + 0.035, FRONT - 0.59, FRONT - 0.45, 1.2, 2.9))
+bay_frames = [mullions(x) for x in BAYS] | mat("trim", color=CREAM)
+bay_sills = [extrude2d(canted(x, 0.08), z0=1.18, z1=1.31) for x in BAYS] | mat("trim", color=STONE)
+bay_heads = [extrude2d(canted(x, 0.07), z0=2.82, z1=3.04) for x in BAYS] | mat("trim", color=CREAM)
+bay_tape = join([cross(x + s*0.37, 1.33, 0.6, 1.02, FRONT - 0.538) for x in BAYS for s in (-1, 1)]) | mat("tape_front", color="#d8cfb4")
+def hip(x) = loft([[(px, py, 3.03) for (px, py) in canted(x, 0.16)], [(px, py, 3.62) for (px, py) in [(x - 0.95, FRONT + 0.1), (x - 0.95, FRONT - 0.02), (x - 0.6, FRONT - 0.06), (x + 0.6, FRONT - 0.06), (x + 0.95, FRONT - 0.02), (x + 0.95, FRONT + 0.1)]]])
+bay_roofs = [hip(x) for x in BAYS] | mat("slate", color="#4f565f")
+
+# ---- doors: panelled, each its own colour, with a fanlight, step and stone hood ----
+def leaf(x, y, z, s) = B(x - 0.47, x + 0.47, y - 0.05, y + 0.05, z, z + 2.0) | cut([B(x + a - 0.16, x + a + 0.16, y - 1 if s < 0 else y + 0.02, y - 0.02 if s < 0 else y + 1, z + b, z + b + c) for a in (-0.22, 0.22) for (b, c) in [(0.2, 0.62), (1.02, 0.78)]])
+doors_a = leaf(-7.4, FRONT + 0.14, G + 0.2, -1) | mat("paint", color="#2f4a37")
+doors_b = leaf(-1.4, FRONT + 0.14, G + 0.2, -1) | mat("paint", color="#6e2a26")
+doors_c = leaf(4.6, FRONT + 0.14, G + 0.2, -1) | mat("paint", color="#2c3d55")
+fanlights = [B(h + DX - 0.5, h + DX + 0.5, FRONT + 0.14, FRONT + 0.24, 2.5, 2.95) for h in HOUSES] | mat("pane", color="#2f404d")
+def casing(x) = extrude2d([(x - 0.56, 0.45), (x + 0.56, 0.45), (x + 0.56, 2.96), (x - 0.56, 2.96)], z0=0, z1=0.13, holes=[rectangle(x, 0.5, 0.94, 2.0), rectangle(x, 2.6, 0.94, 0.28)]) | rot(90, 0, 0) | move(0, FRONT + 0.18, 0)
+casings = [casing(h + DX) for h in HOUSES] | mat("trim", color=CREAM)
+knockers = [B(h + DX - 0.13, h + DX + 0.13, FRONT + 0.06, FRONT + 0.1, 1.38, 1.46) | add(B(h + DX + 0.33, h + DX + 0.41, FRONT + 0.03, FRONT + 0.1, 1.38, 1.47)) for h in HOUSES] | mat("metal", color="#b8954a")
+steps = [B(h + DX - 0.75, h + DX + 0.75, FRONT - 0.5, FRONT + 0.2, G - 0.05, G + 0.2) for h in HOUSES] | mat("trim", color="#b5ac99")
+def hood(x) = YZ([(FRONT + 0.05, 3.02), (FRONT - 0.72, 3.02), (FRONT - 0.72, 3.13), (FRONT + 0.05, 3.27)], x - 0.85, x + 0.85) | add([YZ([(FRONT + 0.05, 2.55), (FRONT - 0.12, 2.6), (FRONT - 0.55, 3.03), (FRONT + 0.05, 3.03)], x + s*0.68 - 0.06, x + s*0.68 + 0.06) for s in (-1, 1)])
+hoods = [hood(h + DX) for h in HOUSES] | mat("trim", color=STONE)
+
+# ---- rainwater goods ----
+def gutter(y) = YZ([(y - 0.09, 6.36), (y - 0.06, 6.22), (y + 0.06, 6.22), (y + 0.09, 6.36)], -9.15, 9.15)
+gutters = gutter(-2.0) | add(gutter(7.0)) | mat("metal", color="#3b4145")
+def downpipe(x, y, s) = tube([(x, y + s*0.38, 6.28), (x, y + s*0.1, 5.95), (x, y + s*0.1, G)], r=0.07, segs=5)
+downpipes = join([downpipe(x, FRONT, -1) for x in (-3, 3, 8.8)] + [downpipe(x, REAR, 1) for x in (-8.8, -3, 3)]) | mat("metal", color="#3b4145")
+
+# ---- the back: a scullery to each house, and a walled yard ----
+def scullery(h) = YZ([(REAR - 0.1, G), (8.3, G), (8.3, 2.35), (REAR - 0.1, 3.1)], h + 0.3, h + 2.6) | cut(B(h + 0.95, h + 1.95, 8.18, 9, G + 0.1, 2.15))
+sculleries = [scullery(h) for h in HOUSES] | mat("brick", color="#884939")
+def pent(h) = YZ([(REAR - 0.1, 3.12), (8.45, 2.33), (8.45, 2.44), (REAR - 0.1, 3.24)], h + 0.18, h + 2.72)
+pents = [pent(h) for h in HOUSES] | mat("slate", color="#4f565f")
+backdoors = [leaf(h + 1.45, 8.2, G + 0.1, 1) for h in HOUSES] | mat("paint", color="#5b4a38")
+def garden_wall(x) = B(x - 0.12, x + 0.12, REAR - 0.05, 9.4, G - 0.05, 1.75)
+yard_walls = [garden_wall(x) for x in (-8.88, -3, 3, 8.88)] | add([B(h - 2.95, h - 1.95, 9.2, 9.44, G - 0.05, 1.75) | add(B(h - 0.85, h + 2.95, 9.2, 9.44, G - 0.05, 1.75)) for h in HOUSES]) | mat("brick", color=DARK)
+yard_coping = [B(x - 0.18, x + 0.18, REAR - 0.02, 9.5, 1.73, 1.85) for x in (-8.88, -3, 3, 8.88)] | add([B(h - 3, h - 1.95, 9.14, 9.5, 1.73, 1.85) | add(B(h - 0.85, h + 3, 9.14, 9.5, 1.73, 1.85)) for h in HOUSES]) | mat("trim", color="#a59d8c")
+gates = [B(h - 1.95, h - 0.85, 9.28, 9.36, G + 0.1, 1.68) | cut([B(h - 1.95 + i*0.22 - 0.015, h - 1.95 + i*0.22 + 0.015, 9.34, 9.5, 0, 2) for i in (1, 2, 3, 4)]) for h in HOUSES] | mat("paint", color="#4b5b46")
+bins = [cyl(0.24, 0.62, segs=8, at=(h - 0.3, 7.05, 0), z0=G) | add(cone(0.27, 0.1, 0.12, segs=8, at=(h - 0.3, 7.05, 0), z0=G + 0.6)) for h in HOUSES] | mat("metal", color="#7b8286")
+
+# ---- front boundary: a low wall, its railings gone for scrap ----
+_plots = [(-9, -8.0), (-6.8, -2.0), (-0.8, 4.0), (5.2, 9)]
+front_wall = [B(a, b, -9.5, -9.26, G - 0.05, 0.85) for (a, b) in _plots] | mat("brick", color=RED)
+front_coping = [B(a, b, -9.56, -9.2, 0.83, 0.95) for (a, b) in _plots] | mat("trim", color=STONE)
+piers = [B(x - 0.2, x + 0.2, -9.58, -9.18, G - 0.05, 1.2) for x in (-8.0, -6.8, -2.0, -0.8, 4.0, 5.2)] | mat("brick", color=DARK)
+pier_caps = [cone(0.36, 0.08, 0.2, segs=4) | rot(0, 0, 45) | move(x, -9.38, 1.29) for x in (-8.0, -6.8, -2.0, -0.8, 4.0, 5.2)] | mat("trim", color=STONE)
+
+# ---- Anderson shelter: curved corrugated sheets under banked earth ----
+SX0 = -6.45
+SX1 = -3.25
+SY = -5.9
+RS = 1.42
+def arch(x, r) = [(x, SY + r*cos(radians(a)), G + 0.06 + r*sin(radians(a))*1.02) for a in range(0, 181, 18)]
+shelter = sheet([arch(SX0 + (SX1 - SX0)*i/18, RS + (0.04 if i % 2 else -0.04)) for i in range(19)], t=0.03) | mat("metal", color="#6c756b")
+def dome(r) = [(SY + r*cos(radians(a)), G + 0.02 + r*sin(radians(a))*1.02) for a in range(0, 181, 18)]
+shelter_ends = YZ(dome(RS - 0.05), SX1 - 0.2, SX1 - 0.1) | cut(B(SX1 - 0.13, SX1 + 1, SY - 0.42, SY + 0.42, 0, 1.45)) | add(YZ(dome(RS - 0.05), SX0 + 0.1, SX0 + 0.2)) | mat("metal", color="#59615a")
+shelter_door = B(SX1 - 0.16, SX1 - 0.07, SY - 0.4, SY + 0.4, G + 0.1, 1.42) | mat("paint", color="#5b4633")
+def bank(s) = YZ([(SY + s*2.15, G), (SY + s*1.0, G), (SY + s*1.0, 1.32), (SY + s*1.36, 1.15), (SY + s*1.8, 0.75)] if s < 0 else [(SY + s*1.0, 1.32), (SY + s*1.0, G), (SY + s*2.15, G), (SY + s*1.8, 0.75), (SY + s*1.36, 1.15)], SX0 + 0.12, SX1 - 0.3)
+banks = bank(-1) | add(bank(1)) | mat("garden", color="#526238")
+stovepipe = cyl(0.1, 1.3, segs=8, at=(-5.4, SY, 0), z0=1.6) | add(cone(0.2, 0.03, 0.16, segs=8, at=(-5.4, SY, 0), z0=2.86)) | mat("metal", color="#3b4145")
+
+# ---- sandbags, stacked in bond in front of the shelter ----
+# A filled sack: fat in the middle, drawn in at both ends.
+def bag(y, z, k) = revolve([(0, -0.31), (0.55, -0.31), (1, -0.17), (1, 0.17), (0.55, 0.31), (0, 0.31)], segs=6) | rot(90, 0, 0) | scale(0.31, 1, 0.16) | rot(0, 0, rand(k)*14 - 7) | move(-2.36 + rand(k + 50)*0.08, y, z)
+sandbags = join([bag(-7.1 + 0.6*i + (0.3 if j % 2 else 0), G + 0.2 + j*0.24, i + 7*j) for j in range(4) for i in range(5 - j % 2)]) | mat("earthen", color="#b8a47e")
+
+# ---- dig for victory: cabbages on one side of the path, beans on canes on the other ----
+beds = B(0.75, 3.75, -8.3, -3.6, G, G + 0.2) | add(B(5.4, 8.7, -8.3, -3.6, G, G + 0.2)) | mat("garden", color="#5a4533")
+furrows = [YZ([(-8.2 + 0.94*j, G + 0.19), (-7.6 + 0.94*j, G + 0.19), (-7.9 + 0.94*j, G + 0.36)], 0.85, 3.65) for j in range(5)] | mat("garden", color="#4c3a2b")
+def cabbage(x, y, k) = icosphere(0.27, 0) | rot(0, 0, 70*rand(k)) | scale(1, 1, 0.72) | move(x, y, G + 0.4)
+cabbages = [cabbage(1.15 + 0.73*i, -7.9 + 0.94*j, i + 9*j) for j in range(5) for i in range(4)] | mat("garden", color="#7c9a58")
+def canes(y) = join([tube([(5.7 + 1.35*i, y + s*0.4, G + 0.15), (5.7 + 1.35*i, y - s*0.08, 2.35)], r=0.03, segs=3) for i in range(3) for s in (-1, 1)] + [tube([(5.55, y, 2.22), (8.55, y, 2.22)], r=0.03, segs=3)])
+beanpoles = join(canes(-7.2), canes(-4.8)) | mat("paint", color="#9c8258")
+def vine(x, y, k) = icosphere(1, 0) | scale(0.34, 0.24, 0.72 + 0.2*rand(k)) | rot(0, 0, 50*rand(k + 3)) | move(x, y, 1.18 + 0.12*rand(k + 5))
+beans = join([vine(5.75 + 0.55*i, y, i + int(y*3)) for i in range(6) for y in (-7.2, -4.8)]) | mat("garden", color="#4f7038")

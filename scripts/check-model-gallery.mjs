@@ -69,7 +69,7 @@ try {
   await gallery.getByRole('searchbox').fill('no-such-model-xyz');
   assert.equal(await gallery.locator('[data-model-id]').count(), 0);
   await gallery.getByRole('searchbox').fill('');
-  await gallery.getByRole('combobox').selectOption('Boats');
+  await gallery.getByRole('combobox', { name: 'Filter model category' }).selectOption('Boats');
   assert.equal(await gallery.locator('[data-model-id]').count(), 5);
   await canvas.focus();
   await page.keyboard.press('ArrowRight');
@@ -91,7 +91,7 @@ try {
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => window.__galleryQA.gallery.scene.children.filter(child => child === window.__galleryQA.gallery.model).length), 1);
   await page.setViewportSize({ width: 390, height: 844 });
-  await gallery.getByRole('combobox').selectOption('Aircraft');
+  await gallery.getByRole('combobox', { name: 'Filter model category' }).selectOption('Aircraft');
   await page.waitForFunction(() => !!window.__galleryQA.gallery.model);
   await page.screenshot({ path: `${output}/mobile.png` });
   assert.ok(await canvas.isVisible());

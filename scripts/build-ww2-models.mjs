@@ -148,34 +148,7 @@ function addWheel(g, radius, width, x, z) {
 // RESIDENTIAL MODELS (3)
 // ---------------------------------------------------------------------------
 
-/** 1. 1940s Brick Terrace Row (Residential 3x3). */
-function buildBrickTerrace() {
-  const g = new THREE.Group();
-  g.name = 'ww2-brick-terrace';
-  addBox(g, 19.6, 0.3, 19.6, MAT.concrete, 0, 0, 0);
-  // Two-story row of 3 brick terraced houses
-  addBox(g, 18.0, 6.2, 8.2, MAT.brick, 0, 0.3, -2.5);
-  addGableRoof(g, 18.4, 2.8, 8.8, MAT.slate, 0, 6.5, -2.5);
-  // Chimney stacks
-  for (const cx of [-6.0, 0, 6.0]) {
-    addBox(g, 1.1, 2.6, 1.0, MAT.brickDark, cx, 8.1, -2.5);
-    addCyl(g, 0.14, 0.18, 0.5, MAT.brick, cx - 0.25, 10.7, -2.5, 6);
-    addCyl(g, 0.14, 0.18, 0.5, MAT.brick, cx + 0.25, 10.7, -2.5, 6);
-  }
-  // Doors & blackout-taped windows
-  for (const dx of [-6.0, 0, 6.0]) {
-    addBox(g, 1.2, 2.3, 0.25, MAT.timber, dx - 1.4, 0.3, 1.65);
-    addBox(g, 1.8, 1.6, 0.2, MAT.glass, dx + 1.0, 1.3, 1.65);
-    addBox(g, 1.8, 1.6, 0.2, MAT.glass, dx - 1.2, 4.1, 1.65);
-    addBox(g, 1.8, 1.6, 0.2, MAT.glass, dx + 1.2, 4.1, 1.65);
-  }
-  // Backyard turf, vegetable patch & Anderson air-raid shelter
-  addBox(g, 18.0, 0.12, 7.6, MAT.turf, 0, 0.3, 5.6);
-  addNissenHut(g, 4.2, 1.45, MAT.corrugated, -4.5, 0.4, 6.0, 0);
-  addBox(g, 6.0, 0.28, 3.6, MAT.soil, 4.2, 0.4, 6.2);
-  addSandbagWall(g, 2.8, 0.85, -1.6, 0.4, 6.0, Math.PI / 2);
-  return g;
-}
+// 1. 1940s Brick Terrace Row is modelled with Bob: see build-ww2-terrace.mjs.
 
 /** 2. Wartime Brick Tenement Block (Residential 3x3). */
 function buildWartimeTenement() {
@@ -918,7 +891,6 @@ async function exportGlb(group, filename) {
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   // Residential (3)
-  await exportGlb(buildBrickTerrace(), 'brick-terrace.glb');
   await exportGlb(buildWartimeTenement(), 'wartime-tenement.glb');
   await exportGlb(buildNissenQuarters(), 'nissen-quarters.glb');
   // Civic, Military & Landmarks (14)

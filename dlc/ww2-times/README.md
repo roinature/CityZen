@@ -18,6 +18,13 @@ A Year & Culture DLC cart for CityZen set in **1939**.
 
 ```bash
 npm run dlc:ww2-models   # Regenerate WW2 .glb assets
+npm run dlc:ww2-terrace  # Rebuild brick-terrace.glb from its .pipe file (needs Bob)
 npm run dlc:pack-ww2     # Pack dlc/ww2-times/cityzen-culture-ww2-times.cart.png
 npm run dev              # Auto-mounts dlc/ww2-times in the New City Era / DLC picker
 ```
+
+## Model credits
+
+- `brick-terrace.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
+  `brick-terrace.pipe` beside it. `scripts/build-ww2-terrace.mjs` joins its parts and draws its brick and slate
+  pictures; nothing in it is third-party.

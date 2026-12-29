@@ -31,6 +31,7 @@ export class ModelGallery {
   private readonly list: HTMLDivElement;
   private readonly search: HTMLInputElement;
   private readonly category: HTMLSelectElement;
+  private readonly dlc: HTMLSelectElement;
 
   constructor(parent: HTMLElement, private readonly onClose: () => void, private readonly streetNames?: () => [string, string]) {
     this.overlay.className = 'model-gallery';
@@ -47,7 +48,8 @@ export class ModelGallery {
         <aside class="gallery-browser" aria-label="Model collection">
           <label class="gallery-search-label" for="gallery-search">Find a model</label>
           <input id="gallery-search" type="search" placeholder="Search the collection…" autocomplete="off">
-          <select aria-label="Filter model category"><option value="All">All categories</option>${[...new Set(this.models.map(model => model.category))].map(category => `<option>${category}</option>`).join('')}</select>
+          <select data-filter="category" aria-label="Filter model category"><option value="All">All categories</option>${[...new Set(this.models.map(model => model.category))].map(category => `<option>${category}</option>`).join('')}</select>
+          <select data-filter="dlc" aria-label="Filter by DLC" hidden></select>
           <div class="gallery-count" aria-live="polite"></div>
           <div class="gallery-list"></div>
         </aside>
@@ -77,9 +79,12 @@ export class ModelGallery {
     this.status = this.overlay.querySelector('.gallery-status')!;
     this.list = this.overlay.querySelector('.gallery-list')!;
     this.search = this.overlay.querySelector('input')!;
-    this.category = this.overlay.querySelector('select')!;
+    this.category = this.overlay.querySelector('[data-filter="category"]')!;
+    this.dlc = this.overlay.querySelector('[data-filter="dlc"]')!;
+    this.refreshDlcs();
     this.search.addEventListener('input', () => this.filter());
     this.category.addEventListener('change', () => this.filter());
+    this.dlc.addEventListener('change', () => this.filter());
     this.overlay.addEventListener('click', event => {
       const action = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
       if (action === 'close') this.hide();
@@ -126,6 +131,7 @@ export class ModelGallery {
       else this.models.push(entry);
     }
     this.refreshCategories();
+    this.refreshDlcs();
     this.filter();
   }
 
@@ -137,6 +143,7 @@ export class ModelGallery {
     }
     if (this.models.length === before) return;
     this.refreshCategories();
+    this.refreshDlcs();
     this.filter();
   }
 
@@ -148,6 +155,22 @@ export class ModelGallery {
       ...cats.map(c => new Option(c, c)),
     );
     this.category.value = cats.includes(current as GalleryModel['category']) ? current : 'All';
+  }
+
+  /** Lists the mounted DLCs. The filter stays hidden while there are none. */
+  private refreshDlcs(): void {
+    const current = this.dlc.value;
+    const titles = new Map<string, string>();
+    for (const { dlcId, dlcTitle } of this.models) if (dlcId) titles.set(dlcId, dlcTitle || dlcId);
+    const options = [...titles].sort((a, b) => a[1].localeCompare(b[1]));
+    this.dlc.replaceChildren(
+      new Option('Base game & all DLCs', 'all'),
+      new Option('Base game only', 'base'),
+      ...options.map(([id, title]) => new Option(title, `dlc:${id}`)),
+    );
+    const kept = titles.size > 0 && [...this.dlc.options].some(option => option.value === current);
+    this.dlc.value = kept ? current : 'all';
+    this.dlc.hidden = !titles.size;
   }
 
   show(): void {
@@ -264,6 +287,7 @@ export class ModelGallery {
   private filter(): void {
     const query = this.search.value.trim().toLowerCase();
     this.filtered = this.models.filter(model => (this.category.value === 'All' || this.category.value === model.category)
+      && (this.dlc.value === 'all' || this.dlc.value === (model.dlcId ? `dlc:${model.dlcId}` : 'base'))
       && `${model.name} ${model.category} ${model.description}`.toLowerCase().includes(query));
     this.renderList();
     if (this.filtered.length && !this.filtered.includes(this.selected)) void this.select(this.filtered[0]);
@@ -274,7 +298,7 @@ export class ModelGallery {
     this.overlay.querySelector('.gallery-count')!.textContent = `${this.filtered.length} of ${this.models.length} models`;
     if (!this.filtered.length) {
       const empty = document.createElement('p'); empty.className = 'gallery-empty';
-      empty.textContent = 'No models found. Try another name or category.'; this.list.append(empty);
+      empty.textContent = 'No models found. Try another name or filter.'; this.list.append(empty);
     }
     for (const [index, model] of this.filtered.entries()) {
       const button = document.createElement('button');
@@ -356,7 +380,7 @@ export class ModelGallery {
       link.textContent = 'Model credits & license'; link.target = '_blank'; link.rel = 'noopener'; credit.append(link);
     } else if (entry.dlcId) {
       const tag = document.createElement('span');
-      tag.textContent = `Loaded from DLC: ${entry.dlcId}`;
+      tag.textContent = `Loaded from DLC: ${entry.dlcTitle || entry.dlcId}`;
       credit.append(tag);
     }
     this.status.textContent = 'Preparing the stage…';

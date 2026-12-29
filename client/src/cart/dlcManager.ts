@@ -566,7 +566,7 @@ export class DLCManager {
     }
 
     if (galleryModels.length) {
-      this.options.addGalleryModels?.(galleryModels);
+      this.options.addGalleryModels?.(galleryModels.map(m => ({ ...m, dlcTitle: dlc.title })));
     }
 
     const blobUrls = dlc.fileUrls
@@ -617,7 +617,7 @@ export class DLCManager {
             registerCityStyle(id, style);
             if (!record.styleIds.includes(id)) record.styleIds.push(id);
           },
-          addGalleryModels: models => this.options.addGalleryModels?.(models.map(m => ({ ...m, dlcId: dlc.id }))),
+          addGalleryModels: models => this.options.addGalleryModels?.(models.map(m => ({ ...m, dlcId: dlc.id, dlcTitle: dlc.title }))),
           notify: msg => this.options.notify?.(msg),
         };
         record.plugin = { mod, ctx };
