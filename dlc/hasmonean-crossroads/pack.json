@@ -192,49 +192,228 @@
         "gov_city_hall": {
           "label": "Hasmonean Council",
           "description": "Seat of civic and royal decisions.",
-          "icon": "icons/hall.svg"
+          "icon": "icons/hall.webp"
         },
         "tour_landmark": {
           "label": "Temple Precinct",
           "description": "Sacred precinct at the heart of Jerusalem.",
-          "icon": "icons/temple.svg"
+          "icon": "icons/temple.webp"
         },
         "police_station": {
           "label": "Wall Watch",
           "description": "A watch post for the city walls.",
-          "icon": "icons/tower.svg"
+          "icon": "icons/tower.webp"
         },
         "gov_courthouse": {
           "label": "Civic Court",
           "description": "A forum for civic disputes and decrees.",
-          "icon": "icons/courtyard.svg"
+          "icon": "icons/courtyard.webp"
+        },
+        "road_dirt": {
+          "icon": "icons/caravan-crossroads.webp"
+        },
+        "road_street": {
+          "icon": "icons/caravan-crossroads.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/caravan-crossroads.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/caravan-crossroads.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/hellenistic-town.webp"
+        },
+        "tour_stadium": {
+          "icon": "icons/hellenistic-town.webp"
+        },
+        "art_theater": {
+          "icon": "icons/hellenistic-town.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/coin-market.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/coin-market.webp"
+        },
+        "tour_museum": {
+          "icon": "icons/coin-market.webp"
+        },
+        "art_gallery": {
+          "icon": "icons/coin-market.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/palm-oasis.webp"
+        },
+        "park": {
+          "icon": "icons/palm-oasis.webp"
+        },
+        "art_sculpture_park": {
+          "icon": "icons/palm-oasis.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/palm-oasis.webp"
+        },
+        "water_tower": {
+          "icon": "icons/palm-oasis.webp"
+        },
+        "water_pump_station": {
+          "icon": "icons/palm-oasis.webp"
+        },
+        "waterfront_dock": {
+          "icon": "icons/harbor.webp"
+        },
+        "waterfront_port": {
+          "icon": "icons/harbor.webp"
+        },
+        "trans_harbor": {
+          "icon": "icons/harbor.webp"
+        },
+        "gov_parliament": {
+          "icon": "icons/hall.webp"
+        },
+        "gov_monument": {
+          "icon": "icons/temple.webp"
+        },
+        "health_cemetery": {
+          "icon": "icons/temple.webp"
+        },
+        "art_concert_hall": {
+          "icon": "icons/temple.webp"
+        },
+        "fire_station": {
+          "icon": "icons/tower.webp"
+        },
+        "fire_hq": {
+          "icon": "icons/tower.webp"
+        },
+        "fire_training": {
+          "icon": "icons/tower.webp"
+        },
+        "police_hq": {
+          "icon": "icons/fortress.webp"
+        },
+        "police_jail": {
+          "icon": "icons/fortress.webp"
+        },
+        "health_clinic": {
+          "icon": "icons/courtyard.webp"
+        },
+        "health_hospital": {
+          "icon": "icons/courtyard.webp"
+        },
+        "edu_elementary": {
+          "icon": "icons/courtyard.webp"
+        },
+        "edu_university": {
+          "icon": "icons/courtyard.webp"
+        },
+        "edu_library": {
+          "icon": "icons/courtyard.webp"
         }
       },
       "toolbar": {
         "categories": {
           "Roads": {
-            "label": "Paths and Roads",
-            "icon": "icons/hall.svg"
+            "label": "Caravan Roads",
+            "icon": "icons/caravan-crossroads.webp"
           },
           "Zones": {
-            "label": "Neighborhoods and Fields",
-            "icon": "icons/temple.svg"
+            "label": "Towns & Trade",
+            "icon": "icons/hellenistic-town.webp"
+          },
+          "Parks": {
+            "label": "Oases & Gardens",
+            "icon": "icons/palm-oasis.webp"
+          },
+          "Waterfront": {
+            "label": "Coastal Harbors",
+            "icon": "icons/harbor.webp",
+            "types": [
+              "waterfront_dock",
+              "waterfront_port",
+              "trans_harbor"
+            ]
           },
           "Services": {
             "label": "Before Roman Rule",
-            "icon": "icons/hall.svg"
+            "icon": "icons/hall.webp"
           }
         },
         "services": [
           {
             "id": "era",
             "label": "Before Roman Rule",
-            "icon": "icons/hall.svg",
+            "icon": "icons/hall.webp",
             "types": [
               "gov_city_hall",
               "tour_landmark",
               "police_station",
               "gov_courthouse"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Springs & Irrigation",
+            "icon": "icons/palm-oasis.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower",
+              "water_pump_station"
+            ]
+          },
+          {
+            "id": "watch",
+            "label": "Fortresses & City Defense",
+            "icon": "icons/fortress.webp",
+            "types": [
+              "police_hq",
+              "police_jail"
+            ]
+          },
+          {
+            "id": "royal",
+            "label": "Royal Administration",
+            "icon": "icons/hall.webp",
+            "types": [
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire Watch",
+            "icon": "icons/tower.webp",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "fire_training"
+            ]
+          },
+          {
+            "id": "welfare",
+            "label": "Healing & Schools",
+            "icon": "icons/courtyard.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery",
+              "edu_elementary",
+              "edu_university",
+              "edu_library"
+            ]
+          },
+          {
+            "id": "gatherings",
+            "label": "Trade, Caravans & Gatherings",
+            "icon": "icons/coin-market.webp",
+            "types": [
+              "tour_museum",
+              "tour_stadium",
+              "art_gallery",
+              "art_theater",
+              "art_concert_hall",
+              "art_sculpture_park"
             ]
           }
         ]
