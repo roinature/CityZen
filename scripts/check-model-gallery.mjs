@@ -24,7 +24,8 @@ try {
   assert.ok(!catalog.some(model => model.id === 'city-car'), 'The retired City car is absent');
   assert.equal(new Set(catalog.map(model => model.id)).size, catalog.length, 'Catalog IDs are unique');
   const files = (await fs.readdir('client/public/models', { recursive: true })).filter(file => file.endsWith('.glb')).map(file => 'models/' + file);
-  assert.deepEqual(catalog.filter(model => model.file).map(model => model.file).sort(), files.sort(), 'Every imported GLB is catalogued');
+  // The chickens share one file.
+  assert.deepEqual([...new Set(catalog.filter(model => model.file).map(model => model.file))].sort(), files.sort(), 'Every imported GLB is catalogued');
   const results = [];
   for (const entry of catalog) {
     await gallery.locator(`[data-model-id="${entry.id}"]`).click();

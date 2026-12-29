@@ -1,5 +1,7 @@
 import { EXPLORE_MODES, type ExploreKind } from '../world/explore/ExploreMode.js';
-import { EXPLORE_ICONS, SECONDARY_ICONS } from './ToolbarIcons.js';
+import { EXPLORE_ICONS } from './ToolbarIcons.js';
+import { applyToolbarIcon } from './cultureToolbar.js';
+import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
 
 export interface SecondaryToolbarCallbacks {
   onFinance: () => void;
@@ -70,7 +72,7 @@ export class SecondaryToolbar {
     const financeBtn = this.createButton(
       'Finance',
       'City Finances & Loans',
-      SECONDARY_ICONS.finance,
+      SECONDARY_ART_ICONS.finance,
       () => {
         this.setExploreOpen(false);
         this.callbacks.onFinance();
@@ -80,7 +82,7 @@ export class SecondaryToolbar {
     this.historyBtn = this.createButton(
       'Chronicle & Missions',
       'Era missions, historical facts, and scenarios',
-      SECONDARY_ICONS.history,
+      SECONDARY_ART_ICONS.history,
       () => {
         this.setExploreOpen(false);
         this.callbacks.onHistory?.();
@@ -91,7 +93,7 @@ export class SecondaryToolbar {
     const planTownBtn = this.createButton(
       'Town Planner',
       'Plan streets and neighbourhoods for the whole city',
-      SECONDARY_ICONS.planTown,
+      SECONDARY_ART_ICONS.planTown,
       () => {
         this.setExploreOpen(false);
         this.callbacks.onPlanTown();
@@ -101,7 +103,7 @@ export class SecondaryToolbar {
     const autoMaintainBtn = this.createButton(
       'Auto maintain',
       'Find and fix missing power, water, sewage and services',
-      SECONDARY_ICONS.autoMaintain,
+      SECONDARY_ART_ICONS.autoMaintain,
       () => {
         this.setExploreOpen(false);
         this.callbacks.onAutoMaintain();
@@ -111,7 +113,7 @@ export class SecondaryToolbar {
     const aiMayorBtn = this.createButton(
       'AI mayor',
       'A local AI model advises or runs your towns',
-      SECONDARY_ICONS.aiMayor,
+      SECONDARY_ART_ICONS.aiMayor,
       () => {
         this.setExploreOpen(false);
         this.callbacks.onAiMayor();
@@ -121,14 +123,14 @@ export class SecondaryToolbar {
     this.townChatBtn = this.createButton(
       'Town hall chat',
       'The mayor and staff think out loud; tell them what you want',
-      SECONDARY_ICONS.townChat,
+      SECONDARY_ART_ICONS.townChat,
       () => this.callbacks.onTownChat(),
     );
 
     this.exploreBtn = this.createButton(
       'Explore',
       'Drive, walk, fly or sail',
-      SECONDARY_ICONS.explore,
+      SECONDARY_ART_ICONS.explore,
       () => {
         if (this.callbacks.onExploreToggle()) {
           this.setExploreOpen(false);
@@ -148,14 +150,14 @@ export class SecondaryToolbar {
     const perspectiveBtn = this.createButton(
       'Perspective',
       'Switch camera view (V)',
-      SECONDARY_ICONS.perspective,
+      SECONDARY_ART_ICONS.perspective,
       () => this.callbacks.onPerspective(),
     );
 
     this.nightBtn = this.createButton(
       'Skip to Dusk',
       'Jump ahead to nightfall',
-      SECONDARY_ICONS.night,
+      SECONDARY_ART_ICONS.night,
       () => this.callbacks.onToggleNight(),
     );
     this.nightBtn.setAttribute('aria-pressed', 'false');
@@ -166,7 +168,7 @@ export class SecondaryToolbar {
     const menuBtn = this.createButton(
       'Menu',
       'Game Menu (Esc)',
-      SECONDARY_ICONS.menu,
+      SECONDARY_ART_ICONS.menu,
       () => {
         this.setExploreOpen(false);
         this.callbacks.onMenu();
@@ -230,13 +232,13 @@ export class SecondaryToolbar {
   private createButton(
     label: string,
     sub: string,
-    iconSvg: string,
+    icon: string,
     onClick: () => void,
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tool-round-btn';
-    btn.innerHTML = iconSvg;
+    applyToolbarIcon(btn, icon);
     btn.setAttribute('aria-label', label);
     btn.dataset.tooltipTitle = label;
     btn.dataset.tooltipSub = sub;
@@ -301,7 +303,7 @@ export class SecondaryToolbar {
 
   /** The day/night button skips to whichever comes next: dawn at night, dusk by day. */
   setNight(isNight: boolean): void {
-    this.nightBtn.innerHTML = isNight ? SECONDARY_ICONS.day : SECONDARY_ICONS.night;
+    applyToolbarIcon(this.nightBtn, isNight ? SECONDARY_ART_ICONS.day : SECONDARY_ART_ICONS.night);
     this.nightBtn.setAttribute('aria-pressed', String(isNight));
     this.nightBtn.setAttribute('aria-label', isNight ? 'Skip to Dawn' : 'Skip to Dusk');
     this.nightBtn.dataset.tooltipTitle = isNight ? 'Skip to Dawn' : 'Skip to Dusk';

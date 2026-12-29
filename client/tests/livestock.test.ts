@@ -1,7 +1,16 @@
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { CULTURE_FARM_ANIMALS, validateCultureConfig } from '@cityzen/shared';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
 
 const ROOT = new URL('../../', import.meta.url);
 
@@ -46,4 +55,31 @@ test('the historical packs name the animals of their era', async () => {
 test('a pack naming an unknown animal or farm is rejected', () => {
   const errors = validateCultureConfig({ id: 'x', name: 'X', farmAnimals: { cattle: ['dragon'], horse: [], goats: ['pig'] } as any });
   assert.equal(errors.filter(error => error.includes('farmAnimals')).length, 3);
+});
+
+test('the model gallery shows every animal, standing on the ground, in its coat and walking', async () => {
+  const { createGalleryCatalog } = await import('../src/ui/ModelGalleryCatalog.ts');
+  const THREE = await import('three');
+  const entries = createGalleryCatalog().filter(model => model.category === 'Animals');
+  assert.deepEqual(entries.map(model => model.id.replace('animals/', '')).sort(), ['brown-cow', 'camel', 'cattle', 'chick',
+    'donkey', 'guardian', 'hen', 'horse', 'pig', 'retriever', 'rooster', 'sheep']);
+  for (const entry of entries) {
+    await readFile(new URL(`client/public/${entry.file}`, ROOT));
+    await readFile(new URL(`client/public/${entry.credit}`, ROOT));
+    const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    geometry.morphTargetsRelative = true;
+    geometry.morphAttributes.position = Array.from({ length: 9 }, () => geometry.getAttribute('position').clone());
+    const scene = new THREE.Group();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+    mesh.name = entry.id.replace('animals/', '');
+    scene.add(mesh);
+    const { object, animations } = entry.prepare!(scene);
+    assert.equal(new THREE.Box3().setFromObject(object).min.y, 0, entry.id);
+    if (entry.id === 'animals/horse') assert.notEqual(mesh.material.color.getHex(), 0xffffff);
+    const mixer = new THREE.AnimationMixer(object);
+    mixer.clipAction(animations[0]).play();
+    mixer.update(animations[0].duration / 16);
+    const weights = mesh.morphTargetInfluences!;
+    assert.ok(Math.abs(weights[0] - 0.5) < 1e-6 && Math.abs(weights[1] - 0.5) < 1e-6 && weights[8] === 0, entry.id);
+  }
 });

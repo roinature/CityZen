@@ -14,6 +14,9 @@ export type AnimalModelKind = 'cattle' | 'brown-cow' | 'sheep' | 'pig' | 'horse'
 
 interface ModelSpec {
   name: string;
+  /** Its name and description in the model gallery. */
+  title: string;
+  about: string;
   height: number;
   /** A file under public/models, and the mesh to take from it when it holds several. */
   file?: string;
@@ -27,52 +30,118 @@ interface ModelSpec {
 }
 
 const MODELS: Record<AnimalModelKind, ModelSpec> = {
-  cattle: { name: 'farm-cows', file: 'dairy-cow/dairy-cow.glb', local: 'shepherd-cow.glb', height: COW_HEIGHT, stride: 0.58 },
+  cattle: {
+    title: 'Dairy cow',
+    about: 'A black and white Holstein that grazes the pastures of cattle farms.',
+    name: 'farm-cows', file: 'dairy-cow/dairy-cow.glb', local: 'shepherd-cow.glb', height: COW_HEIGHT, stride: 0.58,
+  },
   'brown-cow': {
+    title: 'Brown cow',
+    about: 'A brown cow that grazes the cattle farms of historical culture packs.',
     name: 'farm-brown-cows', file: 'livestock/brown-cow.glb', height: COW_HEIGHT, stride: 0.5,
     coats: ['#ffffff', '#d9c7b4', '#ffe9cf'],
   },
   sheep: {
+    title: 'Sheep',
+    about: 'A woolly sheep that grazes the pastures of culture packs.',
     name: 'farm-sheep', file: 'livestock/sheep.glb', height: 0.56 * EXPLORE_HUMAN_HEIGHT, stride: 0.4,
     coats: ['#ffffff', '#fff6e6', '#ffffff', '#8d7a69'],
   },
   pig: {
+    title: 'Pig',
+    about: 'A domestic pig kept on the farms of culture packs.',
     name: 'farm-pigs', file: 'livestock/pig.glb', height: 0.5 * EXPLORE_HUMAN_HEIGHT, stride: 0.3,
     coats: ['#ffffff', '#ffeee4', '#b58f7c'],
   },
   // Painted pale, for the coats to tint: bay, chestnut, dark bay, grey, buckskin and black.
   horse: {
+    title: 'Horse',
+    about: 'Grazes on horse farms, where an explorer can ride it. Shown in bay; the herd also comes in chestnut, dark bay, grey, buckskin and black.',
     name: 'farm-horses', file: 'livestock/horse.glb', height: HORSE_HEIGHT, stride: 0.58,
     coats: ['#a5673a', '#b5764a', '#74503a', '#dcd6cc', '#c9a271', '#50433d'],
   },
   donkey: {
+    title: 'Donkey',
+    about: 'A donkey kept on the horse farms of culture packs.',
     name: 'farm-donkeys', file: 'livestock/donkey.glb', height: 0.84 * EXPLORE_HUMAN_HEIGHT, stride: 0.5,
     coats: ['#ffffff', '#ffe8d2'],
   },
   camel: {
+    title: 'Camel',
+    about: 'A camel that shares the horse farms of the Age of Pyramids pack with donkeys and horses.',
     name: 'farm-camels', file: 'livestock/camel.glb', height: 1.28 * EXPLORE_HUMAN_HEIGHT, stride: 0.55,
     coats: ['#ffffff', '#ffeeda', '#dcc6ac'],
   },
   hen: {
+    title: 'Hen',
+    about: 'A white hen that pecks around the yards of chicken farms, among flockmates in brown and cream.',
     name: 'farm-hens', file: 'chickens/chickens.glb', mesh: 'hen', height: HEN_HEIGHT, stride: 0.36,
     coats: ['#ffffff', '#b9774a', '#f3e3c4', '#ffffff', '#8c5a3c'],
   },
-  rooster: { name: 'farm-roosters', file: 'chickens/chickens.glb', mesh: 'rooster', height: 1.35 * HEN_HEIGHT, stride: 0.36 },
-  chick: { name: 'farm-chicks', file: 'chickens/chickens.glb', mesh: 'chick', height: 0.4 * HEN_HEIGHT, stride: 0.36 },
-  retriever: { name: 'farm-retrievers', file: 'dogs/retriever.glb', height: DOG_HEIGHT, stride: 0.62 },
-  guardian: { name: 'farm-guardian-dogs', file: 'dogs/guardian.glb', height: 1.3 * DOG_HEIGHT, stride: 0.72 },
+  rooster: {
+    title: 'Rooster',
+    about: 'The rooster that struts among the hens of chicken farms.',
+    name: 'farm-roosters', file: 'chickens/chickens.glb', mesh: 'rooster', height: 1.35 * HEN_HEIGHT, stride: 0.36,
+  },
+  chick: {
+    title: 'Chick',
+    about: 'A chick that follows the hens around the yards of chicken farms.',
+    name: 'farm-chicks', file: 'chickens/chickens.glb', mesh: 'chick', height: 0.4 * HEN_HEIGHT, stride: 0.36,
+  },
+  retriever: {
+    title: 'Golden retriever',
+    about: 'A golden retriever that lives on working farms.',
+    name: 'farm-retrievers', file: 'dogs/retriever.glb', height: DOG_HEIGHT, stride: 0.62,
+  },
+  guardian: {
+    title: 'Guardian dog',
+    about: 'A tall black guardian dog that lives on working farms.',
+    name: 'farm-guardian-dogs', file: 'dogs/guardian.glb', height: 1.3 * DOG_HEIGHT, stride: 0.72,
+  },
 };
 export const ANIMAL_MESH_NAMES = Object.values(MODELS).map(model => model.name);
 
 export type AnimalModel = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
 
-function readAnimalModel(scene: THREE.Group, name?: string): AnimalModel {
+function findAnimalMesh(scene: THREE.Object3D, name?: string): THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> {
   const mesh = name ? scene.getObjectByName(name) : scene.children[0];
   if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)
     || mesh.geometry.morphAttributes.position?.length !== WALK_FRAMES + 1) {
     throw new Error('Farm animal model is missing its baked poses');
   }
-  return { geometry: mesh.geometry, material: mesh.material };
+  return mesh as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+}
+
+function readAnimalModel(scene: THREE.Group, name?: string): AnimalModel {
+  const { geometry, material } = findAnimalMesh(scene, name);
+  return { geometry, material };
+}
+
+/** Every animal, for the model gallery. */
+export const ANIMAL_CATALOG = (Object.keys(MODELS) as AnimalModelKind[]).flatMap(kind => {
+  const { file, title, about } = MODELS[kind];
+  return file ? [{ kind, file: `models/${file}`, title, about }] : [];
+});
+
+/** One animal from its freshly loaded file, in its first coat, with its walk as a looping clip. */
+export function createAnimalPreview(kind: AnimalModelKind, scene: THREE.Object3D): { object: THREE.Mesh; animations: THREE.AnimationClip[] } {
+  const { mesh: name, coats, height } = MODELS[kind];
+  const object = findAnimalMesh(scene, name);
+  object.removeFromParent();
+  if (coats) object.material.color.multiply(new THREE.Color(coats[0]));
+  // The loader's bounds allow for every pose, which would lift the standing animal off the ground.
+  const position = object.geometry.getAttribute('position') as THREE.BufferAttribute;
+  object.geometry.boundingBox = new THREE.Box3().setFromBufferAttribute(position);
+  // Smaller animals step quicker.
+  const duration = 1.2 * Math.sqrt(height / COW_HEIGHT);
+  const times: number[] = [];
+  const weights: number[] = [];
+  for (let key = 0; key <= WALK_FRAMES; key++) {
+    times.push(duration * key / WALK_FRAMES);
+    for (let pose = 0; pose <= GRAZE_FRAME; pose++) weights.push(pose === key % WALK_FRAMES ? 1 : 0);
+  }
+  const walk = new THREE.NumberKeyframeTrack('.morphTargetInfluences', times, weights);
+  return { object, animations: [new THREE.AnimationClip('walk', duration, [walk])] };
 }
 
 const models = new Map<AnimalModelKind, Promise<AnimalModel | null>>();

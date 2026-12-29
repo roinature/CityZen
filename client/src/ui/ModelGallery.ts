@@ -395,19 +395,21 @@ export class ModelGallery {
       const gltf = entry.url
         ? await loader.loadAsync(entry.url)
         : entry.file ? await loader.loadAsync(`${import.meta.env.BASE_URL}${entry.file}`) : undefined;
-      const result = gltf ? { object: gltf.scene, dispose: undefined } : await entry.create!();
+      const prepared = gltf && entry.prepare?.(gltf.scene);
+      const animations = prepared?.animations ?? gltf?.animations ?? [];
+      const result = gltf ? { object: prepared?.object ?? gltf.scene, dispose: undefined } : await entry.create!();
       if (revision !== this.revision || !this.visible || !this.scene) {
         if (result.dispose) result.dispose(); else disposeGalleryObject(result.object);
         return;
       }
       const object = result.object;
-      if (entry.category === 'People' && gltf?.animations.length) {
+      if ((prepared || entry.category === 'People') && animations.length) {
         this.mixer = new THREE.AnimationMixer(object);
-        this.mixer.clipAction(gltf.animations[0]).play();
+        this.mixer.clipAction(animations[0]).play();
         this.mixer.update(0);
       }
       // Measured before the gallery adds its own labels and display scale.
-      const stats = measure(object, gltf?.animations ?? []);
+      const stats = measure(object, animations);
       if (entry.id === 'street-sign/street-sign') {
         const [upper, lower] = this.streetNames?.() ?? ['Your street', 'Your avenue'];
         const labels = StreetSigns.previewLabels(upper, lower); object.add(labels.group);
