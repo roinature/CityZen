@@ -10,15 +10,15 @@ import {
 const OUT = path.resolve('dlc/cyberpunk-2099/models');
 
 const M = {
-  obsidian: mat(0x1a1e28, { roughness: 0.42, metalness: 0.65 }),
-  gunmetal: mat(0x2d3444, { roughness: 0.46, metalness: 0.68 }),
+  obsidian: mat(0x4e596f, { roughness: 0.46, metalness: 0.25 }),
+  gunmetal: mat(0x74819a, { roughness: 0.48, metalness: 0.3 }),
   chrome: mat(0x8a96a8, { roughness: 0.25, metalness: 0.85 }),
-  glass: mat(0x18283c, { roughness: 0.15, metalness: 0.45 }),
+  glass: mat(0x2f4c6c, { roughness: 0.15, metalness: 0.35 }),
   neonCyan: mat(0x00f0ff, { roughness: 0.2, emissive: 0x00d8ff, emissiveIntensity: 1.25 }),
   neonMagenta: mat(0xff28a8, { roughness: 0.2, emissive: 0xff1490, emissiveIntensity: 1.25 }),
   neonAmber: mat(0xffb020, { roughness: 0.2, emissive: 0xff9000, emissiveIntensity: 1.15 }),
   neonLime: mat(0x40ff70, { roughness: 0.2, emissive: 0x20e050, emissiveIntensity: 1.1 }),
-  asphalt: mat(0x181b22, { roughness: 0.92 }),
+  asphalt: mat(0x484f5c, { roughness: 0.92 }),
 };
 
 function buildCyberTower(name, w, d, h, opts = {}) {

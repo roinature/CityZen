@@ -88,9 +88,9 @@ test('distant impostor palettes are distinct per era and driven by the culture p
   const keys = Object.values(palettes).map(p => `${p.wall}:${p.roof}`);
   assert.equal(new Set(keys).size, keys.length, 'each era has its own wall/roof combination');
 
-  // Cyberpunk: dark slate walls with a neon accent; Viking: turf-green roofs over timber walls.
+  // Cyberpunk: slate walls, darker than the older eras' but not black, with a neon accent; Viking: turf-green roofs over timber walls.
   const lum = (c: number) => (0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255)) / 255;
-  assert.ok(lum(palettes.cyber.wall) < 0.3, 'cyberpunk walls are dark');
+  assert.ok(lum(palettes.cyber.wall) > 0.3 && lum(palettes.cyber.wall) < 0.5, 'cyberpunk walls are dark but readable');
   assert.ok(lum(palettes.rome.wall) > 0.6, 'Roman walls are light limestone');
   assert.ok(((palettes.viking.roof >> 8) & 255) > (palettes.viking.roof & 255), 'Viking roofs lean green');
   assert.ok((palettes.rome.roof >> 16) > ((palettes.rome.roof >> 8) & 255), 'Roman roofs are terracotta');

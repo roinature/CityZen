@@ -3,14 +3,14 @@
 # z=0 is the ground, the pad is 19 square and the mast lamp tops out at 18.47.
 # A material name is a surface of scripts/build-cyberpunk-capsule-stack.mjs, which joins the parts of a surface
 # into one mesh and keeps each part's colour in its vertices.
-PAVE = "#2b2f37"
-KERB = "#3d434f"
-DARK = "#1a1e27"
-SLATE = "#353c4a"
-GUN = "#4a5262"
+PAVE = "#555d6b"
+KERB = "#717a8a"
+DARK = "#4a5468"
+SLATE = "#66728a"
+GUN = "#7b879c"
 POD = "#8d97a8"
 METAL = "#aab4c2"
-GLASS = "#132536"
+GLASS = "#2c4a66"
 CY = "#0b4a56"
 MG = "#5a0f4c"
 RD = "#5a0f18"

@@ -9,10 +9,10 @@ const glow = (emissive, emissiveIntensity) => ({ roughness: 0.3, metalness: 0.1,
 /** Bob's material names, by surface. */
 const SURFACES = {
   paving: { roughness: 0.88, metalness: 0.08 },
-  hull: { roughness: 0.55, metalness: 0.45 },
-  dark: { roughness: 0.42, metalness: 0.55 },
+  hull: { roughness: 0.55, metalness: 0.25 },
+  dark: { roughness: 0.46, metalness: 0.25 },
   trim: { roughness: 0.3, metalness: 0.8 },
-  pane: { roughness: 0.12, metalness: 0.6 },
+  pane: { roughness: 0.14, metalness: 0.4 },
   cyan: glow(0x19e6ff, 0.62),
   magenta: glow(0xff2bd6, 0.7),
   red: glow(0xff3048, 1.9),
