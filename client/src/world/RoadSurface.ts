@@ -1003,8 +1003,20 @@ export class RoadSurface {
     const mesh = new THREE.Mesh(joinPieces([...this.pieces.values()].map(piece => piece.surface)), material);
     mesh.name = 'road-surface';
     mesh.receiveShadow = true;
+    // Fine detail (paving joints, wear, gutters) lies only millimetres above the
+    // road surface. At the shallow angles of a walking camera the depth buffer
+    // cannot separate the two, and they fight in horizontal bands across the
+    // bottom of the view. Pull the detail toward the camera in depth only, so it
+    // stays on top without being lifted off the ground. The surface keeps the
+    // shared material, so it needs its own copy.
+    const detailMaterial = material.clone();
+    detailMaterial.onBeforeCompile = material.onBeforeCompile;
+    detailMaterial.customProgramCacheKey = material.customProgramCacheKey;
+    detailMaterial.polygonOffset = true;
+    detailMaterial.polygonOffsetFactor = -1;
+    detailMaterial.polygonOffsetUnits = -4;
     this.chunks = chunkDetail([...this.pieces.values()].map(piece => piece.detail)).map(geometry => {
-      const chunk = new THREE.Mesh(geometry, material);
+      const chunk = new THREE.Mesh(geometry, detailMaterial);
       chunk.name = 'road-details';
       chunk.receiveShadow = true;
       chunk.visible = false;
