@@ -647,6 +647,36 @@
           "lengthMeters": 4.8,
           "speedFactor": 0.72,
           "serviceRole": "ambulance"
+        },
+        {
+          "id": "reed-basket-cart",
+          "name": "Reed Basket Refuse Cart",
+          "description": "Donkey cart piled with woven reed baskets of refuse and Nile mud, hauled out to the desert edge.",
+          "file": "models/reed-basket-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.5,
+          "serviceRole": "garbage",
+          "hasLights": false
+        },
+        {
+          "id": "nile-passenger-cart",
+          "name": "Nile Passenger Cart",
+          "description": "Donkey cart carrying townsfolk along the causeways.",
+          "file": "models/nile-passenger-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.5,
+          "serviceRole": "bus",
+          "hasLights": false
+        },
+        {
+          "id": "hired-chariot",
+          "name": "Hired Chariot",
+          "description": "Light chariot hired for a fare.",
+          "file": "models/hired-chariot.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.7,
+          "serviceRole": "taxi",
+          "hasLights": false
         }
       ],
       "exclusiveBoats": true,

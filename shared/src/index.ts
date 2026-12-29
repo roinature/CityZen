@@ -88,6 +88,8 @@ export type {
   CityEra,
 } from './types/culture.js';
 export { applyCultureToCity, isBuildingAllowedInEra } from './types/culture.js';
+export { isPreIndustrialCulture, isEraCulture, resolveEraServiceVehicle, eraAllowsElectricSirens, SERVICE_VEHICLE_ROLES } from './logic/eraServiceVehicles.js';
+export type { ServiceVehicleRole, EraServiceVehicleChoice, EraCultureLike, EraVehicleLike } from './logic/eraServiceVehicles.js';
 export type {
   HistoricalFactCategory,
   HistoricalFact,

@@ -3802,6 +3802,9 @@ export class CarManager {
     car.age += dt;
     car.ghost -= dt;
     let vmax = path.speed[car.seg];
+    // Era service vehicles (carts, chariots, litters) keep their era pace on every leg of a trip.
+    const eraPace = car.service ? (car.mesh.userData.serviceSpeedFactor as number | undefined) : undefined;
+    if (eraPace !== undefined && eraPace !== 1) vmax *= eraPace;
     for (let k = car.seg + 1; k < path.ss.length - 1 && path.ss[k] < car.s + 2; k++) {
       vmax = Math.min(vmax, Math.sqrt(path.speed[k] ** 2 + 2 * BRAKE * Math.max(0, path.ss[k] - car.s)));
     }

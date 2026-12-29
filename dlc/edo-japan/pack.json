@@ -761,6 +761,66 @@
           "lengthMeters": 2.9,
           "speedFactor": 0.58,
           "hasLights": false
+        },
+        {
+          "id": "doshin-patrol-kago",
+          "name": "Doshin Patrol",
+          "description": "Palanquin and attendants of the machi-bugyō police patrol, with an indigo banner.",
+          "file": "models/doshin-patrol-kago.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.5,
+          "serviceRole": "police",
+          "hasLights": false
+        },
+        {
+          "id": "hikeshi-pump-cart",
+          "name": "Hikeshi Pump Cart",
+          "description": "Handcart of the hikeshi fire brigades carrying a wooden hand pump, water buckets and a matoi standard.",
+          "file": "models/hikeshi-pump-cart.glb",
+          "lengthMeters": 3.6,
+          "speedFactor": 0.46,
+          "serviceRole": "fire",
+          "hasLights": false
+        },
+        {
+          "id": "kusushi-medical-kago",
+          "name": "Kusushi Medical Kago",
+          "description": "Closed palanquin carrying a kampō physician and the sick, hung with a white curtain.",
+          "file": "models/kusushi-medical-kago.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.45,
+          "serviceRole": "ambulance",
+          "hasLights": false
+        },
+        {
+          "id": "gomiya-refuse-cart",
+          "name": "Gomiya Refuse Cart",
+          "description": "Handcart of the gomiya refuse collectors, loaded with bamboo baskets of waste.",
+          "file": "models/gomiya-refuse-cart.glb",
+          "lengthMeters": 3.6,
+          "speedFactor": 0.4,
+          "serviceRole": "garbage",
+          "hasLights": false
+        },
+        {
+          "id": "shared-kago",
+          "name": "Shared Kago",
+          "description": "Palanquin carrying passengers.",
+          "file": "models/shared-kago.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.45,
+          "serviceRole": "bus",
+          "hasLights": false
+        },
+        {
+          "id": "hire-jinrikisha",
+          "name": "Hired Jinrikisha",
+          "description": "Rickshaw hired for a fare.",
+          "file": "models/hire-jinrikisha.glb",
+          "lengthMeters": 2.8,
+          "speedFactor": 0.58,
+          "serviceRole": "taxi",
+          "hasLights": false
         }
       ],
       "boats": [
