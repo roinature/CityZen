@@ -1897,24 +1897,18 @@ export class CarTraveller implements Traveller {
     }
     if (entry) {
       entry.elapsed = Math.min(CAR_ENTRY_DURATION, entry.elapsed + Math.max(0, dt));
-      sampleCarEntry(entry.elapsed / CAR_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, scale, this.entryFrame);
+      sampleCarEntry(entry.elapsed / CAR_ENTRY_DURATION, entry.start, seat, this.driverSide, entry.yaw, scale, this.entryFrame, cabin.stand);
     } else if (this.exiting !== null) {
       const t = Math.max(0, this.exiting - CAR_DOOR_WAIT) / CAR_ENTRY_DURATION;
-      sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame);
+      sampleCarEntry(1 - t, this.exitStart, seat, this.driverSide, 0, scale, this.entryFrame, cabin.stand);
     } else {
       this.entryFrame.position.copy(seat); this.entryFrame.yaw = 0;
       this.entryFrame.seated = 1; this.entryFrame.duck = 0; this.entryFrame.legs = 1; this.entryFrame.step = undefined;
     }
-    const moved = driver.group.position.distanceTo(this.entryFrame.position);
     driver.group.position.copy(this.entryFrame.position);
     driver.group.rotation.y = this.entryFrame.yaw;
-    if ((entry || this.exiting !== null) && !this.entryFrame.step) {
-      const swing = Math.sin((entry?.elapsed ?? this.exiting ?? 0) * 20);
-      driver.walk(dt, dt > 0 ? moved : 0, null, swing * Math.min(1, moved / Math.max(dt * .12, 1e-6)) * .3);
-    } else {
-      driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline,
-        { yaw: this.entryFrame.yaw, legs: this.entryFrame.legs ?? 1, side: this.driverSide, step: this.entryFrame.step });
-    }
+    driver.carPose(this.entryFrame.seated, this.entryFrame.duck, this.dynamics.steer, cabin.recline,
+      { yaw: this.entryFrame.yaw, legs: this.entryFrame.legs ?? 1, side: this.driverSide, step: this.entryFrame.step });
     if (entry && entry.elapsed >= CAR_ENTRY_DURATION) {
       const mesh = this.body.children[0];
       if (hasVehicleDoors(mesh)) {

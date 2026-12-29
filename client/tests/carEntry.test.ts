@@ -33,7 +33,7 @@ test('the route is continuous, reversible and clamped to valid poses', () => {
   for (let i = 1; i <= 1000; i++) {
     sampleCarEntry(i / 1000, start, seat, 1, Math.PI - .01, 1, out);
     assert.ok(out.position.distanceTo(previous.position) < .002);
-    assert.ok(Math.abs(out.yaw - previous.yaw) < .02);
+    assert.ok(Math.abs(out.yaw - previous.yaw) < .025);
     assert.ok(out.seated >= previous.seated);
     previous.position.copy(out.position); previous.yaw = out.yaw; previous.seated = out.seated;
   }
@@ -188,31 +188,68 @@ test('a reclined driver keeps the authored forward head direction after settling
   assert.ok(Math.abs(before.dot(after)) > 1 - 1e-9, 'seated driver looks ahead instead of up');
 });
 
-test('entry places the hips on the seat facing the street before either leg turns into the footwell', () => {
-  for (const side of [-1, 1] as const) {
-    const start = new THREE.Vector3(.04, -.01, side * .19), seat = new THREE.Vector3(-.0085, -.028, side * .0304);
-    const out: ReturnType<typeof frame> & { legs?: number } = frame();
-    sampleCarEntry(.65, start, seat, side, side * Math.PI / 2, 1, out);
-    assert.equal(out.seated, 1);
-    assert.equal(out.legs, 0, 'the feet stay outside until the hips are supported');
-    assert.ok(Math.abs(out.yaw + side * Math.PI / 2) < 1e-9, 'the back faces the seat');
-    assert.ok(out.position.distanceTo(seat) < .001);
-    const root = skeleton(); root.position.copy(out.position); root.rotation.y = out.yaw;
-    const rig = new CharacterCarPose(root);
-    rig.apply(out.seated, out.duck, 0, 0, { yaw: out.yaw, legs: out.legs!, side });
-    const at = (name: string) => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
-    for (const leg of ['L', 'R']) {
-      const hip = at(`Bip01_${leg}_Thigh`), foot = at(`Bip01_${leg}_Foot`);
-      assert.ok(side * (foot.z - hip.z) > .05, 'knees and feet face the street');
+test('getting in is leg by leg: the near leg in, then sit, then the outside leg; getting out is the reverse', () => {
+  for (const [name, cabin] of Object.entries(VEHICLE_CABINS)) for (const side of [-1, 1] as const) {
+    const label = `${name} side ${side}`;
+    const root = skeleton(), rig = new CharacterCarPose(root);
+    const start = new THREE.Vector3(.02, -.01, side * .15);
+    const seat = new THREE.Vector3(cabin.seat[0], cabin.seat[1] - rig.hipHeight, side * cabin.seat[2]);
+    const at = (bone: string) => root.getObjectByName(bone)!.getWorldPosition(new THREE.Vector3());
+    const near = side === 1 ? 'Bip01_L_Foot' : 'Bip01_R_Foot', far = side === 1 ? 'Bip01_R_Foot' : 'Bip01_L_Foot';
+    const pose = (t: number) => {
+      const out: Parameters<typeof sampleCarEntry>[6] = frame();
+      sampleCarEntry(t, start, seat, side, side * Math.PI / 2, 1, out, cabin.stand);
+      rig.reset(); root.position.copy(out.position); root.rotation.y = out.yaw; root.updateWorldMatrix(true, true);
+      rig.apply(out.seated, out.duck, 0, 0, { yaw: out.yaw, legs: out.legs!, side, step: out.step });
+      return { out, near: at(near), far: at(far) };
+    };
+    const seated = pose(1), standing = pose(.2);
+    // The near foot is in the footwell while the outside one still stands and the hips are still up.
+    const leading = pose(.44);
+    assert.ok(side * (leading.near.z - seat.z) < .012 && leading.near.y > standing.near.y + .01, `${label}: near foot in first`);
+    assert.ok(leading.far.distanceTo(standing.far) < .004, `${label}: outside foot planted`);
+    assert.ok(leading.out.seated < .1, `${label}: not sitting yet`);
+    // Sitting, the outside foot is still out beside the car.
+    const sitting = pose(.7);
+    assert.equal(sitting.out.seated, 1);
+    assert.ok(side * (sitting.far.z - seat.z) > .03, `${label}: outside foot still out`);
+    // In the end the legs are exactly the driving pose, so closing the door does not jolt them.
+    const ends = [seated.near, seated.far];
+    rig.reset(); root.position.copy(seat); root.rotation.y = 0; root.updateWorldMatrix(true, true); rig.apply(1, 0);
+    assert.ok(at(near).distanceTo(ends[0]) < 1e-4 && at(far).distanceTo(ends[1]) < 1e-4, `${label}: ends in the driving pose`);
+    // Neither foot jumps, forwards or, for getting out, backwards.
+    let previous = pose(0);
+    for (let i = 1; i <= 400; i++) {
+      const next = pose(i / 400);
+      assert.ok(next.near.distanceTo(previous.near) < .005 && next.far.distanceTo(previous.far) < .005, `${label}: foot jumps at ${i / 400}`);
+      previous = next;
     }
-    sampleCarEntry(.82, start, seat, side, side * Math.PI / 2, 1, out);
-    rig.reset(); root.position.copy(out.position); root.rotation.y = out.yaw;
-    rig.apply(out.seated, out.duck, 0, 0, { yaw: out.yaw, legs: out.legs!, side });
-    const first = side === 1 ? 'L' : 'R', second = side === 1 ? 'R' : 'L';
-    const firstDirection = at(`Bip01_${first}_Calf`).sub(at(`Bip01_${first}_Thigh`)).normalize();
-    const secondDirection = at(`Bip01_${second}_Calf`).sub(at(`Bip01_${second}_Thigh`)).normalize();
-    assert.ok(firstDirection.x > secondDirection.x + .1, 'the inside leg leads instead of both feet sliding together');
   }
+});
+
+test('calling off getting in backs out from where the body is', async () => {
+  const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
+  const { createVehicleDoorPivots, disposeVehicleDoors } = await import('../src/world/VehicleDoors.ts');
+  const { PlayerFigure } = await import('../src/world/explore/PlayerFigure.ts');
+  const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
+  const mesh = new THREE.Group(); mesh.scale.setScalar(CAR_SCALE); mesh.userData.vehicleModel = 'civic';
+  createVehicleDoorPivots(mesh, 'civic');
+  const car = { id: 1, mesh, x: 10, z: 10, yaw: 0, v: 0 };
+  const world: any = {
+    surfaceAt: () => 'road', groundY: () => .02, roadSpeedAt: () => 1, state: { buildings: [] },
+    obstacles: { hits: () => false, walkableTopAt: () => -Infinity },
+    traffic: { hasDriver: () => false, takeControl: () => true, isControlled: () => true, syncControlled() {}, parkControlled() {}, setPlayer() {}, getCars: () => [car] },
+  };
+  const ct = new CarTraveller(null, false) as any;
+  ct.board(world, car);
+  const fig = new PlayerFigure(false);
+  ct.enterCharacter({ character: fig, position: new THREE.Vector3(10, .02, 10.16), yaw: Math.PI / 2 });
+  while (ct.entering.elapsed < CAR_ENTRY_DURATION * .5) ct.update(1 / 60, idle, world);
+  const before = fig.group.position.clone();
+  ct.update(1 / 60, { ...idle, use: true }, world);
+  assert.equal(ct.entering, null);
+  assert.ok(fig.group.position.distanceTo(before) < .005, `jumped ${fig.group.position.distanceTo(before)}`);
+  ct.dispose(); disposeVehicleDoors(mesh);
 });
 
 test('door-handle IK keeps the same hand on a moving target on rotated and scaled characters', () => {

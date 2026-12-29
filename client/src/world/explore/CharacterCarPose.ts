@@ -4,11 +4,13 @@ export interface CarLegPose { yaw: number; legs: number; side: number; step?: Ca
 
 /**
  * Stepping into a car one foot at a time, in the car's frame: where the body is, the seat it is going to,
- * and where it stood beside the car. `lead` (the leg nearest the car) and `trail` go from 0, planted on
- * the ground, to 1, in the footwell.
+ * where it started and where it stands beside the car. `leadUp` and `trailUp` bring each foot from the
+ * start (0) to the stand (1); then `lead` (the leg nearest the car) and `trail` go from 0, planted on the
+ * ground, to 1, in the footwell.
  */
 export interface CarStep {
-  position: THREE.Vector3; seat: THREE.Vector3; stand: THREE.Vector3; standYaw: number; lead: number; trail: number;
+  position: THREE.Vector3; seat: THREE.Vector3; stand: THREE.Vector3; standYaw: number;
+  start: THREE.Vector3; startYaw: number; leadUp: number; trailUp: number; lead: number; trail: number;
 }
 
 /** Seated: thighs a little up, shins angled down to the pedals. */
@@ -138,7 +140,8 @@ export class CharacterCarPose {
       // first; the trailing leg follows after the body is supported by the seat.
       const first = entry && spread === -entry.side;
       if (entry?.step) {
-        this.stepLeg(prefix, spread, entry.yaw, entry.step, first ? entry.step.lead : entry.step.trail);
+        this.stepLeg(prefix, spread, entry.yaw, entry.step,
+          first ? entry.step.leadUp : entry.step.trailUp, first ? entry.step.lead : entry.step.trail);
         this.wheelArm(prefix, spread, steer, wheelBlend);
         continue;
       }
@@ -165,10 +168,10 @@ export class CharacterCarPose {
   }
 
   /**
-   * One leg of getting into a car. `k` 0 holds the foot where it stood on the ground however the hips
+   * One leg of getting into a car. `up` steps it from the start to beside the seat. `k` 0 holds the foot where it stood on the ground however the hips
    * move; to 1 it lifts over the sill and in, ending exactly where the seated pose has it.
    */
-  private stepLeg(prefix: string, spread: number, yaw: number, step: CarStep, k: number): void {
+  private stepLeg(prefix: string, spread: number, yaw: number, step: CarStep, up: number, k: number): void {
     const ankle = this.ankles.get(prefix + 'Foot');
     const hip = this.bones.get(prefix + 'Thigh'), knee = this.bones.get(prefix + 'Calf'), foot = this.bones.get(prefix + 'Foot');
     if (!ankle || !hip || !knee || !foot) return;
@@ -179,17 +182,21 @@ export class CharacterCarPose {
       .addScaledVector(new THREE.Vector3(1, SEATED_THIGH_RISE, spread * .05).normalize(), at.distanceTo(bend))
       .addScaledVector(new THREE.Vector3(1, SEATED_SHIN_DROP, 0).normalize(), bend.distanceTo(end))
       .add(step.seat);
-    const up = THREE.Object3D.DEFAULT_UP;
-    const goal = ankle.clone().applyAxisAngle(up, step.standYaw).add(step.stand);
+    const axis = THREE.Object3D.DEFAULT_UP;
+    const pace = THREE.MathUtils.smoothstep(up, 0, 1);
+    const goal = ankle.clone().applyAxisAngle(axis, step.startYaw).add(step.start)
+      .lerp(ankle.clone().applyAxisAngle(axis, step.standYaw).add(step.stand), pace);
+    goal.y += .008 * Math.sin(Math.PI * up) ** 2;
     // Up first, then across, so the shoe clears the sill.
     const across = THREE.MathUtils.smoothstep(k, .15, 1);
     goal.x += (inside.x - goal.x) * across;
     goal.z += (inside.z - goal.z) * across;
     goal.y += (inside.y - goal.y) * THREE.MathUtils.smoothstep(k, 0, .6) + .012 * Math.sin(Math.PI * k) ** 2;
-    goal.sub(step.position).applyAxisAngle(up, -yaw);
+    goal.sub(step.position).applyAxisAngle(axis, -yaw);
     this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', goal, 1, 1, 0, 1);
-    const toe = (this.toes.get(prefix + 'Foot') ?? new THREE.Vector3(1, 0, 0)).clone().applyAxisAngle(up, step.standYaw)
-      .lerp(new THREE.Vector3(1, -.08, 0).normalize(), THREE.MathUtils.smoothstep(k, 0, 1)).applyAxisAngle(up, -yaw);
+    const toe = (this.toes.get(prefix + 'Foot') ?? new THREE.Vector3(1, 0, 0)).clone()
+      .applyAxisAngle(axis, THREE.MathUtils.lerp(step.startYaw, step.standYaw, pace))
+      .lerp(new THREE.Vector3(1, -.08, 0).normalize(), THREE.MathUtils.smoothstep(k, 0, 1)).applyAxisAngle(axis, -yaw);
     this.aim(prefix + 'Foot', prefix + 'Toe0', toe.x, toe.y, toe.z, 1);
   }
 

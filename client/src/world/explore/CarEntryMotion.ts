@@ -4,7 +4,7 @@ import type { DoorSide } from '../VehicleDoors.js';
 import type { CarStep } from './CharacterCarPose.js';
 
 export const CAR_DOOR_WAIT = .4;
-export const CAR_ENTRY_DURATION = 2;
+export const CAR_ENTRY_DURATION = 2.2;
 export const CAR_EXIT_DURATION = CAR_DOOR_WAIT + CAR_ENTRY_DURATION;
 export const CAR_PULLOUT_DURATION = 1.25;
 export const CAR_DRIVER_FLEE_DURATION = 2.6;
@@ -83,37 +83,41 @@ export function sampleDoorSwingStand(
   out.yaw = carYaw + side * (Math.PI / 2 - (lift ? .08 : .30) * p);
 }
 
-/** Share of the move spent walking up to the open door; the feet are placed one at a time after it. */
-export const CAR_ENTRY_APPROACH = .2;
+/** Share of the move spent stepping up beside the seat, one foot and then the other. */
+const CAR_ENTRY_APPROACH = .2;
 
 /**
- * Walk up beside the seat, put the leg nearest the car into the footwell, sit down across onto the seat,
+ * Step up beside the seat, put the leg nearest the car into the footwell, sit down across onto the seat,
  * then lift the outside leg in after. Played backwards it is getting out: the outside leg first, stand
  * up on it, then bring the other leg out.
  */
 export function sampleCarEntry(
   progress: number, start: THREE.Vector3, seat: THREE.Vector3, side: DoorSide, startYaw: number, scale: number,
-  out: CarEntryFrame,
+  out: CarEntryFrame, standAt?: readonly [number, number],
 ): void {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
   // Close beside the sill, or the outside foot could not stay on the ground while the hips reach the seat.
-  const stand = new THREE.Vector3(seat.x + .008 * scale, start.y, seat.z + side * .045 * scale);
+  const stand = standAt ? new THREE.Vector3(standAt[0] * scale, start.y, side * standAt[1] * scale)
+    : new THREE.Vector3(seat.x + .008 * scale, start.y, seat.z + side * .045 * scale);
   const standYaw = side * .3;
   // The weight shifts in a little as the first leg goes in, and the rest of the way sitting down.
-  const across = .3 * ease(.2, .44, t) + .7 * ease(.4, .7, t);
+  const across = .3 * ease(.2, .44, t) + .7 * ease(.45, .74, t);
   if (t < CAR_ENTRY_APPROACH) out.position.lerpVectors(start, stand, ease(0, CAR_ENTRY_APPROACH, t));
   else out.position.lerpVectors(stand, seat, across);
-  out.position.y = THREE.MathUtils.lerp(start.y, seat.y, ease(.42, .7, t));
+  out.position.y = THREE.MathUtils.lerp(start.y, seat.y, ease(.4, .66, t));
   // Half turned to the car on the way in, the back a little to the seat sitting down, then straight ahead.
   const approachYaw = startYaw + angleDelta(startYaw, standYaw) * ease(0, CAR_ENTRY_APPROACH, t);
   out.yaw = approachYaw + (-side * .22 - standYaw) * ease(.36, .68, t) + side * .22 * ease(.7, .96, t);
+  // Head and hips go down before they go across, under the roof rail.
   out.seated = ease(.42, .7, t);
-  out.duck = ease(.24, .5, t) * (1 - ease(.68, .92, t));
-  const trail = THREE.MathUtils.clamp((t - .7) / .26, 0, 1);
+  out.duck = ease(.24, .48, t) * (1 - ease(.68, .92, t));
+  const part = (from: number, to: number) => THREE.MathUtils.clamp((t - from) / (to - from), 0, 1);
+  const trail = part(.72, .97);
   out.legs = ease(0, 1, trail);
-  out.step = t < CAR_ENTRY_APPROACH ? undefined : {
-    position: out.position, seat, stand, standYaw,
-    lead: THREE.MathUtils.clamp((t - CAR_ENTRY_APPROACH) / .24, 0, 1), trail,
+  out.step = {
+    position: out.position, seat, stand, standYaw, start, startYaw: standYaw - angleDelta(startYaw, standYaw),
+    leadUp: part(0, CAR_ENTRY_APPROACH * .7), trailUp: part(CAR_ENTRY_APPROACH * .3, CAR_ENTRY_APPROACH),
+    lead: part(CAR_ENTRY_APPROACH, .44), trail,
   };
 }
 

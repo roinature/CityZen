@@ -37,6 +37,7 @@ const packs = fs.readdirSync(dlc).filter(d => fs.existsSync(path.join(dlc, d, 'p
       trigger: e.trigger.kind === 'on_start' ? 'Plays at the start'
         : e.trigger.kind === 'game_year' ? `Plays in game year ${e.trigger.gameYear}`
         : e.trigger.kind === 'mission_completed' ? `Plays after “${c.missions.find(m => m.id === e.trigger.missionId)?.title}”`
+        : e.trigger.kind === 'choice_made' ? `Plays in game year ${e.trigger.gameYear ?? 1} if the player chose “${c.storyEvents.find(x => x.id === e.trigger.eventId)?.choices.find(x => x.id === e.trigger.choiceId)?.label}”`
         : `Plays on ${e.trigger.kind.replaceAll('_', ' ')}`,
       choices: (e.choices ?? []).map(x => ({ label: x.label, description: x.description, outcome: x.outcomeText, money: x.moneyDelta ?? 0 })),
       flags: flags(e.id) })),

@@ -8,6 +8,8 @@ export interface VehicleCabin {
   /** Seat and doorway in world units at the fleet's ordinary 0.65 scale. */
   seat: readonly [number, number, number];
   doorway: readonly [number, number];
+  /** Where to stand to step in, like `doorway`, when just outside the seat is taken by a wheel or a raised door. */
+  stand?: readonly [number, number];
   glass: string;
   recline: number;
   lift?: boolean;
@@ -25,7 +27,7 @@ export const VEHICLE_CABINS: Record<'civic' | 'cheetah' | 'mini' | 'fiesta' | 'k
   cheetah: {
     handle: [-.038 * .53, .164 * .53, .185 * .53],
     hinge: [.205 * .53, .164 * .53, .19 * .53], seat: [.035, .016, .0345],
-    doorway: [.012, .112], glass: 'cheetah-glass', recline: 1.4, lift: true,
+    doorway: [.012, .112], stand: [-.004, .082], glass: 'cheetah-glass', recline: 1.4, lift: true,
   },
   fiesta: {
     handle: [-.110 * .52, .210 * .52, .195 * .52],
@@ -35,7 +37,7 @@ export const VEHICLE_CABINS: Record<'civic' | 'cheetah' | 'mini' | 'fiesta' | 'k
   kansai: {
     handle: [.185 * .52, .300 * .52, .210 * .52],
     hinge: [.414 * .52, .270 * .52, .210 * .52], seat: [.081, .074, .039],
-    doorway: [.105, .118], glass: 'kansai-glass', recline: 0, frontCenter: .29 * .52,
+    doorway: [.105, .118], stand: [.097, .096], glass: 'kansai-glass', recline: 0, frontCenter: .29 * .52,
   },
   pickup: {
     handle: [.048 * .55, .202 * .55, .165 * .55],

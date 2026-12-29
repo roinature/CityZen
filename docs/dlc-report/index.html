@@ -43,19 +43,18 @@ button[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--se
 @media(max-width:700px){.top{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <header class="band"><div class="in">
-<h1>Most facts are strong, but ten DLCs have nothing to play yet</h1>
+<h1>Eight DLCs have a full campaign. Ten still have none</h1>
 <p id="intro">Every fact, mission, scenario and story in the CityZen DLC packs, in one place to read and judge.</p>
 <ul class="figs" id="figs"></ul><div id="tiles"><p>Loading the packs…</p></div>
 </div></header>
 <section class="band"><div class="in"><h2>What to fix first</h2>
 <ol class="fix">
 <li><b>Write campaigns for ten packs</b><p>Pyramids, Vikings, Medieval, Edo, Polynesia, Wild West, Art Deco, WW2, Cyberpunk and the Reef have good facts but no missions, scenarios or stories.</p></li>
-<li><b>Deepen the six newest history packs</b><p>Each has only three general facts. Their mission endings and finales use the same sentences with the name swapped.</p></li>
-<li><b>Make choices matter</b><p>In those six packs, the paid story choice costs 3,500 and gives nothing back. The free one is always better.</p></li>
-<li><b>Add sources to Greece and Rome</b><p>Our two best packs have 22 facts without a source link. Every other pack has a link on every fact.</p></li>
-<li><b>Correct the history slips</b><p>The Temple is built in Jericho in two scenarios, Rome gets its eleventh aqueduct a century early, and Plato’s Academy opens before Plato.</p></li>
+<li><b>Fix the money in Greece and Rome</b><p>Their challenge scenarios start with 65,000, but the first building costs 8 million. Their mission rewards, from 12,000 to 40,000, are also far too small.</p></li>
+<li><b>Add sources to Greece and Rome</b><p>These two packs have 22 facts without a source link. Every other pack has a link on every fact.</p></li>
+<li><b>Correct two history slips</b><p>Rome gets its eleventh aqueduct a century early, and Plato’s Academy opens before Plato was born.</p></li>
 </ol>
-<p class="meta">The notes are Claude’s reading on 29 December 2026. “Enough” here means at least 8 facts, 5 missions, 2 scenarios and 3 stories, close to what Rome has. Source links were tested for loading, not for whether they support each fact. Many museum and government sites block automated checks, so those links are untested.</p>
+<p class="meta">The notes are Claude’s reading on 29 December 2026. “Enough” here means at least 8 facts, 5 missions, 2 scenarios and 3 stories, close to what Rome has. For the six packs rewritten that day, the main claim of each fact was checked against source pages or search excerpts, but smaller details still need a careful read. In the other packs, links were only tested for loading, and many museum and government sites block that test.</p>
 </div></section>
 <div class="bar"><div class="in"><input id="q" type="search" placeholder="Search all the text" aria-label="Search all the text">
 <button data-k="all" aria-pressed="true">Everything</button><button data-k="facts" aria-pressed="false">Facts</button><button data-k="missions" aria-pressed="false">Missions</button><button data-k="stories" aria-pressed="false">Stories</button><button data-k="scenarios" aria-pressed="false">Scenarios</button><button id="flagged" aria-pressed="false">Needs work</button></div></div>
@@ -74,7 +73,7 @@ scenarios:s=>meta([s.year,s.city,cap(s.difficulty),count(s.missions,'missions'),
 stories:e=>meta([e.year,e.trigger])+p(e.narrative)+(e.choices.length?`<ul>${e.choices.map(c=>`<li><b>${esc(c.label)}</b> (${c.money?num(c.money):'free'}). ${esc(c.description)} ${esc(c.outcome)}</li>`).join('')}</ul>`:'')};
 const BAR={facts:8,missions:5,scenarios:2,stories:3};
 const level=d=>KINDS.every(k=>d[k].length>=BAR[k])?0:d.missions.length?2:1;
-const groups=[['Enough to play and learn','full campaigns'],['Good facts, nothing to play','no missions, scenarios or stories'],['Playable, but thin','three facts and three missions each']];
+const groups=[['Enough to play and learn','full campaigns'],['Good facts, nothing to play','no missions, scenarios or stories'],['Playable, but thin','below the bar']];
 let kind='all',only=false;
 const filter=()=>{const q=$('q').value.trim().toLowerCase();let shown=0;
 for(const s of document.querySelectorAll('.pack')){let n=0;
