@@ -762,9 +762,54 @@ export class SoundManager {
      * foot. Called every frame while exploring; the graph is touched only when
      * the note has changed audibly.
      */
+    private hoofPhase = 0;
+    private hoofLast = 0;
+    private creakIn = 0;
+
+    private stopHooves(): void {
+        this.hoofPhase = 0;
+        this.hoofLast = 0;
+    }
+
+    /**
+     * Hoof beats of a draft team, paced by its gait (slow and heavy for oxen), with an occasional
+     * wooden-wheel creak. Built from the footstep recordings: a hard step for the hoof, a wooden one for the creak.
+     */
+    private updateHooves(state: Extract<EngineState, { kind: 'hooves' }>): void {
+        const ctx = this.ctx!;
+        const now = ctx.currentTime;
+        const dt = this.hoofLast ? Math.min(0.1, now - this.hoofLast) : 0;
+        this.hoofLast = now;
+        if (state.kmh < 0.4) { this.hoofPhase = 0; return; }
+        // Strides per second: about 1 at a walk, rising toward 2.6 at a gallop; oxen slower.
+        const rate = state.ox ? Math.min(1.2, 0.5 + state.kmh * 0.12) : Math.min(2.7, 0.5 + state.kmh * 0.065);
+        this.hoofPhase += rate * dt;
+        if (this.hoofPhase >= 1) {
+            this.hoofPhase -= 1;
+            const strength = Math.min(1.2, 0.45 + state.kmh / 30) * (state.ox ? 1.15 : 1);
+            const hoof = state.rough ? 'stepGrass' : 'stepConcrete';
+            this.play(this.pick(hoof), { gain: Math.min(0.5, 0.3 * strength), rate: state.ox ? 0.62 : 0.78 });
+            // A pair of animals: the second hoof lands a beat later.
+            this.play(this.pick(hoof), { gain: Math.min(0.35, 0.2 * strength), rate: state.ox ? 0.58 : 0.72, delay: 0.09 / Math.max(0.6, rate) });
+        }
+        this.creakIn -= dt;
+        if (this.creakIn <= 0) {
+            this.creakIn = 1.6 + Math.random() * 2.2;
+            this.play(this.pick('stepWood'), { gain: 0.12, rate: 0.45 });
+        }
+    }
+
     updateEngine(state: EngineState | null): void {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running') return;
+        if (state?.kind === 'hooves') {
+            this.stopEngine();
+            this.stopRotor();
+            this.stopJet();
+            this.updateHooves(state);
+            return;
+        }
+        this.stopHooves();
         if (state?.kind === 'jet') {
             this.stopEngine();
             this.stopRotor();

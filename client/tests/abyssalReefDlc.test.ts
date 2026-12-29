@@ -135,7 +135,7 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
-    assert.equal(glbs.length, 54, 'expected 54 Abyssal Reef GLB models');
+    assert.equal(glbs.length, 57, 'expected 57 Abyssal Reef GLB models');
     assert.equal(icons.length, 10, 'expected 10 custom underwater WebP icons');
 
     for (const f of glbs) {
@@ -228,7 +228,7 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
   it('ships 6 lit underwater vehicles, 2 deep-sea vessels, and 20 oceanic street names', async () => {
     const culture = (await loadCulture()).cultures[0];
     assert.equal(culture.exclusiveVehicles, true);
-    assert.equal(culture.vehicles.length, 6);
+    assert.equal(culture.vehicles.length, 9);
     for (const v of culture.vehicles) {
       assert.equal(v.hasLights, true, `vehicle ${v.id} should have hasLights: true`);
     }

@@ -61,9 +61,9 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (40) and custom WebP toolbar icons (10)', async () => {
+  it('ships valid GLB models (41) and custom WebP toolbar icons (10)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
-    assert.equal(models.length, 40, 'expected 40 Wild West GLB models');
+    assert.equal(models.length, 45, 'expected 45 Wild West GLB models');
     for (const file of models) {
       const bytes = await readFile(path.join(PACK_DIR, 'models', file));
       assert.ok(bytes.byteLength > 500, `${file} unexpectedly small`);

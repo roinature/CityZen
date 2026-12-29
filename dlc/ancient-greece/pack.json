@@ -634,7 +634,8 @@
           "file": "models/amphora-handcart.glb",
           "lengthMeters": 3.4,
           "speedFactor": 0.36,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "human"
         },
         {
           "id": "olive-ox-cart",
@@ -643,7 +644,9 @@
           "file": "models/olive-ox-cart.glb",
           "lengthMeters": 4.6,
           "speedFactor": 0.4,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "greek-chariot",
@@ -652,7 +655,9 @@
           "file": "models/greek-chariot.glb",
           "lengthMeters": 4.4,
           "speedFactor": 0.62,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "hoplite-patrol-chariot",
@@ -662,7 +667,9 @@
           "lengthMeters": 4.4,
           "speedFactor": 0.66,
           "serviceRole": "police",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "water-amphora-wagon",
@@ -672,7 +679,68 @@
           "lengthMeters": 4.8,
           "speedFactor": 0.58,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "asclepius-healer-wagon",
+          "name": "Asclepieion Healer's Wagon",
+          "description": "Ox wagon with a linen canopy and stretcher, carrying healers from the Asclepieion.",
+          "file": "models/asclepius-healer-wagon.glb",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.42,
+          "serviceRole": "ambulance",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "kopros-refuse-cart",
+          "name": "Koprologoi Refuse Cart",
+          "description": "Handcart of the koprologoi dung-collectors, loaded with baskets of refuse.",
+          "file": "models/kopros-refuse-cart.glb",
+          "lengthMeters": 3.7,
+          "speedFactor": 0.36,
+          "serviceRole": "garbage",
+          "hasLights": false,
+          "drawnBy": "human"
+        },
+        {
+          "id": "agora-handcart-omnibus",
+          "name": "Agora Ox Wagon",
+          "description": "Ox wagon carrying townsfolk to the agora.",
+          "file": "models/agora-handcart-omnibus.glb",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.4,
+          "serviceRole": "bus",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "hire-chariot",
+          "name": "Hired Chariot",
+          "description": "Light chariot hired for a fare.",
+          "file": "models/hire-chariot.glb",
+          "lengthMeters": 5.4,
+          "speedFactor": 0.6,
+          "serviceRole": "taxi",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
+        },
+        {
+          "id": "marble-ox-wagon",
+          "name": "Marble Block Ox Wagon",
+          "description": "Ox wagon carrying cut marble blocks and timber beams to the building site.",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.4,
+          "file": "models/marble-ox-wagon.glb",
+          "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

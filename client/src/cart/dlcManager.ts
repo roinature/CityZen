@@ -387,6 +387,9 @@ export class DLCManager {
           serviceRole: v.serviceRole,
           cultureId: fullCultureId,
           hasLights: v.hasLights,
+          drawnBy: v.drawnBy,
+          draftBuild: v.draftBuild,
+          name: v.name,
         });
         vehicleIds.push(fullVehicleId);
         galleryModels.push({

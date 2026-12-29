@@ -3,7 +3,7 @@ import { createFireTruck, loadFireTruck } from '../FireTruck.js';
 import { createAmbulance, loadAmbulance } from '../Ambulance.js';
 import { createGarbageTruck, loadGarbageTruck } from '../GarbageTruck.js';
 import { createPoliceCar, loadPoliceCar } from '../PoliceCar.js';
-import { createServiceVehicleMesh } from '../ServiceVehicles.js';
+import { createServiceVehicleMesh, resolveServiceVehicleForCulture, type ServiceKind } from '../ServiceVehicles.js';
 import { CELL_METRES, CELL_SIZE } from '@cityzen/shared';
 import { INTERIOR_FRONT, METRES_PER_CELL, type PascalItem } from './PascalInterior.js';
 import { floorWalls, type FloorPlan, type PlanDoor, type PlanFloor, type PlanRect, type PlanRoom, type RoomKind } from '../floorplans/FloorPlan.js';
@@ -235,11 +235,22 @@ function isBarred(rooms: readonly PlanRoom[], axis: 'x' | 'z', at: number, middl
 const TRIM = 0x6d5646;
 
 /** A fresh model for one visit: a Kenney furniture piece, or one of the city's own fleet vehicles. */
+/** The fleet vehicle parked in a station bay, matching the town's era (a modern truck only in motor eras). */
+async function loadFleetProp(name: string, kind: ServiceKind, modern: () => Promise<THREE.Group>): Promise<THREE.Group> {
+  if (resolveServiceVehicleForCulture(kind).source === 'modern') return modern();
+  const { group } = createServiceVehicleMesh(kind);
+  // The street shadow is wider than the body and would shrink the fit.
+  group.children[0].removeFromParent();
+  group.scale.setScalar(1);
+  group.name = `interior-${name}`;
+  return group;
+}
+
 async function loadProp(name: string): Promise<THREE.Group> {
-  if (name === 'fire-truck') return createFireTruck(await loadFireTruck()).group;
-  if (name === 'police-car') return createPoliceCar(await loadPoliceCar()).group;
-  if (name === 'ambulance') return createAmbulance(await loadAmbulance()).group;
-  if (name === 'garbage-truck') return createGarbageTruck(await loadGarbageTruck()).group;
+  if (name === 'fire-truck') return loadFleetProp(name, 'fire', async () => createFireTruck(await loadFireTruck()).group);
+  if (name === 'police-car') return loadFleetProp(name, 'police', async () => createPoliceCar(await loadPoliceCar()).group);
+  if (name === 'ambulance') return loadFleetProp(name, 'ambulance', async () => createAmbulance(await loadAmbulance()).group);
+  if (name === 'garbage-truck') return loadFleetProp(name, 'garbage', async () => createGarbageTruck(await loadGarbageTruck()).group);
   if (name === 'bus') {
     const { group } = createServiceVehicleMesh(name);
     // The street shadow is wider than the body and would shrink the fit.

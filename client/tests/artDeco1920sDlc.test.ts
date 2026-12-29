@@ -63,7 +63,7 @@ describe('1920s Art Deco Metropolis (1925) DLC Pack', () => {
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     const billboards = files.filter(f => f.startsWith('billboards/') && f.endsWith('.png'));
-    assert.equal(glbs.length, 58, 'expected 58 Art Deco GLB models');
+    assert.equal(glbs.length, 61, 'expected 61 Art Deco GLB models');
     assert.equal(icons.length, 10, 'expected 10 custom Art Deco WebP icons');
     assert.equal(billboards.length, 7, 'expected 7 vintage 1920s billboard PNGs');
 
@@ -128,7 +128,7 @@ describe('1920s Art Deco Metropolis (1925) DLC Pack', () => {
   it('equips all 7 motorized 1920s vehicles with hasLights: true and covers period service roles', async () => {
     const raw = JSON.parse(await readFile(path.join(PACK_DIR, 'pack.json'), 'utf8'));
     const vehicles = raw.cultures[0].vehicles;
-    assert.equal(vehicles.length, 7);
+    assert.equal(vehicles.length, 10);
     for (const v of vehicles) {
       assert.equal(v.hasLights, true, `expected motorized vehicle "${v.id}" to have hasLights: true`);
       assert.ok(v.lengthMeters > 3 && v.lengthMeters < 10, `unexpected lengthMeters for "${v.id}"`);

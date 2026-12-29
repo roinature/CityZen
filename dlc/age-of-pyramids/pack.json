@@ -603,7 +603,9 @@
           "description": "Gilded two-wheeled royal chariot drawn by twin horses.",
           "file": "models/egyptian-chariot.glb",
           "lengthMeters": 4.2,
-          "speedFactor": 0.72
+          "speedFactor": 0.72,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "stone-sledge",
@@ -611,7 +613,9 @@
           "description": "Heavy timber wagon hauling a carved golden limestone pyramid block.",
           "file": "models/stone-sledge.glb",
           "lengthMeters": 5,
-          "speedFactor": 0.44
+          "speedFactor": 0.44,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
         },
         {
           "id": "papyrus-cart",
@@ -619,7 +623,9 @@
           "description": "Two-wheeled wooden merchant cart loaded with reed bundles and linen.",
           "file": "models/papyrus-cart.glb",
           "lengthMeters": 4.6,
-          "speedFactor": 0.52
+          "speedFactor": 0.52,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
         },
         {
           "id": "medjay-chariot",
@@ -628,7 +634,9 @@
           "file": "models/medjay-chariot.glb",
           "lengthMeters": 4.2,
           "speedFactor": 0.8,
-          "serviceRole": "police"
+          "serviceRole": "police",
+          "drawnBy": "horse",
+          "draftBuild": "light"
         },
         {
           "id": "nile-water-cart",
@@ -637,7 +645,9 @@
           "file": "models/nile-water-cart.glb",
           "lengthMeters": 4.6,
           "speedFactor": 0.7,
-          "serviceRole": "fire"
+          "serviceRole": "fire",
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
         },
         {
           "id": "imhotep-litter",
@@ -646,7 +656,57 @@
           "file": "models/imhotep-litter.glb",
           "lengthMeters": 4.8,
           "speedFactor": 0.72,
-          "serviceRole": "ambulance"
+          "serviceRole": "ambulance",
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "reed-basket-cart",
+          "name": "Reed Basket Refuse Cart",
+          "description": "Donkey cart piled with woven reed baskets of refuse and Nile mud, hauled out to the desert edge.",
+          "file": "models/reed-basket-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.5,
+          "serviceRole": "garbage",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "nile-passenger-cart",
+          "name": "Nile Passenger Cart",
+          "description": "Donkey cart carrying townsfolk along the causeways.",
+          "file": "models/nile-passenger-cart.glb",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.5,
+          "serviceRole": "bus",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "hired-chariot",
+          "name": "Hired Chariot",
+          "description": "Light chariot hired for a fare.",
+          "file": "models/hired-chariot.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 0.7,
+          "serviceRole": "taxi",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
+        },
+        {
+          "id": "stone-block-sledge",
+          "name": "Ox Stone-Block Sledge",
+          "description": "Timber sledge hauled by oxen, carrying a dressed limestone block and coils of hauling rope to the building site.",
+          "lengthMeters": 5.0,
+          "speedFactor": 0.4,
+          "file": "models/stone-block-sledge.glb",
+          "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

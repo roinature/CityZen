@@ -13,6 +13,9 @@ import { AmbulanceGurneySequence, type GurneyWorkerPose } from './AmbulanceGurne
 import { GarbageCrewSequence, type GarbageWorkerPose } from './GarbageCrewSequence.js';
 import { PoliceCrewSequence, type PoliceWorkerPose } from './PoliceCrewSequence.js';
 import { loadWorkerModel } from './WorkerModels.js';
+import { applyEraConstructionLook } from './EraConstructionWorkers.js';
+import { eraConstructionLook } from '@cityzen/shared';
+import type { EraCultureLike } from '@cityzen/shared';
 
 interface Worker extends WorkerMotion {
   group: THREE.Group; mixer?: THREE.AnimationMixer; figure?: THREE.Object3D;
@@ -31,9 +34,25 @@ export class WorkerFigures {
   private gameTime = -1;
   private transportOnly = false;
   private incidentKey = '';
+  /** The town's culture, so construction crews dress for its era. */
+  private culture: EraCultureLike = null;
   private crews = new Map<string, { vehicle: EmergencyCrewVehicle; ids: string[]; recalling: boolean; gurney?: AmbulanceGurneySequence; garbage?: GarbageCrewSequence; police?: PoliceCrewSequence }>();
 
   constructor(private vehicleMode = false) { this.group.name = 'city-workers'; }
+
+  /** Set the town culture used to dress construction crews. */
+  setCulture(culture: EraCultureLike): void {
+    const before = this.culture ? this.culture.id : null;
+    this.culture = culture;
+    if ((culture ? culture.id : null) === before) return;
+    for (const worker of this.workers.values()) {
+      if (worker.assignment.role === 'construction' && worker.figure) {
+        applyEraConstructionLook(worker.figure, culture);
+        worker.equipment?.dispose();
+        worker.equipment = new WorkerEquipment('construction', worker.group, worker.figure, eraConstructionLook(culture).tool);
+      }
+    }
+  }
 
   /** The traffic controller holds the actual vehicle until this crew is back inside it. */
   vehicleControl(): EmergencyCrewControl {
@@ -239,6 +258,7 @@ export class WorkerFigures {
         }
       });
       worker.figure = figure;
+      if (assignment.role === 'construction') applyEraConstructionLook(figure, this.culture);
       worker.mixer = new THREE.AnimationMixer(figure);
       worker.actions = Object.fromEntries(Object.entries(model.clips).map(([name, clip]) => [name, worker.mixer!.clipAction(clip).play()])) as Worker['actions'];
       const { idle, walk, work } = worker.actions!;
@@ -256,7 +276,8 @@ export class WorkerFigures {
       const frame = new THREE.Group(); frame.rotation.y = -Math.PI / 2;
       figure.rotation.y = Math.PI / 2; frame.add(figure); worker.group.add(frame);
       worker.carPose = new CharacterCarPose(frame);
-      worker.equipment = new WorkerEquipment(assignment.role, worker.group, figure);
+      worker.equipment = new WorkerEquipment(assignment.role, worker.group, figure,
+        assignment.role === 'construction' ? eraConstructionLook(this.culture).tool : undefined);
     }).catch(error => {
       console.warn(`${assignment.role} worker model unavailable`, error);
       // A failed model must never strand a responding vehicle waiting for an invisible crew.

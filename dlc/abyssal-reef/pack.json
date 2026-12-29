@@ -914,6 +914,36 @@
           "speedFactor": 0.9,
           "serviceRole": "fire",
           "hasLights": true
+        },
+        {
+          "id": "medic-rescue-sub",
+          "name": "Medic Rescue Sub",
+          "description": "White rescue mini-sub with cyan medical crosses and a dorsal beacon.",
+          "file": "models/medic-rescue-sub.glb",
+          "lengthMeters": 4.2,
+          "speedFactor": 1.05,
+          "serviceRole": "ambulance",
+          "hasLights": true
+        },
+        {
+          "id": "reef-sweeper-sub",
+          "name": "Reef Sweeper Sub",
+          "description": "Crawler sub with a salvage scoop and collector tank for reef waste.",
+          "file": "models/reef-sweeper-sub.glb",
+          "lengthMeters": 4.4,
+          "speedFactor": 0.85,
+          "serviceRole": "garbage",
+          "hasLights": true
+        },
+        {
+          "id": "reef-construction-sub",
+          "name": "Reef Construction Sub",
+          "description": "Heavy cargo sub with a manipulator claw and a deck of habitat panels for underwater construction crews.",
+          "lengthMeters": 10.7,
+          "speedFactor": 0.7,
+          "file": "models/reef-construction-sub.glb",
+          "serviceRole": "construction",
+          "hasLights": true
         }
       ],
       "exclusiveBoats": true,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorkerRole } from './WorkerAssignments.js';
+import type { EraHandTool } from '@cityzen/shared';
 
 /** Job props follow the animated hands; only the firefighter owns a water effect. */
 export class WorkerEquipment {
@@ -12,7 +13,7 @@ export class WorkerEquipment {
   private point = new THREE.Vector3();
   private other = new THREE.Vector3();
 
-  constructor(private role: WorkerRole, private root: THREE.Group, figure: THREE.Object3D) {
+  constructor(private role: WorkerRole, private root: THREE.Group, figure: THREE.Object3D, eraTool?: EraHandTool) {
     const bone = (part: string) => figure.getObjectByName(`Bip01_${part}`);
     this.hand = bone('R_Hand');
     this.otherHand = bone('L_Hand');
@@ -24,7 +25,22 @@ export class WorkerEquipment {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: .7 }));
       mesh.position.set(x, y, z); this.tool.add(mesh); return mesh;
     };
-    if (role === 'construction') {
+    if (role === 'construction' && eraTool === 'axe') {
+      // A felling axe: long haft and a broad iron head.
+      part(.0028, .05, .0028, 0x8a6239, 0, .018);
+      part(.006, .016, .003, 0x6c747a, .004, .04);
+    } else if (role === 'construction' && eraTool === 'adze') {
+      part(.0025, .04, .0025, 0x9d7a45, 0, .014);
+      part(.004, .014, .004, 0x5f666c, .002, .034, .004);
+    } else if (role === 'construction' && eraTool === 'mallet') {
+      // Wooden mason's mallet.
+      part(.0025, .026, .0025, 0xa07d4c, 0, .009);
+      part(.016, .008, .008, 0x8a6239, 0, .024);
+    } else if (role === 'construction' && eraTool === 'rope') {
+      // A coil of hauling rope.
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(.009, .0025, 6, 12), new THREE.MeshStandardMaterial({ color: 0xb59a62, roughness: .95 }));
+      coil.rotation.x = Math.PI / 2; coil.position.y = .004; this.tool.add(coil);
+    } else if (role === 'construction') {
       part(.0025, .025, .0025, 0x9d6939, 0, .008);
       part(.013, .005, .005, 0x65717b, 0, .022);
     } else if (role === 'farm') {

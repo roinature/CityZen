@@ -731,7 +731,9 @@
           "file": "models/ox-cart.glb",
           "lengthMeters": 4.4,
           "speedFactor": 0.4,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "noble-carriage",
@@ -740,7 +742,9 @@
           "file": "models/noble-carriage.glb",
           "lengthMeters": 5,
           "speedFactor": 0.62,
-          "hasLights": true
+          "hasLights": true,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "hay-wagon",
@@ -749,7 +753,9 @@
           "file": "models/hay-wagon.glb",
           "lengthMeters": 4.8,
           "speedFactor": 0.46,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         },
         {
           "id": "travelling-coach",
@@ -758,7 +764,9 @@
           "file": "models/travelling-coach.glb",
           "lengthMeters": 6.4,
           "speedFactor": 0.6,
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "watch-patrol-cart",
@@ -768,7 +776,9 @@
           "lengthMeters": 4.2,
           "speedFactor": 0.68,
           "serviceRole": "police",
-          "hasLights": true
+          "hasLights": true,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         },
         {
           "id": "water-barrel-cart",
@@ -778,7 +788,69 @@
           "lengthMeters": 4.5,
           "speedFactor": 0.6,
           "serviceRole": "fire",
-          "hasLights": false
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "infirmary-wagon",
+          "name": "Monastic Infirmary Wagon",
+          "description": "Covered wagon of the monastery infirmary, marked with a red cross, carrying the sick to the monks.",
+          "file": "models/infirmary-wagon.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.55,
+          "serviceRole": "ambulance",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "raker-refuse-cart",
+          "name": "Rakers' Refuse Cart",
+          "description": "Ox cart of the town rakers, heaped with refuse and dung hauled outside the walls.",
+          "file": "models/raker-refuse-cart.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.4,
+          "serviceRole": "garbage",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "town-passenger-wagon",
+          "name": "Town Passenger Wagon",
+          "description": "Covered wagon carrying townsfolk.",
+          "file": "models/town-passenger-wagon.glb",
+          "lengthMeters": 8,
+          "speedFactor": 0.58,
+          "serviceRole": "bus",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "hired-carriage",
+          "name": "Hired Carriage",
+          "description": "Carriage hired for a fare.",
+          "file": "models/hired-carriage.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.6,
+          "serviceRole": "taxi",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "masons-timber-wagon",
+          "name": "Masons Timber and Stone Wagon",
+          "description": "Ox wagon loaded with squared timber beams and dressed stone for the masons and carpenters.",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.4,
+          "file": "models/masons-timber-wagon.glb",
+          "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

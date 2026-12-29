@@ -973,6 +973,36 @@
           "speedFactor": 0.82,
           "serviceRole": "fire",
           "hasLights": true
+        },
+        {
+          "id": "deco-ambulance",
+          "name": "1920s Motor Ambulance",
+          "description": "White 1920s panel-bodied motor ambulance with red crosses and a brass bell.",
+          "file": "models/deco-ambulance.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.82,
+          "serviceRole": "ambulance",
+          "hasLights": true
+        },
+        {
+          "id": "deco-refuse-lorry",
+          "name": "1920s Municipal Refuse Lorry",
+          "description": "Dark green 1920s municipal lorry collecting ash bins and refuse.",
+          "file": "models/deco-refuse-lorry.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.72,
+          "serviceRole": "garbage",
+          "hasLights": true
+        },
+        {
+          "id": "deco-flatbed-truck",
+          "name": "1920s Flatbed Truck",
+          "description": "Open-bed 1920s contractor flatbed carrying bricks, timber and cement sacks.",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.75,
+          "file": "models/deco-flatbed-truck.glb",
+          "serviceRole": "construction",
+          "hasLights": true
         }
       ],
       "exclusiveBoats": true,
