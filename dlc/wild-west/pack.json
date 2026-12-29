@@ -830,6 +830,46 @@
           "speedFactor": 0.62,
           "serviceRole": "fire",
           "hasLights": false
+        },
+        {
+          "id": "ambulance-wagon",
+          "name": "Horse Ambulance Wagon",
+          "description": "Covered buckboard ambulance with a white canvas tilt and red crosses, carrying a stretcher.",
+          "file": "models/ambulance-wagon.glb",
+          "lengthMeters": 6.3,
+          "speedFactor": 0.62,
+          "serviceRole": "ambulance",
+          "hasLights": false
+        },
+        {
+          "id": "night-soil-wagon",
+          "name": "Night-Soil & Refuse Wagon",
+          "description": "Heavy wagon with lidded barrels and crates of refuse, hauled to the town dump.",
+          "file": "models/night-soil-wagon.glb",
+          "lengthMeters": 7.7,
+          "speedFactor": 0.45,
+          "serviceRole": "garbage",
+          "hasLights": false
+        },
+        {
+          "id": "passenger-stagecoach",
+          "name": "Passenger Stagecoach",
+          "description": "Concord stagecoach carrying townsfolk and travellers.",
+          "file": "models/passenger-stagecoach.glb",
+          "lengthMeters": 7.7,
+          "speedFactor": 0.62,
+          "serviceRole": "bus",
+          "hasLights": false
+        },
+        {
+          "id": "hired-buckboard",
+          "name": "Hired Buckboard",
+          "description": "Buckboard wagon hired for a fare.",
+          "file": "models/hired-buckboard.glb",
+          "lengthMeters": 6.3,
+          "speedFactor": 0.55,
+          "serviceRole": "taxi",
+          "hasLights": false
         }
       ],
       "exclusiveBoats": true,

@@ -673,6 +673,46 @@
           "speedFactor": 0.58,
           "serviceRole": "fire",
           "hasLights": false
+        },
+        {
+          "id": "asclepius-healer-wagon",
+          "name": "Asclepieion Healer's Wagon",
+          "description": "Ox wagon with a linen canopy and stretcher, carrying healers from the Asclepieion.",
+          "file": "models/asclepius-healer-wagon.glb",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.42,
+          "serviceRole": "ambulance",
+          "hasLights": false
+        },
+        {
+          "id": "kopros-refuse-cart",
+          "name": "Koprologoi Refuse Cart",
+          "description": "Handcart of the koprologoi dung-collectors, loaded with baskets of refuse.",
+          "file": "models/kopros-refuse-cart.glb",
+          "lengthMeters": 3.7,
+          "speedFactor": 0.36,
+          "serviceRole": "garbage",
+          "hasLights": false
+        },
+        {
+          "id": "agora-handcart-omnibus",
+          "name": "Agora Ox Wagon",
+          "description": "Ox wagon carrying townsfolk to the agora.",
+          "file": "models/agora-handcart-omnibus.glb",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.4,
+          "serviceRole": "bus",
+          "hasLights": false
+        },
+        {
+          "id": "hire-chariot",
+          "name": "Hired Chariot",
+          "description": "Light chariot hired for a fare.",
+          "file": "models/hire-chariot.glb",
+          "lengthMeters": 5.4,
+          "speedFactor": 0.6,
+          "serviceRole": "taxi",
+          "hasLights": false
         }
       ],
       "exclusiveBoats": true,
