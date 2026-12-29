@@ -13,7 +13,9 @@ export interface DlcCatalogCallbacks {
   onSelectCulture(cultureId: string): void;
   /** Called when the player wants to import a `.cart.png` DLC file locally. */
   onImportCart?: () => void;
-  /** When set (e.g. on GitHub Pages), import buttons open this Carts Registry URL instead of the local file picker. */
+  /** Called when the player installs a DLC cart directly in-game from the Carts Registry. */
+  onInstallRegistryCart?: (item: ResolvedDlcCatalogItem, cartUrl: string) => Promise<void>;
+  /** Carts Registry base URL used to fetch `index.json` and `.cart.png` downloads. */
   importUrl?: string;
   /** Called when the page is closed to return to the world selection screen. */
   onClose?: () => void;
@@ -133,6 +135,8 @@ export class DlcCatalogPage {
   private countEl: HTMLElement;
   private registryCarts: RegistryCartEntry[] = [];
   private registryLoaded = false;
+  private registryLoading: Promise<void> | null = null;
+  private installingIds = new Set<string>();
   private unsubList: () => void;
   private unsubActive: () => void;
 
@@ -179,16 +183,18 @@ export class DlcCatalogPage {
     backBtn.onclick = () => this.hide();
 
     const importBtn = this.overlay.querySelector('.dlc-import-btn') as HTMLButtonElement;
-    if (callbacks.importUrl) {
+    if (callbacks.onImportCart) {
       importBtn.hidden = false;
-      importBtn.textContent = 'Import from Carts Registry ↗';
+      importBtn.textContent = 'Import .cart.png';
+      importBtn.title = 'Load a .cart.png DLC file from your device';
+      importBtn.onclick = () => callbacks.onImportCart?.();
+    } else if (callbacks.importUrl) {
+      importBtn.hidden = false;
+      importBtn.textContent = 'Open Carts Registry ↗';
       importBtn.title = `Open ${callbacks.importUrl}`;
       importBtn.onclick = () => {
         window.open(callbacks.importUrl, '_blank', 'noopener,noreferrer');
       };
-    } else if (callbacks.onImportCart) {
-      importBtn.hidden = false;
-      importBtn.onclick = () => callbacks.onImportCart?.();
     }
 
     this.overlay.onclick = event => {
@@ -300,10 +306,19 @@ export class DlcCatalogPage {
         this.callbacks.onSelectCulture(item.mounted!.id);
         this.hide();
       };
+    } else if (this.callbacks.onInstallRegistryCart && this.callbacks.importUrl) {
+      const installing = this.installingIds.has(item.entry.id);
+      btn.className = `dlc-btn ${prominent ? 'dlc-btn-primary' : 'dlc-btn-secondary'}`;
+      btn.textContent = installing ? 'Installing…' : 'Install from Registry';
+      btn.title = `Download and install ${item.entry.name} directly into CityZen`;
+      btn.disabled = installing;
+      btn.onclick = () => {
+        void this.installFromRegistry(item);
+      };
     } else if (this.callbacks.importUrl) {
       const url = this.callbacks.importUrl;
       btn.className = 'dlc-btn dlc-btn-secondary';
-      btn.textContent = 'Import from Carts Registry ↗';
+      btn.textContent = 'Open Carts Registry ↗';
       btn.title = `Get ${item.entry.name} from Carts Registry`;
       btn.onclick = () => {
         window.open(url, '_blank', 'noopener,noreferrer');
@@ -336,23 +351,52 @@ export class DlcCatalogPage {
     }
   }
 
+  private resolveCartUrl(item: ResolvedDlcCatalogItem): string {
+    const raw = this.callbacks.importUrl ?? '';
+    const base = raw.endsWith('/') ? raw : `${raw}/`;
+    const rel = item.registryCart?.path || `carts/${item.entry.cartFilename}`;
+    return new URL(rel, base).href;
+  }
+
+  private async installFromRegistry(item: ResolvedDlcCatalogItem): Promise<void> {
+    if (!this.callbacks.onInstallRegistryCart || this.installingIds.has(item.entry.id)) return;
+    this.installingIds.add(item.entry.id);
+    this.render();
+    try {
+      await this.loadRegistryIndex();
+      const latest =
+        resolveDlcCatalog(listCultures(), this.registryCarts).find(i => i.entry.id === item.entry.id)
+        ?? item;
+      await this.callbacks.onInstallRegistryCart(latest, this.resolveCartUrl(latest));
+    } finally {
+      this.installingIds.delete(item.entry.id);
+      this.render();
+    }
+  }
+
   private async loadRegistryIndex(): Promise<void> {
     if (this.registryLoaded || !this.callbacks.importUrl) return;
-    this.registryLoaded = true;
-    try {
-      const base = this.callbacks.importUrl.endsWith('/')
-        ? this.callbacks.importUrl
-        : `${this.callbacks.importUrl}/`;
-      const res = await fetch(`${base}index.json`);
-      if (!res.ok) return;
-      const data = (await res.json()) as { carts?: RegistryCartEntry[] };
-      if (Array.isArray(data?.carts)) {
-        this.registryCarts = data.carts;
-        this.render();
+    if (this.registryLoading) return this.registryLoading;
+    this.registryLoading = (async () => {
+      try {
+        const base = this.callbacks.importUrl!.endsWith('/')
+          ? this.callbacks.importUrl!
+          : `${this.callbacks.importUrl!}/`;
+        const res = await fetch(`${base}index.json`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { carts?: RegistryCartEntry[] };
+        if (Array.isArray(data?.carts)) {
+          this.registryCarts = data.carts;
+          this.registryLoaded = true;
+          this.render();
+        }
+      } catch {
+        // Offline or registry unreachable; keep built-in catalog entries.
+      } finally {
+        this.registryLoading = null;
       }
-    } catch {
-      // Offline or registry unreachable; keep built-in catalog entries.
-    }
+    })();
+    return this.registryLoading;
   }
 
   show(): void {

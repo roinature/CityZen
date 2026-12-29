@@ -230,10 +230,11 @@ function ensureStyles(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 90;
+  z-index: 140;
   padding: 18px;
 }
 .story-event-backdrop[hidden] { display: none; }
+body:not(.in-city) .story-event-backdrop { display: none !important; }
 .story-event-modal {
   width: 480px;
   max-width: 100%;
@@ -398,6 +399,14 @@ export class HistoryPanel {
 
   hide(): void {
     this.root.hidden = true;
+  }
+
+  /** Closes both the Chronicle panel and any active/queued story event modals (e.g. when leaving a city). */
+  reset(): void {
+    this.root.hidden = true;
+    this.activeEvent = null;
+    this.eventQueue = [];
+    this.eventBackdrop.hidden = true;
   }
 
   toggle(): boolean {

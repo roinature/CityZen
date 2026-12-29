@@ -116,8 +116,15 @@ export async function encodeCart(
   return writeChunks(chunks);
 }
 
-/** One file from a cart, or null if the cart has no such file. Checks that the cart is whole. */
-export async function readCartFile(png: Uint8Array, name: string, maxBytes: number): Promise<Uint8Array | null> {
+export interface DecodedCartBundle {
+  manifest: CartManifest;
+  files: Record<string, Uint8Array>;
+}
+
+const DEFAULT_MAX_BUNDLE_BYTES = 120 << 20;
+
+/** Decodes a pngcart payload into its verified header, manifest JSON bytes, and zip bytes. */
+async function decodeCartPayload(png: Uint8Array): Promise<{ manifestBytes: Uint8Array; zipBytes: Uint8Array }> {
   const payload = readChunks(png).find(chunk => chunk.type === CART_CHUNK)?.data;
   if (!payload) {
     throw new CartError('This picture has no cart in it. Apps that re-encode pictures remove it: ask for the original file.');
@@ -130,10 +137,47 @@ export async function readCartFile(png: Uint8Array, name: string, maxBytes: numb
 
   const view = viewOf(body);
   if (view.getUint16(4) !== FORMAT_PLAIN) throw new CartError('This cart is locked. Unlock it in Cart Launcher first.');
-  const zipAt = 10 + view.getUint32(6);
+  const manifestLen = view.getUint32(6);
+  const zipAt = 10 + manifestLen;
   if (zipAt + 4 > body.length || zipAt + 4 + view.getUint32(zipAt) !== body.length) throw damaged();
+  return {
+    manifestBytes: body.subarray(10, zipAt),
+    zipBytes: body.subarray(zipAt + 4),
+  };
+}
+
+/** Reads the manifest and all bundled files from a .cart.png. Checks integrity and size. */
+export async function readCartBundle(png: Uint8Array, maxBytes = DEFAULT_MAX_BUNDLE_BYTES): Promise<DecodedCartBundle> {
+  const { manifestBytes, zipBytes } = await decodeCartPayload(png);
+  let manifest: CartManifest;
   try {
-    return unzipSync(body.subarray(zipAt + 4), {
+    manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as CartManifest;
+  } catch {
+    throw new CartError('The cart is damaged');
+  }
+  if (!manifest || typeof manifest !== 'object' || typeof manifest.id !== 'string') {
+    throw new CartError('The cart is damaged');
+  }
+  let total = 0;
+  try {
+    const files = unzipSync(zipBytes, {
+      filter: file => {
+        total += file.originalSize;
+        if (total > maxBytes) throw new CartError('The cart is too large');
+        return true;
+      },
+    });
+    return { manifest, files };
+  } catch (err) {
+    throw err instanceof CartError ? err : new CartError('The cart is damaged');
+  }
+}
+
+/** One file from a cart, or null if the cart has no such file. Checks that the cart is whole. */
+export async function readCartFile(png: Uint8Array, name: string, maxBytes: number): Promise<Uint8Array | null> {
+  const { zipBytes } = await decodeCartPayload(png);
+  try {
+    return unzipSync(zipBytes, {
       filter: file => {
         if (file.name !== name) return false;
         if (file.originalSize > maxBytes) throw new CartError('The cart is too large');
@@ -141,7 +185,7 @@ export async function readCartFile(png: Uint8Array, name: string, maxBytes: numb
       },
     })[name] ?? null;
   } catch (err) {
-    throw err instanceof CartError ? err : damaged();
+    throw err instanceof CartError ? err : new CartError('The cart is damaged');
   }
 }
 

@@ -39,6 +39,25 @@ import {
   unregisterCultureClothing,
 } from '../world/explore/PlayerWallet.js';
 import { getCulture, registerCulture, unregisterCulture } from './cultureRegistry.js';
+import { readCartBundle } from './cartFile.js';
+
+const DLC_FILE_MIME: Record<string, string> = {
+  '.json': 'application/json; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+};
+
+function mimeForPath(rel: string): string {
+  const dot = rel.lastIndexOf('.');
+  if (dot < 0) return 'application/octet-stream';
+  return DLC_FILE_MIME[rel.slice(dot).toLowerCase()] ?? 'application/octet-stream';
+}
 
 /** Metadata exposed by pngcart for each mounted DLC cart. */
 export interface PngCartDLC {
@@ -50,6 +69,8 @@ export interface PngCartDLC {
   base: string;
   /** Relative paths of all files inside the DLC cart. */
   files: string[];
+  /** Optional per-file URL overrides (e.g. blob: URLs when unpacked directly from a .cart.png). */
+  fileUrls?: Record<string, string>;
 }
 
 export interface PngCartAPI {
@@ -138,6 +159,7 @@ interface MountedRecord {
   billboardAdIds: string[];
   cultureIds: string[];
   styleIds: string[];
+  blobUrls: string[];
   plugin?: { mod: DLCPluginModule; ctx: DLCPluginContext };
 }
 
@@ -175,9 +197,13 @@ export function validateDLCPack(pack: CityZenDLCPack, files?: readonly string[])
   return errors;
 }
 
-function resolveDLCUrl(base: string, rel: string): string {
-  const cleanBase = base.endsWith('/') ? base : `${base}/`;
-  return `${cleanBase}${rel.replace(/^\/+/, '')}`;
+function resolveDLCUrl(dlc: Pick<PngCartDLC, 'base' | 'fileUrls'>, rel: string): string {
+  const cleanRel = rel.replace(/^\/+/, '');
+  if (dlc.fileUrls && cleanRel in dlc.fileUrls) {
+    return dlc.fileUrls[cleanRel];
+  }
+  const cleanBase = dlc.base.endsWith('/') ? dlc.base : `${dlc.base}/`;
+  return `${cleanBase}${cleanRel}`;
 }
 
 /**
@@ -222,6 +248,38 @@ export class DLCManager {
     this.unsubscribe = undefined;
   }
 
+  /**
+   * Unpacks a .cart.png DLC file in memory (creating blob: URLs for all bundled assets)
+   * and mounts it live into CityZen.
+   */
+  async mountCartBytes(png: Uint8Array, isHot = false): Promise<PngCartDLC> {
+    const { manifest, files } = await readCartBundle(png);
+    const fileUrls: Record<string, string> = {};
+    const fileNames: string[] = [];
+    for (const [rawName, bytes] of Object.entries(files)) {
+      const cleanName = rawName.replace(/^\/+/, '');
+      fileNames.push(cleanName);
+      const blob = new Blob([bytes as BlobPart], { type: mimeForPath(cleanName) });
+      fileUrls[cleanName] = URL.createObjectURL(blob);
+    }
+    const dlc: PngCartDLC = {
+      id: manifest.id,
+      title: manifest.title || manifest.id,
+      version: manifest.version,
+      author: manifest.author,
+      base: '',
+      files: fileNames,
+      fileUrls,
+    };
+    try {
+      await this.mount(dlc, isHot);
+      return dlc;
+    } catch (err) {
+      for (const url of Object.values(fileUrls)) URL.revokeObjectURL(url);
+      throw err;
+    }
+  }
+
   async mount(dlc: PngCartDLC, isHot = false): Promise<void> {
     if (this.mounted.has(dlc.id)) {
       await this.unmount(dlc.id, false);
@@ -250,7 +308,7 @@ export class DLCManager {
       if (!file) return;
       const rawId = typeof entry === 'string' ? `ad-${index}` : (entry.id || `ad-${index}`);
       const fullId = `${scopePrefix}:${rawId}`;
-      registerDLCBillboardAd(fullId, resolveDLCUrl(dlc.base, file), options);
+      registerDLCBillboardAd(fullId, resolveDLCUrl(dlc, file), options);
       billboardAdIds.push(fullId);
     };
 
@@ -262,7 +320,7 @@ export class DLCManager {
 
     for (const b of pack.buildings ?? []) {
       const fullId = `${dlc.id}:${b.id}`;
-      const url = resolveDLCUrl(dlc.base, b.file);
+      const url = resolveDLCUrl(dlc, b.file);
       const footprint = b.footprint ?? { w: 3, d: 3 };
       const scopedCulture = b.cultureId ? normalizeCultureId(b.cultureId) : undefined;
       if (b.kind === 'building' && b.buildingType) {
@@ -295,7 +353,7 @@ export class DLCManager {
 
       for (const b of rawCulture.buildings ?? []) {
         const fullModelId = `${fullCultureId}:${b.id}`;
-        const url = resolveDLCUrl(dlc.base, b.file);
+        const url = resolveDLCUrl(dlc, b.file);
         const footprint = b.footprint ?? { w: 3, d: 3 };
         if (b.kind === 'building' && b.buildingType) {
           registerDLCBuildingModel(fullModelId, b.buildingType, url, fullCultureId);
@@ -322,7 +380,7 @@ export class DLCManager {
 
       for (const v of rawCulture.vehicles ?? []) {
         const fullVehicleId = `${fullCultureId}:${v.id}`;
-        const url = resolveDLCUrl(dlc.base, v.file);
+        const url = resolveDLCUrl(dlc, v.file);
         registerDLCVehicleModel(fullVehicleId, url, {
           lengthMeters: v.lengthMeters,
           speedFactor: v.speedFactor,
@@ -343,7 +401,7 @@ export class DLCManager {
 
       for (const b of rawCulture.boats ?? []) {
         const fullBoatId = `${fullCultureId}:${b.id}`;
-        const url = resolveDLCUrl(dlc.base, b.file);
+        const url = resolveDLCUrl(dlc, b.file);
         registerDLCBoatModel(fullBoatId, url, {
           roles: b.roles,
           cultureId: fullCultureId,
@@ -369,7 +427,7 @@ export class DLCManager {
       for (const [key, bt, file] of wwEntries) {
         if (!file) continue;
         const fullModelId = `${fullCultureId}:${key}`;
-        registerDLCBuildingModel(fullModelId, bt, resolveDLCUrl(dlc.base, file), fullCultureId);
+        registerDLCBuildingModel(fullModelId, bt, resolveDLCUrl(dlc, file), fullCultureId);
         buildingModelIds.push(fullModelId);
       }
 
@@ -381,10 +439,10 @@ export class DLCManager {
       const resolveIcon = async (icon: string | undefined): Promise<string | undefined> => {
         if (!icon) return icon;
         const trimmed = icon.trim();
-        if (isRasterIcon(trimmed)) return resolveDLCUrl(dlc.base, trimmed);
+        if (isRasterIcon(trimmed)) return resolveDLCUrl(dlc, trimmed);
         if (!trimmed.endsWith('.svg')) return icon;
         try {
-          const res = await this.fetchFn(resolveDLCUrl(dlc.base, trimmed));
+          const res = await this.fetchFn(resolveDLCUrl(dlc, trimmed));
           if (!res.ok) return icon;
           const text = (await res.text()).trim();
           return text.startsWith('<svg') ? text : icon;
@@ -443,14 +501,14 @@ export class DLCManager {
             if (ov?.signImage) {
               nextShopOverrides[kind as keyof typeof nextShopOverrides] = {
                 ...ov,
-                signImage: resolveDLCUrl(dlc.base, ov.signImage),
+                signImage: resolveDLCUrl(dlc, ov.signImage),
               };
             }
           }
           resolvedShopOverrides = nextShopOverrides;
         }
         const resolvedOutfits = rawCulture.outfits?.map(o => (
-          o.model ? { ...o, model: resolveDLCUrl(dlc.base, o.model) } : o
+          o.model ? { ...o, model: resolveDLCUrl(dlc, o.model) } : o
         ));
         registerCultureClothing(
           fullCultureId,
@@ -469,9 +527,9 @@ export class DLCManager {
         dlcId: dlc.id,
         ...(resolvedOverrides ? { buildingOverrides: resolvedOverrides } : {}),
         ...(resolvedToolbar ? { toolbar: resolvedToolbar } : {}),
-        aqueductModelUrl: rawCulture.aqueductModel ? resolveDLCUrl(dlc.base, rawCulture.aqueductModel) : undefined,
-        lampModelUrl: sfResolved.lampModel ? resolveDLCUrl(dlc.base, sfResolved.lampModel) : undefined,
-        benchModelUrl: sfResolved.benchModel ? resolveDLCUrl(dlc.base, sfResolved.benchModel) : undefined,
+        aqueductModelUrl: rawCulture.aqueductModel ? resolveDLCUrl(dlc, rawCulture.aqueductModel) : undefined,
+        lampModelUrl: sfResolved.lampModel ? resolveDLCUrl(dlc, sfResolved.lampModel) : undefined,
+        benchModelUrl: sfResolved.benchModel ? resolveDLCUrl(dlc, sfResolved.benchModel) : undefined,
         styleId,
       };
       registerCulture(resolvedCulture);
@@ -484,7 +542,7 @@ export class DLCManager {
         name: g.name,
         category: g.category ?? 'DLC',
         description: g.description || `${dlc.title} DLC asset.`,
-        url: resolveDLCUrl(dlc.base, g.file),
+        url: resolveDLCUrl(dlc, g.file),
         dlcId: dlc.id,
       });
     }
@@ -498,7 +556,7 @@ export class DLCManager {
           name: titleFromFile(file),
           category: 'DLC',
           description: `3D asset from ${dlc.title}.`,
-          url: resolveDLCUrl(dlc.base, file),
+          url: resolveDLCUrl(dlc, file),
           dlcId: dlc.id,
         });
       }
@@ -508,12 +566,15 @@ export class DLCManager {
       this.options.addGalleryModels?.(galleryModels);
     }
 
-    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, billboardAdIds, cultureIds, styleIds };
+    const blobUrls = dlc.fileUrls
+      ? Object.values(dlc.fileUrls).filter(u => u.startsWith('blob:'))
+      : [];
+    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, billboardAdIds, cultureIds, styleIds, blobUrls };
     this.mounted.set(dlc.id, record);
 
     if (pack.module) {
       try {
-        const mod = await this.importFn(resolveDLCUrl(dlc.base, pack.module));
+        const mod = await this.importFn(resolveDLCUrl(dlc, pack.module));
         const ctx: DLCPluginContext = {
           dlc,
           pack,
@@ -605,6 +666,9 @@ export class DLCManager {
       unregisterDLCBillboardAd(id);
     }
     this.options.removeGalleryModels?.(dlcId);
+    for (const url of record.blobUrls) {
+      URL.revokeObjectURL(url);
+    }
 
     if (isHot) {
       this.options.notify?.(`DLC unloaded: ${record.dlc.title}`);
@@ -614,7 +678,7 @@ export class DLCManager {
   private async readPack(dlc: PngCartDLC): Promise<CityZenDLCPack> {
     if (!dlc.files.includes('pack.json')) return {};
     try {
-      const res = await this.fetchFn(resolveDLCUrl(dlc.base, 'pack.json'));
+      const res = await this.fetchFn(resolveDLCUrl(dlc, 'pack.json'));
       if (!res.ok) return {};
       const parsed = (await res.json()) as CityZenDLCPack;
       return parsed && typeof parsed === 'object' ? parsed : {};

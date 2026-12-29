@@ -105,7 +105,8 @@ import {
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
-import { CITYZEN_DLC_REGISTRY_URL } from './cart/cartFile.js';
+import { CITYZEN_DLC_REGISTRY_URL, readCartBundle } from './cart/cartFile.js';
+import { loadInstalledDlcCarts, saveInstalledDlcCart } from './cart/dlcCartStore.js';
 import { DLCManager, type PngCartDLC } from './cart/dlcManager.js';
 import { getActiveCulture, getCulture, onActiveCultureChanged, resolveTownCulture, setActiveCulture } from './cart/cultureRegistry.js';
 import { getActiveDLCVehicleSpecs, loadDLCVehicleModel } from './world/DLCVehicleModels.js';
@@ -401,7 +402,7 @@ function beginCityLoad(label: string, keepView = false): void {
   unconnectedRoadOverlay.clear();
   utilityExportIndicator.clear();
   contractPanel.hide();
-  historyPanel.hide();
+  historyPanel.reset();
   historyUnreadCount = 0;
   secondaryToolbar.setHistoryOpen(false);
   secondaryToolbar.setHistoryBadge(0);
@@ -1067,7 +1068,7 @@ function refreshCityHistory(city: CityState): void {
   const enabled = hasCultureHistory(culture);
   secondaryToolbar.setHistoryVisible(enabled);
   if (!enabled || !culture) {
-    historyPanel.hide();
+    historyPanel.reset();
     secondaryToolbar.setHistoryOpen(false);
     secondaryToolbar.setHistoryBadge(0);
     return;
@@ -2532,6 +2533,23 @@ const lobby = new Lobby(uiRoot, {
 const dlcCatalogPage = new DlcCatalogPage(uiRoot, {
   onImportCart: () => void importCart(),
   importUrl: CITYZEN_DLC_REGISTRY_URL,
+  onInstallRegistryCart: async (item, cartUrl) => {
+    try {
+      footerIndicator.toast(`Downloading ${item.entry.name}…`, 4000);
+      const res = await fetch(cartUrl);
+      if (!res.ok) {
+        throw new Error(`Could not download ${item.entry.name} (${res.status})`);
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const mounted = await dlcManager.mountCartBytes(bytes, false);
+      await saveInstalledDlcCart(mounted.id, bytes);
+      footerIndicator.toast(`Installed ${item.entry.name} — click Play to start!`, 3600);
+    } catch (err) {
+      console.error('Registry DLC install failed:', err);
+      const msg = err instanceof Error ? err.message : 'Download failed';
+      footerIndicator.toast(`Could not install ${item.entry.name}: ${msg}`, 4500);
+    }
+  },
   onSelectCulture: (cultureId) => {
     optionsPanel.setCulture(cultureId);
     const chosen = getActiveCulture();
@@ -2577,7 +2595,7 @@ function closeCity(): void {
   unconnectedRoadOverlay.clear();
   utilityExportIndicator.clear();
   contractPanel.hide();
-  historyPanel.hide();
+  historyPanel.reset();
   historyUnreadCount = 0;
   secondaryToolbar.setHistoryOpen(false);
   secondaryToolbar.setHistoryBadge(0);
@@ -2804,10 +2822,26 @@ function pickCartFile(): Promise<Uint8Array | null> {
 }
 
 async function importCart(): Promise<void> {
-  if (!gameClient?.importTowns) return;
   try {
     const file = await pickCartFile();
     if (!file) return;
+
+    // Check if the chosen .cart.png is an Era/Building DLC cart first.
+    let isDlcCart = false;
+    try {
+      const bundle = await readCartBundle(file);
+      isDlcCart = bundle.manifest.kind === 'dlc' || 'pack.json' in bundle.files;
+    } catch {
+      // Fall through to readTownCart so it surfaces the user-facing CartError message.
+    }
+    if (isDlcCart) {
+      const mounted = await dlcManager.mountCartBytes(file, true);
+      await saveInstalledDlcCart(mounted.id, file);
+      gameMenu.hide();
+      return;
+    }
+
+    if (!gameClient?.importTowns) return;
     const { readTownCart } = await import('./cart/townCart.js');
     const records = await readTownCart(file);
     gameMenu.hide();
@@ -3249,7 +3283,20 @@ const dlcManager = new DLCManager({
   removeGalleryModels: dlcId => modelGallery.removeModelsByDLC(dlcId),
   notify: msg => footerIndicator.toast(msg, 3000),
 });
-const cartsMounted: Promise<void>[] = [dlcManager.start()];
+const cartsMounted: Promise<void>[] = [
+  dlcManager.start(),
+  loadInstalledDlcCarts()
+    .then(async stored => {
+      for (const item of stored) {
+        try {
+          await dlcManager.mountCartBytes(item.bytes, false);
+        } catch (err) {
+          console.warn(`Could not restore installed DLC "${item.id}":`, err);
+        }
+      }
+    })
+    .catch(() => { /* IndexedDB unavailable */ }),
+];
 if (import.meta.env.DEV) {
   cartsMounted.push(fetch('/__dev_dlc/manifest.json')
     .then(res => (res.ok ? (res.json() as Promise<PngCartDLC[]>) : []))
