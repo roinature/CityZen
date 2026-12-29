@@ -1,5 +1,14 @@
 # Third-party notices
 
+## GroundsJS
+
+The local deformable mud surface uses the reactive-ground module from
+[GroundsJS](https://github.com/maxliebscher/GroundsJS), revision
+`eee4dfd0efb38089d8eda4dfe4fd87df71a79129`, by Max Liebscher.
+It is licensed under Apache License 2.0. The source snapshot, license and NOTICE
+are in `client/src/vendor/groundsjs/`; the license and NOTICE also ship in
+`client/public/third-party/groundsjs/`.
+
 ## citygen
 
 The facade window shader, the default city palette and the town planning

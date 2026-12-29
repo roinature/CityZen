@@ -1358,6 +1358,15 @@ export class ExploreMode {
     return this.traveller && { x: this.traveller.x, z: this.traveller.z };
   }
 
+  /** Surface pilot hooks keep the existing road, bridge and interior rules in ExploreWorld. */
+  surfaceAt(x: number, z: number) { return this.world.surfaceAt(x, z); }
+  onSidewalk(x: number, z: number) { return this.world.onSidewalk(x, z); }
+  setSurfacePilot(height: (x: number, z: number, base: number) => number, grip: (x: number, z: number) => number): void {
+    this.world.surfaceHeight = height;
+    this.world.surfaceGrip = grip;
+  }
+  getHeading(): number { return this.traveller?.yaw ?? 0; }
+
   /**
    * How close the player is to open water, 1 at the shore and 0 from about
    * six cells (300 m) inland. Samples rings around the player, so call it a

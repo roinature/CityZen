@@ -123,6 +123,7 @@ import { CarManager } from './world/CarManager.js';
 import { BoatManager } from './world/BoatManager.js';
 import { TrainManager } from './world/TrainManager.js';
 import { EXPLORE_MODES, ExploreMode, type ExploreKind } from './world/explore/ExploreMode.js';
+import { SurfacePilot } from './world/explore/SurfacePilot.js';
 import { ExploreSessionStore } from './world/explore/ExploreSession.js';
 import { PlayerWallet } from './world/explore/PlayerWallet.js';
 import { GridRaycaster } from './input/Raycaster.js';
@@ -325,6 +326,12 @@ const exploreMode = new ExploreMode(
   sceneManager.scene, sceneManager, cameraController, carManager, boatManager, trainManager,
   () => cityRenderer.getObstacles(), uiRoot, canvas,
 );
+const surfacePilot = new SurfacePilot(
+  sceneManager.scene, localStorage, P2P_WORLD,
+  (x, z) => exploreMode.surfaceAt(x, z),
+  (x, z) => exploreMode.onSidewalk(x, z), groundAt,
+);
+exploreMode.setSurfacePilot((x, z, base) => surfacePilot.heightAt(x, z, base), (x, z) => surfacePilot.gripAt(x, z));
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets(), (dx, dz) => regionView.woodsObstaclesAt(dx, dz));
@@ -359,7 +366,13 @@ exploreMode.setGunTargets({
 });
 exploreMode.setPoliceCaller((x, z) => carManager.callPolice(x, z));
 exploreMode.setGunshotListener(weight => soundManager.triggerGunshot(weight));
-exploreMode.setFootstepListener((surface, strength) => soundManager.triggerFootstep(surface, strength));
+exploreMode.setFootstepListener((surface, strength) => {
+  const at = exploreMode.getPosition();
+  const town = cityRenderer.getOperatingCity() ?? cityState;
+  const mud = at && town && exploreMode.indoorsKey() === null
+    ? surfacePilot.footstep(town.id, at.x, at.z, exploreMode.getHeading(), strength) : false;
+  soundManager.triggerFootstep(mud ? 'mud' : surface, strength);
+});
 exploreMode.setSplashListener(strength => soundManager.triggerSplash(strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   if (isReadOnlyCity) return { success: false, error: 'Read-only view — the treasury is closed' };
@@ -1251,9 +1264,9 @@ function saveExploreSession(): void {
   if (cityState && !pendingExploreSession) exploreSessionStore.save(exploreMode.getSession(cityState.id));
 }
 
-window.addEventListener('pagehide', saveExploreSession);
+window.addEventListener('pagehide', () => { saveExploreSession(); surfacePilot.save(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') saveExploreSession();
+  if (document.visibilityState === 'hidden') { saveExploreSession(); surfacePilot.save(); }
 });
 
 function pickExploreStart(clientX: number, clientY: number): void {
@@ -3547,6 +3560,11 @@ function gameLoop(now = performance.now()): void {
   const cultureUnderwater = resolveCultureEnvironment(activeCulture).mode === 'underwater';
   weatherCtx.indoors = weatherIndoors || underwater.active || cultureUnderwater;
   weatherSystem.update(deltaTime, weatherCtx, dayCycle.sunDir);
+  const surfaceAt = exploreMode.getPosition();
+  surfacePilot.update(deltaTime, (cityRenderer.getOperatingCity() ?? cityState)?.id ?? null,
+    surfaceAt && exploreMode.indoorsKey() === null
+      ? { ...surfaceAt, yaw: exploreMode.getHeading(), kind: exploreMode.getKind() ?? '' } : null,
+    weatherSystem.getParams().rainIntensity, dayCycle.sunDir);
   lighting.setWeather(weatherSystem.getLightingSnapshot());
   lighting.setUnderwater(underwater.active, underwater.depth);
   sceneManager.setWeatherFog(weatherSystem.getParams().fogDensity, weatherIndoors || cultureUnderwater);

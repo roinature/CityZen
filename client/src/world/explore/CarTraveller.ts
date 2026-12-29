@@ -876,6 +876,7 @@ export class CarTraveller implements Traveller {
         const onRoad = world.surfaceAt(this.x, this.z) === 'road';
         if (isDraftDynamics(this.dynamics)) this.dynamics.setSlope(this.climb);
         this.v = this.dynamics.step(h, this.v, stepInput, onRoad, world.roadSpeedAt(this.x, this.z), boost);
+        if (!onRoad) this.v *= Math.exp(-h * (1 - (world.surfaceGrip?.(this.x, this.z) ?? 1)) * 1.6);
         if (stoppieBrake > 0 && this.v > 0) {
           this.v = Math.max(0, this.v - stoppieBrake * h);
           this.dynamics.synchronize(this.v);
@@ -885,7 +886,7 @@ export class CarTraveller implements Traveller {
         if (depth > 0) this.v *= Math.exp(-h * (WADE_DRAG + WADE_DEEP_DRAG * Math.min(1, depth / WADE_DEPTH)));
       }
       const x = this.x, z = this.z, prevYaw = this.yaw, sign = Math.sign(this.v);
-      this.step(world, h, this.airborne ? 0 : this.dynamics.yawRate);
+      this.step(world, h, this.airborne ? 0 : this.dynamics.yawRate * Math.max(0.65, world.surfaceGrip?.(this.x, this.z) ?? 1));
       const moved = Math.hypot(this.x - x, this.z - z) * sign;
       wheelTravel += moved;
       const rig = this.articulated();

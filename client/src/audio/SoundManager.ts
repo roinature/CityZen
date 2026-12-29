@@ -749,8 +749,8 @@ export class SoundManager {
     triggerFootstep(surface: FootSurface, strength: number): void {
         if (!this.ctx || !this._enabled || this.ctx.state !== 'running') return;
         // Footsteps skip the one-shot cap: they are tiny and must never block a crash.
-        const name = surface === 'grass' ? 'stepGrass' : surface === 'wood' ? 'stepWood' : 'stepConcrete';
-        this.play(this.pick(name), { gain: Math.min(1, 0.32 * strength), rate: rand(0.9, 1.08) });
+        const name = surface === 'grass' || surface === 'mud' ? 'stepGrass' : surface === 'wood' ? 'stepWood' : 'stepConcrete';
+        this.play(this.pick(name), { gain: Math.min(1, (surface === 'mud' ? 0.43 : 0.32) * strength), rate: surface === 'mud' ? rand(0.62, 0.77) : rand(0.9, 1.08) });
     }
 
     // ---------------------------------------------------------------------------

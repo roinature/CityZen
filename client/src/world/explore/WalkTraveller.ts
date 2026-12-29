@@ -981,10 +981,11 @@ export class WalkTraveller implements Traveller {
       const backSpeed = (this.outside ? BACKWARD * INDOOR_WALK_SCALE : BACKWARD) * crouchScale;
       const turnRate = this.outside ? TURN_RATE * INDOOR_TURN_SCALE : TURN_RATE;
       const steep = (!this.outside && world.surfaceAt(this.x, this.z) === 'steep' ? 0.6 : 1) * boost;
+      const footing = this.outside || this.jet ? 1 : Math.max(0.68, world.surfaceGrip?.(this.x, this.z) ?? 1);
       if (eyes) {
         this.moveKey = 0;
         this.course = this.heading + Math.atan2(aside, ahead);
-        target = this.jet ? JET_SPEED : (ahead < 0 ? backSpeed : input.shift ? runSpeed : walkSpeed) * steep;
+        target = this.jet ? JET_SPEED : (ahead < 0 ? backSpeed : input.shift ? runSpeed : walkSpeed) * steep * footing;
       } else {
         // Lock the movement basis when WASD keys change so free mouse/touchpad look never bends an active walk.
         const key = (ahead + 2) * 4 + (aside + 2);
@@ -996,7 +997,7 @@ export class WalkTraveller implements Traveller {
         this.course = moveDir;
         this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, moveDir), -turnRate * dt, turnRate * dt);
         const align = Math.max(0, Math.cos(angleDelta(this.yaw, moveDir)));
-        target = (this.jet ? JET_SPEED : (input.shift ? runSpeed : walkSpeed) * steep) * (0.2 + 0.8 * align);
+        target = (this.jet ? JET_SPEED : (input.shift ? runSpeed : walkSpeed) * steep * footing) * (0.2 + 0.8 * align);
       }
       this.facing = null;
     } else {

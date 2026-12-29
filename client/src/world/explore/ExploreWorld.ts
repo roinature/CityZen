@@ -14,7 +14,7 @@ import { groundAt } from '../ground.js';
 
 export type Surface = 'road' | 'ground' | 'lot' | 'water' | 'steep' | 'outside';
 /** What a footstep lands on, for its sound. */
-export type FootSurface = 'concrete' | 'grass' | 'wood';
+export type FootSurface = 'concrete' | 'grass' | 'wood' | 'mud';
 
 const ROAD_Y = 0.02;
 const GROUND_Y = 0.01;
@@ -74,6 +74,9 @@ export class ExploreWorld {
   onSplash?: (strength: number) => void;
   /** A footfall of the explorer; strength 1 is a walking step. */
   onFootstep?: (surface: FootSurface, strength: number) => void;
+  /** Optional local deformable ground, sampled only for the player's footing. */
+  surfaceHeight?: (x: number, z: number, base: number) => number;
+  surfaceGrip?: (x: number, z: number) => number;
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
   /** The bikes standing in the town's streets, to ride; absent where there are none. */
@@ -272,7 +275,9 @@ export class ExploreWorld {
 
   /** Height of the walkable surface at a point, in cells: the surface on top of the town's ground. */
   groundY(x: number, z: number): number {
-    return groundAt(x, z) + this.surfaceY(x, z);
+    const base = groundAt(x, z) + this.surfaceY(x, z);
+    return this.surfaceAt(x, z) === 'ground' && !this.onSidewalk(x, z)
+      ? this.surfaceHeight?.(x, z, base) ?? base : base;
   }
 
   /** Height of the surface above the ground: road, pavement, lot or grass. */
