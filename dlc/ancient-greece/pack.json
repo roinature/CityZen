@@ -217,7 +217,7 @@
           },
           "Waterfront": {
             "label": "Aegean Harbor",
-            "icon": "icons/trireme.webp",
+            "icon": "icons/trireme.svg",
             "types": [
               "waterfront_dock",
               "trans_harbor"
@@ -284,7 +284,7 @@
           {
             "id": "health",
             "label": "Health",
-            "icon": "icons/kerameikos-cemetery.webp",
+            "icon": "icons/victory-stele.webp",
             "types": [
               "health_cemetery"
             ]
@@ -301,17 +301,12 @@
           {
             "id": "art_culture",
             "label": "Art & Culture",
-            "icon": "icons/marble-sculpture-garden.webp",
+            "icon": "icons/ionic-column.webp",
             "types": [
               "art_sculpture_park"
             ]
           }
-        ],
-        "tools": {
-          "pointer": "icons/greek-pointer.webp",
-          "bulldoze": "icons/greek-bulldoze.webp",
-          "terrain": "icons/greek-terrain.webp"
-        }
+        ]
       },
       "buildingOverrides": {
         "road_dirt": {
@@ -387,7 +382,7 @@
         "tour_stadium": {
           "label": "Olympic Stadium",
           "description": "U-shaped Panathenaic marble stadium with a bronze victory tripod and banners.",
-          "icon": "icons/olympic-stadium.webp"
+          "icon": "icons/olive-laurel.webp"
         },
         "tour_landmark": {
           "label": "Parthenon Temple",
@@ -402,12 +397,12 @@
         "health_hospital": {
           "label": "Asclepeion Sanctuary",
           "description": "Healing sanctuary with a colonnade, sacred spring, and serpent staff of Asclepius.",
-          "icon": "icons/asclepeion-sanctuary.webp"
+          "icon": "icons/tripod-flame.svg"
         },
         "health_clinic": {
           "label": "Asclepeion Shrine",
           "description": "Small healing shrine with a sacred spring.",
-          "icon": "icons/asclepeion-shrine.webp"
+          "icon": "icons/tripod-flame.svg"
         },
         "fire_station": {
           "label": "Cistern Fire Watch",
@@ -432,12 +427,12 @@
         "waterfront_dock": {
           "label": "Aegean Quay",
           "description": "Stone quay for fishing boats and merchant galleys.",
-          "icon": "icons/aegean-quay.webp"
+          "icon": "icons/trireme.svg"
         },
         "trans_harbor": {
           "label": "Trireme Harbor",
           "description": "Sheltered harbor slips for triremes and Aegean merchant galleys.",
-          "icon": "icons/trireme.webp"
+          "icon": "icons/trireme.svg"
         },
         "zone_agriculture": {
           "icon": "icons/attic-harvest.webp"
@@ -452,10 +447,10 @@
           "icon": "icons/victory-stele.webp"
         },
         "health_cemetery": {
-          "icon": "icons/kerameikos-cemetery.webp"
+          "icon": "icons/victory-stele.webp"
         },
         "art_sculpture_park": {
-          "icon": "icons/marble-sculpture-garden.webp"
+          "icon": "icons/ionic-column.webp"
         }
       },
       "exclusiveResidentialModels": true,

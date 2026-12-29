@@ -329,6 +329,7 @@ const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, c
 const soundManager = new SoundManager();
 exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionView.fleets(), (dx, dz) => regionView.woodsObstaclesAt(dx, dz));
 exploreMode.setStreetBikes(cityRenderer.streetBikes());
+exploreMode.setPastures(cityRenderer.pastures());
 exploreMode.setAirTraffic(cityRenderer.airTraffic);
 exploreMode.setCrowdSeparator((x, z, r) => cityRenderer.separateCrowd(x, z, r));
 exploreMode.setCrowdReactions(cityRenderer.crowdReactions);
@@ -1462,7 +1463,7 @@ function buildInTownAround(at: { x: number; z: number }, dx: number, dz: number,
 }
 
 /** Trips that can be carried into another town: the ones that bring their own way of getting about. */
-const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'plane', 'boat', 'swim']);
+const CARRIED_TRIPS: ReadonlySet<ExploreKind> = new Set(['drive', 'walk', 'fly', 'plane', 'boat', 'swim', 'horse']);
 
 /** Driving, walking, flying or sailing into another town of the region makes it the town on screen. */
 function carryTripAcrossBorder(cityId: string): void {
@@ -3431,7 +3432,7 @@ window.addEventListener('keydown', (e) => {
 
   // In a shop or on the map, the keys are the gallery's or the map's.
   if (exploreMode.isShopping() || exploreMode.isMapOpen() || exploreMode.isWheelOpen()) return;
-  const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train' } as const)[e.code as 'KeyC'];
+  const exploreKey = ({ KeyC: 'drive', KeyG: 'walk', KeyH: 'fly', KeyN: 'boat', KeyJ: 'ride', KeyT: 'train', KeyP: 'horse' } as const)[e.code as 'KeyC'];
   if (exploreKey && !(e.code === 'KeyC' && exploreMode.isActive() && exploreMode.getKind() === 'swim')) {
     toggleExplore(exploreKey);
     return;

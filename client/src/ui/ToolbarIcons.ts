@@ -78,6 +78,10 @@ export const SECONDARY_ICONS = {
 
 /** Explore mode sub-option icons */
 export const EXPLORE_ICONS: Record<string, string> = {
+  horse: svg(
+    '<path d="M8 20c0-4 .8-5.8 2.6-7.6L7.4 14.2 5 12.4 9 6.6 12 5.4V3l2.4 2.2C18 6.4 19.5 10 19.5 14v6Z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<circle cx="11.2" cy="8.8" r="0.9" fill="currentColor"/>',
+  ),
   drive: svg(
     '<path d="M5 14l1.5-4.5A2 2 0 0 1 8.4 8h7.2a2 2 0 0 1 1.9 1.5L19 14" fill="currentColor" fill-opacity="0.18"/>' +
     '<rect x="3.5" y="13.5" width="17" height="4.5" rx="1.5" fill="currentColor" fill-opacity="0.14"/>' +

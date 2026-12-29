@@ -15,6 +15,7 @@ const DEV_DLC_MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
 };
 
 function listFilesRecursive(rootDir: string, curDir = rootDir, out: string[] = []): string[] {

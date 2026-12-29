@@ -352,6 +352,7 @@ try {
     ['Transport', /^trans/],
     ['Art & culture', /^art/],
   ];
+  const missing = new Set();
   const out = { dlcs: [], rows: [] },
     sheets = {};
   const rows = [
@@ -390,6 +391,11 @@ try {
         return raw && /\.svg$/.test(raw)
           ? { i: tile(raw, svgU(ic), 'svg'), f: `dlc/${d}/${raw}`, k: 'flat' }
           : { i: tile(ic, svgU(ic), 'svg'), f: 'client/src/ui/ToolbarIcons.ts', k: 'line' };
+      // The pack names a file that is not there: report it rather than stop.
+      if (!fs.existsSync(R + loc(ic))) {
+        missing.add(loc(ic));
+        return { f: loc(ic), k: 'missing' };
+      }
       return { i: tile(ic, uri(loc(ic)), 'img'), f: loc(ic), k: 'own' };
     };
     const cells = {};
@@ -599,12 +605,14 @@ try {
   }
   fs.writeFileSync(OUT + 'slots.js', 'window.AUDIT=' + JSON.stringify(out).replace(/</g, '\\u003c') + ';\n');
 
-  const none = d => (d.n.line || 0) + (d.n.photo || 0) + (d.n.swatch || 0);
+  const none = d => (d.n.line || 0) + (d.n.photo || 0) + (d.n.swatch || 0) + (d.n.missing || 0);
   console.log(`${'DLC'.padEnd(20)} Buttons  No era icon  Wrong subject  Modern building  Stale in cart`);
   for (const d of out.dlcs.slice(1))
     console.log(
       `${d.id.padEnd(20)} ${String(d.total).padStart(7)} ${String(none(d)).padStart(12)} ${String(d.n.wrong || 0).padStart(14)} ${String(d.base).padStart(16)} ${String(d.cart.length).padStart(14)}`,
     );
+  if (missing.size)
+    console.warn(`\n${missing.size} icon files are named in a pack but do not exist:\n  ${[...missing].join('\n  ')}\n`);
   console.log('Report: docs/dlc-icon-parity/index.html');
 } catch (error) {
   console.error(error);

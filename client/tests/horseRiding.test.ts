@@ -1,0 +1,181 @@
+import { registerHooks } from 'node:module';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import type { HoofPlace } from '../src/world/explore/HorseGait.ts';
+import type { Pastures, StreetHorse } from '../src/world/explore/HorseKeeper.ts';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && (context.parentURL?.includes('/client/src/') || context.parentURL?.includes('/shared/src/'))) {
+      return nextResolve(specifier.slice(0, -3) + '.ts', context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+(globalThis as { window?: unknown }).window ??= globalThis;
+(globalThis as { self?: unknown }).self ??= globalThis;
+(globalThis as { document?: unknown }).document ??= {
+  createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }),
+};
+const { GAIT_NAMES, HORSE_SPEED, gaitAt, gaitName, hoofAt, hoofbeats, strideAt } = await import('../src/world/explore/HorseGait.ts');
+const { HORSE_SCALE, HorseFigure, horseWeights, standing } = await import('../src/world/explore/HorseFigure.ts');
+const { HorseKeeper } = await import('../src/world/explore/HorseKeeper.ts');
+const { HorseTraveller, MOUNT_SECONDS } = await import('../src/world/explore/HorseTraveller.ts');
+const { PlayerFigure } = await import('../src/world/explore/PlayerFigure.ts');
+
+const place = (): HoofPlace => ({ x: 0, y: 0, fold: 0, down: true });
+const still = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
+
+/** Open grass, with whatever stands in it. */
+function field(options: { wall?: number; fence?: number; water?: number } = {}) {
+  const told: Array<Record<string, number> | null> = [];
+  const keeper = new HorseKeeper();
+  const away = new Set<string>();
+  const horse: StreetHorse = { id: 'farm#0', x: 10, z: 10, yaw: 0, coat: 0xdcd6cc };
+  const pastures: Pastures = {
+    nearestHorse: (x, z, r) => !away.has(horse.id) && Math.hypot(x - horse.x, z - horse.z) < r ? horse : null,
+    takeHorse: id => away.has(id) ? null : (away.add(id), horse),
+    returnHorse: id => { away.delete(id); },
+    crossesFence: (ax, _az, bx) => options.fence !== undefined && (ax < options.fence) !== (bx < options.fence),
+  };
+  keeper.pastures = pastures;
+  const world = {
+    size: 40, horses: keeper, groundY: () => 0.01, onSidewalk: () => false, shoreDistance: () => 1,
+    surfaceAt: (x: number) => options.water !== undefined && x > options.water ? 'water' : 'ground',
+    obstacles: { hits: (x: number, _z: number, r: number) => options.wall !== undefined && x + r > options.wall, walkableTopAt: () => -Infinity },
+    traffic: { getCars: () => [], setPlayer: (p: Record<string, number> | null) => told.push(p) },
+  };
+  return { world: world as never, keeper, away, horse, told };
+}
+
+function mounted(options: Parameters<typeof field>[0] = {}) {
+  const at = field(options), rider = new HorseTraveller();
+  assert.ok(rider.mount(at.world, at.horse));
+  rider.enterCharacter({ character: new PlayerFigure(), position: new THREE.Vector3(10, 0.01, 10 - 0.15), yaw: -Math.PI / 2 });
+  return { ...at, rider, run: (seconds: number, input = {}) => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) rider.update(1 / 60, { ...still, ...input }, at.world);
+  } };
+}
+
+test('each gait has its own footfalls: four at a walk, pairs at a trot, and a leap in the canter and gallop', () => {
+  const grounded = (speed: number) => Array.from({ length: 200 }, (_, i) =>
+    [0, 1, 2, 3].filter(leg => hoofAt(gaitAt(speed), leg, i / 200, strideAt(speed), place()).down).length);
+  assert.ok(Math.min(...grounded(HORSE_SPEED.walk)) >= 2, 'always on two feet at a walk');
+  assert.ok(Math.max(...grounded(HORSE_SPEED.walk)) <= 3);
+  for (const gait of ['trot', 'canter', 'gallop'] as const) assert.equal(Math.min(...grounded(HORSE_SPEED[gait])), 0, `${gait} leaves the ground`);
+  assert.deepEqual([...new Set(grounded(HORSE_SPEED.trot))].sort(), [0, 2], 'a trot goes in pairs');
+  for (const name of GAIT_NAMES) {
+    assert.equal(gaitName(HORSE_SPEED[name]), name);
+    assert.equal(hoofbeats(gaitAt(HORSE_SPEED[name]), 0.05, 1.05), 4);
+  }
+  assert.equal(gaitName(0), 'stand');
+  assert.equal(gaitName(-0.1), 'back');
+});
+
+test('a hoof on the ground stays where it was put, at every gait', () => {
+  const horse = new HorseFigure(), at = new THREE.Vector3();
+  for (const name of GAIT_NAMES) {
+    const speed = HORSE_SPEED[name], stride = strideAt(speed), gait = gaitAt(speed);
+    const put: Array<number | null> = [null, null, null, null];
+    for (let i = 0; i <= 240; i++) {
+      const phase = i / 120;
+      horse.pose({ ...standing(), speed, moving: 1, phase });
+      for (let leg = 0; leg < 4; leg++) {
+        const hoof = hoofAt(gait, leg, phase, stride, place());
+        horse.fetlock(leg, at);
+        if (!hoof.down || hoof.fold > 0.05) { put[leg] = null; continue; }
+        const x = at.x + phase * stride * HORSE_SCALE;
+        put[leg] ??= x;
+        assert.ok(Math.abs(x - put[leg]!) < 0.004, `${name}: slid ${x - put[leg]!}`);
+        assert.ok(Math.abs(at.y - 0.065 * HORSE_SCALE) < 0.007, `${name}: hoof at ${at.y}`);
+      }
+    }
+  }
+});
+
+test('every point of the horse is carried in full, and each leg by its own bones', () => {
+  for (let x = -0.55; x <= 0.5; x += 0.05) for (let y = 0; y <= 0.85; y += 0.05) for (const z of [-0.08, -0.02, 0, 0.02, 0.08]) {
+    const total = horseWeights(x, y, z, false).reduce((sum, [, w]) => { assert.ok(w > -1e-9); return sum + w; }, 0);
+    assert.ok(Math.abs(total - 1) < 1e-6, `${x} ${y} ${z}: ${total}`);
+  }
+  const main = (x: number, y: number, z: number) => horseWeights(x, y, z, false).sort((a, b) => b[1] - a[1])[0][0];
+  assert.equal(main(0.09, 0.02, -0.055), 'LF3');
+  assert.equal(main(-0.42, 0.15, 0.055), 'RH2');
+  assert.equal(main(-0.08, 0.58, 0), 'body');
+  assert.equal(main(0.45, 0.68, 0), 'head');
+});
+
+test('getting on takes the horse from its pasture and puts the rider in the saddle; getting down leaves it waiting', () => {
+  const { rider, run, away, keeper, world } = mounted();
+  assert.deepEqual([...away], ['farm#0']);
+  assert.equal(rider.prompt(), 'Getting on…');
+  run(0.5, { forward: true });
+  assert.equal(rider.v, 0, 'it stands to be mounted');
+  run(MOUNT_SECONDS);
+  assert.equal(rider.busy, false);
+  run(3, { forward: true });
+  assert.ok(Math.abs(rider.v - HORSE_SPEED.trot) < 0.02);
+  // Asked for at a trot: it stops, then the rider gets down on the left.
+  rider.update(1 / 60, { ...still, use: true }, world);
+  run(1);
+  assert.equal(rider.v, 0);
+  rider.update(1 / 60, { ...still, use: true }, world);
+  assert.equal(rider.prompt(), 'Getting down…');
+  run(MOUNT_SECONDS + 0.1);
+  assert.equal(rider.handoff?.kind, 'walk');
+  assert.ok(rider.handoff!.z < rider.z, 'on its left');
+  assert.ok(rider.takeCharacter());
+  rider.release();
+  rider.dispose();
+  const waiting = keeper.nearest(rider.x, rider.z - 0.1, 0.14);
+  assert.ok(waiting && Math.abs(waiting.x - rider.x) < 1e-9);
+  assert.equal(waiting.coat, 0xdcd6cc, 'in its own coat');
+  assert.deepEqual([...away], ['farm#0'], 'still out');
+  // Nobody walks through it, and left far behind it goes home.
+  const aside = keeper.clearOf(rider.x, rider.z - 0.01, 0.02)!;
+  assert.ok(aside.z < rider.z - 0.04);
+  keeper.update(0.1, rider.x + 30, rider.z);
+  assert.equal(away.size, 0);
+  assert.equal(keeper.nearest(rider.x, rider.z, 0.14), null);
+});
+
+test('it gallops on Shift until it is blown, then only canters', () => {
+  const { rider, run } = mounted();
+  run(MOUNT_SECONDS + 0.1);
+  run(5, { forward: true, shift: true });
+  assert.ok(Math.abs(rider.v - HORSE_SPEED.gallop) < 0.02, `${rider.v}`);
+  run(15, { forward: true, shift: true });
+  assert.ok(Math.abs(rider.v - HORSE_SPEED.canter) < 0.05, `${rider.v}`);
+  assert.match(rider.prompt()!, /blown/);
+});
+
+test('a fence is jumped at a trot and stops a horse that is only walking', () => {
+  const quick = mounted({ fence: 12 });
+  quick.run(MOUNT_SECONDS + 0.1);
+  let top = 0, over = false;
+  for (let i = 0; i < 480; i++) {
+    quick.run(1 / 60, { forward: true });
+    top = Math.max(top, quick.rider.object.position.y);
+    over ||= quick.rider.jumping && quick.rider.x < 12;
+  }
+  assert.ok(over && top > 0.13, `it clears the rails: ${top}`);
+  assert.ok(quick.rider.x > 12.2);
+  assert.equal(quick.rider.jumping, false);
+
+  const slow = mounted({ fence: 10.2 });
+  slow.run(MOUNT_SECONDS + 0.1);
+  slow.run(0.8, { forward: true });
+  assert.ok(slow.rider.x < 10.2, 'no run at it');
+  assert.equal(slow.rider.jumping, false);
+});
+
+test('walls and deep water stop it', () => {
+  for (const options of [{ wall: 11 }, { water: 11 }]) {
+    const { rider, run } = mounted(options);
+    run(MOUNT_SECONDS + 0.1);
+    run(8, { forward: true, shift: true });
+    assert.ok(rider.x > 10.5 && rider.x < 11, JSON.stringify(options) + rider.x);
+    assert.equal(rider.v, 0);
+  }
+});

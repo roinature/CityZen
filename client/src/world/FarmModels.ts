@@ -3,6 +3,7 @@ import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, t
 
 import { CAR_SCALE } from './CarScale.js';
 import type { Massing } from './CityBuildings.js';
+import type { StreetHorse } from './explore/HorseKeeper.js';
 import { ANIMAL_MESH_NAMES, COW_HEIGHT, DOG_HEIGHT, HORSE_HEIGHT, GrazingAnimals, loadAnimalModel, type AnimalModel, type AnimalModelKind } from './GrazingAnimals.js';
 import { seededRandom } from './countryTrees.js';
 import { CROP_ROW_PITCH, CROP_ROW_START, cropYard } from './FarmYard.js';
@@ -39,6 +40,8 @@ interface Animal extends Position {
   stride: number;
   walkBlend: number;
   grazeBlend: number;
+  /** Led out of the pasture to be ridden. */
+  away?: boolean;
 }
 
 interface AnimalGroup {
@@ -65,6 +68,8 @@ const FIELD_LOOKS: Record<CropSeason, { soil: string; rows: readonly string[]; h
 };
 
 // Stand-in boxes: cattle use the traffic scale, and chickens are roughly one fifth as long.
+/** Height, in cells, that puts an animal out of sight. */
+const AWAY = -1000;
 const CHICKEN_SCALE = CAR_SCALE * 0.19;
 const FENCE_SCALE = CAR_SCALE * 0.85;
 const MOVEMENT = {
@@ -230,7 +235,7 @@ function walkAnimal(animal: Animal, group: AnimalGroup, dt: number): void {
   if (step <= 0) return;
   const x = animal.x + dx / distance * step;
   const z = animal.z + dz / distance * step;
-  if (group.animals.some(other => other !== animal && Math.hypot(other.x - x, other.z - z) < clearance)) {
+  if (group.animals.some(other => other !== animal && !other.away && Math.hypot(other.x - x, other.z - z) < clearance)) {
     animal.target = randomEnclosurePoint(group.enclosure, clearance, animal.random);
     animal.wait = 0.3 + animal.random();
     return;
@@ -405,6 +410,56 @@ export class FarmModels {
     this.blocked = blocked;
   }
 
+  /** Every horse a rider could take, with its id and its place in the drawn batch. */
+  private *horses(): Generator<{ id: string; animal: Animal; index: number }> {
+    if (!this.grazingMeshes.has('horse')) return;
+    let index = 0;
+    for (const [key, group] of this.animalGroups) for (const [i, animal] of group.animals.entries()) {
+      if (animal.model === 'horse') yield { id: `${key}#${i}`, animal, index: index++ };
+    }
+  }
+
+  private horse(id: string, animal: Animal, index: number): StreetHorse {
+    this.grazingMeshes.get('horse')!.mesh.getColorAt(index, tint);
+    return { id, x: animal.x, z: animal.z, yaw: animal.heading, coat: tint.getHex() };
+  }
+
+  /** The horse nearest a point, within `radius` cells of its middle. */
+  nearestHorse(x: number, z: number, radius: number): StreetHorse | null {
+    let best: { id: string; animal: Animal; index: number } | null = null;
+    for (const horse of this.horses()) {
+      const distance = Math.hypot(horse.animal.x - x, horse.animal.z - z);
+      if (horse.animal.away || distance >= radius) continue;
+      best = horse;
+      radius = distance;
+    }
+    return best && this.horse(best.id, best.animal, best.index);
+  }
+
+  takeHorse(id: string): StreetHorse | null {
+    for (const { id: own, animal, index } of this.horses()) {
+      if (own !== id || animal.away) continue;
+      animal.away = true;
+      this.drawAnimals();
+      return this.horse(id, animal, index);
+    }
+    return null;
+  }
+
+  returnHorse(id: string): void {
+    for (const { id: own, animal } of this.horses()) if (own === id) animal.away = false;
+  }
+
+  /** Whether the straight way from a to b crosses the fence of a pasture. */
+  crossesFence(ax: number, az: number, bx: number, bz: number): boolean {
+    for (const { kind, enclosure: e } of this.animalGroups.values()) {
+      if (kind === 'chicken') continue;
+      const inside = (x: number, z: number) => x > e.x && x < e.x + e.w && z > e.z && z < e.z + e.d;
+      if (inside(ax, az) !== inside(bx, bz)) return true;
+    }
+    return false;
+  }
+
   /** The dogs, for tests. */
   farmDogs(): readonly FarmDog[] {
     return [...this.dogs.values()];
@@ -435,6 +490,7 @@ export class FarmModels {
     this.lastAnimalUpdate = this.elapsed;
     for (const group of this.animalGroups.values()) {
       for (const animal of group.animals) {
+        if (animal.away) continue;
         const previousDistance = animal.travelled;
         walkAnimal(animal, group, Math.min(step, 0.1));
         const chicken = group.kind === 'chicken';
@@ -469,7 +525,8 @@ export class FarmModels {
       for (const animal of group.animals) {
         pose.x = animal.x;
         pose.z = animal.z;
-        pose.y = (this.ground?.heightAt(animal.x, animal.z) ?? 0) / CELL_SIZE + group.enclosure.lift;
+        // One that is being ridden keeps its place in the batch, out of sight.
+        pose.y = animal.away ? AWAY : (this.ground?.heightAt(animal.x, animal.z) ?? 0) / CELL_SIZE + group.enclosure.lift;
         const batch = this.grazingMeshes.get(animal.model);
         if (batch) {
           const place = indices.get(animal.model) ?? 0;

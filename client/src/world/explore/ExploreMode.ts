@@ -11,6 +11,9 @@ import type { ObstacleMap } from './ObstacleMap.js';
 import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js';
 import { SHOT_SCARE } from '../people/Crowd.js';
 import { ExploreWorld, type CrowdReactions, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
+import { HorseTraveller } from './HorseTraveller.js';
+import { HorseKeeper, type Pastures } from './HorseKeeper.js';
+import { loadHorse } from './HorseFigure.js';
 import { CarTraveller, createPlayerCarMesh, dealershipDeliverySpot, preloadPlayerCar } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { BREATH_LOW_THRESHOLD, SwimTraveller } from './SwimTraveller.js';
@@ -134,6 +137,11 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
     controls: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake / drift'], ['E', 'Get out'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
     exit: 'Exit car', touch: [['Handbrake', 'action'], ['Get out', 'use']],
   },
+  horse: {
+    label: 'Horse', key: 'P', pick: 'Click anywhere on the map to set off on horseback', none: 'No room for a horse there. Click somewhere more open',
+    controls: [['W / ↑', 'Walk on / trot'], ['Shift', 'Canter / gallop'], ['S / ↓', 'Pull up / back'], ['A D', 'Turn'], ['Space', 'Jump'], ['E', 'Get down'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
+    exit: 'Get down', touch: [['Gallop', 'shift'], ['Jump', 'action'], ['Get down', 'use']],
+  },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
     controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['K', 'Crouch'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['RMB', 'Aim'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['Y', 'Wave'], ['U', 'Threaten'], ['E', 'Enter / drive'], ['F', 'Car door']],
@@ -214,6 +222,7 @@ export class ExploreMode {
   private traveller: Traveller | null = null;
   private world: ExploreWorld;
   private landedPlanes = new LandedPlaneStore();
+  private readonly horses = new HorseKeeper();
   private keys = idle();
   private touch = idle();
   private look = { x: 0, y: 0 };
@@ -392,6 +401,7 @@ export class ExploreMode {
     this.world = new ExploreWorld(new RegionTraffic(carManager, trainManager, around), boatManager,
       new RegionTrains(carManager, trainManager, around), loadObstacles);
     this.world.landedPlanes = this.landedPlanes;
+    this.world.horses = this.horses;
     this.scene.add(this.landedPlanes.group);
     this.hud = document.createElement('div');
     this.hud.className = 'drive-hud';
@@ -433,7 +443,7 @@ export class ExploreMode {
     this.exitEl = document.createElement('button');
     this.exitEl.className = 'hud-button drive-exit';
     this.exitEl.addEventListener('click', () => {
-      if (this.traveller instanceof CarTraveller) this.usePending = true;
+      if (this.traveller instanceof CarTraveller || this.traveller instanceof HorseTraveller) this.usePending = true;
       else this.stop(true);
     });
 
@@ -934,7 +944,7 @@ export class ExploreMode {
 
   /** Metres in a cell, as this trip's own gauge counts them. */
   private metresPerCell(): number {
-    return this.traveller?.kind === 'drive' ? DRIVING_METRES_PER_CELL : METRES_PER_CELL;
+    return this.traveller?.kind === 'drive' || this.traveller?.kind === 'horse' ? DRIVING_METRES_PER_CELL : METRES_PER_CELL;
   }
 
   /** Keeps the GPS's route and instruction up to date; announces arrival. */
@@ -948,7 +958,7 @@ export class ExploreMode {
     }
     // Drivers and walkers keep to the streets; in the air (a jetpack too), at sea or along for the ride, it points the way.
     const airborne = me instanceof WalkTraveller && me.flying;
-    const roads = me.kind === 'drive' || (me.kind === 'walk' && !airborne) ? this.roadNetwork() : null;
+    const roads = me.kind === 'drive' || me.kind === 'horse' || (me.kind === 'walk' && !airborne) ? this.roadNetwork() : null;
     this.guidance = this.gps.update(dt, me, me.yaw, target, roads);
     if (!this.guidance) {
       this.onNotice?.(`You have arrived · ${target.name}`);
@@ -1289,7 +1299,7 @@ export class ExploreMode {
       }
     }
     // Only someone on the ground can be stopped.
-    const grounded = me.kind === 'walk' ? !(me as WalkTraveller).flying : me.kind === 'drive';
+    const grounded = me.kind === 'walk' ? !(me as WalkTraveller).flying : me.kind === 'drive' || me.kind === 'horse';
     const tick = this.wanted.update(dt, grounded ? police : Math.max(police, 1), me.v);
     if (tick.call) this.callPolice?.(me.x, me.z);
     if (tick.busted) this.bust(tick.busted);
@@ -1423,6 +1433,7 @@ export class ExploreMode {
     const quiet = (p: Promise<unknown>) => void p.catch(() => {});
     quiet(preloadExplorer());
     if (kind === 'drive') quiet(preloadPlayerCar((this.wallet ?? activeWallet())?.car().model ?? 'civic'));
+    if (kind === 'horse') quiet(loadHorse());
     if (kind === 'fly' && this.helicopter !== 'scout') quiet(this.helicopter === 'pubg' ? loadPubgHelicopter() : loadSeahawk());
   }
 
@@ -1454,7 +1465,7 @@ export class ExploreMode {
     this.updateOcean(state);
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
     this.shopDoors.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
-    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.laser.group, this.officers.group, this.marineLife.group);
+    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.laser.group, this.officers.group, this.marineLife.group, this.horses.group);
     this.sceneManager.setCloseUp(true, from);
     this.hud.hidden = false;
     this.statusGauge.setVisible(true);
@@ -1476,6 +1487,7 @@ export class ExploreMode {
       case 'ride': return new RideTraveller();
       case 'train': return new TrainTraveller();
       case 'swim': return new SwimTraveller(this.ocean);
+      case 'horse': return new HorseTraveller();
     }
   }
 
@@ -1506,6 +1518,8 @@ export class ExploreMode {
         ? candidate.board(this.world, this.world.traffic.spawnDrivenFireTruck(handoff.x, handoff.z, handoff.yaw))
         : candidate instanceof CarTraveller && handoff.bike
         ? candidate.rideStreetBike(this.world, handoff.bike)
+        : candidate instanceof HorseTraveller && handoff.horse
+        ? candidate.mount(this.world, handoff.horse)
         : candidate instanceof CarTraveller && handoff.target
         ? candidate.board(this.world, handoff.target)
         : candidate instanceof RideTraveller && handoff.target
@@ -1527,13 +1541,15 @@ export class ExploreMode {
     if (!next) return;
     if (old instanceof WalkTraveller && next instanceof CarTraveller && next.supportsDriver) {
       next.enterCharacter(old.takeCharacter());
+    } else if (old instanceof WalkTraveller && next instanceof HorseTraveller) {
+      next.enterCharacter(old.takeCharacter());
     } else if (old instanceof WalkTraveller && next instanceof SwimTraveller) {
       next.acceptCharacter(old.takeCharacter().character);
       if (handoff.plunge) next.plungeIn(handoff.plunge);
       else next.splashIn();
     } else if (old instanceof WalkTraveller && next instanceof RideTraveller && next.onDeck) {
       next.acceptCharacter(old.takeCharacter().character);
-    } else if ((old instanceof CarTraveller || old instanceof SwimTraveller || old instanceof RideTraveller) && (next instanceof WalkTraveller || next instanceof SwimTraveller)) {
+    } else if ((old instanceof CarTraveller || old instanceof HorseTraveller || old instanceof SwimTraveller || old instanceof RideTraveller) && (next instanceof WalkTraveller || next instanceof SwimTraveller)) {
       const character = old.takeCharacter();
       if (character) next.acceptCharacter(character);
     }
@@ -1574,6 +1590,8 @@ export class ExploreMode {
         });
       }
     }
+    // The horse waits where its rider got down.
+    if (old instanceof HorseTraveller) old.release();
     // Out of a sinking car: the swimmer watches it go down, and clears it away once it is under.
     const wreck = old instanceof CarTraveller && next instanceof SwimTraveller ? old.abandon() : null;
     if (wreck) (next as SwimTraveller).adoptWreck(wreck);
@@ -1603,6 +1621,11 @@ export class ExploreMode {
   /** The bikes standing in the town's streets, for the explorer to ride. */
   setStreetBikes(bikes: StreetBikes): void {
     this.world.bikes = bikes;
+  }
+
+  /** The horses in the town's pastures, for the explorer to ride. */
+  setPastures(pastures: Pastures): void {
+    this.horses.pastures = pastures;
   }
 
   /** Lets walkers board parked planes at the town's airports. */
@@ -1718,6 +1741,8 @@ export class ExploreMode {
     // Moved now, not next frame: the new town may be drawn before the trip moves again.
     traveller.object.position.sub(shift);
     this.landedPlanes.shift(dx, dz);
+    this.horses.sendHome();
+    if (this.traveller instanceof HorseTraveller) this.traveller.leaveTown();
     this.marineLife.shift(dx, dz);
     this.sceneManager.camera.position.sub(shift);
     this.sceneManager.camera.updateMatrixWorld();
@@ -1815,6 +1840,7 @@ export class ExploreMode {
     this.shopDoors.group.removeFromParent();
     this.marineLife.group.removeFromParent();
     this.marineLife.reset();
+    this.horses.group.removeFromParent();
     this.gunfire.group.removeFromParent();
     this.gunfire.clear();
     this.laser.group.removeFromParent();
@@ -1845,6 +1871,7 @@ export class ExploreMode {
     this.releaseControls();
     this.scene.remove(traveller.object);
     traveller.dispose();
+    this.horses.sendHome();
     this.world.traffic.setPlayer(null);
     this.ocean?.setVisible(false);
     this.sceneManager.setCloseUp(false, from);
@@ -1969,9 +1996,10 @@ export class ExploreMode {
     this.signs.update(this.traveller);
     this.gunfire.update(dt);
     this.landedPlanes.update(dt);
+    this.horses.update(dt, activeTraveller.x, activeTraveller.z);
     this.updateWanted(dt);
     // On foot and as a passenger, the traveller itself turns the view.
-    if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat' || traveller.kind === 'swim') {
+    if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat' || traveller.kind === 'swim' || traveller.kind === 'horse') {
       if (!this.shot.rigid) this.orbit.update(dt, this.look.x, this.look.y, this.pointers.size > 0, traveller.v);
     }
     this.look.x = this.look.y = 0;

@@ -11,6 +11,8 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { PlayerCar, Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
+import { loadHorse } from './HorseFigure.js';
+import type { StreetHorse } from './HorseKeeper.js';
 import { PASSENGER_FERRY_MODEL } from '../PassengerFerry.js';
 import { isMotorcycleModel, loadGigantRoad } from '../KawasakiNinja.js';
 import { nearbyVehicleDoor, setVehicleDoor, poseVehicleDoor, vehicleDoorHandle, vehicleDoorOpenness, vehicleDoorIsOpen, vehicleDoorSide, hasVehicleDoors, type DoorSide, type DoorRow } from '../VehicleDoors.js';
@@ -139,6 +141,8 @@ const TURN_TO_DOOR = 0.03;
 const STOPPED_CAR_SPEED = 0.02;
 /** How near a bike standing in the street must be to get on it, in cells: right beside it. */
 const BOARD_BIKE = 0.12;
+/** How near a horse's side, in cells, to get on it. */
+const BOARD_HORSE = 0.14;
 /** Height of the water's surface, as the boats float at it. */
 const WATER_Y = 0.012;
 const BOARD_BOAT = 1.6;
@@ -168,6 +172,8 @@ export class WalkTraveller implements Traveller {
   private indoorDt = 1 / 60;
   private transitions = 0;
   private reach: { target: Rideable; vessel: boolean } | null = null;
+  /** A horse standing close enough to get on. */
+  private horse: StreetHorse | null = null;
   /** A bike standing close enough to get on. */
   private bike: StreetBike | null = null;
   x = 0;
@@ -700,6 +706,7 @@ export class WalkTraveller implements Traveller {
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.plane) return 'E: fly this plane';
     if (this.bike) return 'E: ride this bike';
+    if (this.horse) return 'E: ride this horse';
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
     if (this.reach.target.mesh.name === PASSENGER_FERRY_MODEL) return 'E: ride this car ferry';
@@ -761,6 +768,8 @@ export class WalkTraveller implements Traveller {
     }
     this.plane = this.outside ? null : world.nearestPlane?.(this.x, this.z, PLANE_BOARD_DISTANCE) ?? null;
     this.bike = this.outside ? null : world.bikes?.nearest(this.x, this.z, BOARD_BIKE) ?? null;
+    this.horse = this.outside || this.bike ? null : world.horses?.nearest(this.x, this.z, BOARD_HORSE) ?? null;
+    if (this.horse) void loadHorse();
     // Fetched ahead, so getting on does not wait for the model.
     if (this.bike) void loadGigantRoad().catch(() => {});
     if (this.boarding) {
@@ -854,7 +863,7 @@ export class WalkTraveller implements Traveller {
       this.pitch = this.view === 1 ? 0 : INDOOR_PITCH_DEFAULT;
       this.indoorReach = INDOOR_BOOM * Math.cos(INDOOR_PITCH_DEFAULT);
       this.reach = null;
-      this.bike = null;
+      this.bike = this.horse = null;
       this.cameraCut = true;
       this.transitions = (this.transitions ?? 0) + 1;
       this.pose();
@@ -866,6 +875,11 @@ export class WalkTraveller implements Traveller {
     }
     if (input.use && this.bike && !this.airborne) {
       this.handoff = { kind: 'drive', x: this.x, z: this.z, yaw: this.yaw, bike: this.bike };
+      return;
+    }
+    if (input.use && this.horse && !this.airborne) {
+      this.crouching = false;
+      this.handoff = { kind: 'horse', x: this.x, z: this.z, yaw: this.yaw, horse: this.horse };
       return;
     }
     if (input.use && this.reach && !this.airborne) {
@@ -1761,6 +1775,11 @@ export class WalkTraveller implements Traveller {
 
   /** Gently part from nearby crowd pedestrians so you feel contact without ever getting trapped. */
   private avoidCrowd(world: ExploreWorld): void {
+    const beside = world.horses?.clearOf(this.x, this.z, RADIUS);
+    if (beside && !this.blocked(world, beside.x, beside.z, this.y)) {
+      this.x = beside.x;
+      this.z = beside.z;
+    }
     const push = world.separateCrowd?.(this.x, this.z, RADIUS);
     if (!push || (!push.dx && !push.dz)) return;
     if (!this.blocked(world, this.x + push.dx, this.z + push.dz, this.y)) {

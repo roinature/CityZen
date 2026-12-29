@@ -81,6 +81,24 @@ stands on the near foot while the far leg swings over the saddle, and sits. `bik
 foot to one spot: the ground where the saddle is below the hips, or the near peg, which they step
 up onto first, on a taller bike. Getting off is the same in reverse.
 
+### Riding a horse
+
+E beside a horse in a farm's pasture gets on it; Explore → Horse (P) starts a trip already in the
+saddle. W trots, Shift canters and then gallops until the horse is blown, S pulls up, Space jumps,
+E gets down. Pasture fences are jumped at a trot or faster and stop a slower horse.
+
+- `HorseGait.ts`: footfalls, stride and body motion of the walk, trot, canter and gallop as plain
+  functions of speed and phase. A hoof on the ground moves back exactly as fast as the horse goes on.
+- `HorseFigure.ts`: `livestock/horse.glb` has no skeleton, so it is given one here
+  (`horseWeights`), and its legs are posed by where the hooves go. The saddle and bridle are cut to
+  its skin with rays. If the model is ever replaced, `JOINTS` must follow its proportions.
+- `HorseTraveller.ts`: riding, jumping, getting on and off. The mount is the tall motorbike's
+  (`sampleBikeEntry`) with the stirrup for a peg; `BikeRig.saddle` gives the rider's pose.
+- `HorseKeeper.ts`: the horse left standing where its rider got down. It goes back to its pasture
+  (`FarmModels.returnHorse`) once it is 12 cells behind, or when the trip ends.
+
+`scripts/check-horse.mjs` does all of it in a running client.
+
 ## Explore asset
 
 `npm run models:explorer` (Blender) bakes `client/public/models/explorer/explorer.glb`,

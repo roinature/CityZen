@@ -1,0 +1,494 @@
+{
+  "cultures": [
+    {
+      "id": "islamic-golden-age",
+      "name": "Islamic Golden Age",
+      "description": "Connect markets, workshops, care and scholarship in an Abbasid-inspired river city.",
+      "eraLabel": "Abbasid Cities",
+      "startYear": 830,
+      "currencySymbol": "د",
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#d7c29b",
+        "dirt": "#795d48",
+        "walk": "#f0dfbd",
+        "kerb": "#d7c29b",
+        "concrete": "#f0dfbd",
+        "lawn": "#5d7d58",
+        "paint": "#f0dfbd",
+        "centreLine": "#d7c29b",
+        "downtown": [
+          "#d7c29b",
+          "#f0dfbd",
+          "#795d48"
+        ],
+        "apartments": [
+          "#d7c29b",
+          "#f0dfbd",
+          "#287c88"
+        ],
+        "shops": [
+          "#f0dfbd",
+          "#d7c29b",
+          "#287c88"
+        ],
+        "houses": [
+          "#f0dfbd",
+          "#d7c29b"
+        ],
+        "industry": [
+          "#d7c29b",
+          "#795d48"
+        ],
+        "flatRoof": "#795d48",
+        "houseRoofs": [
+          "#287c88",
+          "#795d48",
+          "#d7c29b"
+        ],
+        "leaves": [
+          "#5d7d58"
+        ],
+        "pines": [
+          "#5d7d58"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": false,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 2.4,
+        "pitchedRoofs": true,
+        "streetFurniture": "lantern"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "utility_power_line",
+        "utility_sewage_pipe",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "water_treatment",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "police_academy",
+        "health_research_center",
+        "tour_amusement",
+        "edu_high_school",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride"
+      ],
+      "townNames": [
+        "Baghdad",
+        "Samarra",
+        "Basra",
+        "Kufa",
+        "Mosul",
+        "Rayy"
+      ],
+      "streetNames": {
+        "roots": [
+          "River",
+          "Market",
+          "Paper",
+          "Garden",
+          "Brass",
+          "Caravan"
+        ],
+        "xSuffixes": [
+          "Road",
+          "Way"
+        ],
+        "zSuffixes": [
+          "Lane",
+          "Walk"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#f0dfbd",
+          "#d7c29b",
+          "#287c88",
+          "#5d7d58"
+        ],
+        "bottoms": [
+          "#795d48",
+          "#d7c29b",
+          "#f0dfbd"
+        ]
+      },
+      "waterworksModels": {
+        "pump": "models/well.glb",
+        "tower": "models/well.glb"
+      },
+      "exclusiveBoats": true,
+      "boats": [
+        {
+          "id": "abbasid-river-barge",
+          "name": "River Cargo Barge",
+          "file": "models/river-barge.glb",
+          "roles": [
+            "cargo",
+            "ferry",
+            "sailboat"
+          ]
+        }
+      ],
+      "buildings": [
+        {
+          "id": "islamic-golden-age-library",
+          "name": "House of Books",
+          "description": "Library and translation workshop supporting scholarship.",
+          "file": "models/library.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "islamic-golden-age-market",
+          "name": "Covered Bazaar",
+          "description": "A market for local craft and long-distance exchange.",
+          "file": "models/market.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "islamic-golden-age-hospital",
+          "name": "Bimaristan",
+          "description": "Hospital providing care and medical learning.",
+          "file": "models/hospital.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "islamic-golden-age-courtyard",
+          "name": "City Administration",
+          "description": "Civic administration for a connected city.",
+          "file": "models/courtyard.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        }
+      ],
+      "buildingOverrides": {
+        "edu_library": {
+          "label": "House of Books",
+          "description": "Library and translation workshop supporting scholarship.",
+          "icon": "icons/library.svg"
+        },
+        "tour_museum": {
+          "label": "Covered Bazaar",
+          "description": "A market for local craft and long-distance exchange.",
+          "icon": "icons/market.svg"
+        },
+        "health_hospital": {
+          "label": "Bimaristan",
+          "description": "Hospital providing care and medical learning.",
+          "icon": "icons/hospital.svg"
+        },
+        "gov_city_hall": {
+          "label": "City Administration",
+          "description": "Civic administration for a connected city.",
+          "icon": "icons/courtyard.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Paths and Roads",
+            "icon": "icons/library.svg"
+          },
+          "Zones": {
+            "label": "Neighborhoods and Fields",
+            "icon": "icons/market.svg"
+          },
+          "Services": {
+            "label": "Abbasid Cities",
+            "icon": "icons/library.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "era",
+            "label": "Abbasid Cities",
+            "icon": "icons/library.svg",
+            "types": [
+              "edu_library",
+              "tour_museum",
+              "health_hospital",
+              "gov_city_hall"
+            ]
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "islamic-golden-age-fact-1",
+          "title": "Abbasid cities",
+          "summary": "Baghdad became a major cultural and commercial center.",
+          "body": "The Abbasid court and urban economy supported building, scholarship, crafts and far-reaching exchange.",
+          "sourceUrl": "https://www.metmuseum.org/essays/the-art-of-the-abbasid-period-750-1258",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "islamic-golden-age-fact-2",
+          "title": "Books and translation",
+          "summary": "Scientific and medical texts were translated and studied.",
+          "body": "Learning drew on Greek, Persian, Indian and other traditions, with contributions from people of varied backgrounds.",
+          "sourceUrl": "https://www.metmuseum.org/learn/educators/curriculum-resources/art-of-the-islamic-world/unit-four/medicine",
+          "category": "society",
+          "relatedBuildings": [
+            "edu_library"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "islamic-golden-age-fact-3",
+          "title": "Hospitals and medicine",
+          "summary": "Physicians developed and exchanged medical knowledge.",
+          "body": "Medical study and practice were part of the wider scholarly networks of the medieval Islamic world.",
+          "sourceUrl": "https://www.metmuseum.org/learn/educators/curriculum-resources/art-of-the-islamic-world/unit-four/medicine",
+          "category": "culture",
+          "relatedBuildings": [
+            "health_hospital"
+          ],
+          "unlockOnStart": false
+        }
+      ],
+      "missions": [
+        {
+          "id": "islamic-golden-age-mission-1",
+          "title": "River Market",
+          "subtitle": "Abbasid Cities",
+          "briefing": "Establish commerce and city administration.",
+          "completionText": "River Market is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "islamic-golden-age-fact-1"
+          ],
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m1-o1",
+              "description": "Build 1 Covered Bazaar",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "islamic-golden-age-m1-o2",
+              "description": "Build 1 City Administration",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 12000,
+            "badge": "River Market"
+          }
+        },
+        {
+          "id": "islamic-golden-age-mission-2",
+          "title": "The Paper Trail",
+          "subtitle": "Abbasid Cities",
+          "briefing": "Build a library and active workshop district.",
+          "completionText": "The Paper Trail is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "islamic-golden-age-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "islamic-golden-age-mission-1"
+          ],
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m2-o1",
+              "description": "Build 1 House of Books",
+              "kind": "build",
+              "buildingType": "edu_library",
+              "count": 1
+            },
+            {
+              "id": "islamic-golden-age-m2-o2",
+              "description": "Zone 3 industrial areas",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 18000,
+            "badge": "The Paper Trail"
+          }
+        },
+        {
+          "id": "islamic-golden-age-mission-3",
+          "title": "A City of Care",
+          "subtitle": "Abbasid Cities",
+          "briefing": "Support hospital services and population growth.",
+          "completionText": "A City of Care is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "islamic-golden-age-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "islamic-golden-age-mission-2"
+          ],
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m3-o1",
+              "description": "Build 1 Bimaristan",
+              "kind": "build",
+              "buildingType": "health_hospital",
+              "count": 1
+            },
+            {
+              "id": "islamic-golden-age-m3-o2",
+              "description": "Zone 5 residential areas",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 5
+            }
+          ],
+          "reward": {
+            "money": 24000,
+            "badge": "Abbasid Cities Steward"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "islamic-golden-age-opening",
+          "title": "City of Books",
+          "narrative": "Connect markets, workshops, care and scholarship in an Abbasid-inspired river city.",
+          "trigger": {
+            "kind": "on_start"
+          },
+          "factIds": [
+            "islamic-golden-age-fact-1"
+          ]
+        },
+        {
+          "id": "islamic-golden-age-event-1",
+          "title": "A Caravan of Books",
+          "narrative": "Merchants arrive carrying paper, texts and craft techniques. Scholars and makers ask for space and support.",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "fund-services",
+              "label": "Fund the Library",
+              "outcomeText": "Invest in books and teaching.",
+              "moneyDelta": -3500
+            },
+            {
+              "id": "local-priority",
+              "label": "Expand the Market",
+              "outcomeText": "Invest in commercial exchange.",
+              "moneyDelta": 0
+            }
+          ]
+        },
+        {
+          "id": "islamic-golden-age-finale",
+          "title": "Islamic Golden Age: A City Takes Shape",
+          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "islamic-golden-age-mission-3"
+          },
+          "factIds": [
+            "islamic-golden-age-fact-3"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "islamic-golden-age-scenario-1",
+          "title": "City of Books",
+          "yearLabel": "830",
+          "startYear": 830,
+          "cityName": "Baghdad",
+          "description": "Grow a river city around trade, scholarship and care.",
+          "historicalContext": "The Abbasid court and urban economy supported building, scholarship, crafts and far-reaching exchange.",
+          "difficulty": "story",
+          "startingMoney": 95000,
+          "missionIds": [
+            "islamic-golden-age-mission-1",
+            "islamic-golden-age-mission-2",
+            "islamic-golden-age-mission-3"
+          ],
+          "eventIds": [
+            "islamic-golden-age-opening",
+            "islamic-golden-age-event-1",
+            "islamic-golden-age-finale"
+          ],
+          "factIds": [
+            "islamic-golden-age-fact-1",
+            "islamic-golden-age-fact-2",
+            "islamic-golden-age-fact-3"
+          ]
+        },
+        {
+          "id": "islamic-golden-age-scenario-2",
+          "title": "Merchants of the River",
+          "yearLabel": "860",
+          "startYear": 860,
+          "cityName": "Samarra",
+          "description": "Use a smaller treasury to connect workshops to markets.",
+          "historicalContext": "The Abbasid court and urban economy supported building, scholarship, crafts and far-reaching exchange.",
+          "difficulty": "challenge",
+          "startingMoney": 65000,
+          "missionIds": [
+            "islamic-golden-age-mission-1",
+            "islamic-golden-age-mission-2",
+            "islamic-golden-age-mission-3"
+          ],
+          "eventIds": [
+            "islamic-golden-age-event-1",
+            "islamic-golden-age-finale"
+          ],
+          "factIds": [
+            "islamic-golden-age-fact-1",
+            "islamic-golden-age-fact-2",
+            "islamic-golden-age-fact-3"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,481 @@
+{
+  "cultures": [
+    {
+      "id": "kingdom-of-israel",
+      "name": "Kingdom of Israel",
+      "description": "Grow Samaria and its hinterland through royal administration, market exchange, roads and regional diplomacy.",
+      "eraLabel": "Northern Kingdom",
+      "startYear": -880,
+      "currencySymbol": "S",
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#c1ad88",
+        "dirt": "#8b6547",
+        "walk": "#e5d5b4",
+        "kerb": "#c1ad88",
+        "concrete": "#e5d5b4",
+        "lawn": "#536b4c",
+        "paint": "#e5d5b4",
+        "centreLine": "#c1ad88",
+        "downtown": [
+          "#c1ad88",
+          "#e5d5b4",
+          "#8b6547"
+        ],
+        "apartments": [
+          "#c1ad88",
+          "#e5d5b4",
+          "#a94e34"
+        ],
+        "shops": [
+          "#e5d5b4",
+          "#c1ad88",
+          "#a94e34"
+        ],
+        "houses": [
+          "#e5d5b4",
+          "#c1ad88"
+        ],
+        "industry": [
+          "#c1ad88",
+          "#8b6547"
+        ],
+        "flatRoof": "#8b6547",
+        "houseRoofs": [
+          "#a94e34",
+          "#8b6547",
+          "#c1ad88"
+        ],
+        "leaves": [
+          "#536b4c"
+        ],
+        "pines": [
+          "#536b4c"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": false,
+        "boats": false,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 2.4,
+        "pitchedRoofs": true,
+        "streetFurniture": "lantern"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "utility_power_line",
+        "utility_sewage_pipe",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "water_treatment",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "police_academy",
+        "health_research_center",
+        "tour_amusement",
+        "edu_high_school",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride"
+      ],
+      "townNames": [
+        "Samaria",
+        "Megiddo",
+        "Jezreel",
+        "Hazor",
+        "Bethel",
+        "Dan"
+      ],
+      "streetNames": {
+        "roots": [
+          "Royal",
+          "Market",
+          "Olive",
+          "Cedar",
+          "Gate",
+          "Valley"
+        ],
+        "xSuffixes": [
+          "Road",
+          "Way"
+        ],
+        "zSuffixes": [
+          "Lane",
+          "Walk"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#e5d5b4",
+          "#c1ad88",
+          "#a94e34",
+          "#536b4c"
+        ],
+        "bottoms": [
+          "#8b6547",
+          "#c1ad88",
+          "#e5d5b4"
+        ]
+      },
+      "waterworksModels": {
+        "pump": "models/well.glb",
+        "tower": "models/well.glb"
+      },
+      "buildings": [
+        {
+          "id": "kingdom-of-israel-palace",
+          "name": "Royal Court",
+          "description": "Administrative center of the kingdom.",
+          "file": "models/palace.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "kingdom-of-israel-granary",
+          "name": "Royal Storehouse",
+          "description": "Storehouse for regional produce and tribute.",
+          "file": "models/granary.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "kingdom-of-israel-gate",
+          "name": "City Gate Watch",
+          "description": "Fortified city gate and watch post.",
+          "file": "models/gate.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "kingdom-of-israel-hall",
+          "name": "Council Chamber",
+          "description": "A place for petitions and royal judgments.",
+          "file": "models/hall.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        }
+      ],
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Royal Court",
+          "description": "Administrative center of the kingdom.",
+          "icon": "icons/palace.svg"
+        },
+        "tour_museum": {
+          "label": "Royal Storehouse",
+          "description": "Storehouse for regional produce and tribute.",
+          "icon": "icons/granary.svg"
+        },
+        "police_station": {
+          "label": "City Gate Watch",
+          "description": "Fortified city gate and watch post.",
+          "icon": "icons/gate.svg"
+        },
+        "gov_courthouse": {
+          "label": "Council Chamber",
+          "description": "A place for petitions and royal judgments.",
+          "icon": "icons/hall.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Paths and Roads",
+            "icon": "icons/palace.svg"
+          },
+          "Zones": {
+            "label": "Neighborhoods and Fields",
+            "icon": "icons/granary.svg"
+          },
+          "Services": {
+            "label": "Northern Kingdom",
+            "icon": "icons/palace.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "era",
+            "label": "Northern Kingdom",
+            "icon": "icons/palace.svg",
+            "types": [
+              "gov_city_hall",
+              "tour_museum",
+              "police_station",
+              "gov_courthouse"
+            ]
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "kingdom-of-israel-fact-1",
+          "title": "Israel and Judah",
+          "summary": "The northern Kingdom of Israel and southern Kingdom of Judah had different capitals.",
+          "body": "Samaria served as the political center of Israel; Jerusalem was the capital of Judah. Their histories overlapped but were not identical.",
+          "sourceUrl": "https://www.metmuseum.org/ko/perspectives/cyrus-and-the-judean-diaspora",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "kingdom-of-israel-fact-2",
+          "title": "Regional powers",
+          "summary": "Israel traded and contested territory with neighboring states.",
+          "body": "The northern kingdom was part of a connected Levantine political and economic world, not an isolated state.",
+          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
+          "category": "society",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "kingdom-of-israel-fact-3",
+          "title": "Assyrian expansion",
+          "summary": "Assyrian campaigns put intense pressure on Levantine kingdoms.",
+          "body": "Samaria was captured by Assyria in the late eighth century BCE. The game does not allow a building objective to erase this event.",
+          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
+          "category": "culture",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        }
+      ],
+      "missions": [
+        {
+          "id": "kingdom-of-israel-mission-1",
+          "title": "The Northern Capital",
+          "subtitle": "Northern Kingdom",
+          "briefing": "Build the court and a market quarter.",
+          "completionText": "The Northern Capital is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "kingdom-of-israel-fact-1"
+          ],
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m1-o1",
+              "description": "Build 1 Royal Court",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m1-o2",
+              "description": "Zone 3 commercial areas",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 12000,
+            "badge": "The Northern Capital"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-mission-2",
+          "title": "Roads and Storehouses",
+          "subtitle": "Northern Kingdom",
+          "briefing": "Support the capital with stores and farms.",
+          "completionText": "Roads and Storehouses is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "kingdom-of-israel-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "kingdom-of-israel-mission-1"
+          ],
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m2-o1",
+              "description": "Build 1 Royal Storehouse",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m2-o2",
+              "description": "Zone 4 agriculture areas",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 18000,
+            "badge": "Roads and Storehouses"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-mission-3",
+          "title": "Hear the Districts",
+          "subtitle": "Northern Kingdom",
+          "briefing": "Provide civic judgment and city security.",
+          "completionText": "Hear the Districts is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "kingdom-of-israel-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "kingdom-of-israel-mission-2"
+          ],
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m3-o1",
+              "description": "Build 1 Council Chamber",
+              "kind": "build",
+              "buildingType": "gov_courthouse",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m3-o2",
+              "description": "Build 1 City Gate Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 24000,
+            "badge": "Northern Kingdom Steward"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "kingdom-of-israel-opening",
+          "title": "Samaria Rising",
+          "narrative": "Grow Samaria and its hinterland through royal administration, market exchange, roads and regional diplomacy.",
+          "trigger": {
+            "kind": "on_start"
+          },
+          "factIds": [
+            "kingdom-of-israel-fact-1"
+          ]
+        },
+        {
+          "id": "kingdom-of-israel-event-1",
+          "title": "The Royal Levy",
+          "narrative": "The court calls for additional goods to support major works. District leaders ask that the harvest remain available locally.",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "fund-services",
+              "label": "Fund the Works",
+              "outcomeText": "Commit treasury to royal works.",
+              "moneyDelta": -3500
+            },
+            {
+              "id": "local-priority",
+              "label": "Protect Local Stores",
+              "outcomeText": "Keep resources close to the districts.",
+              "moneyDelta": 0
+            }
+          ]
+        },
+        {
+          "id": "kingdom-of-israel-finale",
+          "title": "Kingdom of Israel: A City Takes Shape",
+          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "kingdom-of-israel-mission-3"
+          },
+          "factIds": [
+            "kingdom-of-israel-fact-3"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "kingdom-of-israel-scenario-1",
+          "title": "Samaria Rising",
+          "yearLabel": "880 BCE",
+          "startYear": -880,
+          "cityName": "Samaria",
+          "description": "Establish a northern capital with markets, stores and civic buildings.",
+          "historicalContext": "Samaria served as the political center of Israel; Jerusalem was the capital of Judah. Their histories overlapped but were not identical.",
+          "difficulty": "story",
+          "startingMoney": 95000,
+          "missionIds": [
+            "kingdom-of-israel-mission-1",
+            "kingdom-of-israel-mission-2",
+            "kingdom-of-israel-mission-3"
+          ],
+          "eventIds": [
+            "kingdom-of-israel-opening",
+            "kingdom-of-israel-event-1",
+            "kingdom-of-israel-finale"
+          ],
+          "factIds": [
+            "kingdom-of-israel-fact-1",
+            "kingdom-of-israel-fact-2",
+            "kingdom-of-israel-fact-3"
+          ]
+        },
+        {
+          "id": "kingdom-of-israel-scenario-2",
+          "title": "The Border Districts",
+          "yearLabel": "760 BCE",
+          "startYear": -760,
+          "cityName": "Megiddo",
+          "description": "Sustain settlements under the pressure of larger regional powers.",
+          "historicalContext": "Samaria served as the political center of Israel; Jerusalem was the capital of Judah. Their histories overlapped but were not identical.",
+          "difficulty": "challenge",
+          "startingMoney": 65000,
+          "missionIds": [
+            "kingdom-of-israel-mission-1",
+            "kingdom-of-israel-mission-2",
+            "kingdom-of-israel-mission-3"
+          ],
+          "eventIds": [
+            "kingdom-of-israel-event-1",
+            "kingdom-of-israel-finale"
+          ],
+          "factIds": [
+            "kingdom-of-israel-fact-1",
+            "kingdom-of-israel-fact-2",
+            "kingdom-of-israel-fact-3"
+          ]
+        }
+      ]
+    }
+  ]
+}

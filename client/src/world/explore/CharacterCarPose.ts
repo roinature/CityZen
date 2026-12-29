@@ -13,6 +13,8 @@ export interface BikeRig {
   pegs?: boolean;
   /** A cruiser's: the back upright and the feet out ahead on forward pegs. */
   cruiser?: boolean;
+  /** A horse's: sitting up in the saddle, feet in the stirrups, and the far leg swung over behind. */
+  saddle?: boolean;
 }
 
 /**
@@ -246,7 +248,7 @@ export class CharacterCarPose {
   bikePose(amount: number, swing: number, side: number, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose, plant?: BikePlant): void {
     amount = THREE.MathUtils.clamp(amount, 0, 1);
     this.root.updateWorldMatrix(true, true);
-    if (rig && !rig.pegs) {
+    if (rig && !rig.pegs && !rig.saddle) {
       // Down to a road bike's bars from the lower back, the head lifted to see ahead. The thighs hang
       // from the lowest spine bone, but the legs are put on the pedals after, wherever the hips end up.
       // Tricks modulate spine lean & head pitch cleanly:
@@ -265,6 +267,12 @@ export class CharacterCarPose {
       this.aim('Bip01Spine', 'Bip01Spine1', spineLean, 1, 0, amount);
       this.aim('Bip01Spine1', 'Bip01Spine2', upperLean, 1, 0, amount);
       this.aim('Bip01Neck', 'Bip01Head', headPitch, 1, 0, amount);
+    } else if (rig?.saddle) {
+      // Upright, folding forward from the hips out of the saddle at a gallop or over a jump.
+      const fold = tricks?.stand ?? 0;
+      this.aim('Bip01Spine', 'Bip01Spine1', .06 + fold * .75, 1, 0, amount);
+      this.aim('Bip01Spine1', 'Bip01Spine2', .08 + fold * .85, 1, 0, amount);
+      this.aim('Bip01Neck', 'Bip01Head', .12 + fold * .1, 1, 0, amount);
     } else if (rig?.pegs) {
       // A sportbike's rider crouches forward over the tank to reach the low clip-on grips,
       // modulating cleanly for aero tuck, corner hang-off lean, power wheelies, and stoppies.
@@ -287,7 +295,13 @@ export class CharacterCarPose {
     for (const [name, spread, i] of [['L', -1, 0], ['R', 1, 1]] as const) {
       const prefix = `Bip01${name}`;
       const lift = spread === -side ? swing : 0;
-      if (rig && !rig.pegs && !lift) {
+      if (rig?.saddle) {
+        // Knees round the horse's sides, heels down; the far leg goes over its back behind the saddle.
+        this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', this.point.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), 1, .35, spread * .55, amount);
+        this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.1, spread * .2, amount);
+        this.aim(prefix + 'Thigh', prefix + 'Calf', -.75, -.1, spread * .75, lift);
+        this.aim(prefix + 'Calf', prefix + 'Foot', -1, .05, spread * .35, lift);
+      } else if (rig && !rig.pegs && !lift) {
         // The knee bends forward and a little out, over the pedal.
         this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', this.point.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), 1, 0, spread * .15, amount);
         this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.25, 0, amount);

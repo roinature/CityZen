@@ -1,0 +1,486 @@
+{
+  "cultures": [
+    {
+      "id": "early-israel-1933-1950",
+      "name": "Early Israel: 1933–1950",
+      "description": "Plan housing, water, schools and medical care from Mandatory Palestine through the first years of Israel, including the human consequences of war and displacement.",
+      "eraLabel": "Mandate to Statehood",
+      "startYear": 1933,
+      "currencySymbol": "₪",
+      "baseStyle": "classic",
+      "palette": {
+        "asphalt": "#b8aa94",
+        "dirt": "#676c69",
+        "walk": "#ddd1bc",
+        "kerb": "#b8aa94",
+        "concrete": "#ddd1bc",
+        "lawn": "#63816a",
+        "paint": "#ddd1bc",
+        "centreLine": "#b8aa94",
+        "downtown": [
+          "#b8aa94",
+          "#ddd1bc",
+          "#676c69"
+        ],
+        "apartments": [
+          "#b8aa94",
+          "#ddd1bc",
+          "#bd7048"
+        ],
+        "shops": [
+          "#ddd1bc",
+          "#b8aa94",
+          "#bd7048"
+        ],
+        "houses": [
+          "#ddd1bc",
+          "#b8aa94"
+        ],
+        "industry": [
+          "#b8aa94",
+          "#676c69"
+        ],
+        "flatRoof": "#676c69",
+        "houseRoofs": [
+          "#bd7048",
+          "#676c69",
+          "#b8aa94"
+        ],
+        "leaves": [
+          "#63816a"
+        ],
+        "pines": [
+          "#63816a"
+        ]
+      },
+      "rules": {
+        "requiresPower": true,
+        "requiresWater": true,
+        "requiresSewage": true,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": true,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": true,
+        "trafficSignals": true,
+        "maxBuildingHeight": 3.2,
+        "pitchedRoofs": true,
+        "streetFurniture": "modern"
+      },
+      "disabledBuildings": [
+        "energy_nuclear_plant",
+        "energy_solar_farm",
+        "energy_wind_turbine",
+        "fire_helicopter",
+        "trans_airport",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride"
+      ],
+      "townNames": [
+        "Tel Aviv",
+        "Haifa",
+        "Jerusalem",
+        "Jaffa",
+        "Nazareth",
+        "Acre"
+      ],
+      "streetNames": {
+        "roots": [
+          "Harbor",
+          "School",
+          "Garden",
+          "Market",
+          "Carmel",
+          "Olive"
+        ],
+        "xSuffixes": [
+          "Road",
+          "Way"
+        ],
+        "zSuffixes": [
+          "Lane",
+          "Walk"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#ddd1bc",
+          "#b8aa94",
+          "#bd7048",
+          "#63816a"
+        ],
+        "bottoms": [
+          "#676c69",
+          "#b8aa94",
+          "#ddd1bc"
+        ]
+      },
+      "buildings": [
+        {
+          "id": "early-israel-1933-1950-modern-hall",
+          "name": "Municipal Office",
+          "description": "A civic office for planning and public services.",
+          "file": "models/modern-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "early-israel-1933-1950-modern-clinic",
+          "name": "Community Clinic",
+          "description": "Local health care for residents and newcomers.",
+          "file": "models/modern-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "early-israel-1933-1950-modern-archive",
+          "name": "Community Archive",
+          "description": "Records of residents, neighborhoods and places.",
+          "file": "models/modern-archive.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "early-israel-1933-1950-modern-school",
+          "name": "Neighborhood School",
+          "description": "School serving children through rapid change.",
+          "file": "models/modern-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        }
+      ],
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Municipal Office",
+          "description": "A civic office for planning and public services.",
+          "icon": "icons/modern-hall.svg"
+        },
+        "health_clinic": {
+          "label": "Community Clinic",
+          "description": "Local health care for residents and newcomers.",
+          "icon": "icons/modern-clinic.svg"
+        },
+        "tour_museum": {
+          "label": "Community Archive",
+          "description": "Records of residents, neighborhoods and places.",
+          "icon": "icons/modern-archive.svg"
+        },
+        "edu_elementary": {
+          "label": "Neighborhood School",
+          "description": "School serving children through rapid change.",
+          "icon": "icons/modern-school.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Streets",
+            "icon": "icons/modern-hall.svg"
+          },
+          "Zones": {
+            "label": "Neighborhoods and Fields",
+            "icon": "icons/modern-clinic.svg"
+          },
+          "Services": {
+            "label": "Mandate to Statehood",
+            "icon": "icons/modern-hall.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "era",
+            "label": "Mandate to Statehood",
+            "icon": "icons/modern-hall.svg",
+            "types": [
+              "gov_city_hall",
+              "health_clinic",
+              "tour_museum",
+              "edu_elementary"
+            ]
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "early-israel-1933-1950-fact-1",
+          "title": "Mandatory Palestine",
+          "summary": "The years before 1948 were under the British Mandate.",
+          "body": "The 1933 starting point predates the State of Israel. Jewish and Palestinian Arab communities lived in the territory under British administration.",
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/postwar-refugee-crisis-and-the-establishment-of-the-state-of-israel",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "early-israel-1933-1950-fact-2",
+          "title": "Refuge and immigration",
+          "summary": "Many Jews sought refuge during and after the Holocaust.",
+          "body": "Routes to safety were severely constrained; postwar survivors faced urgent needs for housing, care and a place to rebuild their lives.",
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/postwar-refugee-crisis-and-the-establishment-of-the-state-of-israel",
+          "category": "society",
+          "relatedBuildings": [
+            "health_clinic"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-3",
+          "title": "1948 and displacement",
+          "summary": "The 1948 war brought statehood for Israel and the Nakba for Palestinians.",
+          "body": "The war and its aftermath caused widespread Palestinian displacement and lasting loss of homes and communities. The scenario keeps these outcomes visible rather than turning displacement into a reward.",
+          "sourceUrl": "https://www.un.org/unispal/en/about-the-nakba",
+          "category": "culture",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "unlockOnStart": false
+        }
+      ],
+      "missions": [
+        {
+          "id": "early-israel-1933-1950-mission-1",
+          "title": "A Growing Town",
+          "subtitle": "Mandate to Statehood",
+          "briefing": "Provide homes, a clinic and a school.",
+          "completionText": "A Growing Town is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "early-israel-1933-1950-fact-1"
+          ],
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m1-o1",
+              "description": "Zone 5 residential areas",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 5
+            },
+            {
+              "id": "early-israel-1933-1950-m1-o2",
+              "description": "Build 1 Community Clinic",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            },
+            {
+              "id": "early-israel-1933-1950-m1-o3",
+              "description": "Build 1 Neighborhood School",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 12000,
+            "badge": "A Growing Town"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-mission-2",
+          "title": "Civic Capacity",
+          "subtitle": "Mandate to Statehood",
+          "briefing": "Build a municipal office and improve water coverage.",
+          "completionText": "Civic Capacity is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "early-israel-1933-1950-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-mission-1"
+          ],
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m2-o1",
+              "description": "Build 1 Municipal Office",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "early-israel-1933-1950-m2-o2",
+              "description": "Reach 60% water coverage",
+              "kind": "utility_coverage",
+              "utility": "water",
+              "targetPct": 60
+            }
+          ],
+          "reward": {
+            "money": 18000,
+            "badge": "Civic Capacity"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-mission-3",
+          "title": "Keep the Record",
+          "subtitle": "Mandate to Statehood",
+          "briefing": "Preserve community records and continue public services.",
+          "completionText": "Keep the Record is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-mission-2"
+          ],
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m3-o1",
+              "description": "Build 1 Community Archive",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "early-israel-1933-1950-m3-o2",
+              "description": "Build 1 Community Clinic",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 24000,
+            "badge": "Mandate to Statehood Steward"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "early-israel-1933-1950-opening",
+          "title": "Mandate Years",
+          "narrative": "Plan housing, water, schools and medical care from Mandatory Palestine through the first years of Israel, including the human consequences of war and displacement.",
+          "trigger": {
+            "kind": "on_start"
+          },
+          "factIds": [
+            "early-israel-1933-1950-fact-1"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-event-1",
+          "title": "New Families Arrive",
+          "narrative": "Families arrive needing homes, care and schooling. Existing neighborhoods also need reliable services and space to continue daily life.",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "fund-services",
+              "label": "Expand Housing Services",
+              "outcomeText": "Fund housing and neighborhood services.",
+              "moneyDelta": -3500
+            },
+            {
+              "id": "local-priority",
+              "label": "Expand Medical Care",
+              "outcomeText": "Fund community clinics.",
+              "moneyDelta": 0
+            }
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-finale",
+          "title": "Early Israel: 1933–1950: A City Takes Shape",
+          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "early-israel-1933-1950-mission-3"
+          },
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-1948",
+          "title": "War and Displacement",
+          "yearLabel": "1948",
+          "narrative": "War accompanies the end of the British Mandate and the founding of Israel. Many Palestinian residents are displaced from their homes. Keep the losses visible in the city record while providing care and services to people now in need.",
+          "scenarioId": "early-israel-1933-1950-scenario-1",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 16
+          },
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-1948-opening",
+          "title": "The First Years After 1948",
+          "yearLabel": "1948",
+          "narrative": "The new state faces urgent needs for housing, schools and medical care. Palestinian displacement remains a lasting human and civic consequence of the war.",
+          "scenarioId": "early-israel-1933-1950-scenario-2",
+          "trigger": {
+            "kind": "on_start"
+          },
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "early-israel-1933-1950-scenario-1",
+          "title": "Mandate Years",
+          "yearLabel": "1933",
+          "startYear": 1933,
+          "cityName": "Tel Aviv",
+          "description": "Build civic capacity before statehood, then face the upheaval of 1948.",
+          "historicalContext": "The 1933 starting point predates the State of Israel. Jewish and Palestinian Arab communities lived in the territory under British administration.",
+          "difficulty": "story",
+          "startingMoney": 95000,
+          "missionIds": [
+            "early-israel-1933-1950-mission-1",
+            "early-israel-1933-1950-mission-2",
+            "early-israel-1933-1950-mission-3"
+          ],
+          "eventIds": [
+            "early-israel-1933-1950-opening",
+            "early-israel-1933-1950-event-1",
+            "early-israel-1933-1950-finale",
+            "early-israel-1933-1950-1948"
+          ],
+          "factIds": [
+            "early-israel-1933-1950-fact-1",
+            "early-israel-1933-1950-fact-2",
+            "early-israel-1933-1950-fact-3"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-scenario-2",
+          "title": "After 1948",
+          "yearLabel": "1948",
+          "startYear": 1948,
+          "cityName": "Haifa",
+          "description": "Provide services and preserve community records in the first years after the war.",
+          "historicalContext": "The 1933 starting point predates the State of Israel. Jewish and Palestinian Arab communities lived in the territory under British administration.",
+          "difficulty": "challenge",
+          "startingMoney": 65000,
+          "missionIds": [
+            "early-israel-1933-1950-mission-1",
+            "early-israel-1933-1950-mission-2",
+            "early-israel-1933-1950-mission-3"
+          ],
+          "eventIds": [
+            "early-israel-1933-1950-event-1",
+            "early-israel-1933-1950-finale",
+            "early-israel-1933-1950-1948-opening"
+          ],
+          "factIds": [
+            "early-israel-1933-1950-fact-1",
+            "early-israel-1933-1950-fact-2",
+            "early-israel-1933-1950-fact-3"
+          ]
+        }
+      ]
+    }
+  ]
+}

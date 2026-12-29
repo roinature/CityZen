@@ -70,7 +70,8 @@
     "desktop:dev": "wails3 dev -config ./build/config.yml",
     "desktop:build": "wails3 task package",
     "models:ambulance": "node scripts/build-ambulance.mjs",
-    "models:garbage-truck": "node scripts/build-garbage-truck.mjs"
+    "models:garbage-truck": "node scripts/build-garbage-truck.mjs",
+    "dlc:history-build": "node scripts/build-six-history-dlcs.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.27.7",

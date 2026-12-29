@@ -2,9 +2,10 @@ import type * as THREE from 'three';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
+import type { StreetHorse } from './HorseKeeper.js';
 import type { BoardablePlane } from '../AirTraffic.js';
 
-export type ExploreKind = 'drive' | 'walk' | 'fly' | 'plane' | 'boat' | 'ride' | 'train' | 'swim';
+export type ExploreKind = 'drive' | 'walk' | 'fly' | 'plane' | 'boat' | 'ride' | 'train' | 'swim' | 'horse';
 
 /** A stationary pose to resume after reloading; height is in world units. */
 export interface ExplorePose {
@@ -44,6 +45,8 @@ export type EngineState =
     ox: boolean;
     /** Off the paved road the hooves fall softer. */
     rough: boolean;
+    /** A ridden horse: footfalls so far, each heard as it lands, and no wheels to creak. */
+    beats?: number;
   }
   | {
     kind: 'jet';
@@ -106,6 +109,8 @@ export interface Handoff {
   target?: Rideable;
   /** A bike standing in the street, to ride away on. */
   bike?: StreetBike;
+  /** A horse standing nearby, to ride. */
+  horse?: StreetHorse;
   /** A parked or landed airplane to board and fly. */
   plane?: BoardablePlane;
   /** Bail out of a flying plane into a parachute descent. */

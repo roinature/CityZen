@@ -1443,6 +1443,9 @@ export class CityBuildings {
     this.facades.update(camera);
   }
 
+  /** The horses out on the farms, for someone exploring to ride. */
+  get pastures(): FarmModels { return this.farms; }
+
   /** See FarmModels.setVisitor. */
   setVisitor(...visitor: Parameters<FarmModels['setVisitor']>): void {
     this.farms.setVisitor(...visitor);

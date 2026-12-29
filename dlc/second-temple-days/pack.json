@@ -1,0 +1,481 @@
+{
+  "cultures": [
+    {
+      "id": "second-temple-days",
+      "name": "Second Temple Days",
+      "description": "Rebuild Jerusalem and support residents, craftspeople, merchants and pilgrims in the early Second Temple era.",
+      "eraLabel": "Return and Rebuild",
+      "startYear": -520,
+      "currencySymbol": "S",
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#d4c4a5",
+        "dirt": "#887661",
+        "walk": "#eee1c8",
+        "kerb": "#d4c4a5",
+        "concrete": "#eee1c8",
+        "lawn": "#6f8055",
+        "paint": "#eee1c8",
+        "centreLine": "#d4c4a5",
+        "downtown": [
+          "#d4c4a5",
+          "#eee1c8",
+          "#887661"
+        ],
+        "apartments": [
+          "#d4c4a5",
+          "#eee1c8",
+          "#a9603d"
+        ],
+        "shops": [
+          "#eee1c8",
+          "#d4c4a5",
+          "#a9603d"
+        ],
+        "houses": [
+          "#eee1c8",
+          "#d4c4a5"
+        ],
+        "industry": [
+          "#d4c4a5",
+          "#887661"
+        ],
+        "flatRoof": "#887661",
+        "houseRoofs": [
+          "#a9603d",
+          "#887661",
+          "#d4c4a5"
+        ],
+        "leaves": [
+          "#6f8055"
+        ],
+        "pines": [
+          "#6f8055"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": false,
+        "boats": false,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 2.4,
+        "pitchedRoofs": true,
+        "streetFurniture": "lantern"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "utility_power_line",
+        "utility_sewage_pipe",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "water_treatment",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "police_academy",
+        "health_research_center",
+        "tour_amusement",
+        "edu_high_school",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride"
+      ],
+      "townNames": [
+        "Jerusalem",
+        "Jericho",
+        "Bethlehem",
+        "Lachish",
+        "Emmaus",
+        "Hebron"
+      ],
+      "streetNames": {
+        "roots": [
+          "Pilgrim",
+          "Market",
+          "Olive",
+          "Upper Gate",
+          "Spring",
+          "Garden"
+        ],
+        "xSuffixes": [
+          "Road",
+          "Way"
+        ],
+        "zSuffixes": [
+          "Lane",
+          "Walk"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#eee1c8",
+          "#d4c4a5",
+          "#a9603d",
+          "#6f8055"
+        ],
+        "bottoms": [
+          "#887661",
+          "#d4c4a5",
+          "#eee1c8"
+        ]
+      },
+      "waterworksModels": {
+        "pump": "models/well.glb",
+        "tower": "models/well.glb"
+      },
+      "buildings": [
+        {
+          "id": "second-temple-days-temple",
+          "name": "Second Temple Precinct",
+          "description": "The city’s central sacred precinct.",
+          "file": "models/temple.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "second-temple-days-hall",
+          "name": "Civic Assembly",
+          "description": "Public meeting place for civic decisions.",
+          "file": "models/hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "second-temple-days-courtyard",
+          "name": "Pilgrim Guesthouse",
+          "description": "Lodging and gathering space for visitors.",
+          "file": "models/courtyard.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "second-temple-days-well",
+          "name": "Stone Cistern",
+          "description": "Storage for a city with seasonal demand.",
+          "file": "models/well.glb",
+          "kind": "building",
+          "buildingType": "water_pump_station"
+        }
+      ],
+      "buildingOverrides": {
+        "tour_landmark": {
+          "label": "Second Temple Precinct",
+          "description": "The city’s central sacred precinct.",
+          "icon": "icons/temple.svg"
+        },
+        "gov_city_hall": {
+          "label": "Civic Assembly",
+          "description": "Public meeting place for civic decisions.",
+          "icon": "icons/hall.svg"
+        },
+        "tour_museum": {
+          "label": "Pilgrim Guesthouse",
+          "description": "Lodging and gathering space for visitors.",
+          "icon": "icons/courtyard.svg"
+        },
+        "water_pump_station": {
+          "label": "Stone Cistern",
+          "description": "Storage for a city with seasonal demand.",
+          "icon": "icons/well.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Paths and Roads",
+            "icon": "icons/temple.svg"
+          },
+          "Zones": {
+            "label": "Neighborhoods and Fields",
+            "icon": "icons/hall.svg"
+          },
+          "Services": {
+            "label": "Return and Rebuild",
+            "icon": "icons/temple.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "era",
+            "label": "Return and Rebuild",
+            "icon": "icons/temple.svg",
+            "types": [
+              "tour_landmark",
+              "gov_city_hall",
+              "tour_museum",
+              "water_pump_station"
+            ]
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "second-temple-days-fact-1",
+          "title": "The Second Temple",
+          "summary": "The Temple was a focal point for Jerusalem in this era.",
+          "body": "Its precinct shaped the city’s sacred geography and the routes that visitors took through it.",
+          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "category": "culture",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "second-temple-days-fact-2",
+          "title": "Pilgrimage seasons",
+          "summary": "Festivals brought visitors into Jerusalem.",
+          "body": "Pilgrims enlarged the city’s temporary population and supported markets while increasing demand for food, water and lodging.",
+          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "category": "society",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "second-temple-days-fact-3",
+          "title": "Changing rulers",
+          "summary": "Judaea passed through successive imperial systems.",
+          "body": "Persian and later Hellenistic rule influenced civic institutions and regional trade in different ways.",
+          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        }
+      ],
+      "missions": [
+        {
+          "id": "second-temple-days-mission-1",
+          "title": "A City Rebuilt",
+          "subtitle": "Return and Rebuild",
+          "briefing": "Provide water and new housing.",
+          "completionText": "A City Rebuilt is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "second-temple-days-fact-1"
+          ],
+          "objectives": [
+            {
+              "id": "second-temple-days-m1-o1",
+              "description": "Build 1 Stone Cistern",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m1-o2",
+              "description": "Zone 4 residential areas",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 12000,
+            "badge": "A City Rebuilt"
+          }
+        },
+        {
+          "id": "second-temple-days-mission-2",
+          "title": "The Festival Route",
+          "subtitle": "Return and Rebuild",
+          "briefing": "Build the precinct and space for visitors.",
+          "completionText": "The Festival Route is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "second-temple-days-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "second-temple-days-mission-1"
+          ],
+          "objectives": [
+            {
+              "id": "second-temple-days-m2-o1",
+              "description": "Build 1 Second Temple Precinct",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m2-o2",
+              "description": "Build 1 Pilgrim Guesthouse",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 18000,
+            "badge": "The Festival Route"
+          }
+        },
+        {
+          "id": "second-temple-days-mission-3",
+          "title": "A Living City",
+          "subtitle": "Return and Rebuild",
+          "briefing": "Balance civic needs and market activity.",
+          "completionText": "A Living City is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "second-temple-days-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "second-temple-days-mission-2"
+          ],
+          "objectives": [
+            {
+              "id": "second-temple-days-m3-o1",
+              "description": "Build 1 Civic Assembly",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m3-o2",
+              "description": "Zone 3 commercial areas",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 24000,
+            "badge": "Return and Rebuild Steward"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "second-temple-days-opening",
+          "title": "Return and Rebuild",
+          "narrative": "Rebuild Jerusalem and support residents, craftspeople, merchants and pilgrims in the early Second Temple era.",
+          "trigger": {
+            "kind": "on_start"
+          },
+          "factIds": [
+            "second-temple-days-fact-1"
+          ]
+        },
+        {
+          "id": "second-temple-days-event-1",
+          "title": "Visitors at the Gates",
+          "narrative": "A festival draws more people to Jerusalem. Residents and guests need food, water and room to move through the city.",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "fund-services",
+              "label": "Expand Guest Lodging",
+              "outcomeText": "Invest in visitor services.",
+              "moneyDelta": -3500
+            },
+            {
+              "id": "local-priority",
+              "label": "Strengthen Water Stores",
+              "outcomeText": "Prioritize water resilience.",
+              "moneyDelta": 0
+            }
+          ]
+        },
+        {
+          "id": "second-temple-days-finale",
+          "title": "Second Temple Days: A City Takes Shape",
+          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "second-temple-days-mission-3"
+          },
+          "factIds": [
+            "second-temple-days-fact-3"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "second-temple-days-scenario-1",
+          "title": "Return and Rebuild",
+          "yearLabel": "520 BCE",
+          "startYear": -520,
+          "cityName": "Jerusalem",
+          "description": "Restore a working city around the Temple precinct.",
+          "historicalContext": "Its precinct shaped the city’s sacred geography and the routes that visitors took through it.",
+          "difficulty": "story",
+          "startingMoney": 95000,
+          "missionIds": [
+            "second-temple-days-mission-1",
+            "second-temple-days-mission-2",
+            "second-temple-days-mission-3"
+          ],
+          "eventIds": [
+            "second-temple-days-opening",
+            "second-temple-days-event-1",
+            "second-temple-days-finale"
+          ],
+          "factIds": [
+            "second-temple-days-fact-1",
+            "second-temple-days-fact-2",
+            "second-temple-days-fact-3"
+          ]
+        },
+        {
+          "id": "second-temple-days-scenario-2",
+          "title": "Festival City",
+          "yearLabel": "300 BCE",
+          "startYear": -300,
+          "cityName": "Jericho",
+          "description": "Plan for a large temporary population during pilgrimage seasons.",
+          "historicalContext": "Its precinct shaped the city’s sacred geography and the routes that visitors took through it.",
+          "difficulty": "challenge",
+          "startingMoney": 65000,
+          "missionIds": [
+            "second-temple-days-mission-1",
+            "second-temple-days-mission-2",
+            "second-temple-days-mission-3"
+          ],
+          "eventIds": [
+            "second-temple-days-event-1",
+            "second-temple-days-finale"
+          ],
+          "factIds": [
+            "second-temple-days-fact-1",
+            "second-temple-days-fact-2",
+            "second-temple-days-fact-3"
+          ]
+        }
+      ]
+    }
+  ]
+}

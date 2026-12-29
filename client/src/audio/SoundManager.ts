@@ -764,9 +764,11 @@ export class SoundManager {
      */
     private hoofPhase = 0;
     private hoofLast = 0;
+    private hoofBeats: number | null = null;
     private creakIn = 0;
 
     private stopHooves(): void {
+        this.hoofBeats = null;
         this.hoofPhase = 0;
         this.hoofLast = 0;
     }
@@ -780,6 +782,17 @@ export class SoundManager {
         const now = ctx.currentTime;
         const dt = this.hoofLast ? Math.min(0.1, now - this.hoofLast) : 0;
         this.hoofLast = now;
+        if (state.beats !== undefined) {
+            // Each hoof as it comes down, a little apart when several do at once.
+            const beats = Math.min(4, Math.max(0, state.beats - (this.hoofBeats ?? state.beats)));
+            this.hoofBeats = state.beats;
+            for (let i = 0; i < beats; i++) {
+                const strength = 0.55 + Math.min(0.6, state.kmh / 45);
+                this.play(this.pick(state.rough ? 'stepGrass' : 'stepConcrete'),
+                    { gain: 0.3 * strength, rate: 0.74 + 0.1 * Math.random(), delay: i * 0.035 });
+            }
+            return;
+        }
         if (state.kmh < 0.4) { this.hoofPhase = 0; return; }
         // Strides per second: about 1 at a walk, rising toward 2.6 at a gallop; oxen slower.
         const rate = state.ox ? Math.min(1.2, 0.5 + state.kmh * 0.12) : Math.min(2.7, 0.5 + state.kmh * 0.065);

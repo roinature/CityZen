@@ -1,5 +1,6 @@
 import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
 import type { StreetBikes } from '../BikeRacks.js';
+import type { HorseKeeper } from './HorseKeeper.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { AirTraffic, BoardablePlane } from '../AirTraffic.js';
 import type { LandedPlaneStore } from './PlaneTraveller.js';
@@ -77,6 +78,8 @@ export class ExploreWorld {
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
   /** The bikes standing in the town's streets, to ride; absent where there are none. */
   bikes?: StreetBikes;
+  /** The horses about: in the pastures, and the one the player last got off. */
+  horses?: HorseKeeper;
   /** Airport planes parked at gates that the player can board and fly. */
   airTraffic?: AirTraffic;
   /** Planes previously landed by the player, parked and re-boardable. */

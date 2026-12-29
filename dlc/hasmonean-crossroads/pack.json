@@ -1,0 +1,481 @@
+{
+  "cultures": [
+    {
+      "id": "hasmonean-crossroads",
+      "name": "Hasmonean Crossroads",
+      "description": "Steer independent Judaea through rebuilding, civic factions and the approach of Roman power.",
+      "eraLabel": "Before Roman Rule",
+      "startYear": -140,
+      "currencySymbol": "S",
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#c8b79a",
+        "dirt": "#755f52",
+        "walk": "#e2d4b9",
+        "kerb": "#c8b79a",
+        "concrete": "#e2d4b9",
+        "lawn": "#60745b",
+        "paint": "#e2d4b9",
+        "centreLine": "#c8b79a",
+        "downtown": [
+          "#c8b79a",
+          "#e2d4b9",
+          "#755f52"
+        ],
+        "apartments": [
+          "#c8b79a",
+          "#e2d4b9",
+          "#9b563e"
+        ],
+        "shops": [
+          "#e2d4b9",
+          "#c8b79a",
+          "#9b563e"
+        ],
+        "houses": [
+          "#e2d4b9",
+          "#c8b79a"
+        ],
+        "industry": [
+          "#c8b79a",
+          "#755f52"
+        ],
+        "flatRoof": "#755f52",
+        "houseRoofs": [
+          "#9b563e",
+          "#755f52",
+          "#c8b79a"
+        ],
+        "leaves": [
+          "#60745b"
+        ],
+        "pines": [
+          "#60745b"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": false,
+        "boats": false,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 2.4,
+        "pitchedRoofs": true,
+        "streetFurniture": "lantern"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "utility_power_line",
+        "utility_sewage_pipe",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "water_treatment",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "police_academy",
+        "health_research_center",
+        "tour_amusement",
+        "edu_high_school",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride"
+      ],
+      "townNames": [
+        "Jerusalem",
+        "Jericho",
+        "Modiin",
+        "Emmaus",
+        "Hebron",
+        "Joppa"
+      ],
+      "streetNames": {
+        "roots": [
+          "Council",
+          "Market",
+          "Olive",
+          "Gate",
+          "Hill",
+          "Stone"
+        ],
+        "xSuffixes": [
+          "Road",
+          "Way"
+        ],
+        "zSuffixes": [
+          "Lane",
+          "Walk"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#e2d4b9",
+          "#c8b79a",
+          "#9b563e",
+          "#60745b"
+        ],
+        "bottoms": [
+          "#755f52",
+          "#c8b79a",
+          "#e2d4b9"
+        ]
+      },
+      "waterworksModels": {
+        "pump": "models/well.glb",
+        "tower": "models/well.glb"
+      },
+      "buildings": [
+        {
+          "id": "hasmonean-crossroads-hall",
+          "name": "Hasmonean Council",
+          "description": "Seat of civic and royal decisions.",
+          "file": "models/hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "hasmonean-crossroads-temple",
+          "name": "Temple Precinct",
+          "description": "Sacred precinct at the heart of Jerusalem.",
+          "file": "models/temple.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "hasmonean-crossroads-tower",
+          "name": "Wall Watch",
+          "description": "A watch post for the city walls.",
+          "file": "models/tower.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "hasmonean-crossroads-courtyard",
+          "name": "Civic Court",
+          "description": "A forum for civic disputes and decrees.",
+          "file": "models/courtyard.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        }
+      ],
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Hasmonean Council",
+          "description": "Seat of civic and royal decisions.",
+          "icon": "icons/hall.svg"
+        },
+        "tour_landmark": {
+          "label": "Temple Precinct",
+          "description": "Sacred precinct at the heart of Jerusalem.",
+          "icon": "icons/temple.svg"
+        },
+        "police_station": {
+          "label": "Wall Watch",
+          "description": "A watch post for the city walls.",
+          "icon": "icons/tower.svg"
+        },
+        "gov_courthouse": {
+          "label": "Civic Court",
+          "description": "A forum for civic disputes and decrees.",
+          "icon": "icons/courtyard.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Paths and Roads",
+            "icon": "icons/hall.svg"
+          },
+          "Zones": {
+            "label": "Neighborhoods and Fields",
+            "icon": "icons/temple.svg"
+          },
+          "Services": {
+            "label": "Before Roman Rule",
+            "icon": "icons/hall.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "era",
+            "label": "Before Roman Rule",
+            "icon": "icons/hall.svg",
+            "types": [
+              "gov_city_hall",
+              "tour_landmark",
+              "police_station",
+              "gov_courthouse"
+            ]
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "hasmonean-crossroads-fact-1",
+          "title": "Hasmonean independence",
+          "summary": "The Hasmonean dynasty governed an independent Judaea.",
+          "body": "Independence followed the Maccabean revolt and developed into a kingdom with its own political tensions.",
+          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "hasmonean-crossroads-fact-2",
+          "title": "Competing claims",
+          "summary": "Leadership contests affected the state’s stability.",
+          "body": "Disputes within the dynasty helped draw outside powers into Judaean affairs.",
+          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "category": "society",
+          "relatedBuildings": [
+            "gov_courthouse"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "hasmonean-crossroads-fact-3",
+          "title": "Pompey and Rome",
+          "summary": "Pompey intervened in Jerusalem in 63 BCE.",
+          "body": "His intervention ended Hasmonean independence and made Judaea a client of Rome, setting the stage for the Roman era.",
+          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "category": "culture",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        }
+      ],
+      "missions": [
+        {
+          "id": "hasmonean-crossroads-mission-1",
+          "title": "An Independent Capital",
+          "subtitle": "Before Roman Rule",
+          "briefing": "Build council and residential districts.",
+          "completionText": "An Independent Capital is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "hasmonean-crossroads-fact-1"
+          ],
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m1-o1",
+              "description": "Build 1 Hasmonean Council",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "hasmonean-crossroads-m1-o2",
+              "description": "Zone 4 residential areas",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 12000,
+            "badge": "An Independent Capital"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-mission-2",
+          "title": "A City of Institutions",
+          "subtitle": "Before Roman Rule",
+          "briefing": "Build the precinct and court.",
+          "completionText": "A City of Institutions is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "hasmonean-crossroads-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "hasmonean-crossroads-mission-1"
+          ],
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m2-o1",
+              "description": "Build 1 Temple Precinct",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1
+            },
+            {
+              "id": "hasmonean-crossroads-m2-o2",
+              "description": "Build 1 Civic Court",
+              "kind": "build",
+              "buildingType": "gov_courthouse",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 18000,
+            "badge": "A City of Institutions"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-mission-3",
+          "title": "The Crossroads",
+          "subtitle": "Before Roman Rule",
+          "briefing": "Support trade and guard the city.",
+          "completionText": "The Crossroads is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "hasmonean-crossroads-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "hasmonean-crossroads-mission-2"
+          ],
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m3-o1",
+              "description": "Zone 4 commercial areas",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 4
+            },
+            {
+              "id": "hasmonean-crossroads-m3-o2",
+              "description": "Build 1 Wall Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 24000,
+            "badge": "Before Roman Rule Steward"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "hasmonean-crossroads-opening",
+          "title": "Independent Judaea",
+          "narrative": "Steer independent Judaea through rebuilding, civic factions and the approach of Roman power.",
+          "trigger": {
+            "kind": "on_start"
+          },
+          "factIds": [
+            "hasmonean-crossroads-fact-1"
+          ]
+        },
+        {
+          "id": "hasmonean-crossroads-event-1",
+          "title": "Rival Petitioners",
+          "narrative": "Competing leaders seek support from the city. Local institutions must continue serving residents while the dispute grows.",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "fund-services",
+              "label": "Back the Council",
+              "outcomeText": "Support local civic decision-making.",
+              "moneyDelta": -3500
+            },
+            {
+              "id": "local-priority",
+              "label": "Fund the Watch",
+              "outcomeText": "Increase protection for city services.",
+              "moneyDelta": 0
+            }
+          ]
+        },
+        {
+          "id": "hasmonean-crossroads-finale",
+          "title": "Hasmonean Crossroads: A City Takes Shape",
+          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "hasmonean-crossroads-mission-3"
+          },
+          "factIds": [
+            "hasmonean-crossroads-fact-3"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "hasmonean-crossroads-scenario-1",
+          "title": "Independent Judaea",
+          "yearLabel": "140 BCE",
+          "startYear": -140,
+          "cityName": "Jerusalem",
+          "description": "Build an independent capital with functioning institutions.",
+          "historicalContext": "Independence followed the Maccabean revolt and developed into a kingdom with its own political tensions.",
+          "difficulty": "story",
+          "startingMoney": 95000,
+          "missionIds": [
+            "hasmonean-crossroads-mission-1",
+            "hasmonean-crossroads-mission-2",
+            "hasmonean-crossroads-mission-3"
+          ],
+          "eventIds": [
+            "hasmonean-crossroads-opening",
+            "hasmonean-crossroads-event-1",
+            "hasmonean-crossroads-finale"
+          ],
+          "factIds": [
+            "hasmonean-crossroads-fact-1",
+            "hasmonean-crossroads-fact-2",
+            "hasmonean-crossroads-fact-3"
+          ]
+        },
+        {
+          "id": "hasmonean-crossroads-scenario-2",
+          "title": "On the Roman Frontier",
+          "yearLabel": "70 BCE",
+          "startYear": -70,
+          "cityName": "Jericho",
+          "description": "Prepare the city for the crisis that leads into the Roman DLC.",
+          "historicalContext": "Independence followed the Maccabean revolt and developed into a kingdom with its own political tensions.",
+          "difficulty": "challenge",
+          "startingMoney": 65000,
+          "missionIds": [
+            "hasmonean-crossroads-mission-1",
+            "hasmonean-crossroads-mission-2",
+            "hasmonean-crossroads-mission-3"
+          ],
+          "eventIds": [
+            "hasmonean-crossroads-event-1",
+            "hasmonean-crossroads-finale"
+          ],
+          "factIds": [
+            "hasmonean-crossroads-fact-1",
+            "hasmonean-crossroads-fact-2",
+            "hasmonean-crossroads-fact-3"
+          ]
+        }
+      ]
+    }
+  ]
+}

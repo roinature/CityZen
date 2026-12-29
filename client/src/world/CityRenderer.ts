@@ -21,6 +21,7 @@ import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } fro
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
 import type { StreetBikes } from './BikeRacks.js';
+import type { Pastures } from './explore/HorseKeeper.js';
 import { WildGrass } from './WildGrass.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
@@ -314,6 +315,9 @@ export class CityRenderer {
   }
 
   emergencyCrewControl() { return this.workers.vehicleControl(); }
+
+  /** The horses in the town's pastures, for someone exploring to ride. */
+  pastures(): Pastures { return this.buildings.pastures; }
 
   /** The bikes standing in the town's streets, for someone exploring on foot to ride. */
   streetBikes(): StreetBikes { return this.furniture.streetBikes; }

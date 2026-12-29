@@ -1,0 +1,481 @@
+{
+  "cultures": [
+    {
+      "id": "before-the-kings",
+      "name": "Before the Kings",
+      "description": "Build a network of hill-country villages through water, farming, communal storage and local councils before the first kings.",
+      "eraLabel": "Hill Country Communities",
+      "startYear": -1120,
+      "currencySymbol": "S",
+      "baseStyle": "mediterranean",
+      "palette": {
+        "asphalt": "#b6a482",
+        "dirt": "#805d42",
+        "walk": "#d6c2a0",
+        "kerb": "#b6a482",
+        "concrete": "#d6c2a0",
+        "lawn": "#62724b",
+        "paint": "#d6c2a0",
+        "centreLine": "#b6a482",
+        "downtown": [
+          "#b6a482",
+          "#d6c2a0",
+          "#805d42"
+        ],
+        "apartments": [
+          "#b6a482",
+          "#d6c2a0",
+          "#9a6e49"
+        ],
+        "shops": [
+          "#d6c2a0",
+          "#b6a482",
+          "#9a6e49"
+        ],
+        "houses": [
+          "#d6c2a0",
+          "#b6a482"
+        ],
+        "industry": [
+          "#b6a482",
+          "#805d42"
+        ],
+        "flatRoof": "#805d42",
+        "houseRoofs": [
+          "#9a6e49",
+          "#805d42",
+          "#b6a482"
+        ],
+        "leaves": [
+          "#62724b"
+        ],
+        "pines": [
+          "#62724b"
+        ]
+      },
+      "rules": {
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": false,
+        "boats": false,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "maxBuildingHeight": 2.4,
+        "pitchedRoofs": true,
+        "streetFurniture": "lantern"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "utility_power_line",
+        "utility_sewage_pipe",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "water_treatment",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "waterfront_marina",
+        "waterfront_ferry",
+        "police_academy",
+        "health_research_center",
+        "tour_amusement",
+        "edu_high_school",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride"
+      ],
+      "townNames": [
+        "Shiloh",
+        "Mizpah",
+        "Bethel",
+        "Shechem",
+        "Gilgal",
+        "Hebron"
+      ],
+      "streetNames": {
+        "roots": [
+          "Spring",
+          "Olive",
+          "Terrace",
+          "Shepherd",
+          "Harvest",
+          "Oak"
+        ],
+        "xSuffixes": [
+          "Road",
+          "Way"
+        ],
+        "zSuffixes": [
+          "Lane",
+          "Walk"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#d6c2a0",
+          "#b6a482",
+          "#9a6e49",
+          "#62724b"
+        ],
+        "bottoms": [
+          "#805d42",
+          "#b6a482",
+          "#d6c2a0"
+        ]
+      },
+      "waterworksModels": {
+        "pump": "models/well.glb",
+        "tower": "models/well.glb"
+      },
+      "buildings": [
+        {
+          "id": "before-the-kings-hall",
+          "name": "Village Assembly",
+          "description": "A shared meeting place for village decisions.",
+          "file": "models/hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "before-the-kings-granary",
+          "name": "Communal Granary",
+          "description": "Stone and timber storage for lean seasons.",
+          "file": "models/granary.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "before-the-kings-well",
+          "name": "Spring House",
+          "description": "Sheltered access to a reliable spring.",
+          "file": "models/well.glb",
+          "kind": "building",
+          "buildingType": "water_pump_station"
+        },
+        {
+          "id": "before-the-kings-tower",
+          "name": "Village Watch",
+          "description": "A lookout and muster point for neighboring settlements.",
+          "file": "models/tower.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        }
+      ],
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Village Assembly",
+          "description": "A shared meeting place for village decisions.",
+          "icon": "icons/hall.svg"
+        },
+        "tour_museum": {
+          "label": "Communal Granary",
+          "description": "Stone and timber storage for lean seasons.",
+          "icon": "icons/granary.svg"
+        },
+        "water_pump_station": {
+          "label": "Spring House",
+          "description": "Sheltered access to a reliable spring.",
+          "icon": "icons/well.svg"
+        },
+        "police_station": {
+          "label": "Village Watch",
+          "description": "A lookout and muster point for neighboring settlements.",
+          "icon": "icons/tower.svg"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Roads": {
+            "label": "Paths and Roads",
+            "icon": "icons/hall.svg"
+          },
+          "Zones": {
+            "label": "Neighborhoods and Fields",
+            "icon": "icons/granary.svg"
+          },
+          "Services": {
+            "label": "Hill Country Communities",
+            "icon": "icons/hall.svg"
+          }
+        },
+        "services": [
+          {
+            "id": "era",
+            "label": "Hill Country Communities",
+            "icon": "icons/hall.svg",
+            "types": [
+              "gov_city_hall",
+              "tour_museum",
+              "water_pump_station",
+              "police_station"
+            ]
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "before-the-kings-fact-1",
+          "title": "Hill-country villages",
+          "summary": "The period associated with the Judges included small villages and towns in the central highlands.",
+          "body": "Archaeology shows a varied landscape of highland settlements. The biblical narrative and archaeological chronology do not map onto each other perfectly.",
+          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "before-the-kings-fact-2",
+          "title": "Water and terraces",
+          "summary": "Water access and hillside cultivation shaped where communities could grow.",
+          "body": "A reliable spring and managed fields mattered to settlements whose food supply depended on local rainfall and labor.",
+          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
+          "category": "society",
+          "relatedBuildings": [
+            "water_pump_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "before-the-kings-fact-3",
+          "title": "From villages to kings",
+          "summary": "Regional kingdoms emerged from a landscape of smaller communities.",
+          "body": "The shift toward monarchy was gradual and remains an area of historical debate. This scenario treats it as a civic choice rather than a single inevitable moment.",
+          "sourceUrl": "https://www.metmuseum.org/ko/perspectives/cyrus-and-the-judean-diaspora",
+          "category": "culture",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "unlockOnStart": false
+        }
+      ],
+      "missions": [
+        {
+          "id": "before-the-kings-mission-1",
+          "title": "The Spring",
+          "subtitle": "Hill Country Communities",
+          "briefing": "Secure water and a first residential quarter.",
+          "completionText": "The Spring is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "before-the-kings-fact-1"
+          ],
+          "objectives": [
+            {
+              "id": "before-the-kings-m1-o1",
+              "description": "Build 1 Spring House",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "before-the-kings-m1-o2",
+              "description": "Zone 3 residential areas",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 12000,
+            "badge": "The Spring"
+          }
+        },
+        {
+          "id": "before-the-kings-mission-2",
+          "title": "The Lean Year",
+          "subtitle": "Hill Country Communities",
+          "briefing": "Build shared storage and fields for the villages.",
+          "completionText": "The Lean Year is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "before-the-kings-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "before-the-kings-mission-1"
+          ],
+          "objectives": [
+            {
+              "id": "before-the-kings-m2-o1",
+              "description": "Build 1 Communal Granary",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "before-the-kings-m2-o2",
+              "description": "Zone 4 agriculture areas",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 18000,
+            "badge": "The Lean Year"
+          }
+        },
+        {
+          "id": "before-the-kings-mission-3",
+          "title": "A Common Council",
+          "subtitle": "Hill Country Communities",
+          "briefing": "Raise an assembly and a village watch.",
+          "completionText": "A Common Council is complete. Your city has gained a stronger foundation.",
+          "factIds": [
+            "before-the-kings-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "before-the-kings-mission-2"
+          ],
+          "objectives": [
+            {
+              "id": "before-the-kings-m3-o1",
+              "description": "Build 1 Village Assembly",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "before-the-kings-m3-o2",
+              "description": "Build 1 Village Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 24000,
+            "badge": "Hill Country Communities Steward"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "before-the-kings-opening",
+          "title": "The Spring and the Granary",
+          "narrative": "Build a network of hill-country villages through water, farming, communal storage and local councils before the first kings.",
+          "trigger": {
+            "kind": "on_start"
+          },
+          "factIds": [
+            "before-the-kings-fact-1"
+          ]
+        },
+        {
+          "id": "before-the-kings-event-1",
+          "title": "The Villages Confer",
+          "narrative": "Families from nearby settlements ask to share a spring and granary. Their cooperation strengthens the region, but each village keeps its own needs.",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "fund-services",
+              "label": "Open the Storehouses",
+              "outcomeText": "Share supplies across the villages.",
+              "moneyDelta": -3500
+            },
+            {
+              "id": "local-priority",
+              "label": "Keep Stores Local",
+              "outcomeText": "Preserve reserves for your own settlement.",
+              "moneyDelta": 0
+            }
+          ]
+        },
+        {
+          "id": "before-the-kings-finale",
+          "title": "Before the Kings: A City Takes Shape",
+          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "before-the-kings-mission-3"
+          },
+          "factIds": [
+            "before-the-kings-fact-3"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "before-the-kings-scenario-1",
+          "title": "The Spring and the Granary",
+          "yearLabel": "1120 BCE",
+          "startYear": -1120,
+          "cityName": "Shiloh",
+          "description": "Build a network of villages around water and food stores.",
+          "historicalContext": "Archaeology shows a varied landscape of highland settlements. The biblical narrative and archaeological chronology do not map onto each other perfectly.",
+          "difficulty": "story",
+          "startingMoney": 95000,
+          "missionIds": [
+            "before-the-kings-mission-1",
+            "before-the-kings-mission-2",
+            "before-the-kings-mission-3"
+          ],
+          "eventIds": [
+            "before-the-kings-opening",
+            "before-the-kings-event-1",
+            "before-the-kings-finale"
+          ],
+          "factIds": [
+            "before-the-kings-fact-1",
+            "before-the-kings-fact-2",
+            "before-the-kings-fact-3"
+          ]
+        },
+        {
+          "id": "before-the-kings-scenario-2",
+          "title": "A Council of Villages",
+          "yearLabel": "1080 BCE",
+          "startYear": -1080,
+          "cityName": "Mizpah",
+          "description": "Start with a tighter treasury and establish a shared council.",
+          "historicalContext": "Archaeology shows a varied landscape of highland settlements. The biblical narrative and archaeological chronology do not map onto each other perfectly.",
+          "difficulty": "challenge",
+          "startingMoney": 65000,
+          "missionIds": [
+            "before-the-kings-mission-1",
+            "before-the-kings-mission-2",
+            "before-the-kings-mission-3"
+          ],
+          "eventIds": [
+            "before-the-kings-event-1",
+            "before-the-kings-finale"
+          ],
+          "factIds": [
+            "before-the-kings-fact-1",
+            "before-the-kings-fact-2",
+            "before-the-kings-fact-3"
+          ]
+        }
+      ]
+    }
+  ]
+}
