@@ -284,6 +284,17 @@ export interface ResolvedDlcCatalogItem {
   registryCart?: RegistryCartEntry;
 }
 
+/** Preview artwork for DLCs discovered through installed cultures or the carts registry. */
+const DISCOVERED_DLC_PREVIEWS: readonly string[] = [
+  'ancient-greece',
+  'before-the-kings',
+  'early-israel-1933-1950',
+  'hasmonean-crossroads',
+  'islamic-golden-age',
+  'kingdom-of-israel',
+  'second-temple-days',
+];
+
 /** Matches a catalog base id (e.g. "ww2-times") against a mounted culture id (e.g. "dev-ww2-times:ww2-times"). */
 export function matchesCultureBaseId(cultureId: string, baseId: string): boolean {
   return cultureId === baseId || cultureId.endsWith(`:${baseId}`);
@@ -385,6 +396,15 @@ export function resolveDlcCatalog(
         emblem: 'custom',
       },
     });
+  }
+
+  for (const item of items) {
+    if (item.entry.previewImage) continue;
+    const id = DISCOVERED_DLC_PREVIEWS.find(base =>
+      matchesCultureBaseId(item.entry.id, base)
+      || (item.mounted !== undefined && matchesCultureBaseId(item.mounted.id, base))
+    );
+    if (id) item.entry.previewImage = `dlc-previews/${id}.jpg`;
   }
 
   return items;
