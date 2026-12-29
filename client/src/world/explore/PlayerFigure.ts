@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BikeRig, BikeTrickPose } from './CharacterCarPose.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { PersonAvatar, type CarActionClip } from './PersonAvatar.js';
+import { PersonAvatar, type CarActionClip, type GestureKind } from './PersonAvatar.js';
 import type { CarLegPose } from './CharacterCarPose.js';
 import { activeWallet } from './PlayerWallet.js';
 
@@ -199,6 +199,11 @@ export class PlayerFigure {
   /** Starts a bare-hands punch (combo 0..2) or baseball bat swing (combo 0..1). */
   triggerMelee(kind: 'fists' | 'bat', combo: number): void {
     this.avatar.triggerMelee(kind, combo);
+  }
+
+  /** Waves or threatens with the upper body, over whatever the legs are doing. */
+  gesture(kind: GestureKind): void {
+    this.avatar.gesture(kind);
   }
 
   /** Sets the fighting guard / batting ready stance weight (0..1). */

@@ -44,6 +44,16 @@ export type RegionLookup = (dx: number, dz: number) => ExploreTile | null;
 
 const NO_DOORS: readonly BuildingEntrance[] = [];
 
+/** How the people in the street take what the player does; places in cells, (dx, dz) a unit vector. */
+export interface CrowdReactions {
+  /** Whoever is nearest ahead waves back; null with nobody there. */
+  greet(x: number, z: number, dx: number, dz: number): { readonly x: number; readonly z: number } | null;
+  /** Whoever is nearest ahead loses their temper or runs; null with nobody there. */
+  threaten(x: number, z: number, dx: number, dz: number): { readonly x: number; readonly z: number } | null;
+  /** Everyone within `radius` runs; returns how many. */
+  startle(x: number, z: number, radius: number): number;
+}
+
 /** The city as the explore modes see it: what each cell is, and how high the ground stands. */
 export class ExploreWorld {
   state!: CityState;
@@ -83,6 +93,8 @@ export class ExploreWorld {
   melee?: (kind: 'fists' | 'bat', x: number, z: number, dirX: number, dirZ: number, power: number) => boolean;
   /** Soft radial separation between the walking player and nearby crowd pedestrians. */
   separateCrowd?: (x: number, z: number, radius: number) => { dx: number; dz: number } | null;
+  /** People in the street reacting to the player; absent where there are none. */
+  crowd?: CrowdReactions;
   private shops: readonly BuildingEntrance[] = [];
   private shopsOf: ObstacleMap | null = null;
 

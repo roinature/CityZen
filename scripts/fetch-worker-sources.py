@@ -31,6 +31,8 @@ CROWD = (
 CROWD_ANIMATIONS = tuple(f'Assets/Animations/all_animations_max_motextr_{folder}/{who}_{clip}.max.fbx' for who in 'fm' for folder, clip in (
     ('xy', 'walk_neutral_01'), ('xy', 'walk_fast_01'),
     ('static', 'idle_neutral_01'), ('static', 'idle_look_around_01'), ('static', 'cell_phone_textmessage'),
+    # Reactions to the player; the same clips are the player's own gestures (build-gestures.py).
+    ('xy', 'run_neutral_01'), ('static', 'wave_01'), ('xyz' if who == 'm' else 'static', 'gestic_talk_angry_01'),
 ))
 
 

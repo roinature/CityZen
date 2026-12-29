@@ -487,7 +487,7 @@ test('the Rocketbox crowd pack holds together', async () => {
     assert.equal(body.clips.reduce((n, c) => n + Number(c.frames), 0) + Object.keys(body.seated ?? {}).length, body.rows);
     assert.ok(body.clips.some(c => c.walk && Number(c.stride) > 0.6), `${name} walks`);
     assert.ok(body.clips.some(c => !c.walk && !c.oneShot), `${name} stands`);
-    assert.equal(body.clips.some(c => c.oneShot), name === 'male' || name === 'female', 'only grown-ups have a fall clip');
+    assert.equal(body.clips.some(c => c.oneShot && !c.act), name === 'male' || name === 'female', 'only grown-ups have a fall clip');
   }
   for (const f of pack.figures) {
     assert.ok(pack.bodies[f.body]);

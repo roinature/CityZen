@@ -3,6 +3,8 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { BuildingInterior, type BayTruck } from './BuildingInterior.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
 import { PlayerFigure } from './PlayerFigure.js';
+import type { GestureKind } from './PersonAvatar.js';
+import { GUN_SCARE } from '../people/Crowd.js';
 import { BuildingType, CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import { deckLiftAt } from '../ground.js';
@@ -235,6 +237,8 @@ export class WalkTraveller implements Traveller {
   private guardHold = 0;
   private guardWeight = 0;
   private meleeHit: { kind: 'fists' | 'bat'; timer: number; power: number } | null = null;
+  /** Who was waved at or threatened, to turn to while standing, and the seconds left of it. */
+  private facing: { x: number; z: number; left: number } | null = null;
   private carHit: { elapsed: number; duration: number; recovery: number; yaw: number; startX: number; startZ: number } | null = null;
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
@@ -932,6 +936,7 @@ export class WalkTraveller implements Traveller {
         }
       }
     }
+    if ((input.greet || input.threaten) && !this.airborne && !this.jet) this.gesture(world, input.greet ? 'wave' : 'threaten');
     if (this.recoilPitch) {
       this.recoilPitch *= Math.exp(-dt * 12);
       if (Math.abs(this.recoilPitch) < 1e-4) this.recoilPitch = 0;
@@ -968,9 +973,15 @@ export class WalkTraveller implements Traveller {
         const align = Math.max(0, Math.cos(angleDelta(this.yaw, moveDir)));
         target = (this.jet ? JET_SPEED : (input.shift ? runSpeed : walkSpeed) * steep) * (0.2 + 0.8 * align);
       }
+      this.facing = null;
     } else {
       this.moveKey = 0;
+      if (this.facing && !eyes) {
+        const to = Math.atan2(-(this.facing.z - this.z), this.facing.x - this.x);
+        this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, to), -TURN_RATE * dt, TURN_RATE * dt);
+      }
     }
+    if (this.facing && (this.facing.left -= dt) <= 0) this.facing = null;
     this.v = approach(this.v, target, (this.jet ? JET_ACCEL : ACCEL) * dt);
 
     const x0 = this.x, z0 = this.z;
@@ -1357,6 +1368,20 @@ export class WalkTraveller implements Traveller {
       .addScaledVector(sight, 0.05 * BODY_SCALE)
       .add(new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading)).multiplyScalar(0.02 * BODY_SCALE));
     return true;
+  }
+
+  /** Waves to or threatens whoever is ahead on the street. A threat with a gun in hand sends everyone near running. */
+  private gesture(world: ExploreWorld, kind: GestureKind): void {
+    const armed = !!this.gun;
+    if (armed && kind === 'wave') return;
+    this.guardHold = this.guardWeight = 0;
+    this.character.setCombatGuard?.(0);
+    this.character.gesture?.(kind);
+    if (this.outside) return;
+    const dx = Math.cos(this.heading), dz = -Math.sin(this.heading);
+    const who = kind === 'wave' ? world.crowd?.greet(this.x, this.z, dx, dz) : world.crowd?.threaten(this.x, this.z, dx, dz);
+    if (armed) world.crowd?.startle(this.x, this.z, GUN_SCARE);
+    this.facing = who ? { x: who.x, z: who.z, left: 1.2 } : null;
   }
 
   /** Updates the character's weapon reload animation progress (0 = idle, 0..1 = reloading). */

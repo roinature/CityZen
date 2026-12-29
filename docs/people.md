@@ -15,7 +15,7 @@ versions from quaternius.com) into `client/public/models/people/`, about 1.3 MB:
 
 - `people.json` / `people.bin`: seven figures (male and female bodies with their
   hair merged onto the head bone), each about 2,600–3,000 triangles; and, per
-  body, every frame of six clips as bone matrices (half floats, three texels a
+  body, every frame of its clips as bone matrices (half floats, three texels a
   bone): two walks at 30 fps, four idles at 15 fps. Walks
   carry the metres they cover per loop, measured from the root-motion library.
 - `male.jpg`, `female.jpg`, `hair1.jpg`, `hair2.jpg`: base colour, shrunk.
@@ -47,6 +47,21 @@ out of the targets for bullets, blows and aim assist. They have no fall clip.
 
 `client/dev/lineup.html` shows every Rocketbox figure side by side (`?clip=`, `phase`,
 `turn`, `from`, `count`, `faces`).
+
+### Reactions to the player
+
+On foot, `Y` waves and `U` threatens (`Crowd.greet`, `threaten`, `startle`). Whoever is
+nearest ahead stops, turns and waves back; threatened, two in five grown-ups answer back
+once, and the rest run, back the way they came if they were heading for the player. A shot,
+or a threat with a gun in hand, sends everyone near running. Children wave and run, but
+cannot be threatened. Clips for this carry an `act` in `people.json` (`greet`, `angry`,
+`flee`) and are never picked as an everyday walk or idle. The Rocketbox people use their
+own waves, tempers and runs; the Quaternius ones `Yes`, `Idle_No_Loop` and `Jog_Fwd_Loop`.
+
+The player's half is `gestures.glb` (`npm run models:gestures`, from the crowd's Rocketbox
+sources): upper-body turns only, blended over whatever the legs do in `PersonAvatar.ts`.
+`client/tests/crowdReactions.test.ts` covers the behaviour, and
+`scripts/check-crowd-reactions.mjs` presses the keys in a running client.
 
 ## Explore asset
 

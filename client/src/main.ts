@@ -331,6 +331,7 @@ exploreMode.setRegion((dx, dz) => regionView.exploreTile(dx, dz), () => regionVi
 exploreMode.setStreetBikes(cityRenderer.streetBikes());
 exploreMode.setAirTraffic(cityRenderer.airTraffic);
 exploreMode.setCrowdSeparator((x, z, r) => cityRenderer.separateCrowd(x, z, r));
+exploreMode.setCrowdReactions(cityRenderer.crowdReactions);
 // Explore models load on demand, so a trip would start on stand-in boxes while the camera glides down.
 // A saved trip to resume needs its models now; otherwise fetch the character and car once the page is idle.
 if (pendingExploreSession) exploreMode.preload(pendingExploreSession.kind);

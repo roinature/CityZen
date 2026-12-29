@@ -81,6 +81,10 @@ export interface ExploreInput {
   stoppie?: boolean;
   /** K pressed this frame: toggle procedural crouch while on foot. */
   crouch?: boolean;
+  /** Y pressed this frame: wave to whoever is ahead. */
+  greet?: boolean;
+  /** U pressed this frame: threaten whoever is ahead. */
+  threaten?: boolean;
   /** C held while swimming: dive downward beneath the water surface. */
   dive?: boolean;
   /** Mouse/touch drag since last frame, in pixels. */

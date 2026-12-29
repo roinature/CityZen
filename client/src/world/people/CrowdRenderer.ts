@@ -341,12 +341,15 @@ export class CrowdRenderer {
       figure.mesh.setMatrixAt(n, matrix);
       if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, matrix);
 
-      if (w.idle) {
+      const act = w.act && figure.acts[w.act.kind];
+      if (w.act && act?.oneShot && w.idle && w.act.age >= 0 && w.act.age < act.duration) {
+        setFrame(figure.attributes.frame, n, act, Math.min(w.act.age / act.duration, (act.frames - 1) / act.frames));
+      } else if (w.idle) {
         const clip = pick(w.placard === undefined ? figure.idles : figure.protestIdles, rIdle);
         setFrame(figure.attributes.frame, n, clip, this.clock / clip.duration + rTime);
       } else {
         // Mostly the everyday walk; a few walk tall.
-        const clip = rWalk < 0.7 ? figure.walks[0] : pick(figure.walks, rWalk);
+        const clip = w.act?.kind === 'flee' && act ? act : rWalk < 0.7 ? figure.walks[0] : pick(figure.walks, rWalk);
         setFrame(figure.attributes.frame, n, clip, w.stride / ((clip.stride ?? 1.3) * figure.scale));
       }
       dress(figure, n, outfitOf([rSkin, rHair, rTop, rBottom, rShoes, rSleeve, rLegs], eraPalettes));

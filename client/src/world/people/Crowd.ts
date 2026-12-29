@@ -1,6 +1,7 @@
 import { BuildingType, ZoneDensity, type PlacedBuilding } from '@cityzen/shared';
 import type { SidewalkGraph, WalkDoor } from './SidewalkGraph.js';
 import type { Obstacles } from '../explore/ObstacleMap.js';
+import type { ActKind } from './PeopleFigures.js';
 
 /** Walking pace at full scale, in cells per second: Nathan's walk cycle covers 1.24 m/s at 12 m a cell. */
 export const WALK_SPEED = 0.098;
@@ -77,6 +78,22 @@ export const CHILD_SHARE = 0.14;
 export const CHILD_SCALE = 0.79;
 /** Shoulder room between protesters. */
 const RALLY_SPACING = 0.05;
+
+/** How far off, in cells, someone notices a wave or a threat, and how wide of straight ahead (as a cosine). */
+const ACT_REACH = 0.7;
+const ACT_AHEAD = 0.4;
+/** How far a gun waved about, and a shot, scare people. */
+export const GUN_SCARE = 0.7;
+export const SHOT_SCARE = 1.6;
+/** Seconds each reaction lasts. */
+const ACT_SECONDS: Record<ActKind, number> = { greet: 3.6, angry: 4.6, flee: 7 };
+/** Seconds to turn to the player before reacting, and, for someone waiting, to turn back at the end. */
+const ACT_TURN = 0.35;
+const ACT_RETURN = 0.6;
+/** People run this many times faster than they walk: about 3 m/s. */
+const FLEE_PACE = 2.6;
+/** Share of grown-ups who stand up to a threat, the first time. */
+const HOTHEADS = 0.4;
 
 export interface CrowdCar {
   readonly x: number;
@@ -303,6 +320,8 @@ export interface Walker {
   placard?: number;
   /** A child: smaller and slower, and nothing can hurt them. */
   child?: boolean;
+  /** Reacting to the player: how, and the seconds into it (below 0 while still turning round). */
+  act?: { readonly kind: ActKind; readonly age: number };
 }
 
 /** A demonstration outside a government building. */
@@ -332,6 +351,10 @@ interface Protester {
 }
 
 interface Agent extends Walker {
+  /** `x`, `z`: where the player stood. `fx`, `fz`: the way they faced before. */
+  act?: { kind: ActKind; age: number; x: number; z: number; fx: number; fz: number };
+  /** Threatened once already: next time they run, and they do not wave. */
+  wary?: boolean;
   legs: Leg[];
   leg: number;
   t: number;
@@ -367,6 +390,17 @@ export function makeRandom(seed = 1): () => number {
     s ^= s << 5; s >>>= 0;
     return s / 4294967296;
   };
+}
+
+/** Walking along, rather than waiting, riding or demonstrating. */
+function onTheWalk(a: Agent): boolean {
+  return (!a.ride || a.ride.stage === 'to-stop') && (!a.cab || a.cab.stage === 'to-kerb') && a.protester?.stage !== 'rallying';
+}
+
+/** Whether someone can stand a moment for the player: not out on a crossing, nor getting into a bus or a cab. */
+function canStop(a: Agent): boolean {
+  if (a.legs[a.leg]?.crossing && a.t > 0) return false;
+  return onTheWalk(a) || a.ride?.stage === 'waiting' || a.cab?.stage === 'hailing' || a.protester?.stage === 'rallying';
 }
 
 type Purpose = 'home' | 'work' | 'shop' | 'leisure' | 'civic';
@@ -653,7 +687,7 @@ export class Crowd {
     this.onCrossings.clear();
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
-      if (!this.step(a, dt, cars, buses)) {
+      if (!this.reacting(a, dt) && !this.step(a, dt, cars, buses)) {
         this.agents.splice(i, 1);
         continue;
       }
@@ -804,6 +838,111 @@ export class Crowd {
     return true;
   }
 
+  /**
+   * The player at (x, z), facing along the unit vector (dx, dz), waves:
+   * whoever is nearest ahead stops and waves back. Returns them, or null.
+   */
+  greet(x: number, z: number, dx: number, dz: number): Walker | null {
+    const a = this.ahead(x, z, dx, dz, a => canStop(a) && a.act?.kind !== 'flee');
+    if (a) this.react(a, a.wary ? 'angry' : 'greet', x, z);
+    return a;
+  }
+
+  /**
+   * The player threatens whoever is nearest ahead: some give as good as they
+   * get, once; the rest run. Never a child. Returns them, or null.
+   */
+  threaten(x: number, z: number, dx: number, dz: number): Walker | null {
+    const a = this.ahead(x, z, dx, dz, a => !a.child);
+    if (!a) return null;
+    const bold = !a.wary && canStop(a) && this.random() < HOTHEADS;
+    a.wary = true;
+    if (bold || !this.flee(a, x, z)) this.react(a, 'angry', x, z);
+    return a;
+  }
+
+  /** Something frightening at (x, z), such as a shot: everyone within `radius` cells runs. Returns how many. */
+  startle(x: number, z: number, radius: number): number {
+    let scared = 0;
+    for (const a of this.agents) {
+      if (a.presence < 0.5 || Math.hypot(a.x - x, a.z - z) > radius) continue;
+      if (!a.child) a.wary = true;
+      if (this.flee(a, x, z)) scared++;
+    }
+    return scared;
+  }
+
+  private ahead(x: number, z: number, dx: number, dz: number, fits: (a: Agent) => boolean): Agent | null {
+    let best: Agent | null = null, nearest = Infinity;
+    for (const a of this.agents) {
+      if (a.presence < 0.5) continue;
+      const rx = a.x - x, rz = a.z - z, dist = Math.hypot(rx, rz);
+      if (dist > ACT_REACH || (rx * dx + rz * dz) < dist * ACT_AHEAD || !fits(a)) continue;
+      // Someone straight ahead before someone as near off to the side.
+      const score = dist * (2 - (rx * dx + rz * dz) / (dist || 1));
+      if (score < nearest) {
+        nearest = score;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  private react(a: Agent, kind: ActKind, x: number, z: number): void {
+    const { fx, fz } = a.act ?? a;
+    a.act = { kind, age: -ACT_TURN, x, z, fx, fz };
+  }
+
+  /** Sends someone running, back the way they came if they were heading for the danger. False if they must stay put. */
+  private flee(a: Agent, x: number, z: number): boolean {
+    if (a.act?.kind === 'flee') {
+      a.act.age = 0;
+      return true;
+    }
+    // Those waiting for a bus give it up; those hailing a cab or demonstrating stand their ground.
+    if (a.ride?.stage === 'waiting' && !this.giveUp(a, a.ride)) return false;
+    if (!onTheWalk(a)) return false;
+    a.act = { kind: 'flee', age: 0, x, z, fx: a.fx, fz: a.fz };
+    const leg = a.legs[a.leg];
+    const towards = leg && (leg.bx - leg.ax) * (x - a.x) + (leg.bz - leg.az) * (z - a.z) > 0;
+    // Only a plain walk that began at a door can be walked back.
+    if (!towards || a.ride || a.cab || a.protester || a.legs[0].door !== 'out') return true;
+    a.legs = a.legs.slice(0, a.leg + 1).reverse().map(l => ({
+      ...l, ax: l.bx, az: l.bz, bx: l.ax, bz: l.az,
+      crossing: l.crossing && [...l.crossing].reverse(),
+      door: l.door && (l.door === 'out' ? 'in' : 'out'),
+    }));
+    a.leg = 0;
+    a.t = leg.length - a.t;
+    [a.from, a.to] = [a.to, a.from];
+    return true;
+  }
+
+  /** Steps a reaction to the player; true while it keeps someone from walking on. */
+  private reacting(a: Agent, dt: number): boolean {
+    const act = a.act;
+    if (!act) return false;
+    act.age += dt;
+    const left = ACT_SECONDS[act.kind] - act.age;
+    if (left <= 0 || (act.kind !== 'flee' && !canStop(a))) {
+      a.act = undefined;
+      return false;
+    }
+    if (act.kind === 'flee') return false;
+    const walking = onTheWalk(a);
+    // Someone waiting turns back to the road when done; a walker turns as they walk on.
+    const back = !walking && left < ACT_RETURN;
+    const dx = back ? act.fx : act.x - a.x, dz = back ? act.fz : act.z - a.z;
+    const now = Math.atan2(a.fz, a.fx);
+    let turn = Math.atan2(dz, dx) - now;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const to = now + turn * Math.min(1, dt * 9);
+    a.fx = Math.cos(to);
+    a.fz = Math.sin(to);
+    a.idle = true;
+    return walking;
+  }
+
   private knockDown(a: Agent, s: CrowdStriker): void {
     if (a.cab) this.cabControl?.cancel(a.cab.id);
     const speed = Math.hypot(s.vx, s.vz);
@@ -948,7 +1087,7 @@ export class Crowd {
         a.wait = 0;
       }
       const hurry = ride?.stage === 'boarding' || cab?.stage === 'boarding';
-      const speed = a.speed * (leg.crossing ? CROSSING_PACE : hurry ? BOARDING_PACE : 1);
+      const speed = a.speed * (a.act?.kind === 'flee' ? FLEE_PACE : 1) * (leg.crossing ? CROSSING_PACE : hurry ? BOARDING_PACE : 1);
       const left = leg.length - a.t;
       const go = speed * move;
       a.stride += Math.min(go, left) / a.scale;

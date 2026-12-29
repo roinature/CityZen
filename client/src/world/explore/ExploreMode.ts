@@ -9,7 +9,8 @@ import type { TrainManager } from '../TrainManager.js';
 import type { Ocean } from '../Ocean.js';
 import type { ObstacleMap } from './ObstacleMap.js';
 import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js';
-import { ExploreWorld, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
+import { SHOT_SCARE } from '../people/Crowd.js';
+import { ExploreWorld, type CrowdReactions, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
 import { CarTraveller, createPlayerCarMesh, dealershipDeliverySpot, preloadPlayerCar } from './CarTraveller.js';
 import { WalkTraveller } from './WalkTraveller.js';
 import { BREATH_LOW_THRESHOLD, SwimTraveller } from './SwimTraveller.js';
@@ -121,7 +122,7 @@ interface ModeInfo {
   controls: Control[];
   exit: string;
   /** Extra touch buttons beside the arrows: [label, control]. */
-  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire' | 'dive']>;
+  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire' | 'dive' | 'greet']>;
 }
 
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string;
@@ -135,8 +136,8 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['K', 'Crouch'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['RMB', 'Aim'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['E', 'Enter / drive'], ['F', 'Car door']],
-    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire']],
+    controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['K', 'Crouch'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['RMB', 'Aim'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['Y', 'Wave'], ['U', 'Threaten'], ['E', 'Enter / drive'], ['F', 'Car door']],
+    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire'], ['Wave', 'greet']],
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
@@ -221,6 +222,8 @@ export class ExploreMode {
   private doorPending = false;
   private garagePending = false;
   private crouchPending = false;
+  private greetPending = false;
+  private threatenPending = false;
   /** Pointers down on the view: one looks round, two pinch to zoom. */
   private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
   /** Touchpad-friendly hover-to-look without holding a mouse button down. */
@@ -548,6 +551,7 @@ export class ExploreMode {
       // Start past the one who shoots: nothing between the camera and them is hit.
       const from = Math.max(0, (x * CELL_SIZE - eye.x) * way.x + (muzzle.y - eye.y) * way.y + (z * CELL_SIZE - eye.z) * way.z) + 0.03;
       this.gunfire.fire(gun, muzzle, eye, way, from, this.world, spread);
+      this.world.crowd?.startle(x, z, SHOT_SCARE);
       // Auto-reload cleanly when the last round in the magazine is fired and reserve remains.
       if (this.wallet) {
         const after = this.wallet.getAmmo(gun);
@@ -1297,6 +1301,7 @@ export class ExploreMode {
       e.preventDefault();
       if (key === 'use') this.usePending ||= on;
       else if (key === 'door') this.doorPending ||= on;
+      else if (key === 'greet') this.greetPending ||= on;
       else this.touch[key] = on;
       if (on) b.setPointerCapture(e.pointerId);
     };
@@ -1594,6 +1599,11 @@ export class ExploreMode {
     this.world.separateCrowd = separator;
   }
 
+  /** Connects the people in the street, who react to the player waving, threatening or shooting. */
+  setCrowdReactions(crowd: CrowdReactions | undefined): void {
+    this.world.crowd = crowd;
+  }
+
   /** The vehicle being driven ran into something loose and lost `loss` of its speed. */
   bumpVehicle(loss: number): void {
     this.traveller?.bump?.(loss);
@@ -1878,6 +1888,8 @@ export class ExploreMode {
       door: this.doorPending,
       garage: this.garagePending,
       crouch: this.crouchPending,
+      greet: this.greetPending,
+      threaten: this.threatenPending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
       aim: this.mouseAim,
       wheelie: k.wheelie,
@@ -1951,6 +1963,7 @@ export class ExploreMode {
     this.doorPending = false;
     this.garagePending = false;
     this.crouchPending = false;
+    this.greetPending = this.threatenPending = false;
     if (traveller.handoff) {
       this.switchTo(traveller.handoff);
       // A failed handoff stays put; the traveller cleared nothing, so drop the request.
@@ -2116,6 +2129,12 @@ export class ExploreMode {
         break;
       case 'KeyK':
         if (down && !e.repeat) this.crouchPending = true;
+        break;
+      case 'KeyY':
+        if (down && !e.repeat) this.greetPending = true;
+        break;
+      case 'KeyU':
+        if (down && !e.repeat) this.threatenPending = true;
         break;
       case 'KeyV':
         if (down && !e.repeat) this.cycleCamera();

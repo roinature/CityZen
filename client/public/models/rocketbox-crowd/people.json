@@ -5,7 +5,7 @@
   "bodies": {
     "female": {
       "bones": 0,
-      "rows": 310,
+      "rows": 439,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -45,22 +45,49 @@
           "row": 192
         },
         {
+          "name": "run_neutral_01",
+          "walk": true,
+          "act": "flee",
+          "duration": 0.7666666666666667,
+          "stride": 2.12,
+          "frames": 23,
+          "row": 272
+        },
+        {
+          "name": "wave_01",
+          "walk": false,
+          "act": "greet",
+          "duration": 3.066666666666667,
+          "oneShot": true,
+          "frames": 46,
+          "row": 295
+        },
+        {
+          "name": "gestic_talk_angry_01",
+          "walk": false,
+          "act": "angry",
+          "duration": 4,
+          "oneShot": true,
+          "frames": 60,
+          "row": 341
+        },
+        {
           "name": "Death01",
           "walk": false,
           "duration": 2.4,
           "oneShot": true,
           "frames": 36,
-          "row": 272
+          "row": 401
         }
       ],
       "seated": {
-        "driver": 308,
-        "passenger": 309
+        "driver": 437,
+        "passenger": 438
       }
     },
     "male": {
-      "bones": 163680,
-      "rows": 313,
+      "bones": 231792,
+      "rows": 438,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -100,22 +127,49 @@
           "row": 195
         },
         {
+          "name": "run_neutral_01",
+          "walk": true,
+          "act": "flee",
+          "duration": 0.7333333333333333,
+          "stride": 2.1118,
+          "frames": 22,
+          "row": 275
+        },
+        {
+          "name": "wave_01",
+          "walk": false,
+          "act": "greet",
+          "duration": 2.8666666666666667,
+          "oneShot": true,
+          "frames": 43,
+          "row": 297
+        },
+        {
+          "name": "gestic_talk_angry_01",
+          "walk": false,
+          "act": "angry",
+          "duration": 4,
+          "oneShot": true,
+          "frames": 60,
+          "row": 340
+        },
+        {
           "name": "Death01",
           "walk": false,
           "duration": 2.4,
           "oneShot": true,
           "frames": 36,
-          "row": 275
+          "row": 400
         }
       ],
       "seated": {
-        "driver": 311,
-        "passenger": 312
+        "driver": 436,
+        "passenger": 437
       }
     },
     "girl": {
-      "bones": 328944,
-      "rows": 277,
+      "bones": 463056,
+      "rows": 342,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -153,16 +207,34 @@
           "duration": 8,
           "frames": 80,
           "row": 195
+        },
+        {
+          "name": "run_neutral_01",
+          "walk": true,
+          "act": "flee",
+          "duration": 0.7333333333333333,
+          "stride": 1.8442,
+          "frames": 22,
+          "row": 275
+        },
+        {
+          "name": "wave_01",
+          "walk": false,
+          "act": "greet",
+          "duration": 2.8666666666666667,
+          "oneShot": true,
+          "frames": 43,
+          "row": 297
         }
       ],
       "seated": {
-        "driver": 275,
-        "passenger": 276
+        "driver": 340,
+        "passenger": 341
       }
     },
     "boy": {
-      "bones": 475200,
-      "rows": 277,
+      "bones": 643632,
+      "rows": 342,
       "clips": [
         {
           "name": "walk_neutral_01",
@@ -200,11 +272,29 @@
           "duration": 8,
           "frames": 80,
           "row": 195
+        },
+        {
+          "name": "run_neutral_01",
+          "walk": true,
+          "act": "flee",
+          "duration": 0.7333333333333333,
+          "stride": 1.6683,
+          "frames": 22,
+          "row": 275
+        },
+        {
+          "name": "wave_01",
+          "walk": false,
+          "act": "greet",
+          "duration": 2.8666666666666667,
+          "oneShot": true,
+          "frames": 43,
+          "row": 297
         }
       ],
       "seated": {
-        "driver": 275,
-        "passenger": 276
+        "driver": 340,
+        "passenger": 341
       }
     }
   },
@@ -216,14 +306,14 @@
       "texture": "female-adult-01",
       "vertices": 2620,
       "triangles": 3620,
-      "index": 621456,
+      "index": 824208,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 643176,
-      "normal": 674616,
-      "uv": 685096,
-      "joints": 706056,
-      "weights": 716536
+      "position": 845928,
+      "normal": 877368,
+      "uv": 887848,
+      "joints": 908808,
+      "weights": 919288
     },
     {
       "name": "female-adult-03",
@@ -231,14 +321,14 @@
       "texture": "female-adult-03",
       "vertices": 2876,
       "triangles": 3697,
-      "index": 727016,
+      "index": 929768,
       "indexType": "u16",
       "indexCount": 11091,
-      "position": 749200,
-      "normal": 783712,
-      "uv": 795216,
-      "joints": 818224,
-      "weights": 829728
+      "position": 951952,
+      "normal": 986464,
+      "uv": 997968,
+      "joints": 1020976,
+      "weights": 1032480
     },
     {
       "name": "female-adult-06",
@@ -246,14 +336,14 @@
       "texture": "female-adult-06",
       "vertices": 2431,
       "triangles": 3542,
-      "index": 841232,
+      "index": 1043984,
       "indexType": "u16",
       "indexCount": 10626,
-      "position": 862484,
-      "normal": 891656,
-      "uv": 901380,
-      "joints": 920828,
-      "weights": 930552
+      "position": 1065236,
+      "normal": 1094408,
+      "uv": 1104132,
+      "joints": 1123580,
+      "weights": 1133304
     },
     {
       "name": "female-adult-08",
@@ -261,14 +351,14 @@
       "texture": "female-adult-08",
       "vertices": 2610,
       "triangles": 3620,
-      "index": 940276,
+      "index": 1143028,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 961996,
-      "normal": 993316,
-      "uv": 1003756,
-      "joints": 1024636,
-      "weights": 1035076
+      "position": 1164748,
+      "normal": 1196068,
+      "uv": 1206508,
+      "joints": 1227388,
+      "weights": 1237828
     },
     {
       "name": "female-adult-11",
@@ -276,14 +366,14 @@
       "texture": "female-adult-11",
       "vertices": 3235,
       "triangles": 3620,
-      "index": 1045516,
+      "index": 1248268,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 1067236,
-      "normal": 1106056,
-      "uv": 1118996,
-      "joints": 1144876,
-      "weights": 1157816
+      "position": 1269988,
+      "normal": 1308808,
+      "uv": 1321748,
+      "joints": 1347628,
+      "weights": 1360568
     },
     {
       "name": "female-adult-14",
@@ -291,14 +381,14 @@
       "texture": "female-adult-14",
       "vertices": 2697,
       "triangles": 3635,
-      "index": 1170756,
+      "index": 1373508,
       "indexType": "u16",
       "indexCount": 10905,
-      "position": 1192568,
-      "normal": 1224932,
-      "uv": 1235720,
-      "joints": 1257296,
-      "weights": 1268084
+      "position": 1395320,
+      "normal": 1427684,
+      "uv": 1438472,
+      "joints": 1460048,
+      "weights": 1470836
     },
     {
       "name": "male-adult-03",
@@ -306,14 +396,14 @@
       "texture": "male-adult-03",
       "vertices": 2386,
       "triangles": 3406,
-      "index": 1278872,
+      "index": 1481624,
       "indexType": "u16",
       "indexCount": 10218,
-      "position": 1299308,
-      "normal": 1327940,
-      "uv": 1337484,
-      "joints": 1356572,
-      "weights": 1366116
+      "position": 1502060,
+      "normal": 1530692,
+      "uv": 1540236,
+      "joints": 1559324,
+      "weights": 1568868
     },
     {
       "name": "male-adult-04",
@@ -321,14 +411,14 @@
       "texture": "male-adult-04",
       "vertices": 2683,
       "triangles": 3620,
-      "index": 1375660,
+      "index": 1578412,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 1397380,
-      "normal": 1429576,
-      "uv": 1440308,
-      "joints": 1461772,
-      "weights": 1472504
+      "position": 1600132,
+      "normal": 1632328,
+      "uv": 1643060,
+      "joints": 1664524,
+      "weights": 1675256
     },
     {
       "name": "male-adult-06",
@@ -336,14 +426,14 @@
       "texture": "male-adult-06",
       "vertices": 2533,
       "triangles": 3620,
-      "index": 1483236,
+      "index": 1685988,
       "indexType": "u16",
       "indexCount": 10860,
-      "position": 1504956,
-      "normal": 1535352,
-      "uv": 1545484,
-      "joints": 1565748,
-      "weights": 1575880
+      "position": 1707708,
+      "normal": 1738104,
+      "uv": 1748236,
+      "joints": 1768500,
+      "weights": 1778632
     },
     {
       "name": "male-adult-12",
@@ -351,14 +441,14 @@
       "texture": "male-adult-12",
       "vertices": 2083,
       "triangles": 3200,
-      "index": 1586012,
+      "index": 1788764,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1605212,
-      "normal": 1630208,
-      "uv": 1638540,
-      "joints": 1655204,
-      "weights": 1663536
+      "position": 1807964,
+      "normal": 1832960,
+      "uv": 1841292,
+      "joints": 1857956,
+      "weights": 1866288
     },
     {
       "name": "male-adult-13",
@@ -366,14 +456,14 @@
       "texture": "male-adult-13",
       "vertices": 2020,
       "triangles": 3200,
-      "index": 1671868,
+      "index": 1874620,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1691068,
-      "normal": 1715308,
-      "uv": 1723388,
-      "joints": 1739548,
-      "weights": 1747628
+      "position": 1893820,
+      "normal": 1918060,
+      "uv": 1926140,
+      "joints": 1942300,
+      "weights": 1950380
     },
     {
       "name": "male-adult-15",
@@ -381,14 +471,14 @@
       "texture": "male-adult-15",
       "vertices": 2251,
       "triangles": 3200,
-      "index": 1755708,
+      "index": 1958460,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1774908,
-      "normal": 1801920,
-      "uv": 1810924,
-      "joints": 1828932,
-      "weights": 1837936
+      "position": 1977660,
+      "normal": 2004672,
+      "uv": 2013676,
+      "joints": 2031684,
+      "weights": 2040688
     },
     {
       "name": "female-child-01",
@@ -397,14 +487,14 @@
       "texture": "female-child-01",
       "vertices": 2077,
       "triangles": 3200,
-      "index": 1846940,
+      "index": 2049692,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1866140,
-      "normal": 1891064,
-      "uv": 1899372,
-      "joints": 1915988,
-      "weights": 1924296
+      "position": 2068892,
+      "normal": 2093816,
+      "uv": 2102124,
+      "joints": 2118740,
+      "weights": 2127048
     },
     {
       "name": "female-child-02",
@@ -413,14 +503,14 @@
       "texture": "female-child-02",
       "vertices": 2151,
       "triangles": 3200,
-      "index": 1932604,
+      "index": 2135356,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 1951804,
-      "normal": 1977616,
-      "uv": 1986220,
-      "joints": 2003428,
-      "weights": 2012032
+      "position": 2154556,
+      "normal": 2180368,
+      "uv": 2188972,
+      "joints": 2206180,
+      "weights": 2214784
     },
     {
       "name": "male-child-01",
@@ -429,14 +519,14 @@
       "texture": "male-child-01",
       "vertices": 2040,
       "triangles": 3200,
-      "index": 2020636,
+      "index": 2223388,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 2039836,
-      "normal": 2064316,
-      "uv": 2072476,
-      "joints": 2088796,
-      "weights": 2096956
+      "position": 2242588,
+      "normal": 2267068,
+      "uv": 2275228,
+      "joints": 2291548,
+      "weights": 2299708
     },
     {
       "name": "male-child-02",
@@ -445,14 +535,14 @@
       "texture": "male-child-02",
       "vertices": 2183,
       "triangles": 3200,
-      "index": 2105116,
+      "index": 2307868,
       "indexType": "u16",
       "indexCount": 9600,
-      "position": 2124316,
-      "normal": 2150512,
-      "uv": 2159244,
-      "joints": 2176708,
-      "weights": 2185440
+      "position": 2327068,
+      "normal": 2353264,
+      "uv": 2361996,
+      "joints": 2379460,
+      "weights": 2388192
     }
   ],
   "textures": {

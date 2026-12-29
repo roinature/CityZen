@@ -25,6 +25,9 @@ const BOTTOMS = [0x2b3442, 0x37465e, 0x4b6584, 0x1f2023, 0x3b3b3b, 0x6b6257, 0xa
 /** Shoe greys, in linear light. */
 const SHOES = [0.004, 0.01, 0.025, 0.1, 0.7];
 
+/** What someone in the street does about the player: waves back, loses their temper, or runs. */
+export type ActKind = 'greet' | 'angry' | 'flee';
+
 interface FigureData {
   name: string; body: string; vertices: number;
   /** Its own texture, in packs that come dressed. */
@@ -39,6 +42,8 @@ export interface ClipData {
   stride?: number;
   /** Played once and held at its end, never looped or picked as an idle. */
   oneShot?: boolean;
+  /** Played only when they react to the player, never as an everyday walk or idle. */
+  act?: ActKind;
 }
 interface PeopleData {
   height: number; bones: number;
@@ -82,6 +87,8 @@ export interface Figure {
   protestIdles: ClipData[];
   /** Knocked down; children have none. */
   fall?: ClipData;
+  /** Reactions to the player; a pack may lack some. */
+  acts: Partial<Record<ActKind, ClipData>>;
 }
 
 /** How one person is dressed: colours as hex, lengths along the arm and leg (0 to 1). */
@@ -335,12 +342,13 @@ export function createFigure(people: People, index: number, capacity: number, fa
   mesh.name = `person-${figure.name}`;
   mesh.frustumCulled = false;
   const clips = data.bodies[figure.body].clips ?? data.clips;
-  const idles = clips.filter(c => !c.walk && !c.oneShot);
+  const idles = clips.filter(c => !c.walk && !c.oneShot && !c.act);
   const protestIdles = idles.filter(c => !/phone/i.test(c.name));
   return {
     mesh, attributes, child: Boolean(figure.child), scale: people.scale,
-    walks: clips.filter(c => c.walk), idles, protestIdles: protestIdles.length ? protestIdles : idles,
+    walks: clips.filter(c => c.walk && !c.act), idles, protestIdles: protestIdles.length ? protestIdles : idles,
     fall: clips.find(c => c.name === fallClip),
+    acts: Object.fromEntries(clips.filter(c => c.act).map(c => [c.act, c])),
   };
 }
 

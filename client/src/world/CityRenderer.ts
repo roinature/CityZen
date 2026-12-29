@@ -28,6 +28,7 @@ import { EmergencyEffects } from './EmergencyEffects.js';
 import { WorkerFigures } from './people/WorkerFigures.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
+import type { CrowdReactions } from './explore/ExploreWorld.js';
 import { ConstructionSites } from './ConstructionSites.js';
 import { groundAt, withGround } from './ground.js';
 import { analyzeRoadElevation, isDeckGround, type DeckGround, raiseBridgeDecks } from './bridgeDeck.js';
@@ -374,6 +375,13 @@ export class CityRenderer {
   shootWalker(walker: Walker, dx: number, dz: number, power: number): boolean {
     return this.furniture.crowd.shoot(walker, dx, dz, power);
   }
+
+  /** How the people in the street take the player waving, threatening or shooting; places in cells. */
+  readonly crowdReactions: CrowdReactions = {
+    greet: (x, z, dx, dz) => this.furniture.crowd.greet(x, z, dx, dz),
+    threaten: (x, z, dx, dz) => this.furniture.crowd.threaten(x, z, dx, dz),
+    startle: (x, z, radius) => this.furniture.crowd.startle(x, z, radius),
+  };
 
   /** An ambulance is on its way to someone knocked down: they lie there until it takes them. */
   awaitHelp(fallenId: number): void {

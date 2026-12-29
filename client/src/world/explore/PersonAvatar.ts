@@ -43,6 +43,14 @@ const GUN_STRIDES = {
   runBack: 1.26,
 } as const;
 
+/** Clips of gestures.glb: upper body only, so they play over standing and walking alike. */
+export type GestureKind = 'wave' | 'threaten';
+const GESTURES: readonly GestureKind[] = ['wave', 'threaten'];
+/** Seconds a gesture takes to blend in and out. */
+const GESTURE_FADE = 0.22;
+/** Most of the upper body's pose a gesture takes: a weight has to stay finite. */
+const GESTURE_SHARE = 0.985;
+
 export type CarActionClip = 'car-enter' | 'car-exit' | 'car-hit';
 
 interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
@@ -75,13 +83,14 @@ function loadExplorer(): Promise<Explorer> {
     const loader = new GLTFLoader();
     const optionalClip = (file: string) =>
       loader.loadAsync(`${base}models/explorer/${file}`).catch(() => ({ animations: [] as THREE.AnimationClip[] }));
-    const [{ scene, animations }, swimGltf, carEnterGltf, carExitGltf, carHitGltf, gunLocomotionGltf] = await Promise.all([
+    const [{ scene, animations }, swimGltf, carEnterGltf, carExitGltf, carHitGltf, gunLocomotionGltf, gesturesGltf] = await Promise.all([
       loader.loadAsync(`${base}models/explorer/explorer.glb`),
       optionalClip('swim.glb'),
       optionalClip('car-enter.glb'),
       optionalClip('car-exit.glb'),
       optionalClip('car-hit.glb'),
       optionalClip('gun-locomotion.glb'),
+      optionalClip('gestures.glb'),
     ]);
     const clips = [
       ...animations,
@@ -90,6 +99,7 @@ function loadExplorer(): Promise<Explorer> {
       ...carExitGltf.animations,
       ...carHitGltf.animations,
       ...gunLocomotionGltf.animations,
+      ...gesturesGltf.animations,
     ];
     return { scene, clips, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
   }).catch(error => { pending = undefined; throw error; });
@@ -125,6 +135,9 @@ export class PersonAvatar {
   private carExit?: THREE.AnimationAction;
   private carHit?: THREE.AnimationAction;
   private gunActions: Partial<Record<GunClipKey, THREE.AnimationAction>> = {};
+  private gestures: Partial<Record<GestureKind, THREE.AnimationAction>> = {};
+  /** The gesture being made, and the seconds into it. */
+  private gesturing: { kind: GestureKind; time: number } | null = null;
   private gunPhase = 0;
   /** Smooth blend (0 unarmed/melee → 1 firearm locomotion clips active). */
   private gunLocomotion = 0;
@@ -232,6 +245,7 @@ export class PersonAvatar {
     }
     this.skins = [];
     this.gunActions = {};
+    this.gestures = {};
     this.wearableBones.clear();
 
     const figure = clone(sourceScene);
@@ -268,6 +282,7 @@ export class PersonAvatar {
       const action = optionalAction(clipName);
       if (action) this.gunActions[key] = action;
     }
+    for (const kind of GESTURES) this.gestures[kind] = optionalAction(kind);
 
     figure.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -331,6 +346,11 @@ export class PersonAvatar {
       this.melee.elapsed += dt;
       if (this.melee.elapsed >= this.melee.duration) this.melee = null;
     }
+    if (this.gesturing) {
+      this.gesturing.time += dt;
+      const clip = this.gestures[this.gesturing.kind]?.getClip();
+      if (!clip || this.gesturing.time >= clip.duration || rise !== null || this.melee || this.guard > 0.01) this.gesturing = null;
+    }
     if (rise !== null) {
       // The gait waits where it was, to carry on from there after landing.
       if (!this.flying) this.leapt = rise > 0;
@@ -391,6 +411,14 @@ export class PersonAvatar {
     const duration = kind === 'bat' ? 0.48 : combo === 2 ? 0.42 : 0.32;
     this.melee = { kind, combo, elapsed: 0, duration };
   }
+
+  /** Waves or threatens; ignored until the clips have loaded, and while both hands are busy with a gun. */
+  gesture(kind: GestureKind): void {
+    if (!this.gestures[kind] || this.gesturing || this.look?.gun) return;
+    this.gesturing = { kind, time: 0 };
+  }
+
+  get gestureKind(): GestureKind | null { return this.gesturing?.kind ?? null; }
 
   /** Sets the melee guard/ready stance weight (0 = relaxed, 1 = fists raised / bat cocked). */
   setCombatGuard(weight: number): void {
@@ -1222,6 +1250,7 @@ export class PersonAvatar {
     this.carExit?.setEffectiveWeight(0);
     this.carHit?.setEffectiveWeight(0);
     this.zeroGunActions();
+    for (const action of Object.values(this.gestures)) action?.setEffectiveWeight(0);
     if (this.gun) {
       this.gun.visible = !this.seated && !this.actionClip;
       this.gun.quaternion.copy(this.gunRest);
@@ -1342,6 +1371,15 @@ export class PersonAvatar {
     this.jump!.setEffectiveWeight(this.flying);
     this.land!.time = Math.min(this.landTime, this.land!.getClip().duration);
     this.land!.setEffectiveWeight((1 - this.flying) * this.landing);
+    const gesture = this.gesturing && this.gestures[this.gesturing.kind];
+    if (this.gesturing && gesture) {
+      const { time } = this.gesturing, { duration } = gesture.getClip();
+      const fade = Math.min(1, time / GESTURE_FADE, Math.max(0, duration - time) / GESTURE_FADE);
+      const share = GESTURE_SHARE * fade * fade * (3 - 2 * fade);
+      gesture.time = Math.min(time, duration);
+      // The other clips' weights add up to 1, and the mixer blends by share of the total.
+      gesture.setEffectiveWeight(share / (1 - share));
+    }
     this.mixer!.update(0);
     if (this.crouch > 0.001 && !this.flying) this.applyCrouch();
     this.plant();

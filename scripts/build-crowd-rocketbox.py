@@ -44,6 +44,13 @@ BODIES = {
 CHILDREN = ('girl', 'boy')
 CLIPS = [('walk_neutral_01', True), ('walk_fast_01', True), ('idle_neutral_01', False),
          ('idle_look_around_01', False), ('cell_phone_textmessage', False)]
+# What people do when the player waves, threatens or shoots near them: the clip, and the frames of it kept.
+ACTS = {
+    'greet': {'f': ('wave_01', 20, 112), 'm': ('wave_01', 0, 86)},
+    'angry': {'f': ('gestic_talk_angry_01', 670, 790), 'm': ('gestic_talk_angry_01', 585, 705)},
+}
+ACT_STEP = 2
+FLEE = 'run_neutral_01'
 FALL = 'Death01'
 FPS = 30
 IDLE_STEP = 3  # Idles are slow: every third frame, blended in between by the game.
@@ -198,6 +205,19 @@ def ease_shut(poser, frames):
     return frames
 
 
+def ease_ends(poser, frames):
+    """A gesture made on the spot, rising out of the standing pose and settling back into it."""
+    start = frames[0][base.PELVIS].translation - poser.still[base.PELVIS].translation
+    start.z = 0
+    frames = [{n: Matrix.Translation(-start) @ m for n, m in f.items()} for f in frames]
+    count = len(frames)
+    for i in range(count):
+        t = min(1, i / EASE, (count - 1 - i) / EASE)
+        if t < 1:
+            frames[i] = poser.mix(poser.still, frames[i], t * t * (3 - 2 * t))
+    return frames
+
+
 def lowest(vertices, matrices):
     """Height of the lowest vertex in a posed frame."""
     points = np.c_[vertices[:, :3], np.ones(len(vertices))]
@@ -238,6 +258,10 @@ def main():
         for clip, gait in CLIPS:
             if gait:
                 clips[clip], strides[who, clip] = base.on_the_spot(clips[clip])
+        clips['flee'], strides[who, 'flee'] = base.on_the_spot(base.sample(f'{who}_{FLEE}.max.fbx'))
+        for act, takes in ACTS.items():
+            take, first, last = takes[who]
+            clips[act] = base.sample(f'{who}_{take}.max.fbx')[first:last]
     fall_rest, fall = base.sample_library({FALL: range(0, 72, FALL_STEP)})
 
     manifest = {'bones': len(KEPT), 'bodies': {}, 'figures': []}
@@ -286,6 +310,15 @@ def main():
                         frames = ease_shut(poser, [{n: Matrix.Translation(-start) @ m for n, m in f.items()} for f in frames])
                     clips.append(({'name': clip, 'walk': gait, 'duration': len(frames) / FPS,
                                    **({'stride': round(strides[who, clip] * ratio, 4)} if gait else {})}, frames[::step]))
+                run = [fit(f) for f in motion['flee'][:-1]]
+                clips.append(({'name': FLEE, 'walk': True, 'act': 'flee', 'duration': len(run) / FPS,
+                               'stride': round(strides[who, 'flee'] * ratio, 4)}, run))
+                for act, takes in ACTS.items():
+                    if act == 'angry' and body in CHILDREN:
+                        continue
+                    frames = ease_ends(poser, [fit(f) for f in motion[act]])
+                    clips.append(({'name': takes[who][0], 'walk': False, 'act': act, 'duration': len(frames) / FPS, 'oneShot': True},
+                                  frames[::ACT_STEP]))
                 if body not in CHILDREN:
                     clips.append(({'name': FALL, 'walk': False, 'duration': len(fall[FALL]) * FALL_STEP / FPS, 'oneShot': True},
                                   [poser.retarget(fall_rest, f) for f in fall[FALL]]))
@@ -296,7 +329,7 @@ def main():
                     lift = min(lows)
                     for m, low in zip(matrices, lows):
                         # Someone going down touches the ground throughout; a walk or an idle keeps its bob.
-                        m[:, 1, 3] -= low if clip.get('oneShot') else lift
+                        m[:, 1, 3] -= low if clip['name'] == FALL else lift
                         rows.append(m[:, :3, :])
                     made.append({**clip, 'frames': len(frames), 'row': len(rows) - len(frames)})
                     print(body, made[-1], f'lifted {-lift:.3f}', flush=True)

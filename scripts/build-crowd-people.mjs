@@ -54,6 +54,10 @@ const CLIPS = [
   { name: 'Idle_Talking_Loop', file: UAL1 },
   { name: 'Idle_TalkingPhone_Loop', file: UAL2 },
   { name: 'Idle_FoldArms_Loop', file: UAL2 },
+  // What people do when the player waves, threatens or shoots near them.
+  { name: 'Yes', oneShot: true, act: 'greet', file: UAL2 },
+  { name: 'Idle_No_Loop', oneShot: true, act: 'angry', file: UAL2 },
+  { name: 'Jog_Fwd_Loop', walk: true, act: 'flee', file: UAL1 },
   // Played once, never looped: someone knocked down by a car.
   { name: 'Death01', oneShot: true, file: UAL1 },
 ];
@@ -215,6 +219,7 @@ for (const spec of CLIPS) {
   const entry = { name: spec.name, walk: Boolean(spec.walk), duration: clip.duration, frames, row: rows };
   if (spec.walk) entry.stride = await strideOf(spec.name);
   if (spec.oneShot) entry.oneShot = true;
+  if (spec.act) entry.act = spec.act;
   manifest.clips.push(entry);
   clipRows.push({ spec, clip, lib, frames });
   rows += frames;
