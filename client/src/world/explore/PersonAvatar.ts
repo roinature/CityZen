@@ -49,6 +49,24 @@ interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** Wo
 interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
 
 let pending: Promise<Explorer> | undefined;
+const customBodies = new Map<string, Promise<THREE.Object3D>>();
+
+/** Loads a custom rigged Bip01 body GLB once; every avatar clones it and shares geometry/textures. */
+function loadCustomBody(url: string): Promise<THREE.Object3D> {
+  let cached = customBodies.get(url);
+  if (!cached) {
+    cached = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+      const loader = new GLTFLoader();
+      const { scene } = await loader.loadAsync(url);
+      return scene;
+    }).catch(error => {
+      customBodies.delete(url);
+      throw error;
+    });
+    customBodies.set(url, cached);
+  }
+  return cached;
+}
 
 /** Loads the character once; every avatar clones it and shares its geometry and textures. */
 function loadExplorer(): Promise<Explorer> {
@@ -128,6 +146,10 @@ export class PersonAvatar {
   /** Ankles and toes, with the height above the ground each kind sits at standing. */
   private feet: { bone: THREE.Object3D; rest: number }[] = [];
   private disposed = false;
+  private explorer?: Explorer;
+  private cloneFn?: (source: THREE.Object3D) => THREE.Object3D;
+  private activeModelUrl = '';
+  private modelTicket = 0;
   private carRig?: CharacterCarPose;
   /** World units per metre of the character. */
   private unit = 1;
@@ -187,81 +209,105 @@ export class PersonAvatar {
     this.group.name = 'explore-person';
     void Promise.all([loadExplorer(), import('three/addons/utils/SkeletonUtils.js')]).then(([explorer, { clone }]) => {
       if (this.disposed) return;
-      const figure = clone(explorer.scene);
-      const mixer = new THREE.AnimationMixer(figure);
-      const play = (name: string) => {
-        const clip = THREE.AnimationClip.findByName(explorer.clips, name);
-        if (!clip) throw new Error(`The explore character has no ${name} clip`);
-        return mixer.clipAction(clip).play();
-      };
-      this.gaits = GAITS.map(({ clip, hurry }) => {
-        const action = play(clip);
-        const stride = (explorer.scene.userData[`stride_${clip}`] as number) * explorer.unit;
-        return { action, stride, speed: stride / action.getClip().duration * hurry };
-      });
-      this.idle = play(IDLE);
-      this.jump = play(JUMP);
-      this.land = play(LAND);
-      const optionalAction = (name: string, clamp = false) => {
-        const clip = THREE.AnimationClip.findByName(explorer.clips, name);
-        if (!clip) return undefined;
-        const action = mixer.clipAction(clip).play();
-        if (clamp) {
-          action.setLoop(THREE.LoopOnce, 1);
-          action.clampWhenFinished = true;
-        }
-        action.setEffectiveWeight(0);
-        return action;
-      };
-      this.swim = optionalAction(SWIM);
-      this.carEnter = optionalAction(CAR_ENTER, true);
-      this.carExit = optionalAction(CAR_EXIT, true);
-      this.carHit = optionalAction(CAR_HIT, true);
-      for (const [key, clipName] of Object.entries(GUN_CLIPS) as [GunClipKey, string][]) {
-        const action = optionalAction(clipName);
-        if (action) this.gunActions[key] = action;
-      }
-
-      figure.traverse(child => {
-        if (!(child instanceof THREE.Mesh)) return;
-        child.castShadow = false; // The traveller draws a contact shadow.
-        child.receiveShadow = true;
-        child.frustumCulled = false;
-      });
-      figure.scale.setScalar(explorer.unit);
-      figure.rotation.y = Math.PI / 2; // The figure faces +Z; the controller walks along +X.
-      this.group.add(figure);
-      this.figure = figure;
-      this.mixer = mixer;
-      // Sample the standing hips before applying any seated pose requested while loading.
-      const seated = this.seated;
-      this.seated = null;
-      this.pose();
-      this.feet = ['Foot', 'Toe0'].flatMap(part => {
-        const bones = ['L', 'R'].map(side => {
-          const bone = figure.getObjectByName(`Bip01_${side}_${part}`);
-          if (!bone) throw new Error(`The explore character has no ${side} ${part} bone`);
-          return bone;
-        });
-        const rest = Math.min(...bones.map(bone => this.heightOf(bone)));
-        return bones.map(bone => ({ bone, rest }));
-      });
-      this.carRig = new CharacterCarPose(this.group);
-      this.unit = explorer.unit;
-      figure.traverse(child => {
-        if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
-        if (['body', 'head', 'opacity'].includes(child.material.name)) this.skins.push({ mesh: child, original: child.material });
-      });
-      this.gunMount = this.mountGun(figure);
-      this.scubaMounts = this.mountScuba(figure);
-      this.captureWearableBones(figure);
-      this.measureShoulders(figure);
-      for (const kit of this.pendingKit.splice(0)) this.fix(kit.bone, kit.object, kit.place);
-      this.applyLook();
-      this.seated = seated;
-      this.pose();
+      this.explorer = explorer;
+      this.cloneFn = clone;
+      this.activeModelUrl = '';
+      this.installFigure(explorer.scene);
       onReady();
     }).catch(error => console.warn('Explore figure unavailable; keeping the original Explore character.', error));
+  }
+
+  private installFigure(sourceScene: THREE.Object3D): void {
+    const explorer = this.explorer, clone = this.cloneFn;
+    if (!explorer || !clone) return;
+    const seated = this.seated;
+    this.clearLook();
+    this.lookKey = '';
+    if (this.mixer && this.figure) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(this.figure);
+    }
+    if (this.figure) {
+      this.group.remove(this.figure);
+    }
+    this.skins = [];
+    this.gunActions = {};
+    this.wearableBones.clear();
+
+    const figure = clone(sourceScene);
+    const mixer = new THREE.AnimationMixer(figure);
+    const play = (name: string) => {
+      const clip = THREE.AnimationClip.findByName(explorer.clips, name);
+      if (!clip) throw new Error(`The explore character has no ${name} clip`);
+      return mixer.clipAction(clip).play();
+    };
+    this.gaits = GAITS.map(({ clip, hurry }) => {
+      const action = play(clip);
+      const stride = (explorer.scene.userData[`stride_${clip}`] as number) * explorer.unit;
+      return { action, stride, speed: stride / action.getClip().duration * hurry };
+    });
+    this.idle = play(IDLE);
+    this.jump = play(JUMP);
+    this.land = play(LAND);
+    const optionalAction = (name: string, clamp = false) => {
+      const clip = THREE.AnimationClip.findByName(explorer.clips, name);
+      if (!clip) return undefined;
+      const action = mixer.clipAction(clip).play();
+      if (clamp) {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+      }
+      action.setEffectiveWeight(0);
+      return action;
+    };
+    this.swim = optionalAction(SWIM);
+    this.carEnter = optionalAction(CAR_ENTER, true);
+    this.carExit = optionalAction(CAR_EXIT, true);
+    this.carHit = optionalAction(CAR_HIT, true);
+    for (const [key, clipName] of Object.entries(GUN_CLIPS) as [GunClipKey, string][]) {
+      const action = optionalAction(clipName);
+      if (action) this.gunActions[key] = action;
+    }
+
+    figure.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.castShadow = false; // The traveller draws a contact shadow.
+      child.receiveShadow = true;
+      child.frustumCulled = false;
+    });
+    figure.scale.setScalar(explorer.unit);
+    figure.rotation.y = Math.PI / 2; // The figure faces +Z; the controller walks along +X.
+    this.group.add(figure);
+    this.figure = figure;
+    this.mixer = mixer;
+    // Sample the standing hips before applying any seated pose requested while loading.
+    this.seated = null;
+    this.pose();
+    this.feet = ['Foot', 'Toe0'].flatMap(part => {
+      const bones = ['L', 'R'].map(side => {
+        const bone = figure.getObjectByName(`Bip01_${side}_${part}`);
+        if (!bone) throw new Error(`The explore character has no ${side} ${part} bone`);
+        return bone;
+      });
+      const rest = Math.min(...bones.map(bone => this.heightOf(bone)));
+      return bones.map(bone => ({ bone, rest }));
+    });
+    this.carRig = new CharacterCarPose(this.group);
+    this.unit = explorer.unit;
+    figure.traverse(child => {
+      if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
+      if (['body', 'head', 'opacity', 'garment_main', 'garment_trim', 'garment_accent'].includes(child.material.name)) {
+        this.skins.push({ mesh: child, original: child.material });
+      }
+    });
+    this.gunMount = this.mountGun(figure);
+    this.scubaMounts = this.mountScuba(figure);
+    this.captureWearableBones(figure);
+    this.measureShoulders(figure);
+    for (const kit of this.pendingKit.splice(0)) this.fix(kit.bone, kit.object, kit.place);
+    this.applyLook();
+    this.seated = seated;
+    this.pose();
   }
 
   /**
@@ -388,6 +434,20 @@ export class PersonAvatar {
 
   private applyLook(): void {
     const look = this.look;
+    const wantModel = look?.modelUrl ?? '';
+    if (wantModel !== this.activeModelUrl && this.explorer && this.cloneFn) {
+      const ticket = ++this.modelTicket;
+      if (!wantModel) {
+        this.activeModelUrl = '';
+        this.installFigure(this.explorer.scene);
+        return;
+      }
+      void loadCustomBody(wantModel).then(scene => {
+        if (this.disposed || ticket !== this.modelTicket) return;
+        this.activeModelUrl = wantModel;
+        this.installFigure(scene);
+      }).catch(error => console.warn('Custom explorer model unavailable; keeping base explorer.', wantModel, error));
+    }
     const key = look ? JSON.stringify(look) : '';
     if (key === this.lookKey) return;
     this.lookKey = key;
@@ -399,6 +459,17 @@ export class PersonAvatar {
       const name = skin.original.name;
       // The tufts on top are the first thing a barber's clippers take off.
       if (name === 'opacity') skin.mesh.visible = !look.hair.crop;
+      if (look.outfit && (name === 'garment_main' || name === 'garment_trim' || name === 'garment_accent')) {
+        skin.own = skin.original.clone();
+        const hex = name === 'garment_main'
+          ? look.outfit.jacket
+          : name === 'garment_trim'
+            ? look.outfit.shirt
+            : look.outfit.trousers;
+        skin.own.color.setHex(hex);
+        skin.mesh.material = skin.own;
+        continue;
+      }
       const map = name === 'body' ? textures.body : name === 'head' ? textures.head : textures.tufts;
       if (!map) continue;
       skin.own = skin.original.clone();

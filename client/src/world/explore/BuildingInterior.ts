@@ -603,6 +603,7 @@ export class BuildingInterior {
           scuba: Boolean(eraClothes.scuba),
           ...(eraClothes.accessories?.length ? { accessories: eraClothes.accessories } : {}),
           ...(eraClothes.accessoryColor !== undefined ? { accessoryColor: eraClothes.accessoryColor } : {}),
+          ...(eraClothes.modelUrl ? { modelUrl: eraClothes.modelUrl } : {}),
         }
       : baseLook;
     figure.avatar.setLook(look);

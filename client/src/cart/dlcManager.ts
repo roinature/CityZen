@@ -449,9 +449,12 @@ export class DLCManager {
           }
           resolvedShopOverrides = nextShopOverrides;
         }
+        const resolvedOutfits = rawCulture.outfits?.map(o => (
+          o.model ? { ...o, model: resolveDLCUrl(dlc.base, o.model) } : o
+        ));
         registerCultureClothing(
           fullCultureId,
-          rawCulture.outfits,
+          resolvedOutfits,
           Boolean(rawCulture.exclusiveOutfits),
           resolvedShopOverrides,
           rawCulture.shopSign,

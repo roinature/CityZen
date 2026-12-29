@@ -49,24 +49,25 @@ def add_pleated_shendyt(name, mat_linen, mat_belt, mat_accent):
 
     bm = bmesh.new()
 
-    # 1. Pleated linen kilt from waist (z=0.925) down to just above knees (z=0.51)
-    segs = 32
-    rings = 7
-    z_top, z_bot = 0.925, 0.515
+    # 1. Pleated linen kilt from waist (z=0.955) down to just above knees (z=0.505)
+    segs = 36
+    rings = 8
+    z_top, z_bot = 0.955, 0.505
     ring_verts = []
     for r in range(rings):
         t = r / (rings - 1)
         z = z_top * (1 - t) + z_bot * t
-        # Elliptical waist -> gently flared skirt over hips & thighs
-        rx = 0.162 + 0.036 * t
-        ry = 0.122 + 0.028 * t
-        pleat_amp = 0.004 + 0.005 * t
+        # Hug the waist snugly at t=0, flare smoothly over the hips (t=0.35), drape to above knees
+        hip_flare = math.sin(min(1.0, t * 2.2) * (math.pi / 2))
+        rx = 0.162 + 0.056 * hip_flare + 0.018 * t
+        ry = 0.124 + 0.036 * hip_flare + 0.012 * t
+        pleat_amp = 0.003 + 0.006 * t
         row = []
         for s in range(segs):
             a = (s / segs) * math.tau
-            pleat = math.sin(a * 16.0) * pleat_amp
+            pleat = math.sin(a * 18.0) * pleat_amp
             x = math.cos(a) * (rx + pleat)
-            y = math.sin(a) * (ry + pleat) - 0.004
+            y = math.sin(a) * (ry + pleat) + 0.004
             row.append(bm.verts.new((x, y, z)))
         ring_verts.append(row)
 
@@ -77,13 +78,13 @@ def add_pleated_shendyt(name, mat_linen, mat_belt, mat_accent):
             f.material_index = 0
             f.smooth = True
 
-    # 2. Gilded waistband (z=0.905..0.960)
+    # 2. Gilded waistband hugging the waist (z=0.935..0.990)
     belt_rings = []
-    for z, rx, ry in [(0.962, 0.162, 0.122), (0.935, 0.167, 0.126), (0.905, 0.166, 0.125)]:
+    for z, rx, ry in [(0.990, 0.160, 0.122), (0.962, 0.167, 0.128), (0.935, 0.172, 0.132)]:
         row = []
         for s in range(segs):
             a = (s / segs) * math.tau
-            row.append(bm.verts.new((math.cos(a) * rx, math.sin(a) * ry - 0.004, z)))
+            row.append(bm.verts.new((math.cos(a) * rx, math.sin(a) * ry + 0.004, z)))
         belt_rings.append(row)
     for r in range(len(belt_rings) - 1):
         for s in range(segs):
@@ -96,13 +97,14 @@ def add_pleated_shendyt(name, mat_linen, mat_belt, mat_accent):
     apron_rows = []
     for r in range(6):
         t = r / 5
-        z = 0.915 * (1 - t) + 0.505 * t
-        half_w = 0.042 + 0.022 * t
-        y = -(0.130 + 0.032 * t)
+        z = 0.945 * (1 - t) + 0.495 * t
+        hip_flare = math.sin(min(1.0, t * 2.2) * (math.pi / 2))
+        half_w = 0.040 + 0.024 * t
+        y = -(0.128 + 0.036 * hip_flare + 0.014 * t) + 0.004
         apron_rows.append([
             bm.verts.new((-half_w, y, z)),
-            bm.verts.new((-half_w * 0.55, y - 0.005, z)),
-            bm.verts.new((half_w * 0.55, y - 0.005, z)),
+            bm.verts.new((-half_w * 0.55, y - 0.006, z)),
+            bm.verts.new((half_w * 0.55, y - 0.006, z)),
             bm.verts.new((half_w, y, z)),
         ])
     for r in range(len(apron_rows) - 1):
@@ -117,7 +119,7 @@ def add_pleated_shendyt(name, mat_linen, mat_belt, mat_accent):
     return obj
 
 
-def add_sandals_and_bracers(arm, mat_leather, mat_gold):
+def add_sandals_and_bracers(arm, arm_joints, mat_leather, mat_gold):
     """Creates strapped Egyptian leather sandals on the bare feet and golden armlets/wristbands."""
     mesh = bpy.data.meshes.new('egyptian_gear')
     obj = bpy.data.objects.new('egyptian_gear', mesh)
@@ -155,30 +157,24 @@ def add_sandals_and_bracers(arm, mat_leather, mat_gold):
         pf = arm.matrix_world @ foot.head_local
         pt = arm.matrix_world @ toe.head_local
         cx = (pf.x + pt.x) * 0.5
-        cy = (pf.y + pt.y) * 0.5 - 0.025
-        # Flat leather sole
-        add_box(Vector((cx, cy, 0.012)), (0.105, 0.255, 0.022), 0)
+        cy = (pf.y + pt.y) * 0.5 - 0.015
+        # Slim flat leather sole
+        add_box(Vector((cx, cy, 0.008)), (0.092, 0.225, 0.014), 0)
         # Toe & instep cross-straps
-        add_box(Vector((cx, cy - 0.03, 0.048)), (0.098, 0.024, 0.014), 0)
-        add_box(Vector((cx, cy + 0.03, 0.068)), (0.095, 0.022, 0.014), 0)
+        add_box(Vector((cx, cy - 0.035, 0.036)), (0.088, 0.018, 0.012), 0)
+        add_box(Vector((cx, cy + 0.015, 0.056)), (0.086, 0.018, 0.012), 0)
         # Ankle strap
-        add_box(Vector((pf.x, pf.y, 0.095)), (0.088, 0.088, 0.020), 0)
+        add_box(Vector((pf.x, pf.y, 0.088)), (0.078, 0.078, 0.016), 0)
 
-        # Golden upper-armlet and forearm bracer
-        upper = arm.data.bones[f'Bip01 {side} UpperArm']
-        fore = arm.data.bones[f'Bip01 {side} Forearm']
-        hand = arm.data.bones[f'Bip01 {side} Hand']
-        pu = arm.matrix_world @ upper.head_local
-        pfo = arm.matrix_world @ fore.head_local
-        ph = arm.matrix_world @ hand.head_local
-
+        # Golden upper-armlet and forearm bracer fitted directly to the posed arm joints
+        pu, pfo, ph = arm_joints[side]
         u_dir = (pfo - pu).normalized()
         u_rot = u_dir.to_track_quat('Z', 'Y').to_matrix().to_4x4()
-        add_ring(pu.lerp(pfo, 0.45), 0.056, 0.038, u_rot, 1)
+        add_ring(pu.lerp(pfo, 0.42), 0.058, 0.036, u_rot, 1)
 
         f_dir = (ph - pfo).normalized()
         f_rot = f_dir.to_track_quat('Z', 'Y').to_matrix().to_4x4()
-        add_ring(pfo.lerp(ph, 0.78), 0.043, 0.048, f_rot, 1)
+        add_ring(pfo.lerp(ph, 0.78), 0.042, 0.046, f_rot, 1)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
@@ -238,28 +234,49 @@ def main():
         if o not in (q_arm, q_body):
             bpy.data.objects.remove(o, do_unlink=True)
 
-    # Align Quaternius armature to Rocketbox: face -Y (rotate 180° Z) and match height
+    # Align Quaternius armature to Rocketbox: already faces -Y, match Explorer height & slight slimming
     q_arm.rotation_mode = 'XYZ'
-    q_arm.rotation_euler = Euler((0.0, 0.0, math.pi), 'XYZ')
+    q_arm.rotation_euler = Euler((0.0, 0.0, 0.0), 'XYZ')
     scale_factor = 1.758 / 1.81
-    q_arm.scale = (scale_factor, scale_factor, scale_factor)
+    q_arm.scale = (scale_factor * 0.94, scale_factor * 0.96, scale_factor)
     q_arm.location = (0.0, 0.0, 0.008)
     bpy.context.view_layer.update()
 
-    # Pose Quaternius arms down from T-pose into Rocketbox's A-pose
+    # Pose Quaternius arms from T-pose into Rocketbox's exact A-pose using world-space bone directions
     bpy.context.view_layer.objects.active = q_arm
     bpy.ops.object.mode_set(mode='POSE')
-    for side, sign in (('L', 1.0), ('R', -1.0)):
-        for bname, angle_deg in [
-            (f'UpperArm.{side}', 47.0),
-            (f'LowerArm.{side}', 6.0),
+    for side in ('L', 'R'):
+        s = side.lower()
+        for q_name, q_child, rb_name, rb_child in [
+            (f'upperarm_{s}', f'lowerarm_{s}', f'Bip01 {side} UpperArm', f'Bip01 {side} Forearm'),
+            (f'lowerarm_{s}', f'hand_{s}', f'Bip01 {side} Forearm', f'Bip01 {side} Hand'),
         ]:
-            pb = q_arm.pose.bones.get(bname)
-            if pb:
-                pb.rotation_mode = 'XYZ'
-                pb.rotation_euler = Euler((0.0, 0.0, math.radians(sign * angle_deg)), 'XYZ')
+            pb = q_arm.pose.bones.get(q_name)
+            pb_c = q_arm.pose.bones.get(q_child)
+            rb_b = arm.data.bones.get(rb_name)
+            rb_c = arm.data.bones.get(rb_child)
+            if not (pb and pb_c and rb_b and rb_c):
+                continue
+            bpy.context.view_layer.update()
+            cur_dir = ((q_arm.matrix_world @ pb_c.head) - (q_arm.matrix_world @ pb.head)).normalized()
+            tgt_dir = ((arm.matrix_world @ rb_c.head_local) - (arm.matrix_world @ rb_b.head_local)).normalized()
+            delta_world = cur_dir.rotation_difference(tgt_dir).to_matrix().to_4x4()
+            # Apply world-space delta around pb's world head
+            bone_world = q_arm.matrix_world @ pb.matrix
+            new_world = Matrix.Translation(bone_world.translation) @ delta_world @ Matrix.Translation(-bone_world.translation) @ bone_world
+            pb.matrix = q_arm.matrix_world.inverted() @ new_world
     bpy.ops.object.mode_set(mode='OBJECT')
     bpy.context.view_layer.update()
+
+    # Capture posed arm joint positions in world space for snug golden armlets/bracers
+    arm_joints = {}
+    for side in ('L', 'R'):
+        s = side.lower()
+        arm_joints[side] = (
+            q_arm.matrix_world @ q_arm.pose.bones[f'upperarm_{s}'].head,
+            q_arm.matrix_world @ q_arm.pose.bones[f'lowerarm_{s}'].head,
+            q_arm.matrix_world @ q_arm.pose.bones[f'hand_{s}'].head,
+        )
 
     # Bake posed Quaternius body to a static mesh in world space
     deps = bpy.context.evaluated_depsgraph_get()
@@ -273,18 +290,18 @@ def main():
     bpy.data.objects.remove(q_body, do_unlink=True)
     bpy.data.objects.remove(q_arm, do_unlink=True)
 
-    # Trim Quaternius head above the neck seam so Rocketbox's realistic head sits seamlessly on top
+    # Trim Quaternius head above the neck seam (keeping overlap inside the Rocketbox neck so there is no gap)
     bpy.context.view_layer.objects.active = egypt_body
     bpy.ops.object.mode_set(mode='EDIT')
     bm = bmesh.from_edit_mesh(egypt_body.data)
-    head_cut_z = max(head_min_z + 0.035, 1.53)
+    head_cut_z = max(head_min_z + 0.048, 1.545)
     to_del = [v for v in bm.verts if v.co.z > head_cut_z]
     bmesh.ops.delete(bm, geom=to_del, context='VERTS')
     bmesh.update_edit_mesh(egypt_body.data)
     bpy.ops.object.mode_set(mode='OBJECT')
 
     # Assign warm sun-tanned Egyptian skin material matching Rocketbox head tone
-    mat_skin = make_material('skin', (0.58, 0.37, 0.24), roughness=0.72, metallic=0.02)
+    mat_skin = make_material('skin', (0.48, 0.30, 0.20), roughness=0.74, metallic=0.02)
     mat_linen = make_material('garment_main', (0.93, 0.89, 0.80), roughness=0.86, metallic=0.02)
     mat_gold = make_material('garment_trim', (0.85, 0.66, 0.21), roughness=0.35, metallic=0.72)
     mat_lapis = make_material('garment_accent', (0.12, 0.25, 0.48), roughness=0.52, metallic=0.18)
@@ -295,7 +312,7 @@ def main():
 
     # 3. Build rigged pleated shendyt kilt + leather sandals + golden armlets
     shendyt = add_pleated_shendyt('egyptian_shendyt', mat_linen, mat_gold, mat_lapis)
-    gear = add_sandals_and_bracers(arm, mat_leather, mat_gold)
+    gear = add_sandals_and_bracers(arm, arm_joints, mat_leather, mat_gold)
 
     # 4. Transfer Bip01 bone weights from donor Rocketbox mesh to body, shendyt, and gear
     for target in (egypt_body, shendyt, gear):

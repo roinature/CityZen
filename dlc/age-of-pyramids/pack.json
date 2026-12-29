@@ -900,31 +900,31 @@
           "id": "shendyt-linen",
           "name": "Nile Shendyt & Khat",
           "price": 0,
-          "note": "Pleated white flax kilt and sun-bleached Egyptian headcloth",
+          "note": "Bare-chested Egyptian linen kilt, sandals and khat headcloth",
+          "model": "models/explorer/egyptian-explorer.glb",
           "outfit": {
             "jacket": "#f2ead7",
-            "shirt": "#efe3c8",
-            "trousers": "#d6a97c"
+            "shirt": "#c9963e",
+            "trousers": "#2b5280"
           },
           "accessories": [
-            "shendyt",
             "khat"
           ],
-          "accessoryColor": "#c9963e",
+          "accessoryColor": "#f2ead7",
           "default": true
         },
         {
           "id": "scribe-garb",
           "name": "Temple Scribe Linen",
           "price": 150,
-          "note": "Crisp pleated white linen kilt & gilded usekh collar",
+          "note": "Crisp pleated white shendyt kilt & gilded usekh collar",
+          "model": "models/explorer/egyptian-explorer.glb",
           "outfit": {
-            "jacket": "#f6efe0",
-            "shirt": "#f2ead7",
-            "trousers": "#d6a97c"
+            "jacket": "#f8f4ea",
+            "shirt": "#d8a836",
+            "trousers": "#28788a"
           },
           "accessories": [
-            "shendyt",
             "usekh"
           ],
           "accessoryColor": "#d8a836",
@@ -934,11 +934,12 @@
           "id": "desert-nomad",
           "name": "Red Land Cloak & Khat",
           "price": 320,
-          "note": "Sand-ochre desert mantle, shendyt & linen headcloth",
+          "note": "Sand-ochre desert mantle, flax shendyt & linen headcloth",
+          "model": "models/explorer/egyptian-explorer.glb",
           "outfit": {
-            "jacket": "#b87a42",
-            "shirt": "#e8d6b5",
-            "trousers": "#8a5a32"
+            "jacket": "#e6d4b5",
+            "shirt": "#b87a42",
+            "trousers": "#8a4228"
           },
           "accessories": [
             "cloak",
@@ -950,15 +951,15 @@
           "id": "vizier-collar",
           "name": "Vizier Broad Collar",
           "price": 420,
-          "note": "Royal white linen, lapis-and-gold usekh collar & pleated shendyt",
+          "note": "Royal white linen shendyt, lapis-and-gold usekh collar & khat",
+          "model": "models/explorer/egyptian-explorer.glb",
           "outfit": {
             "jacket": "#f6efe0",
-            "shirt": "#244c7c",
-            "trousers": "#d6a97c"
+            "shirt": "#d8a836",
+            "trousers": "#1f3f7a"
           },
           "accessories": [
             "usekh",
-            "shendyt",
             "khat"
           ],
           "accessoryColor": "#d8a836"
@@ -967,15 +968,15 @@
           "id": "medjay-guard",
           "name": "Medjay Palace Guard",
           "price": 780,
-          "note": "Ochre-and-lapis guardian wrap, broad collar & gilded shendyt",
+          "note": "Crimson-and-gold guardian shendyt & royal broad collar",
+          "model": "models/explorer/egyptian-explorer.glb",
           "outfit": {
-            "jacket": "#a8442a",
+            "jacket": "#e8dbc4",
             "shirt": "#d8a836",
-            "trousers": "#b88456"
+            "trousers": "#9c2e24"
           },
           "accessories": [
-            "usekh",
-            "shendyt"
+            "usekh"
           ],
           "accessoryColor": "#d8a836"
         },
@@ -984,15 +985,15 @@
           "name": "Pharaoh Regalia",
           "price": 1450,
           "note": "Striped gold-and-lapis nemes headdress, royal usekh & gilded shendyt",
+          "model": "models/explorer/egyptian-explorer.glb",
           "outfit": {
-            "jacket": "#f4ead4",
-            "shirt": "#d8a836",
-            "trousers": "#d6a97c"
+            "jacket": "#faf5e8",
+            "shirt": "#e6b836",
+            "trousers": "#1b3a78"
           },
           "accessories": [
             "nemes",
-            "usekh",
-            "shendyt"
+            "usekh"
           ],
           "accessoryColor": "#d8a836"
         }

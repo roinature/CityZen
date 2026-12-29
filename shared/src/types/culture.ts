@@ -327,6 +327,8 @@ export interface CultureOutfitSpec {
   accessories?: CultureAccessorySpec[];
   /** Optional accent color for procedural wearables (e.g. cloak, hat, or visor glow). */
   accessoryColor?: CultureColorValue;
+  /** Optional pack-relative rigged Bip01 GLB replacing the base modern explorer body mesh. */
+  model?: string;
   /** When true, this is the culture's free starter outfit worn automatically upon entering the era. */
   default?: boolean;
   /** When true, equips the 3D scuba kit and grants underwater breathing & swim speed bonuses. */
@@ -812,6 +814,7 @@ export function validateCultureConfig(
     if (typeof o.price !== 'number' || !Number.isFinite(o.price) || o.price < 0) {
       errors.push(`Culture "${tag}": outfit "${o.id ?? '?'}" has invalid price`);
     }
+    checkFile(o.model, `outfit "${o.id ?? '?'}" model`);
     for (const acc of o.accessories ?? []) {
       if (typeof acc === 'string') {
         if (!validAccessories.has(acc)) {

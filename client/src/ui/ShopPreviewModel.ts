@@ -190,6 +190,7 @@ export class ShopPreviewModel {
         scuba: Boolean(item.scuba),
         accessories: item.accessories,
         accessoryColor: item.accessoryColor,
+        modelUrl: item.modelUrl,
       };
       case 'barber': return { ...base, hair: item.hair };
       case 'tattoo': return { ...base, tattoos: look.tattoos.includes(item.tattoo) ? look.tattoos : [...look.tattoos, item.tattoo] };

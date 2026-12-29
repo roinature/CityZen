@@ -244,6 +244,7 @@ export type ShopItem = ItemBase & (
       scuba?: true;
       accessories?: readonly CultureAccessoryId[];
       accessoryColor?: number;
+      modelUrl?: string;
       cultureId?: string;
       default?: boolean;
       keeper?: boolean;
@@ -393,6 +394,7 @@ export function registerCultureClothing(
       ...(spec.scuba ? { scuba: true as const } : {}),
       ...(accessories.length ? { accessories } : {}),
       ...(spec.accessoryColor !== undefined ? { accessoryColor: parseCultureColor(spec.accessoryColor) } : {}),
+      ...(spec.model ? { modelUrl: spec.model } : {}),
       cultureId: id,
       ...(spec.default ? { default: true } : {}),
       ...(spec.keeper ? { keeper: true } : {}),
@@ -633,6 +635,8 @@ export interface PlayerLook {
   accessories?: readonly CultureAccessoryId[];
   /** Optional accent colour for procedural era wearables. */
   accessoryColor?: number;
+  /** Optional URL of a rigged Bip01 GLB replacing the modern explorer body mesh. */
+  modelUrl?: string;
 }
 
 export type Purchase = { ok: true; item: ShopItem } | { ok: false; error: string };
@@ -1113,6 +1117,7 @@ export class PlayerWallet {
       scuba: Boolean(clothes?.scuba),
       ...(clothes?.accessories?.length ? { accessories: clothes.accessories } : {}),
       ...(clothes?.accessoryColor !== undefined ? { accessoryColor: clothes.accessoryColor } : {}),
+      ...(clothes?.modelUrl ? { modelUrl: clothes.modelUrl } : {}),
     };
   }
 }
