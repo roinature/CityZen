@@ -1012,6 +1012,13 @@ export function validateCultureConfig(
     if (ev.trigger?.kind === 'mission_completed' && !missionIds.has(ev.trigger.missionId)) {
       errors.push(`Culture "${tag}": storyEvent "${ev.id}" references unknown mission "${ev.trigger.missionId}"`);
     }
+    if (ev.trigger?.kind === 'choice_made') {
+      const { eventId, choiceId } = ev.trigger;
+      const source = culture.storyEvents?.find(e => e.id === eventId);
+      if (!source?.choices?.some(c => c.id === choiceId)) {
+        errors.push(`Culture "${tag}": storyEvent "${ev.id}" references unknown choice "${eventId}/${choiceId}"`);
+      }
+    }
     if (ev.cue?.focusBuildingType) {
       checkBuildingType(ev.cue.focusBuildingType, `storyEvent "${ev.id}" cue`);
     }

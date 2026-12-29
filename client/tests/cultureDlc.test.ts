@@ -427,7 +427,8 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getActiveDLCBuildingModel(BuildingType.TOUR_STADIUM)?.id, `${fullId}:step-pyramid`);
     assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_MONUMENT)?.id, `${fullId}:great-sphinx`);
     assert.equal(getDLCResidentialModelIds().length, 3);
-    assert.equal(getActiveDLCVehicleSpecs().length, 3);
+    assert.equal(getActiveDLCVehicleSpecs().length, 4);
+    assert.deepEqual(getActiveDLCVehicleSpecs().find(spec => spec.id === `${fullId}:camel-wagon`)?.draft, { drawnBy: 'camel', build: 'heavy' });
     assert.equal(getActiveDLCServiceVehicleSpec('police')?.id, `${fullId}:medjay-chariot`);
     assert.equal(pickDLCBoatSpecForRole('ferry')?.id, `${fullId}:solar-barque`);
     assert.equal(pickDLCBoatSpecForRole('cargo')?.id, `${fullId}:papyrus-felucca`);

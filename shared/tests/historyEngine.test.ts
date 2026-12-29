@@ -137,6 +137,28 @@ describe('Historical facts, missions, scenarios & story events engine', () => {
     assert.equal(repeat.progress.eventChoices?.['rome-ev-summer-drought'], 'fund-cisterns');
   });
 
+  it('follows up on a story choice a year later, once, with the consequence of that choice', () => {
+    const culture = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'dlc/before-the-kings/pack.json'), 'utf8'))
+      .cultures[0] as CultureConfig;
+    const year = (gameYear: number) => makeCity({
+      cultureId: culture.id, clock: { gameTimeMs: 100000, speed: 1, gameDay: 1, gameYear },
+    });
+    const asked = stepCityHistory(year(2), culture, createInitialHistoryProgress(culture, 'before-the-kings-scenario-1'));
+    const chosen = applyStoryEventChoice(culture, asked.progress, 'before-the-kings-event-1', 'share');
+    assert.equal(chosen.moneyDelta, -6_000_000);
+    assert.equal(stepCityHistory(year(2), culture, chosen.progress).newlyTriggeredEvents.length, 0);
+
+    const later = stepCityHistory(year(3), culture, chosen.progress);
+    assert.deepEqual(later.newlyTriggeredEvents.map(e => e.id), ['before-the-kings-event-1-share']);
+    assert.equal(later.moneyDelta, 5_000_000);
+    assert.equal(stepCityHistory(year(4), culture, later.progress).newlyTriggeredEvents.length, 0);
+
+    const broken = structuredClone(culture);
+    broken.storyEvents!.find(e => e.id === 'before-the-kings-event-1')!.choices![0].id = 'renamed';
+    assert.ok(validateCultureConfig(broken, new Set<string>(Object.values(BuildingType)))
+      .some(e => e.includes('unknown choice "before-the-kings-event-1/share"')));
+  });
+
   it('scopes missions to the active historical scenario', () => {
     const roman = loadRomanCulture();
     const fireMissions = getApplicableMissions(roman, 'rome-great-fire-64');

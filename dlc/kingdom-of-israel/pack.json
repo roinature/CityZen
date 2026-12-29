@@ -252,10 +252,14 @@
           "icon": "icons/cistern.webp"
         },
         "water_tower": {
-          "icon": "icons/cistern.webp"
+          "icon": "icons/cistern.webp",
+          "label": "Rock-cut Cistern",
+          "description": "Stores winter rain for the dry months."
         },
         "water_pump_station": {
-          "icon": "icons/cistern.webp"
+          "icon": "icons/cistern.webp",
+          "label": "Well House",
+          "description": "A sheltered well inside the city."
         },
         "police_hq": {
           "icon": "icons/gate.webp"
@@ -421,11 +425,12 @@
       "facts": [
         {
           "id": "kingdom-of-israel-fact-1",
-          "title": "Israel and Judah",
-          "summary": "The northern Kingdom of Israel and southern Kingdom of Judah had different capitals.",
-          "body": "Samaria served as the political center of Israel; Jerusalem was the capital of Judah. Their histories overlapped but were not identical.",
-          "sourceUrl": "https://www.metmuseum.org/ko/perspectives/cyrus-and-the-judean-diaspora",
-          "category": "culture",
+          "title": "Omri Bought a Hill",
+          "yearLabel": "c. 880 BCE",
+          "summary": "King Omri built a new capital on a hill that nobody had ruled from before: Samaria.",
+          "body": "The Bible says that he bought the hill for silver from a man named Shemer. Presses cut into the rock suggest that it was already a busy oil and wine estate. Jerusalem was the capital of a different kingdom, Judah.",
+          "sourceUrl": "https://bibleodyssey.com/articles/samaria/",
+          "category": "politics",
           "relatedBuildings": [
             "gov_city_hall"
           ],
@@ -433,25 +438,92 @@
         },
         {
           "id": "kingdom-of-israel-fact-2",
-          "title": "Regional powers",
-          "summary": "Israel traded and contested territory with neighboring states.",
-          "body": "The northern kingdom was part of a connected Levantine political and economic world, not an isolated state.",
-          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
+          "title": "Two Thousand Chariots?",
+          "yearLabel": "853 BCE",
+          "summary": "An Assyrian stone says that King Ahab brought 2,000 chariots and 10,000 soldiers to one battle.",
+          "body": "Twelve allied rulers met the Assyrians at Qarqar in Syria. Many scholars think the chariot number is too high, or a carver’s mistake. Even so, Israel was clearly a serious military power.",
+          "sourceUrl": "https://www.livius.org/articles/battle/qarqar-853-bce/",
+          "category": "military",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "kingdom-of-israel-fact-3",
+          "title": "The End of the Kingdom",
+          "yearLabel": "c. 722–720 BCE",
+          "summary": "Assyria captured Samaria, and King Sargon II claimed to have deported 27,290 people.",
+          "body": "They were resettled across the empire, and people from other lands were moved into their towns. Some Israelites stayed, and others probably fled south to Judah.",
+          "sourceUrl": "https://www.worldhistory.org/Sargon_II/",
           "category": "society",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "kingdom-of-israel-fact-4",
+          "title": "The Enemy’s Version",
+          "yearLabel": "c. 840 BCE",
+          "summary": "King Mesha of Moab carved his own account of how he broke free from Israel.",
+          "body": "The stone names Omri and says that he oppressed Moab for many days. It is a rare chance to hear a story known from the Bible told by the other side. It is now in the Louvre.",
+          "sourceUrl": "https://collections.louvre.fr/en/ark:/53355/cl010120339",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_courthouse"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "kingdom-of-israel-fact-5",
+          "title": "Ivory in the Palace",
+          "yearLabel": "9th–8th centuries BCE",
+          "summary": "Carved ivory from the palace at Samaria shows lotus flowers, sphinxes and Egyptian gods.",
+          "body": "The pieces once decorated fine furniture. Their mixed style shows how closely the court was tied to Phoenicia and Egypt. The Bible remembers Ahab’s “house of ivory”, and the prophet Amos condemned such luxury.",
+          "sourceUrl": "https://www.biblicalarchaeology.org/daily/biblical-sites-places/biblical-archaeology-sites/the-palace-of-the-kings-of-israel-in-the-bible-and-archaeology/",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "kingdom-of-israel-fact-6",
+          "title": "Receipts for Old Wine",
+          "yearLabel": "8th century BCE",
+          "summary": "Broken pieces of pottery from Samaria record deliveries of “old wine” and “refined oil” to the palace.",
+          "body": "Clerks noted the year, the place and the names. The notes are small and ordinary, and that is their value: they show how the villages supplied the capital.",
+          "sourceUrl": "https://cojs.org/samaria_ostraca-_8th_century_bce/",
+          "category": "economy",
           "relatedBuildings": [
             "tour_museum"
           ],
           "unlockOnStart": false
         },
         {
-          "id": "kingdom-of-israel-fact-3",
-          "title": "Assyrian expansion",
-          "summary": "Assyrian campaigns put intense pressure on Levantine kingdoms.",
-          "body": "Samaria was captured by Assyria in the late eighth century BCE. The game does not allow a building objective to erase this event.",
-          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
-          "category": "culture",
+          "id": "kingdom-of-israel-fact-7",
+          "title": "The Hidden Way to Water",
+          "yearLabel": "Iron Age",
+          "summary": "At Megiddo and Hazor, engineers cut deep shafts through rock, so that people could reach water without leaving the city.",
+          "body": "UNESCO calls these systems some of the best examples in the region. They needed planning, many workers and a strong government. In a siege, they could decide who lived.",
+          "sourceUrl": "https://whc.unesco.org/en/list/1108",
+          "category": "engineering",
           "relatedBuildings": [
-            "police_station"
+            "water_pump_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "kingdom-of-israel-fact-8",
+          "title": "A King on His Knees",
+          "yearLabel": "841 BCE",
+          "summary": "An Assyrian monument shows King Jehu of Israel, or his envoy, bowing before Shalmaneser III.",
+          "body": "It may be the only surviving picture of an Israelite king made in his own time. The text lists the tribute he paid. Bowing bought the kingdom time.",
+          "sourceUrl": "https://oracc.museum.upenn.edu/nimrud/livesofobjects/blackobelisk/",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_courthouse"
           ],
           "unlockOnStart": false
         }
@@ -459,42 +531,42 @@
       "missions": [
         {
           "id": "kingdom-of-israel-mission-1",
-          "title": "The Northern Capital",
-          "subtitle": "Northern Kingdom",
-          "briefing": "Build the court and a market quarter.",
-          "completionText": "The Northern Capital is complete. Your city has gained a stronger foundation.",
+          "title": "Omri’s Hill",
+          "subtitle": "Found a capital",
+          "briefing": "The king has paid good silver for a bare hill with a view of every road. Build his court and house the first families.",
+          "completionText": "Stone walls rise where there were only olive presses. The kingdom has a new centre.",
           "factIds": [
             "kingdom-of-israel-fact-1"
           ],
           "objectives": [
             {
               "id": "kingdom-of-israel-m1-o1",
-              "description": "Build 1 Royal Court",
+              "description": "Build the Royal Court",
               "kind": "build",
               "buildingType": "gov_city_hall",
               "count": 1
             },
             {
               "id": "kingdom-of-israel-m1-o2",
-              "description": "Zone 3 commercial areas",
+              "description": "Have 4 plots of residential land (homes)",
               "kind": "zone_count",
-              "zone": "commercial",
-              "count": 3
+              "zone": "residential",
+              "count": 4
             }
           ],
           "reward": {
-            "money": 12000,
-            "badge": "The Northern Capital"
+            "money": 5000000,
+            "badge": "Friend of the King"
           }
         },
         {
           "id": "kingdom-of-israel-mission-2",
-          "title": "Roads and Storehouses",
-          "subtitle": "Northern Kingdom",
-          "briefing": "Support the capital with stores and farms.",
-          "completionText": "Roads and Storehouses is complete. Your city has gained a stronger foundation.",
+          "title": "Old Wine, Refined Oil",
+          "subtitle": "The hill country pays",
+          "briefing": "A court needs income. Plant fields and vineyards on the slopes, and send word to the villages that deliveries are due.",
+          "completionText": "The first jars arrive with a clerk who counts everything twice. The hills are feeding the crown.",
           "factIds": [
-            "kingdom-of-israel-fact-2"
+            "kingdom-of-israel-fact-6"
           ],
           "prerequisiteMissionIds": [
             "kingdom-of-israel-mission-1"
@@ -502,32 +574,32 @@
           "objectives": [
             {
               "id": "kingdom-of-israel-m2-o1",
-              "description": "Build 1 Royal Storehouse",
-              "kind": "build",
-              "buildingType": "tour_museum",
-              "count": 1
-            },
-            {
-              "id": "kingdom-of-israel-m2-o2",
-              "description": "Zone 4 agriculture areas",
+              "description": "Have 4 plots of agriculture land (fields)",
               "kind": "zone_count",
               "zone": "agriculture",
               "count": 4
+            },
+            {
+              "id": "kingdom-of-israel-m2-o2",
+              "description": "Plant 2 groves or gardens (Park)",
+              "kind": "build",
+              "buildingType": "park",
+              "count": 2
             }
           ],
           "reward": {
-            "money": 18000,
-            "badge": "Roads and Storehouses"
+            "money": 44000000,
+            "badge": "Master of the Vineyards"
           }
         },
         {
           "id": "kingdom-of-israel-mission-3",
-          "title": "Hear the Districts",
-          "subtitle": "Northern Kingdom",
-          "briefing": "Provide civic judgment and city security.",
-          "completionText": "Hear the Districts is complete. Your city has gained a stronger foundation.",
+          "title": "The Clerk’s Storehouse",
+          "subtitle": "Goods from every district",
+          "briefing": "Oil, wine and grain are piling up in the yard. Raise a royal storehouse and open a market below it.",
+          "completionText": "Every jar has a place, and every place has a note. Merchants from the coast ask who runs this city so well.",
           "factIds": [
-            "kingdom-of-israel-fact-3"
+            "kingdom-of-israel-fact-5"
           ],
           "prerequisiteMissionIds": [
             "kingdom-of-israel-mission-2"
@@ -535,71 +607,384 @@
           "objectives": [
             {
               "id": "kingdom-of-israel-m3-o1",
-              "description": "Build 1 Council Chamber",
+              "description": "Build the Royal Storehouse",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m3-o2",
+              "description": "Have 3 plots of commercial land (market plots)",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 29000000,
+            "badge": "Keeper of the Royal Stores"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-mission-4",
+          "title": "Judgment at the Gate",
+          "subtitle": "Law and guards",
+          "briefing": "People come to the gate for justice and for safety. Give them a council chamber and a watch that can be trusted.",
+          "completionText": "A widow wins her field back from a rich neighbour. The story travels faster than any royal order.",
+          "factIds": [
+            "kingdom-of-israel-fact-4",
+            "kingdom-of-israel-fact-8"
+          ],
+          "prerequisiteMissionIds": [
+            "kingdom-of-israel-mission-3"
+          ],
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m4-o1",
+              "description": "Build the Council Chamber",
               "kind": "build",
               "buildingType": "gov_courthouse",
               "count": 1
             },
             {
-              "id": "kingdom-of-israel-m3-o2",
-              "description": "Build 1 City Gate Watch",
+              "id": "kingdom-of-israel-m4-o2",
+              "description": "Build the City Gate Watch",
               "kind": "build",
               "buildingType": "police_station",
               "count": 1
             }
           ],
           "reward": {
-            "money": 24000,
-            "badge": "Northern Kingdom Steward"
+            "money": 12000000,
+            "badge": "Judge at the Gate"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-mission-5",
+          "title": "Water Under Siege",
+          "subtitle": "Prepare for the long war",
+          "briefing": "Assyria’s army is on the move, and walls are useless without water. Build a well, a cistern and channels inside the city.",
+          "completionText": "The water is safe behind the walls. When riders bring the news from Qarqar, the city is ready.",
+          "factIds": [
+            "kingdom-of-israel-fact-7",
+            "kingdom-of-israel-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "kingdom-of-israel-mission-4"
+          ],
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m5-o1",
+              "description": "Build the Well House",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m5-o2",
+              "description": "Build the Rock-cut Cistern",
+              "kind": "build",
+              "buildingType": "water_tower",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m5-o3",
+              "description": "Lay 6 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 6
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Master of the Water Shaft"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-mission-6",
+          "title": "The Way Down",
+          "subtitle": "Megiddo, 760 BCE",
+          "briefing": "Megiddo guards the main road through the valley, but its spring lies outside the wall. Bring the water in.",
+          "completionText": "Steps lead down into cool darkness, and at the end there is water. No enemy can see it.",
+          "factIds": [
+            "kingdom-of-israel-fact-7"
+          ],
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m6-o1",
+              "description": "Build the Well House",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m6-o2",
+              "description": "Lay 6 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 6
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Shaft Cutter"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-mission-7",
+          "title": "Hold the Valley Road",
+          "subtitle": "A gate and its fields",
+          "briefing": "Armies and merchants use the same road. Set a gate watch and plant the valley, so that the city can feed its guards.",
+          "completionText": "Caravans now stop to pay, and to eat. The road belongs to Megiddo.",
+          "factIds": [
+            "kingdom-of-israel-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "kingdom-of-israel-mission-6"
+          ],
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m7-o1",
+              "description": "Build the City Gate Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m7-o2",
+              "description": "Have 5 plots of agriculture land (fields)",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 5
+            }
+          ],
+          "reward": {
+            "money": 44000000,
+            "badge": "Warden of the Road"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-mission-8",
+          "title": "The Last Good Years",
+          "subtitle": "Store for the storm",
+          "briefing": "The kingdom is rich, and Assyria has noticed. Fill a storehouse, house the workers and hear the people’s complaints.",
+          "completionText": "The stores are full and the streets are busy. It is a golden time, and golden times are short.",
+          "factIds": [
+            "kingdom-of-israel-fact-3",
+            "kingdom-of-israel-fact-6"
+          ],
+          "prerequisiteMissionIds": [
+            "kingdom-of-israel-mission-7"
+          ],
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "objectives": [
+            {
+              "id": "kingdom-of-israel-m8-o1",
+              "description": "Build the Royal Storehouse",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "kingdom-of-israel-m8-o2",
+              "description": "Have 6 plots of residential land (homes)",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 6
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Steward of Megiddo"
           }
         }
       ],
       "storyEvents": [
         {
           "id": "kingdom-of-israel-opening",
-          "title": "Samaria Rising",
-          "narrative": "Grow Samaria and its hinterland through royal administration, market exchange, roads and regional diplomacy.",
+          "title": "Two Talents of Silver",
+          "narrative": "“Six thousand shekels,” says Shemer, the owner of the hill. The king does not bargain. From up here you can see the sea on a clear day, and any army on a bad one. Omri turns to you: “Build me a city.”",
+          "factIds": [
+            "kingdom-of-israel-fact-1"
+          ],
           "trigger": {
             "kind": "on_start"
           },
-          "factIds": [
-            "kingdom-of-israel-fact-1"
-          ]
+          "cue": {
+            "animationCue": "construction_boom"
+          }
         },
         {
           "id": "kingdom-of-israel-event-1",
-          "title": "The Royal Levy",
-          "narrative": "The court calls for additional goods to support major works. District leaders ask that the harvest remain available locally.",
+          "title": "The Assyrian Question",
+          "narrative": "Damascus and Hamath are gathering an army to stop Assyria at Qarqar, and they want Israel’s chariots. Others at court say that silver is cheaper than sons.",
           "trigger": {
             "kind": "game_year",
             "gameYear": 2
           },
           "choices": [
             {
-              "id": "fund-services",
-              "label": "Fund the Works",
-              "outcomeText": "Commit treasury to royal works.",
-              "moneyDelta": -3500
+              "id": "fight",
+              "label": "Send the Chariots",
+              "description": "Equip the army and join the alliance.",
+              "outcomeText": "Dust hangs over the north road for a whole day as the chariots leave.",
+              "moneyDelta": -6000000
             },
             {
-              "id": "local-priority",
-              "label": "Protect Local Stores",
-              "outcomeText": "Keep resources close to the districts.",
-              "moneyDelta": 0
+              "id": "stay",
+              "label": "Stay Home and Trade",
+              "description": "Let others fight, and sell them grain and oil.",
+              "outcomeText": "The markets are busy. In Damascus, they are taking note.",
+              "moneyDelta": 4000000
             }
           ]
         },
         {
-          "id": "kingdom-of-israel-finale",
-          "title": "Kingdom of Israel: A City Takes Shape",
-          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "id": "kingdom-of-israel-event-1-fight",
+          "title": "News from Qarqar",
+          "narrative": "The Assyrians claim a great victory, but they turned back and went home. Your chariots return with captured goods worth 5 million. Even the enemy’s stone will remember Israel’s strength.",
+          "factIds": [
+            "kingdom-of-israel-fact-2"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "kingdom-of-israel-event-1",
+            "choiceId": "fight",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "kingdom-of-israel-event-1-stay",
+          "title": "A Bill from Damascus",
+          "narrative": "The allies held the line without you. Now they close their markets to your merchants, which costs 3 million. A king who stands alone will one day have to bow alone.",
+          "factIds": [
+            "kingdom-of-israel-fact-8"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "kingdom-of-israel-event-1",
+            "choiceId": "stay",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "kingdom-of-israel-interlude",
+          "title": "The House of Ivory",
+          "narrative": "Phoenician carvers have finished the palace furniture: ivory lilies, winged sphinxes, a tiny Egyptian god. Guests are speechless. Outside the gate, a shepherd shouts that the poor were sold to pay for it.",
+          "factIds": [
+            "kingdom-of-israel-fact-5"
+          ],
           "trigger": {
             "kind": "mission_completed",
             "missionId": "kingdom-of-israel-mission-3"
-          },
+          }
+        },
+        {
+          "id": "kingdom-of-israel-finale",
+          "title": "What the Stones Say",
+          "narrative": "Moab carves its anger in black stone. Assyria counts its captives. A clerk in Samaria writes “a jar of old wine” on a broken pot and throws it away. In the 720s BCE the kingdom will fall, and thousands will be marched east. But stones, potsherds and stories will carry its name for three thousand years.",
           "factIds": [
             "kingdom-of-israel-fact-3"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "kingdom-of-israel-mission-5"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-opening-2",
+          "title": "Rich, for Now",
+          "narrative": "The fields are green, the merchants are fat, and the king’s name is praised at every feast. From the wall of Megiddo you can see the whole valley and the road that every army has used since the pharaohs. It is empty today. You count the days it has been empty.",
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "trigger": {
+            "kind": "on_start"
+          }
+        },
+        {
+          "id": "kingdom-of-israel-event-2",
+          "title": "A Governor’s Gift",
+          "narrative": "A caravan carries tribute north to keep Assyria friendly. The king’s officer asks Megiddo to pay a share. The gate could also use new towers.",
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "pay",
+              "label": "Pay Towards the Tribute",
+              "description": "Buy a little more peace.",
+              "outcomeText": "The caravan leaves under guard, heavy with silver.",
+              "moneyDelta": -6000000
+            },
+            {
+              "id": "refuse",
+              "label": "Plead a Poor Harvest",
+              "description": "Keep your silver, and tax the traders while you can.",
+              "outcomeText": "The officer looks at your full storehouse and writes something down.",
+              "moneyDelta": 4000000
+            }
           ]
+        },
+        {
+          "id": "kingdom-of-israel-event-2-pay",
+          "title": "Quiet on the Road",
+          "narrative": "Assyrian messengers pass through without trouble, and merchants trust the road again. Tolls bring in 5 million. Everyone knows that peace like this is rented, not owned.",
+          "factIds": [
+            "kingdom-of-israel-fact-8"
+          ],
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "kingdom-of-israel-event-2",
+            "choiceId": "pay",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "kingdom-of-israel-event-2-refuse",
+          "title": "Soldiers at the Gate",
+          "narrative": "The royal officer is back, and this time he has brought soldiers. The unpaid share and a fine come to 3 million.",
+          "factIds": [
+            "kingdom-of-israel-fact-2"
+          ],
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "kingdom-of-israel-event-2",
+            "choiceId": "refuse",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "kingdom-of-israel-finale-2",
+          "title": "What the Stones Say",
+          "narrative": "Moab carves its anger in black stone. Assyria counts its captives. A clerk in Samaria writes “a jar of old wine” on a broken pot and throws it away. In the 720s BCE the kingdom will fall, and thousands will be marched east. But stones, potsherds and stories will carry its name for three thousand years.",
+          "factIds": [
+            "kingdom-of-israel-fact-3"
+          ],
+          "scenarioId": "kingdom-of-israel-scenario-2",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "kingdom-of-israel-mission-8"
+          }
         }
       ],
       "scenarios": [
@@ -609,24 +994,33 @@
           "yearLabel": "880 BCE",
           "startYear": -880,
           "cityName": "Samaria",
-          "description": "Establish a northern capital with markets, stores and civic buildings.",
-          "historicalContext": "Samaria served as the political center of Israel; Jerusalem was the capital of Judah. Their histories overlapped but were not identical.",
+          "description": "Build a royal capital on an empty hill, and get it ready for a dangerous century.",
+          "historicalContext": "Omri moved the capital of the northern kingdom to Samaria around 880 BCE. Under him and his son Ahab, Israel became a power that Assyria, Moab and Damascus all wrote about.",
           "difficulty": "story",
-          "startingMoney": 95000,
+          "startingMoney": 75000000,
           "missionIds": [
             "kingdom-of-israel-mission-1",
             "kingdom-of-israel-mission-2",
-            "kingdom-of-israel-mission-3"
+            "kingdom-of-israel-mission-3",
+            "kingdom-of-israel-mission-4",
+            "kingdom-of-israel-mission-5"
           ],
           "eventIds": [
             "kingdom-of-israel-opening",
             "kingdom-of-israel-event-1",
+            "kingdom-of-israel-event-1-fight",
+            "kingdom-of-israel-event-1-stay",
+            "kingdom-of-israel-interlude",
             "kingdom-of-israel-finale"
           ],
           "factIds": [
             "kingdom-of-israel-fact-1",
-            "kingdom-of-israel-fact-2",
-            "kingdom-of-israel-fact-3"
+            "kingdom-of-israel-fact-6",
+            "kingdom-of-israel-fact-5",
+            "kingdom-of-israel-fact-4",
+            "kingdom-of-israel-fact-8",
+            "kingdom-of-israel-fact-7",
+            "kingdom-of-israel-fact-2"
           ]
         },
         {
@@ -635,23 +1029,27 @@
           "yearLabel": "760 BCE",
           "startYear": -760,
           "cityName": "Megiddo",
-          "description": "Sustain settlements under the pressure of larger regional powers.",
-          "historicalContext": "Samaria served as the political center of Israel; Jerusalem was the capital of Judah. Their histories overlapped but were not identical.",
+          "description": "Hold a rich border city in the last good years before Assyria.",
+          "historicalContext": "In the first half of the 8th century BCE the northern kingdom was wealthy again. Within about forty years, Assyria had taken the valley, and then Samaria itself.",
           "difficulty": "challenge",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "missionIds": [
-            "kingdom-of-israel-mission-1",
-            "kingdom-of-israel-mission-2",
-            "kingdom-of-israel-mission-3"
+            "kingdom-of-israel-mission-6",
+            "kingdom-of-israel-mission-7",
+            "kingdom-of-israel-mission-8"
           ],
           "eventIds": [
-            "kingdom-of-israel-event-1",
-            "kingdom-of-israel-finale"
+            "kingdom-of-israel-opening-2",
+            "kingdom-of-israel-event-2",
+            "kingdom-of-israel-event-2-pay",
+            "kingdom-of-israel-event-2-refuse",
+            "kingdom-of-israel-finale-2"
           ],
           "factIds": [
-            "kingdom-of-israel-fact-1",
+            "kingdom-of-israel-fact-7",
             "kingdom-of-israel-fact-2",
-            "kingdom-of-israel-fact-3"
+            "kingdom-of-israel-fact-3",
+            "kingdom-of-israel-fact-6"
           ]
         }
       ]

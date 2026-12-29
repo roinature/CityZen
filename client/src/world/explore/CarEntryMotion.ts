@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { angleDelta } from './types.js';
 import type { DoorSide } from '../VehicleDoors.js';
+import type { CarStep } from './CharacterCarPose.js';
 
 export const CAR_DOOR_WAIT = .4;
-export const CAR_ENTRY_DURATION = 1.65;
+export const CAR_ENTRY_DURATION = 2;
 export const CAR_EXIT_DURATION = CAR_DOOR_WAIT + CAR_ENTRY_DURATION;
 export const CAR_PULLOUT_DURATION = 1.25;
 export const CAR_DRIVER_FLEE_DURATION = 2.6;
@@ -12,7 +13,7 @@ export const CAR_DOOR_CLOSE_DURATION = .55;
 const OPEN_ANGLE = Math.PI * .38;
 const ease = (a: number, b: number, value: number) => THREE.MathUtils.smoothstep(value, a, b);
 
-export interface CarEntryFrame { position: THREE.Vector3; yaw: number; seated: number; duck: number; legs?: number }
+export interface CarEntryFrame { position: THREE.Vector3; yaw: number; seated: number; duck: number; legs?: number; step?: CarStep }
 
 export interface DoorSwingStand { position: THREE.Vector3; yaw: number }
 
@@ -82,25 +83,38 @@ export function sampleDoorSwingStand(
   out.yaw = carYaw + side * (Math.PI / 2 - (lift ? .08 : .30) * p);
 }
 
-/** Step to the sill, turn smoothly, lower hips onto the seat, then swing legs into the footwell. */
+/** Share of the move spent walking up to the open door; the feet are placed one at a time after it. */
+export const CAR_ENTRY_APPROACH = .2;
+
+/**
+ * Walk up beside the seat, put the leg nearest the car into the footwell, sit down across onto the seat,
+ * then lift the outside leg in after. Played backwards it is getting out: the outside leg first, stand
+ * up on it, then bring the other leg out.
+ */
 export function sampleCarEntry(
   progress: number, start: THREE.Vector3, seat: THREE.Vector3, side: DoorSide, startYaw: number, scale: number,
-  out: CarEntryFrame, doorwayPosition: readonly [number, number] = [.015, .105],
+  out: CarEntryFrame,
 ): void {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
-  const doorway = new THREE.Vector3(doorwayPosition[0] * scale, start.y,
-    side * Math.max(doorwayPosition[1] * scale, Math.abs(seat.z) + .068 * scale));
-  if (t < .24) out.position.lerpVectors(start, doorway, ease(0, .24, t));
-  else out.position.lerpVectors(doorway, seat, ease(.28, .64, t));
-  // Lower hips onto the seat while feet remain planted outside; then pivot
-  // torso forward and swing the inside leg into the footwell first.
-  out.position.y = THREE.MathUtils.lerp(start.y, seat.y, ease(.26, .64, t));
-  const faceStreet = -side * Math.PI / 2;
-  const approachYaw = startYaw + angleDelta(startYaw, faceStreet) * ease(0, .26, t);
-  out.yaw = approachYaw + angleDelta(approachYaw, 0) * ease(.66, .98, t);
-  out.seated = ease(.26, .64, t);
-  out.legs = ease(.66, .98, t);
-  out.duck = Math.sin(Math.PI * ease(.20, .96, t));
+  // Close beside the sill, or the outside foot could not stay on the ground while the hips reach the seat.
+  const stand = new THREE.Vector3(seat.x + .008 * scale, start.y, seat.z + side * .045 * scale);
+  const standYaw = side * .3;
+  // The weight shifts in a little as the first leg goes in, and the rest of the way sitting down.
+  const across = .3 * ease(.2, .44, t) + .7 * ease(.4, .7, t);
+  if (t < CAR_ENTRY_APPROACH) out.position.lerpVectors(start, stand, ease(0, CAR_ENTRY_APPROACH, t));
+  else out.position.lerpVectors(stand, seat, across);
+  out.position.y = THREE.MathUtils.lerp(start.y, seat.y, ease(.42, .7, t));
+  // Half turned to the car on the way in, the back a little to the seat sitting down, then straight ahead.
+  const approachYaw = startYaw + angleDelta(startYaw, standYaw) * ease(0, CAR_ENTRY_APPROACH, t);
+  out.yaw = approachYaw + (-side * .22 - standYaw) * ease(.36, .68, t) + side * .22 * ease(.7, .96, t);
+  out.seated = ease(.42, .7, t);
+  out.duck = ease(.24, .5, t) * (1 - ease(.68, .92, t));
+  const trail = THREE.MathUtils.clamp((t - .7) / .26, 0, 1);
+  out.legs = ease(0, 1, trail);
+  out.step = t < CAR_ENTRY_APPROACH ? undefined : {
+    position: out.position, seat, stand, standYaw,
+    lead: THREE.MathUtils.clamp((t - CAR_ENTRY_APPROACH) / .24, 0, 1), trail,
+  };
 }
 
 /**

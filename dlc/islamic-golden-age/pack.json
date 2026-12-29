@@ -235,7 +235,9 @@
           "icon": "icons/caravanserai.webp"
         },
         "police_station": {
-          "icon": "icons/caravanserai.webp"
+          "icon": "icons/caravanserai.webp",
+          "label": "Gate Watch",
+          "description": "Guards who keep the gate and the streets safe."
         },
         "police_hq": {
           "icon": "icons/caravanserai.webp"
@@ -286,10 +288,14 @@
           "icon": "icons/waterwheel.webp"
         },
         "water_tower": {
-          "icon": "icons/waterwheel.webp"
+          "icon": "icons/waterwheel.webp",
+          "label": "Water Cistern",
+          "description": "Stores winter rain for the dry months."
         },
         "water_pump_station": {
-          "icon": "icons/waterwheel.webp"
+          "icon": "icons/waterwheel.webp",
+          "label": "Waterwheel",
+          "description": "Lifts river water into the city channels."
         },
         "fire_station": {
           "icon": "icons/waterwheel.webp"
@@ -441,11 +447,12 @@
       "facts": [
         {
           "id": "islamic-golden-age-fact-1",
-          "title": "Abbasid cities",
-          "summary": "Baghdad became a major cultural and commercial center.",
-          "body": "The Abbasid court and urban economy supported building, scholarship, crafts and far-reaching exchange.",
-          "sourceUrl": "https://www.metmuseum.org/essays/the-art-of-the-abbasid-period-750-1258",
-          "category": "culture",
+          "title": "The Round City",
+          "yearLabel": "762 CE",
+          "summary": "Caliph al-Mansur built his new capital, Baghdad, as a perfect circle.",
+          "body": "Double walls had four gates, and four straight roads ran from them to the centre. The writer al-Ya‘qubi claimed that 100,000 workers took part. Nothing of the circle can be seen today.",
+          "sourceUrl": "https://smarthistory.org/baghdad",
+          "category": "engineering",
           "relatedBuildings": [
             "gov_city_hall"
           ],
@@ -453,11 +460,12 @@
         },
         {
           "id": "islamic-golden-age-fact-2",
-          "title": "Books and translation",
-          "summary": "Scientific and medical texts were translated and studied.",
-          "body": "Learning drew on Greek, Persian, Indian and other traditions, with contributions from people of varied backgrounds.",
-          "sourceUrl": "https://www.metmuseum.org/learn/educators/curriculum-resources/art-of-the-islamic-world/unit-four/medicine",
-          "category": "society",
+          "title": "The Man Who Translated Galen",
+          "yearLabel": "9th century",
+          "summary": "Hunayn ibn Ishaq, a Christian doctor in Baghdad, translated around a hundred works by the Greek physician Galen.",
+          "body": "He worked from Greek into Syriac and Arabic, with his son and his nephew. Patrons of different faiths paid for such work. Without it, much of Greek medicine might have been lost.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Hunayn_ibn_Ishaq",
+          "category": "culture",
           "relatedBuildings": [
             "edu_library"
           ],
@@ -465,13 +473,79 @@
         },
         {
           "id": "islamic-golden-age-fact-3",
-          "title": "Hospitals and medicine",
-          "summary": "Physicians developed and exchanged medical knowledge.",
-          "body": "Medical study and practice were part of the wider scholarly networks of the medieval Islamic world.",
-          "sourceUrl": "https://www.metmuseum.org/learn/educators/curriculum-resources/art-of-the-islamic-world/unit-four/medicine",
-          "category": "culture",
+          "title": "Hospitals with Wards",
+          "yearLabel": "9th–10th centuries",
+          "summary": "Baghdad had public hospitals more than a thousand years ago.",
+          "body": "The first one probably dates from around 800, but little is known about it. A large hospital founded in 982 had 25 doctors, including eye specialists, surgeons and bonesetters.",
+          "sourceUrl": "https://www.nlm.nih.gov/exhibition/islamic_medical/islamic_12.html",
+          "category": "society",
           "relatedBuildings": [
             "health_hospital"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "islamic-golden-age-fact-4",
+          "title": "Two Words from One Man",
+          "yearLabel": "c. 820s",
+          "summary": "The words “algebra” and “algorithm” both go back to one scholar in Baghdad: al-Khwarizmi.",
+          "body": "“Algebra” comes from al-jabr, a word in the title of his book. “Algorithm” comes from his name. He wrote about everyday problems too, such as inheritance, trade and land.",
+          "sourceUrl": "https://mathshistory.st-andrews.ac.uk/Biographies/Al-Khwarizmi/",
+          "category": "culture",
+          "relatedBuildings": [
+            "edu_library"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "islamic-golden-age-fact-5",
+          "title": "Paper Changes Everything",
+          "yearLabel": "from 794–795",
+          "summary": "Paper mills were working in Baghdad by 795.",
+          "body": "Paper was cheaper than parchment and easier to make in large amounts. Clerks, merchants and scholars all wanted it. Later, whole streets of booksellers grew around it.",
+          "sourceUrl": "https://craftsofiraq.uvic.ca/baghdad-paper-makers/",
+          "category": "economy",
+          "relatedBuildings": [
+            "zone_industrial"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "islamic-golden-age-fact-6",
+          "title": "The Capital That Moved",
+          "yearLabel": "836–892",
+          "summary": "For more than fifty years the caliphs left Baghdad and ruled from Samarra, further up the Tigris.",
+          "body": "Its Great Mosque has a minaret shaped like a spiral, about 52 metres high. UNESCO says that most of the huge city is still buried.",
+          "sourceUrl": "https://whc.unesco.org/en/list/276/",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "islamic-golden-age-fact-7",
+          "title": "The Ship Sewn with Rope",
+          "yearLabel": "c. 830",
+          "summary": "A ship built with sewn planks sank near Indonesia with some 60,000 Chinese ceramics on board.",
+          "body": "It was built in the style of the Gulf or the Indian Ocean, without iron nails. Many scholars think it was sailing home from China. It shows how far the markets of the Abbasid world reached.",
+          "sourceUrl": "https://en.unesco.org/silkroad/silk-road-themes/underwater-heritage/belitung-shipwreck",
+          "category": "economy",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "islamic-golden-age-fact-8",
+          "title": "The Book of Clever Machines",
+          "yearLabel": "c. 850",
+          "summary": "Three brothers in Baghdad wrote a book describing about a hundred machines, including automatic fountains.",
+          "body": "The Banu Musa also paid for translations and worked on canals. Many of their devices were made simply to surprise guests.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Book_of_Ingenious_Devices",
+          "category": "engineering",
+          "relatedBuildings": [
+            "water_pump_station"
           ],
           "unlockOnStart": false
         }
@@ -479,42 +553,42 @@
       "missions": [
         {
           "id": "islamic-golden-age-mission-1",
-          "title": "River Market",
-          "subtitle": "Abbasid Cities",
-          "briefing": "Establish commerce and city administration.",
-          "completionText": "River Market is complete. Your city has gained a stronger foundation.",
+          "title": "Draw the Circle",
+          "subtitle": "Found a city on the Tigris",
+          "briefing": "The caliph has traced his city on the ground in ash and set it alight, to see its shape. Now build his administration and house the first workers.",
+          "completionText": "From the roof you can see it: a circle where there were only fields. Letters are already arriving from three continents.",
           "factIds": [
             "islamic-golden-age-fact-1"
           ],
           "objectives": [
             {
               "id": "islamic-golden-age-m1-o1",
-              "description": "Build 1 Covered Bazaar",
+              "description": "Build the City Administration",
               "kind": "build",
-              "buildingType": "tour_museum",
+              "buildingType": "gov_city_hall",
               "count": 1
             },
             {
               "id": "islamic-golden-age-m1-o2",
-              "description": "Build 1 City Administration",
-              "kind": "build",
-              "buildingType": "gov_city_hall",
-              "count": 1
+              "description": "Have 4 plots of residential land (homes)",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 4
             }
           ],
           "reward": {
-            "money": 12000,
-            "badge": "River Market"
+            "money": 6000000,
+            "badge": "Architect of the Circle"
           }
         },
         {
           "id": "islamic-golden-age-mission-2",
-          "title": "The Paper Trail",
-          "subtitle": "Abbasid Cities",
-          "briefing": "Build a library and active workshop district.",
-          "completionText": "The Paper Trail is complete. Your city has gained a stronger foundation.",
+          "title": "Wheels on the River",
+          "subtitle": "Water and bread",
+          "briefing": "A great city drinks and eats without rest. Lift the river with a waterwheel and lead it to the fields.",
+          "completionText": "The wheel groans all night, and nobody minds. It is the sound of breakfast.",
           "factIds": [
-            "islamic-golden-age-fact-2"
+            "islamic-golden-age-fact-8"
           ],
           "prerequisiteMissionIds": [
             "islamic-golden-age-mission-1"
@@ -522,32 +596,39 @@
           "objectives": [
             {
               "id": "islamic-golden-age-m2-o1",
-              "description": "Build 1 House of Books",
+              "description": "Build the Waterwheel",
               "kind": "build",
-              "buildingType": "edu_library",
+              "buildingType": "water_pump_station",
               "count": 1
             },
             {
               "id": "islamic-golden-age-m2-o2",
-              "description": "Zone 3 industrial areas",
+              "description": "Lay 4 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "islamic-golden-age-m2-o3",
+              "description": "Have 4 plots of agriculture land (fields)",
               "kind": "zone_count",
-              "zone": "industrial",
-              "count": 3
+              "zone": "agriculture",
+              "count": 4
             }
           ],
           "reward": {
-            "money": 18000,
-            "badge": "The Paper Trail"
+            "money": 44000000,
+            "badge": "Master of the Waterwheel"
           }
         },
         {
           "id": "islamic-golden-age-mission-3",
-          "title": "A City of Care",
-          "subtitle": "Abbasid Cities",
-          "briefing": "Support hospital services and population growth.",
-          "completionText": "A City of Care is complete. Your city has gained a stronger foundation.",
+          "title": "Goods from China",
+          "subtitle": "The covered bazaar",
+          "briefing": "Ships and caravans bring silk, spices and white bowls that ring like bells. Give the merchants a roof and a street of shops.",
+          "completionText": "A potter from Basra turns a Chinese bowl in her hands. “I can make this,” she says, “but in blue.”",
           "factIds": [
-            "islamic-golden-age-fact-3"
+            "islamic-golden-age-fact-7"
           ],
           "prerequisiteMissionIds": [
             "islamic-golden-age-mission-2"
@@ -555,71 +636,321 @@
           "objectives": [
             {
               "id": "islamic-golden-age-m3-o1",
-              "description": "Build 1 Bimaristan",
+              "description": "Build the Covered Bazaar",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "islamic-golden-age-m3-o2",
+              "description": "Have 4 plots of commercial land (market plots)",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 9000000,
+            "badge": "Friend of Merchants"
+          }
+        },
+        {
+          "id": "islamic-golden-age-mission-4",
+          "title": "Street of Paper",
+          "subtitle": "Mills, copyists and books",
+          "briefing": "Ideas are waiting for something cheap to be written on. Set up workshops, and build a house for the books they will fill.",
+          "completionText": "Copyists work by the window until the light goes. By spring you have more books than shelves.",
+          "factIds": [
+            "islamic-golden-age-fact-5",
+            "islamic-golden-age-fact-4",
+            "islamic-golden-age-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "islamic-golden-age-mission-3"
+          ],
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m4-o1",
+              "description": "Build the House of Books",
+              "kind": "build",
+              "buildingType": "edu_library",
+              "count": 1
+            },
+            {
+              "id": "islamic-golden-age-m4-o2",
+              "description": "Have 3 plots of industrial land (workshop plots)",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 189000000,
+            "badge": "Patron of the Translators"
+          }
+        },
+        {
+          "id": "islamic-golden-age-mission-5",
+          "title": "A Bed for Any Stranger",
+          "subtitle": "The bimaristan",
+          "briefing": "Fever does not ask who is rich. Build a hospital, and keep a city of many faiths content.",
+          "completionText": "A porter, a poet and a judge lie in neighbouring beds. The doctor asks each of them the same questions.",
+          "factIds": [
+            "islamic-golden-age-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "islamic-golden-age-mission-4"
+          ],
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m5-o1",
+              "description": "Build the Bimaristan",
               "kind": "build",
               "buildingType": "health_hospital",
               "count": 1
             },
             {
-              "id": "islamic-golden-age-m3-o2",
-              "description": "Zone 5 residential areas",
+              "id": "islamic-golden-age-m5-o2",
+              "description": "Reach 65% happiness",
+              "kind": "happiness",
+              "target": 65
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Patron of Healers"
+          }
+        },
+        {
+          "id": "islamic-golden-age-mission-6",
+          "title": "A New Capital Upstream",
+          "subtitle": "Samarra, 860",
+          "briefing": "The caliph’s soldiers quarrelled with Baghdad, so the court moved up the river. Raise a new administration, and lead water into dry ground.",
+          "completionText": "The avenues are so wide that they look empty. They will not be for long.",
+          "factIds": [
+            "islamic-golden-age-fact-6"
+          ],
+          "scenarioId": "islamic-golden-age-scenario-2",
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m6-o1",
+              "description": "Build the City Administration",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "islamic-golden-age-m6-o2",
+              "description": "Build the Waterwheel",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "islamic-golden-age-m6-o3",
+              "description": "Lay 4 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Planner of Samarra"
+          }
+        },
+        {
+          "id": "islamic-golden-age-mission-7",
+          "title": "Potters and Glassmakers",
+          "subtitle": "Workshops for a palace",
+          "briefing": "A palace needs tiles, glass and carved plaster by the shipload. Fill the workshops, and house the people who run them.",
+          "completionText": "The kilns glow all night. By day the walls shine like water.",
+          "factIds": [
+            "islamic-golden-age-fact-7"
+          ],
+          "prerequisiteMissionIds": [
+            "islamic-golden-age-mission-6"
+          ],
+          "scenarioId": "islamic-golden-age-scenario-2",
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m7-o1",
+              "description": "Have 4 plots of industrial land (workshop plots)",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 4
+            },
+            {
+              "id": "islamic-golden-age-m7-o2",
+              "description": "Have 5 plots of residential land (homes)",
               "kind": "zone_count",
               "zone": "residential",
               "count": 5
             }
           ],
           "reward": {
-            "money": 24000,
-            "badge": "Abbasid Cities Steward"
+            "money": 9000000,
+            "badge": "Master of the Kilns"
+          }
+        },
+        {
+          "id": "islamic-golden-age-mission-8",
+          "title": "The Machine Makers’ Garden",
+          "subtitle": "Fountains and books",
+          "briefing": "Three brothers promise the caliph a fountain that changes its shape by itself. Give them gardens to play in and a library to argue in.",
+          "completionText": "The water rises like a spear, then opens like a lily. The caliph laughs like a child.",
+          "factIds": [
+            "islamic-golden-age-fact-8",
+            "islamic-golden-age-fact-4"
+          ],
+          "prerequisiteMissionIds": [
+            "islamic-golden-age-mission-7"
+          ],
+          "scenarioId": "islamic-golden-age-scenario-2",
+          "objectives": [
+            {
+              "id": "islamic-golden-age-m8-o1",
+              "description": "Plant 4 groves or gardens (Park)",
+              "kind": "build",
+              "buildingType": "park",
+              "count": 4
+            },
+            {
+              "id": "islamic-golden-age-m8-o2",
+              "description": "Build the House of Books",
+              "kind": "build",
+              "buildingType": "edu_library",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Friend of the Banu Musa"
           }
         }
       ],
       "storyEvents": [
         {
           "id": "islamic-golden-age-opening",
-          "title": "City of Books",
-          "narrative": "Connect markets, workshops, care and scholarship in an Abbasid-inspired river city.",
+          "title": "A Question from the Caliph",
+          "narrative": "A message from the palace, still wet with ink: “How large is the Earth? What did the Greeks know about fever? Why does the moon change? Find people who can answer. The faith they follow does not matter. The price does not matter either.” The treasurer has underlined the last sentence twice.",
+          "factIds": [
+            "islamic-golden-age-fact-1"
+          ],
           "trigger": {
             "kind": "on_start"
           },
-          "factIds": [
-            "islamic-golden-age-fact-1"
-          ]
+          "cue": {
+            "animationCue": "construction_boom"
+          }
         },
         {
           "id": "islamic-golden-age-event-1",
-          "title": "A Caravan of Books",
-          "narrative": "Merchants arrive carrying paper, texts and craft techniques. Scholars and makers ask for space and support.",
+          "title": "The Book Buyer",
+          "narrative": "A trader has just come from Byzantium with a chest of Greek manuscripts: medicine, stars, geometry. A silk merchant would like to rent the same warehouse.",
           "trigger": {
             "kind": "game_year",
             "gameYear": 2
           },
           "choices": [
             {
-              "id": "fund-services",
-              "label": "Fund the Library",
-              "outcomeText": "Invest in books and teaching.",
-              "moneyDelta": -3500
+              "id": "books",
+              "label": "Buy Every Book",
+              "description": "Pay for the chest, and for the people who can read it.",
+              "outcomeText": "Hunayn opens the first volume, forgets to say goodbye and does not look up until evening.",
+              "moneyDelta": -6000000
             },
             {
-              "id": "local-priority",
-              "label": "Expand the Market",
-              "outcomeText": "Invest in commercial exchange.",
-              "moneyDelta": 0
+              "id": "silk",
+              "label": "Rent to the Silk Merchant",
+              "description": "Books can wait. Rent is due now.",
+              "outcomeText": "The silk is beautiful. The chest of books goes on to another city.",
+              "moneyDelta": 4000000
             }
           ]
         },
         {
-          "id": "islamic-golden-age-finale",
-          "title": "Islamic Golden Age: A City Takes Shape",
-          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "id": "islamic-golden-age-event-1-books",
+          "title": "The Book Pays Its Debt",
+          "narrative": "A translated treatise helps your doctors to stop an outbreak of fever. Grateful merchants give 5 million, and one of them asks shyly whether he may borrow it.",
+          "factIds": [
+            "islamic-golden-age-fact-2"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "islamic-golden-age-event-1",
+            "choiceId": "books",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "islamic-golden-age-event-1-silk",
+          "title": "A Fever in the Harbour",
+          "narrative": "Sickness spreads through the port, and no one here knows the Greek treatments. Bringing doctors from elsewhere costs 3 million. They arrive carrying a very familiar chest.",
+          "factIds": [
+            "islamic-golden-age-fact-3"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "islamic-golden-age-event-1",
+            "choiceId": "silk",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "islamic-golden-age-interlude",
+          "title": "The Shopkeeper’s Problem",
+          "narrative": "“A man dies and leaves four sons, a debt and one third of his money to a stranger. Who gets what?” The clerk sighs. Then he remembers the new book by al-Khwarizmi, takes a sheet of cheap paper and solves it before the tea gets cold.",
+          "factIds": [
+            "islamic-golden-age-fact-4"
+          ],
           "trigger": {
             "kind": "mission_completed",
             "missionId": "islamic-golden-age-mission-3"
-          },
+          }
+        },
+        {
+          "id": "islamic-golden-age-finale",
+          "title": "Ink Travels Further Than Armies",
+          "narrative": "Dynasties will fall, and the round walls will turn back to mud. But a book copied here will be read in Cairo, then in Córdoba, and centuries later in Paris. Somewhere, a student who has never heard of your city will curse her algebra homework. You did that.",
           "factIds": [
-            "islamic-golden-age-fact-3"
-          ]
+            "islamic-golden-age-fact-5"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "islamic-golden-age-mission-5"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "islamic-golden-age-opening-2",
+          "title": "The Court Moves at Dawn",
+          "narrative": "Nobody asked the bakers of Baghdad for their opinion. The caliph has gone up the river with his army, his architects and a small zoo. In Samarra there are miles of string stretched across the dust. Each string will be a wall by winter.",
+          "scenarioId": "islamic-golden-age-scenario-2",
+          "trigger": {
+            "kind": "on_start"
+          }
+        },
+        {
+          "id": "islamic-golden-age-finale-2",
+          "title": "Ink Travels Further Than Armies",
+          "narrative": "Dynasties will fall, and the round walls will turn back to mud. But a book copied here will be read in Cairo, then in Córdoba, and centuries later in Paris. Somewhere, a student who has never heard of your city will curse her algebra homework. You did that.",
+          "factIds": [
+            "islamic-golden-age-fact-5"
+          ],
+          "scenarioId": "islamic-golden-age-scenario-2",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "islamic-golden-age-mission-8"
+          }
         }
       ],
       "scenarios": [
@@ -629,49 +960,62 @@
           "yearLabel": "830",
           "startYear": 830,
           "cityName": "Baghdad",
-          "description": "Grow a river city around trade, scholarship and care.",
-          "historicalContext": "The Abbasid court and urban economy supported building, scholarship, crafts and far-reaching exchange.",
+          "description": "Grow a river city of markets, paper, books and care.",
+          "historicalContext": "Around 830, under Caliph al-Ma’mun, Baghdad was one of the largest cities in the world. Scholars of several faiths translated and argued there, and wrote new works of their own.",
           "difficulty": "story",
-          "startingMoney": 95000,
+          "startingMoney": 75000000,
           "missionIds": [
             "islamic-golden-age-mission-1",
             "islamic-golden-age-mission-2",
-            "islamic-golden-age-mission-3"
+            "islamic-golden-age-mission-3",
+            "islamic-golden-age-mission-4",
+            "islamic-golden-age-mission-5"
           ],
           "eventIds": [
             "islamic-golden-age-opening",
             "islamic-golden-age-event-1",
+            "islamic-golden-age-event-1-books",
+            "islamic-golden-age-event-1-silk",
+            "islamic-golden-age-interlude",
             "islamic-golden-age-finale"
           ],
           "factIds": [
             "islamic-golden-age-fact-1",
+            "islamic-golden-age-fact-8",
+            "islamic-golden-age-fact-7",
+            "islamic-golden-age-fact-5",
+            "islamic-golden-age-fact-4",
             "islamic-golden-age-fact-2",
             "islamic-golden-age-fact-3"
           ]
         },
         {
           "id": "islamic-golden-age-scenario-2",
-          "title": "Merchants of the River",
+          "title": "The Spiral Tower",
           "yearLabel": "860",
           "startYear": 860,
           "cityName": "Samarra",
-          "description": "Use a smaller treasury to connect workshops to markets.",
-          "historicalContext": "The Abbasid court and urban economy supported building, scholarship, crafts and far-reaching exchange.",
+          "description": "Build a dazzling new capital with a smaller treasury and an impatient court.",
+          "historicalContext": "Samarra was the Abbasid capital from 836 to 892. It grew along the Tigris at great speed, with vast mosques and palaces, and emptied when the court went back to Baghdad.",
           "difficulty": "challenge",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "missionIds": [
-            "islamic-golden-age-mission-1",
-            "islamic-golden-age-mission-2",
-            "islamic-golden-age-mission-3"
+            "islamic-golden-age-mission-6",
+            "islamic-golden-age-mission-7",
+            "islamic-golden-age-mission-8"
           ],
           "eventIds": [
+            "islamic-golden-age-opening-2",
             "islamic-golden-age-event-1",
-            "islamic-golden-age-finale"
+            "islamic-golden-age-event-1-books",
+            "islamic-golden-age-event-1-silk",
+            "islamic-golden-age-finale-2"
           ],
           "factIds": [
-            "islamic-golden-age-fact-1",
-            "islamic-golden-age-fact-2",
-            "islamic-golden-age-fact-3"
+            "islamic-golden-age-fact-6",
+            "islamic-golden-age-fact-7",
+            "islamic-golden-age-fact-8",
+            "islamic-golden-age-fact-4"
           ]
         }
       ]

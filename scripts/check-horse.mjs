@@ -1,8 +1,9 @@
-// The player gets on a pasture horse, rides it at every gait, jumps the fence and gets down, in the real game.
-// With Vite running: node scripts/check-horse.mjs
+// The player gets on a pasture horse (or a camel of the Age of Pyramids), rides it at every gait, jumps the fence and gets down, in the real game.
+// With Vite running: node scripts/check-horse.mjs [camel]
 // Env: QA_URL (default http://127.0.0.1:5173), CHROME_PATH, QA_OUTPUT (a folder for screenshots).
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+const KIND = process.argv[2] === 'camel' ? 'camel' : 'horse', TROT = KIND === 'camel' ? 'pace' : 'trot';
 const { chromium } = await import('playwright-core');
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const browser = await chromium.launch({
@@ -23,6 +24,10 @@ try {
         seed: async () => {
           const { CityRoom, createEmptyGrid } = await import('/@fs${root}/shared/src/index.ts');
           const city = new CityRoom('horse-qa', 'Horse QA', playerId, 'QA').state;
+          if ('${KIND}' === 'camel') {
+            await cartsReady;
+            city.cultureId = 'age-of-pyramids';
+          }
           city.grid = createEmptyGrid(); city.buildings = []; city.clock.speed = 1;
           const put = (type, x, z, extra) => {
             const b = { id: type + x + '-' + z, type, position: { x, z }, placedBy: playerId, placedAt: 0, ...extra };
@@ -34,18 +39,20 @@ try {
           put('zone_agriculture', 20, 26, { developmentLevel: 1, farm: { use: 'horse', w: 6, d: 6 } });
           gameClient.callbacks.onCityState(city, []);
         },
-        herd: () => !!exploreMode.world.horses.pastures.nearestHorse(23, 29, 9),
+        herd: () => exploreMode.world.horses.pastures.nearestHorse(23, 29, 9)?.kind !== undefined
+          && [...exploreMode.world.horses.pastures.horses()].some(({ animal }) => animal.model === '${KIND}'),
         start: () => exploreMode.start('walk', cityState, { x: 25.5, z: 25.2 }, { yaw: 0 }),
         startMounted: () => exploreMode.start('horse', cityState, { x: 30.5, z: 25.5 }),
         dressed: () => !!exploreMode.traveller?.avatar?.figure,
         /** Stands the player at a horse's side; in the middle of the pasture, so there is a run at the fence. */
         walkUp: () => {
-          const t = exploreMode.traveller, h = exploreMode.world.horses.nearest(t.x, t.z, 9) ;
-          const p = exploreMode.world.horses.pastures, near = p.nearestHorse(23, 29.2, 9);
-          const beast = [...p.animalGroups.values()].flatMap(g => g.animals).find(a => a.x === near.x && a.z === near.z);
+          const t = exploreMode.traveller;
+          const p = exploreMode.world.horses.pastures, herd = [...p.horses()];
+          const { animal: beast, id } = herd.find(({ animal }) => animal.model === '${KIND}');
+          for (const { animal } of herd) if (animal !== beast) Object.assign(animal, { x: 25.5, z: 31.4, wait: 99 });
           beast.x = 23; beast.z = 29.4; beast.heading = Math.PI / 2; beast.wait = 99;
           t.x = 23 - 0.15; t.z = 29.4; t.yaw = t.heading = 0;
-          return near.id;
+          return id;
         },
         press: name => { exploreMode[name] = true; },
         hold: keys => { Object.assign(exploreMode.keys, { forward: false, back: false, left: false, right: false, shift: false, action: false }, keys); },
@@ -61,7 +68,7 @@ try {
   });
   const q = (name, ...args) => page.evaluate(([n, a]) => window.__horseQA[n](...a), [name, args]);
   const until = (test, arg) => page.waitForFunction(test, arg);
-  const shot = name => process.env.QA_OUTPUT ? page.screenshot({ path: `${process.env.QA_OUTPUT}/horse-${name}.png` }) : null;
+  const shot = name => process.env.QA_OUTPUT ? page.screenshot({ path: `${process.env.QA_OUTPUT}/${KIND}-${name}.png` }) : null;
   await page.goto(`${process.env.QA_URL || 'http://127.0.0.1:5173'}?world=horse-qa`);
   await until(() => window.__horseQA?.ready());
   await q('seed');
@@ -71,7 +78,8 @@ try {
 
   // Up to a horse in the pasture, and on.
   await q('walkUp');
-  await until(() => window.__horseQA.state().prompt === 'E: ride this horse');
+  await until(() => window.__horseQA.state().prompt?.startsWith('E: ride this'));
+  assert.equal((await q('state')).prompt, `E: ride this ${KIND}`);
   await shot('beside');
   await q('press', 'usePending');
   await until(() => window.__horseQA.state().kind === 'horse');
@@ -99,7 +107,7 @@ try {
 
   // Along the street at every gait.
   await q('place', 12, 25.5, 0);
-  await until(() => window.__horseQA.state().gauge.endsWith('trot'));
+  await until(trot => window.__horseQA.state().gauge.endsWith(trot), TROT);
   await page.waitForTimeout(700);
   await shot('trot');
   await q('fresh');
@@ -107,7 +115,7 @@ try {
   await until(() => window.__horseQA.state().gauge.endsWith('canter'));
   await page.waitForTimeout(300);
   await shot('canter');
-  await until(() => window.__horseQA.state().gauge.endsWith('gallop') && window.__horseQA.state().v > 1.15);
+  await until(top => window.__horseQA.state().gauge.endsWith('gallop') && window.__horseQA.state().v > top, KIND === 'camel' ? 1.05 : 1.15);
   await shot('gallop');
   await q('look', 0, 0, 1);
   await page.waitForTimeout(700);
@@ -123,7 +131,7 @@ try {
   assert.ok(down.loose, 'the horse stands where it was left');
   await page.waitForTimeout(600);
   await shot('left');
-  await until(() => window.__horseQA.state().prompt === 'E: ride this horse');
+  await until(() => window.__horseQA.state().prompt?.startsWith('E: ride this'));
   await q('press', 'usePending');
   await until(() => window.__horseQA.state().kind === 'horse' && !window.__horseQA.state().busy);
   assert.equal((await q('state')).loose, false);

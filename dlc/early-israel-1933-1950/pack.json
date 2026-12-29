@@ -531,11 +531,12 @@
       "facts": [
         {
           "id": "early-israel-1933-1950-fact-1",
-          "title": "Mandatory Palestine",
-          "summary": "The years before 1948 were under the British Mandate.",
-          "body": "The 1933 starting point predates the State of Israel. Jewish and Palestinian Arab communities lived in the territory under British administration.",
-          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/postwar-refugee-crisis-and-the-establishment-of-the-state-of-israel",
-          "category": "culture",
+          "title": "One Land, Several Peoples",
+          "yearLabel": "1931 census",
+          "summary": "In 1931, British officials counted just over one million people in Palestine.",
+          "body": "About 73 percent were Muslim, 17 percent Jewish and 9 percent Christian. By 1946 the United Nations put the total at about 1.85 million, and the Jewish share had grown to around a third.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/1931_census_of_Palestine",
+          "category": "society",
           "relatedBuildings": [
             "gov_city_hall"
           ],
@@ -543,10 +544,11 @@
         },
         {
           "id": "early-israel-1933-1950-fact-2",
-          "title": "Refuge and immigration",
-          "summary": "Many Jews sought refuge during and after the Holocaust.",
-          "body": "Routes to safety were severely constrained; postwar survivors faced urgent needs for housing, care and a place to rebuild their lives.",
-          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/postwar-refugee-crisis-and-the-establishment-of-the-state-of-israel",
+          "title": "Escape Through a Narrow Door",
+          "yearLabel": "1933–1939",
+          "summary": "More than 60,000 German Jews reached Palestine in the 1930s.",
+          "body": "Many came under the Haavara agreement, which let them save part of their property. Most countries kept their doors almost closed. Many people who applied for visas elsewhere never got one.",
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/refugees",
           "category": "society",
           "relatedBuildings": [
             "health_clinic"
@@ -555,13 +557,105 @@
         },
         {
           "id": "early-israel-1933-1950-fact-3",
-          "title": "1948 and displacement",
-          "summary": "The 1948 war brought statehood for Israel and the Nakba for Palestinians.",
-          "body": "The war and its aftermath caused widespread Palestinian displacement and lasting loss of homes and communities. The scenario keeps these outcomes visible rather than turning displacement into a reward.",
+          "title": "1948: Independence and Nakba",
+          "yearLabel": "1947–1949",
+          "summary": "The war of 1948 brought independence for Israel, and the Nakba, or catastrophe, for Palestinians.",
+          "body": "More than half of the Palestinian Arab population was displaced, and most were never able to return. Israelis remember a war for survival that began the day after the UN vote. Both memories shape the present.",
           "sourceUrl": "https://www.un.org/unispal/en/about-the-nakba",
-          "category": "culture",
+          "category": "politics",
           "relatedBuildings": [
             "tour_museum"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-4",
+          "title": "The Port That Closed",
+          "yearLabel": "1936",
+          "summary": "In April 1936 an Arab general strike shut the port of Jaffa for months.",
+          "body": "The strike opposed British rule and Jewish immigration, and it grew into a revolt that lasted until 1939. Tel Aviv opened a rival port that same year. The two neighbouring cities were pulling apart.",
+          "sourceUrl": "https://api.parliament.uk/historic-hansard/commons/1938/may/18/palestine-tel-aviv-and-jaffa",
+          "category": "economy",
+          "relatedBuildings": [
+            "zone_commercial"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-5",
+          "title": "A White City on the Sand",
+          "yearLabel": "1930s–1940s",
+          "summary": "Tel Aviv has one of the world’s largest groups of early modern buildings.",
+          "body": "Architects trained in Europe adapted the new style to the heat, with shaded balconies, small windows and roofs for cool evenings. The street plan was the work of Patrick Geddes, a Scot. UNESCO listed the area in 2003.",
+          "sourceUrl": "https://whc.unesco.org/en/list/1096",
+          "category": "engineering",
+          "relatedBuildings": [
+            "zone_residential"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-6",
+          "title": "An Orchestra of Refugees",
+          "yearLabel": "26 December 1936",
+          "summary": "Musicians who had been thrown out of Europe’s orchestras formed a new one in Tel Aviv.",
+          "body": "The violinist Bronisław Huberman brought them together. Arturo Toscanini, who refused to perform in Nazi Germany, conducted the first concert before about 3,000 people.",
+          "sourceUrl": "https://www.pbs.org/wnet/orchestra-of-exiles/the-first-concert-of-the-palestine-symphony-orchestra",
+          "category": "culture",
+          "relatedBuildings": [
+            "edu_elementary"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-7",
+          "title": "The White Paper",
+          "yearLabel": "May 1939",
+          "summary": "Months before the Second World War, Britain limited Jewish immigration to 75,000 people over five years.",
+          "body": "It also promised an independent Palestine within ten years. Jewish leaders saw a door closing at the worst possible moment. Many Arab leaders said that the paper did not go far enough.",
+          "sourceUrl": "https://avalon.law.yale.edu/20th_century/brwh1939.asp",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-8",
+          "title": "Jaffa’s Famous Orange",
+          "yearLabel": "19th century–1948",
+          "summary": "The Jaffa orange was developed by Arab farmers in the 19th century.",
+          "body": "Its thick skin survived long sea journeys, and by 1870 some 38 million oranges a year were exported. Later, Arab and Jewish growers both shipped them. The fruit made the city’s name known around the world.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Jaffa_orange",
+          "category": "economy",
+          "relatedBuildings": [
+            "zone_agriculture"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-9",
+          "title": "Life in the Transit Camps",
+          "yearLabel": "from 1950",
+          "summary": "By the end of 1951, more than 200,000 new immigrants in Israel were living in tents, tin huts and barracks.",
+          "body": "These camps were called ma’abarot. Many families came from Arab countries, and others had survived the Holocaust. Life was hard, and those who arrived from the Middle East and North Africa often stayed there longest.",
+          "sourceUrl": "https://www.nli.org.il/en/discover/israel/zionism/zionism-history/maabarot",
+          "category": "daily-life",
+          "relatedBuildings": [
+            "health_clinic"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-10",
+          "title": "Eggs by Coupon",
+          "yearLabel": "1949–1959",
+          "summary": "For its first ten years, Israel rationed food and other basic goods.",
+          "body": "The population was growing very quickly, and foreign money was scarce. Families had points and coupons, and many turned to the black market. The policy was called tzena, or austerity.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Austerity_in_Israel",
+          "category": "daily-life",
+          "relatedBuildings": [
+            "zone_commercial"
           ],
           "unlockOnStart": false
         }
@@ -569,49 +663,44 @@
       "missions": [
         {
           "id": "early-israel-1933-1950-mission-1",
-          "title": "A Growing Town",
-          "subtitle": "Mandate to Statehood",
-          "briefing": "Provide homes, a clinic and a school.",
-          "completionText": "A Growing Town is complete. Your city has gained a stronger foundation.",
+          "title": "Sand Between the Houses",
+          "subtitle": "Tel Aviv, 1933",
+          "briefing": "Ships arrive every week, and there are more people than rooms. Mark out new streets, and start with homes and a well.",
+          "completionText": "White walls rise from the sand. Laundry in five languages hangs from the balconies.",
           "factIds": [
-            "early-israel-1933-1950-fact-1"
+            "early-israel-1933-1950-fact-1",
+            "early-israel-1933-1950-fact-5"
           ],
           "objectives": [
             {
               "id": "early-israel-1933-1950-m1-o1",
-              "description": "Zone 5 residential areas",
+              "description": "Have 5 plots of residential land (homes)",
               "kind": "zone_count",
               "zone": "residential",
               "count": 5
             },
             {
               "id": "early-israel-1933-1950-m1-o2",
-              "description": "Build 1 Community Clinic",
+              "description": "Build the Water Pump Station",
               "kind": "build",
-              "buildingType": "health_clinic",
-              "count": 1
-            },
-            {
-              "id": "early-israel-1933-1950-m1-o3",
-              "description": "Build 1 Neighborhood School",
-              "kind": "build",
-              "buildingType": "edu_elementary",
+              "buildingType": "water_pump_station",
               "count": 1
             }
           ],
           "reward": {
-            "money": 12000,
-            "badge": "A Growing Town"
+            "money": 5000000,
+            "badge": "Street Planner"
           }
         },
         {
           "id": "early-israel-1933-1950-mission-2",
-          "title": "Civic Capacity",
-          "subtitle": "Mandate to Statehood",
-          "briefing": "Build a municipal office and improve water coverage.",
-          "completionText": "Civic Capacity is complete. Your city has gained a stronger foundation.",
+          "title": "Orange Season",
+          "subtitle": "Work for everyone",
+          "briefing": "The groves around Jaffa feed half the coast. Plant fields and open shops, so that the new arrivals and the old families can earn a living.",
+          "completionText": "Crates of oranges are stacked to the ceiling. Arab and Jewish growers curse the same weather and the same shipping rates.",
           "factIds": [
-            "early-israel-1933-1950-fact-2"
+            "early-israel-1933-1950-fact-8",
+            "early-israel-1933-1950-fact-4"
           ],
           "prerequisiteMissionIds": [
             "early-israel-1933-1950-mission-1"
@@ -619,32 +708,33 @@
           "objectives": [
             {
               "id": "early-israel-1933-1950-m2-o1",
-              "description": "Build 1 Municipal Office",
-              "kind": "build",
-              "buildingType": "gov_city_hall",
-              "count": 1
+              "description": "Have 4 plots of agriculture land (fields)",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 4
             },
             {
               "id": "early-israel-1933-1950-m2-o2",
-              "description": "Reach 60% water coverage",
-              "kind": "utility_coverage",
-              "utility": "water",
-              "targetPct": 60
+              "description": "Have 3 plots of commercial land (market plots)",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 3
             }
           ],
           "reward": {
-            "money": 18000,
-            "badge": "Civic Capacity"
+            "money": 33000000,
+            "badge": "Friend of the Growers"
           }
         },
         {
           "id": "early-israel-1933-1950-mission-3",
-          "title": "Keep the Record",
-          "subtitle": "Mandate to Statehood",
-          "briefing": "Preserve community records and continue public services.",
-          "completionText": "Keep the Record is complete. Your city has gained a stronger foundation.",
+          "title": "A Doctor and a Teacher",
+          "subtitle": "Care in hard times",
+          "briefing": "A dentist from Berlin is selling sausages, and children share one bench between three. Put people’s skills to use: open a clinic and a school.",
+          "completionText": "The dentist has a chair again. In the schoolyard, someone is practising the violin badly and with great courage.",
           "factIds": [
-            "early-israel-1933-1950-fact-3"
+            "early-israel-1933-1950-fact-2",
+            "early-israel-1933-1950-fact-6"
           ],
           "prerequisiteMissionIds": [
             "early-israel-1933-1950-mission-2"
@@ -652,98 +742,334 @@
           "objectives": [
             {
               "id": "early-israel-1933-1950-m3-o1",
-              "description": "Build 1 Community Archive",
+              "description": "Build the Community Clinic",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            },
+            {
+              "id": "early-israel-1933-1950-m3-o2",
+              "description": "Build the Neighborhood School",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Neighbourhood Organiser"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-mission-4",
+          "title": "The Town Runs Itself",
+          "subtitle": "A municipal office",
+          "briefing": "London writes rules, but somebody has to fix the drains. Set up a municipal office and lay proper sewers.",
+          "completionText": "The queue at the new counter is long and loud, and it moves. That is local government.",
+          "factIds": [
+            "early-israel-1933-1950-fact-7"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-mission-3"
+          ],
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m4-o1",
+              "description": "Build the Municipal Office",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "early-israel-1933-1950-m4-o2",
+              "description": "Lay 6 sewer pipes",
+              "kind": "build",
+              "buildingType": "utility_sewage_pipe",
+              "count": 6
+            }
+          ],
+          "reward": {
+            "money": 44000000,
+            "badge": "Town Clerk"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-mission-5",
+          "title": "Keep Every Name",
+          "subtitle": "A community archive",
+          "briefing": "People have lost homes, families and whole towns. Collect their papers and photographs, whoever they are, and care for the living.",
+          "completionText": "A house key, a school report from Vienna, a photograph of a family in an orange grove. Each has a label and a name.",
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-mission-4"
+          ],
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m5-o1",
+              "description": "Build the Community Archive",
               "kind": "build",
               "buildingType": "tour_museum",
               "count": 1
             },
             {
-              "id": "early-israel-1933-1950-m3-o2",
-              "description": "Build 1 Community Clinic",
+              "id": "early-israel-1933-1950-m5-o2",
+              "description": "Reach 60% happiness",
+              "kind": "happiness",
+              "target": 60
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Keeper of the Record"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-mission-6",
+          "title": "Water for the Camp",
+          "subtitle": "Haifa, 1949",
+          "briefing": "Tents cover the hillside above the bay. Before anything else, people need clean water and working drains.",
+          "completionText": "Children splash under the new tap until someone’s mother stops them. The hillside smells better already.",
+          "factIds": [
+            "early-israel-1933-1950-fact-9"
+          ],
+          "scenarioId": "early-israel-1933-1950-scenario-2",
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m6-o1",
+              "description": "Build the Water Pump Station",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "early-israel-1933-1950-m6-o2",
+              "description": "Lay 6 water pipes",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 6
+            },
+            {
+              "id": "early-israel-1933-1950-m6-o3",
+              "description": "Lay 6 sewer pipes",
+              "kind": "build",
+              "buildingType": "utility_sewage_pipe",
+              "count": 6
+            }
+          ],
+          "reward": {
+            "money": 9000000,
+            "badge": "Camp Engineer"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-mission-7",
+          "title": "Walls Instead of Canvas",
+          "subtitle": "From tents to houses",
+          "briefing": "The winter storm took forty tents. Build homes, and a clinic for the coughs that came with the rain.",
+          "completionText": "A grandmother from Baghdad knocks on her new wall twice, to be sure it is real.",
+          "factIds": [
+            "early-israel-1933-1950-fact-9",
+            "early-israel-1933-1950-fact-10"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-mission-6"
+          ],
+          "scenarioId": "early-israel-1933-1950-scenario-2",
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m7-o1",
+              "description": "Have 8 plots of residential land (homes)",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 8
+            },
+            {
+              "id": "early-israel-1933-1950-m7-o2",
+              "description": "Build the Community Clinic",
               "kind": "build",
               "buildingType": "health_clinic",
               "count": 1
             }
           ],
           "reward": {
-            "money": 24000,
-            "badge": "Mandate to Statehood Steward"
+            "money": 68000000,
+            "badge": "Builder of Homes"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-mission-8",
+          "title": "One Classroom, Twelve Languages",
+          "subtitle": "School and memory",
+          "briefing": "The children speak Arabic, Yiddish, Ladino, Romanian and more. Open a school. Then open an archive, for the newcomers and for the families who are gone from the empty houses.",
+          "completionText": "The teacher asks where everyone comes from. It takes the whole lesson, and it is the best one of the year.",
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-mission-7"
+          ],
+          "scenarioId": "early-israel-1933-1950-scenario-2",
+          "objectives": [
+            {
+              "id": "early-israel-1933-1950-m8-o1",
+              "description": "Build the Neighborhood School",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            },
+            {
+              "id": "early-israel-1933-1950-m8-o2",
+              "description": "Build the Community Archive",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Teacher of Haifa"
           }
         }
       ],
       "storyEvents": [
         {
           "id": "early-israel-1933-1950-opening",
-          "title": "Mandate Years",
-          "narrative": "Plan housing, water, schools and medical care from Mandatory Palestine through the first years of Israel, including the human consequences of war and displacement.",
+          "title": "The Ship at Anchor",
+          "narrative": "The passengers have dressed in their best clothes for the landing: wool coats, in this heat. A piano is lowered into a rowing boat while its owner covers her eyes. On the shore, porters from Jaffa shout instructions in Arabic, Hebrew and a kind of German. Your town begins on this beach.",
+          "factIds": [
+            "early-israel-1933-1950-fact-1"
+          ],
           "trigger": {
             "kind": "on_start"
           },
-          "factIds": [
-            "early-israel-1933-1950-fact-1"
-          ]
+          "cue": {
+            "animationCue": "construction_boom"
+          }
         },
         {
           "id": "early-israel-1933-1950-event-1",
-          "title": "New Families Arrive",
-          "narrative": "Families arrive needing homes, care and schooling. Existing neighborhoods also need reliable services and space to continue daily life.",
+          "title": "Forty Families by Friday",
+          "narrative": "A ship brings forty families who had only days to pack. The new building is ready for tenants who can pay, and the treasury could use the rent.",
           "trigger": {
             "kind": "game_year",
             "gameYear": 2
           },
           "choices": [
             {
-              "id": "fund-services",
-              "label": "Expand Housing Services",
-              "outcomeText": "Fund housing and neighborhood services.",
-              "moneyDelta": -3500
+              "id": "house",
+              "label": "House the Families",
+              "description": "Give them the flats, and wait for the rent.",
+              "outcomeText": "They carry in suitcases, feather beds and one very heavy box of books.",
+              "moneyDelta": -6000000
             },
             {
-              "id": "local-priority",
-              "label": "Expand Medical Care",
-              "outcomeText": "Fund community clinics.",
-              "moneyDelta": 0
+              "id": "rent",
+              "label": "Rent to Paying Tenants",
+              "description": "The families can sleep in tents for now.",
+              "outcomeText": "The rent comes in on time. At night you can see lamps on the beach.",
+              "moneyDelta": 4000000
             }
           ]
         },
         {
-          "id": "early-israel-1933-1950-finale",
-          "title": "Early Israel: 1933–1950: A City Takes Shape",
-          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "id": "early-israel-1933-1950-event-1-house",
+          "title": "The Engineer on the Third Floor",
+          "narrative": "One of the tenants turns out to be a pump engineer from Hamburg. She redesigns the waterworks at her kitchen table and saves the town 5 million.",
+          "factIds": [
+            "early-israel-1933-1950-fact-2"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "early-israel-1933-1950-event-1",
+            "choiceId": "house",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-event-1-rent",
+          "title": "Rain on the Tents",
+          "narrative": "The first winter storm floods the beach camp. Emergency huts and medicine cost 3 million. A child asks why the building on the corner has a heated lobby.",
+          "factIds": [
+            "early-israel-1933-1950-fact-9"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "early-israel-1933-1950-event-1",
+            "choiceId": "rent",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-interlude",
+          "title": "A Concert in the Exhibition Hall",
+          "narrative": "Three thousand people squeeze in, and others listen from the roofs. The musicians were dismissed in Berlin, Warsaw and Budapest. Toscanini raises his hands. For two hours nobody here is a refugee.",
+          "factIds": [
+            "early-israel-1933-1950-fact-6"
+          ],
           "trigger": {
             "kind": "mission_completed",
             "missionId": "early-israel-1933-1950-mission-3"
-          },
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-finale",
+          "title": "Keys",
+          "narrative": "In the archive there are two drawers of keys. One holds keys to flats in Vienna, Warsaw and Baghdad. The other holds keys to houses in Jaffa, Haifa and villages that are no longer on the map. The doors are far away, or gone. A town that keeps both drawers has started to tell the truth about itself.",
           "factIds": [
             "early-israel-1933-1950-fact-3"
-          ]
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "early-israel-1933-1950-mission-5"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-finale-2",
+          "title": "Keys",
+          "narrative": "In the archive there are two drawers of keys. One holds keys to flats in Vienna, Warsaw and Baghdad. The other holds keys to houses in Jaffa, Haifa and villages that are no longer on the map. The doors are far away, or gone. A town that keeps both drawers has started to tell the truth about itself.",
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ],
+          "scenarioId": "early-israel-1933-1950-scenario-2",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "early-israel-1933-1950-mission-8"
+          }
         },
         {
           "id": "early-israel-1933-1950-1948",
-          "title": "War and Displacement",
+          "title": "1948",
           "yearLabel": "1948",
-          "narrative": "War accompanies the end of the British Mandate and the founding of Israel. Many Palestinian residents are displaced from their homes. Keep the losses visible in the city record while providing care and services to people now in need.",
+          "narrative": "The British flag comes down. In Tel Aviv, crowds dance after the declaration of the State of Israel. The next day, the armies of neighbouring Arab states join a war that has already begun. Across the country, Palestinian families are displaced by fear and by force. In Jaffa, whole streets of houses stand open and silent. In your town, some people are celebrating, some are grieving, and some are doing both.",
+          "factIds": [
+            "early-israel-1933-1950-fact-3"
+          ],
           "scenarioId": "early-israel-1933-1950-scenario-1",
           "trigger": {
             "kind": "game_year",
             "gameYear": 16
-          },
-          "factIds": [
-            "early-israel-1933-1950-fact-3"
-          ]
+          }
         },
         {
           "id": "early-israel-1933-1950-1948-opening",
-          "title": "The First Years After 1948",
-          "yearLabel": "1948",
-          "narrative": "The new state faces urgent needs for housing, schools and medical care. Palestinian displacement remains a lasting human and civic consequence of the war.",
+          "title": "The Hillside Above the Bay",
+          "yearLabel": "1949",
+          "narrative": "The harbour has never been so busy. Families come down the gangway from Romania, Morocco and Iraq, and somebody hands each of them a blanket. Downtown, whole streets of Arab homes are empty or already have new names on the door. You are responsible for all of it: the arriving, the missing and the drains.",
+          "factIds": [
+            "early-israel-1933-1950-fact-9"
+          ],
           "scenarioId": "early-israel-1933-1950-scenario-2",
           "trigger": {
             "kind": "on_start"
-          },
-          "factIds": [
-            "early-israel-1933-1950-fact-3"
-          ]
+          }
         }
       ],
       "scenarios": [
@@ -753,50 +1079,62 @@
           "yearLabel": "1933",
           "startYear": 1933,
           "cityName": "Tel Aviv",
-          "description": "Build civic capacity before statehood, then face the upheaval of 1948.",
-          "historicalContext": "The 1933 starting point predates the State of Israel. Jewish and Palestinian Arab communities lived in the territory under British administration.",
+          "description": "Build a town for refugees and old residents under British rule, and face the upheaval of 1948.",
+          "historicalContext": "In 1933 the State of Israel did not exist. Arab and Jewish communities lived under British administration. Hitler had just taken power in Germany, and immigration was about to grow quickly.",
           "difficulty": "story",
-          "startingMoney": 95000,
+          "startingMoney": 75000000,
           "missionIds": [
             "early-israel-1933-1950-mission-1",
             "early-israel-1933-1950-mission-2",
-            "early-israel-1933-1950-mission-3"
+            "early-israel-1933-1950-mission-3",
+            "early-israel-1933-1950-mission-4",
+            "early-israel-1933-1950-mission-5"
           ],
           "eventIds": [
             "early-israel-1933-1950-opening",
             "early-israel-1933-1950-event-1",
+            "early-israel-1933-1950-event-1-house",
+            "early-israel-1933-1950-event-1-rent",
+            "early-israel-1933-1950-interlude",
             "early-israel-1933-1950-finale",
             "early-israel-1933-1950-1948"
           ],
           "factIds": [
             "early-israel-1933-1950-fact-1",
+            "early-israel-1933-1950-fact-5",
+            "early-israel-1933-1950-fact-8",
+            "early-israel-1933-1950-fact-4",
             "early-israel-1933-1950-fact-2",
+            "early-israel-1933-1950-fact-6",
+            "early-israel-1933-1950-fact-7",
             "early-israel-1933-1950-fact-3"
           ]
         },
         {
           "id": "early-israel-1933-1950-scenario-2",
           "title": "After 1948",
-          "yearLabel": "1948",
-          "startYear": 1948,
+          "yearLabel": "1949",
+          "startYear": 1949,
           "cityName": "Haifa",
-          "description": "Provide services and preserve community records in the first years after the war.",
-          "historicalContext": "The 1933 starting point predates the State of Israel. Jewish and Palestinian Arab communities lived in the territory under British administration.",
+          "description": "House a flood of new arrivals in a city that has just lost most of its Arab residents.",
+          "historicalContext": "After the war of 1948, most of Haifa’s Arab residents were gone, and few were able to return. In the same years, hundreds of thousands of Jewish refugees and immigrants came to Israel, many of them with nothing.",
           "difficulty": "challenge",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "missionIds": [
-            "early-israel-1933-1950-mission-1",
-            "early-israel-1933-1950-mission-2",
-            "early-israel-1933-1950-mission-3"
+            "early-israel-1933-1950-mission-6",
+            "early-israel-1933-1950-mission-7",
+            "early-israel-1933-1950-mission-8"
           ],
           "eventIds": [
             "early-israel-1933-1950-event-1",
-            "early-israel-1933-1950-finale",
+            "early-israel-1933-1950-event-1-house",
+            "early-israel-1933-1950-event-1-rent",
+            "early-israel-1933-1950-finale-2",
             "early-israel-1933-1950-1948-opening"
           ],
           "factIds": [
-            "early-israel-1933-1950-fact-1",
-            "early-israel-1933-1950-fact-2",
+            "early-israel-1933-1950-fact-9",
+            "early-israel-1933-1950-fact-10",
             "early-israel-1933-1950-fact-3"
           ]
         }

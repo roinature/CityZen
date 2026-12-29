@@ -279,10 +279,14 @@
           "icon": "icons/aqueduct.webp"
         },
         "water_tower": {
-          "icon": "icons/aqueduct.webp"
+          "icon": "icons/aqueduct.webp",
+          "label": "Rock-cut Cistern",
+          "description": "Stores winter rain for the dry months."
         },
         "police_station": {
-          "icon": "icons/colonnade.webp"
+          "icon": "icons/colonnade.webp",
+          "label": "Gate Watch",
+          "description": "Guards who keep the gate and the streets safe."
         },
         "police_hq": {
           "icon": "icons/colonnade.webp"
@@ -421,10 +425,11 @@
       "facts": [
         {
           "id": "second-temple-days-fact-1",
-          "title": "The Second Temple",
-          "summary": "The Temple was a focal point for Jerusalem in this era.",
-          "body": "Its precinct shaped the city’s sacred geography and the routes that visitors took through it.",
-          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "title": "A Smaller, Stubborn Temple",
+          "yearLabel": "completed c. 515 BCE",
+          "summary": "The Second Temple was finished around 515 BCE, about seventy years after Babylon destroyed the first.",
+          "body": "Work had stalled for years. The prophets Haggai and Zechariah pushed the people to continue, and King Darius of Persia allowed it. The Bible says that old people who remembered the first Temple wept.",
+          "sourceUrl": "https://www.myjewishlearning.com/article/palestine-under-persian-rule-ii/",
           "category": "culture",
           "relatedBuildings": [
             "tour_landmark"
@@ -433,25 +438,92 @@
         },
         {
           "id": "second-temple-days-fact-2",
-          "title": "Pilgrimage seasons",
-          "summary": "Festivals brought visitors into Jerusalem.",
-          "body": "Pilgrims enlarged the city’s temporary population and supported markets while increasing demand for food, water and lodging.",
-          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "title": "A Letter from the Nile",
+          "yearLabel": "407 BCE",
+          "summary": "Jews on an island in Egypt had their own temple, and wrote to Judah’s governor for help when it was destroyed.",
+          "body": "The community lived at Elephantine, where many served as soldiers for Persia. Their letter says that priests of the god Khnum had the temple torn down, and that earlier letters to Jerusalem went unanswered.",
+          "sourceUrl": "https://library.biblicalarchaeology.org/sidebar/dear-jerusalem-priests-petition-to-rebuild-their-temple/",
           "category": "society",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "second-temple-days-fact-3",
+          "title": "Cyrus and the Clay Cylinder",
+          "yearLabel": "539 BCE",
+          "summary": "After taking Babylon, Cyrus of Persia presented himself as a king who restored temples and sent people home.",
+          "body": "His famous clay cylinder speaks about Mesopotamia and never mentions Jews or Jerusalem. The Bible tells of a similar order for the Judeans. Many families chose to stay in Babylon, where they had built new lives.",
+          "sourceUrl": "https://www.metmuseum.org/perspectives/cyrus-the-great",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "second-temple-days-fact-4",
+          "title": "Fifty-Two Days",
+          "yearLabel": "c. 445 BCE",
+          "summary": "According to the Book of Nehemiah, Jerusalem’s broken wall was repaired in only 52 days.",
+          "body": "Nehemiah served wine to the Persian king before he became governor. In his story each family repairs the stretch near its own home, some with a weapon close at hand. The number comes only from the Bible.",
+          "sourceUrl": "https://www.biblicalarchaeology.org/daily/people-cultures-in-the-bible/people-in-the-bible/nehemiah-the-man-behind-the-wall/",
+          "category": "engineering",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "second-temple-days-fact-5",
+          "title": "A Very Small Jerusalem",
+          "yearLabel": "5th century BCE",
+          "summary": "In Persian times, all of Jerusalem may have held only 1,000 to 1,500 people.",
+          "body": "Archaeologists find little from this period, and mostly on one narrow hill. Some think the town was even smaller. Its importance was far larger than its size.",
+          "sourceUrl": "https://jhsonline.org/index.php/jhs/article/view/7232",
+          "category": "daily-life",
+          "relatedBuildings": [
+            "zone_residential"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "second-temple-days-fact-6",
+          "title": "Coins Smaller Than a Fingernail",
+          "yearLabel": "4th century BCE",
+          "summary": "Judah made silver coins so small that most weigh less than half a gram.",
+          "body": "They carry the name of the Persian province, Yehud. Some copy the owl of Athens, and others show a lily. They are among the first coins ever made in Judah.",
+          "sourceUrl": "https://www.timesofisrael.com/extremely-rare-4th-century-bce-jewish-minted-coins-unearthed-in-jerusalem/",
+          "category": "economy",
+          "relatedBuildings": [
+            "zone_commercial"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "second-temple-days-fact-7",
+          "title": "Zenon’s Shopping List",
+          "yearLabel": "259 BCE",
+          "summary": "An Egyptian official’s agent toured the country in 259 BCE, and his flour receipts survived.",
+          "body": "Zenon worked for the finance minister of King Ptolemy II. His papers record flour picked up on the coast, in Jerusalem and in Jericho. They were found in Egypt, more than two thousand years later.",
+          "sourceUrl": "https://library.biblicalarchaeology.org/article/zenons-flour-grains-of-truth-from-tel-kedesh",
+          "category": "economy",
           "relatedBuildings": [
             "tour_museum"
           ],
           "unlockOnStart": false
         },
         {
-          "id": "second-temple-days-fact-3",
-          "title": "Changing rulers",
-          "summary": "Judaea passed through successive imperial systems.",
-          "body": "Persian and later Hellenistic rule influenced civic institutions and regional trade in different ways.",
-          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "id": "second-temple-days-fact-8",
+          "title": "The Torah Learns Greek",
+          "yearLabel": "3rd century BCE",
+          "summary": "Jews in Alexandria began to read the Torah in Greek, the everyday language of their city.",
+          "body": "A famous legend says that 72 scholars from Jerusalem translated it for the king’s library. The story was written later and is not reliable history. The translation, called the Septuagint, is real.",
+          "sourceUrl": "https://guides.library.yale.edu/hellenisticjudaism/aristeas",
           "category": "culture",
           "relatedBuildings": [
-            "gov_city_hall"
+            "tour_museum"
           ],
           "unlockOnStart": false
         }
@@ -459,42 +531,42 @@
       "missions": [
         {
           "id": "second-temple-days-mission-1",
-          "title": "A City Rebuilt",
-          "subtitle": "Return and Rebuild",
-          "briefing": "Provide water and new housing.",
-          "completionText": "A City Rebuilt is complete. Your city has gained a stronger foundation.",
+          "title": "Among the Ruins",
+          "subtitle": "The first winter",
+          "briefing": "You have come home to a place most of you have never seen. Clear a cistern and rebuild the first houses before the cold.",
+          "completionText": "Lamps shine in the windows again. An old woman touches a doorpost and says that it was her grandfather’s.",
           "factIds": [
-            "second-temple-days-fact-1"
+            "second-temple-days-fact-3"
           ],
           "objectives": [
             {
               "id": "second-temple-days-m1-o1",
-              "description": "Build 1 Stone Cistern",
+              "description": "Build the Stone Cistern",
               "kind": "build",
               "buildingType": "water_pump_station",
               "count": 1
             },
             {
               "id": "second-temple-days-m1-o2",
-              "description": "Zone 4 residential areas",
+              "description": "Have 4 plots of residential land (homes)",
               "kind": "zone_count",
               "zone": "residential",
               "count": 4
             }
           ],
           "reward": {
-            "money": 12000,
-            "badge": "A City Rebuilt"
+            "money": 14000000,
+            "badge": "First to Return"
           }
         },
         {
           "id": "second-temple-days-mission-2",
-          "title": "The Festival Route",
-          "subtitle": "Return and Rebuild",
-          "briefing": "Build the precinct and space for visitors.",
-          "completionText": "The Festival Route is complete. Your city has gained a stronger foundation.",
+          "title": "The Foundations",
+          "subtitle": "Begin the Temple",
+          "briefing": "Stones lie ready, but the work stopped years ago. Raise the Temple precinct, and plant fields to feed the builders.",
+          "completionText": "Trumpets sound over the hill. Some cheer and some weep, and from far away nobody can tell which is which.",
           "factIds": [
-            "second-temple-days-fact-2"
+            "second-temple-days-fact-1"
           ],
           "prerequisiteMissionIds": [
             "second-temple-days-mission-1"
@@ -502,32 +574,33 @@
           "objectives": [
             {
               "id": "second-temple-days-m2-o1",
-              "description": "Build 1 Second Temple Precinct",
+              "description": "Build the Second Temple Precinct",
               "kind": "build",
               "buildingType": "tour_landmark",
               "count": 1
             },
             {
               "id": "second-temple-days-m2-o2",
-              "description": "Build 1 Pilgrim Guesthouse",
-              "kind": "build",
-              "buildingType": "tour_museum",
-              "count": 1
+              "description": "Have 3 plots of agriculture land (fields)",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 3
             }
           ],
           "reward": {
-            "money": 18000,
-            "badge": "The Festival Route"
+            "money": 5000000,
+            "badge": "Builder of the House"
           }
         },
         {
           "id": "second-temple-days-mission-3",
-          "title": "A Living City",
-          "subtitle": "Return and Rebuild",
-          "briefing": "Balance civic needs and market activity.",
-          "completionText": "A Living City is complete. Your city has gained a stronger foundation.",
+          "title": "Each Before His Own House",
+          "subtitle": "Mend the city",
+          "briefing": "The gates are burned, and there are too few people for one great work crew. Give every family a stretch to repair, water to drink and a watch to guard them.",
+          "completionText": "The last gate is hung. People walk the whole wall together, singing, and it does not take very long. The city is still small.",
           "factIds": [
-            "second-temple-days-fact-3"
+            "second-temple-days-fact-4",
+            "second-temple-days-fact-5"
           ],
           "prerequisiteMissionIds": [
             "second-temple-days-mission-2"
@@ -535,71 +608,382 @@
           "objectives": [
             {
               "id": "second-temple-days-m3-o1",
-              "description": "Build 1 Civic Assembly",
+              "description": "Build the Gate Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m3-o2",
+              "description": "Lay 4 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "second-temple-days-m3-o3",
+              "description": "Have 7 plots of residential land (homes)",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 7
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Mender of the Wall"
+          }
+        },
+        {
+          "id": "second-temple-days-mission-4",
+          "title": "The Governor’s Seal",
+          "subtitle": "Run a Persian province",
+          "briefing": "Yehud is a small province in a huge empire. Build a civic assembly and a market, so that taxes, letters and silver can flow.",
+          "completionText": "Your first letter with the seal of Yehud leaves for the Persian court. It is written in Aramaic, and it is very polite.",
+          "factIds": [
+            "second-temple-days-fact-2",
+            "second-temple-days-fact-6"
+          ],
+          "prerequisiteMissionIds": [
+            "second-temple-days-mission-3"
+          ],
+          "objectives": [
+            {
+              "id": "second-temple-days-m4-o1",
+              "description": "Build the Civic Assembly",
               "kind": "build",
               "buildingType": "gov_city_hall",
               "count": 1
             },
             {
-              "id": "second-temple-days-m3-o2",
-              "description": "Zone 3 commercial areas",
+              "id": "second-temple-days-m4-o2",
+              "description": "Have 3 plots of commercial land (market plots)",
               "kind": "zone_count",
               "zone": "commercial",
               "count": 3
             }
           ],
           "reward": {
-            "money": 24000,
-            "badge": "Return and Rebuild Steward"
+            "money": 44000000,
+            "badge": "Governor of Yehud"
+          }
+        },
+        {
+          "id": "second-temple-days-mission-5",
+          "title": "Open the Doors",
+          "subtitle": "Pilgrims on the road",
+          "briefing": "At festival time the roads fill with visitors. Build a guesthouse and keep the city happy when it is crowded.",
+          "completionText": "There are mats on every roof and bread in every oven. For a week the small city feels like the centre of the world.",
+          "factIds": [
+            "second-temple-days-fact-7",
+            "second-temple-days-fact-8"
+          ],
+          "prerequisiteMissionIds": [
+            "second-temple-days-mission-4"
+          ],
+          "objectives": [
+            {
+              "id": "second-temple-days-m5-o1",
+              "description": "Build the Pilgrim Guesthouse",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m5-o2",
+              "description": "Reach 65% happiness",
+              "kind": "happiness",
+              "target": 65
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Host of the Pilgrims"
+          }
+        },
+        {
+          "id": "second-temple-days-mission-6",
+          "title": "Rain for the Roofs",
+          "subtitle": "Jerusalem, 300 BCE",
+          "briefing": "New rulers from Egypt have come, but the hills are as dry as ever. Store water for the pilgrims before the festival.",
+          "completionText": "The cisterns are full to the brim. Let them come.",
+          "factIds": [
+            "second-temple-days-fact-5"
+          ],
+          "scenarioId": "second-temple-days-scenario-2",
+          "objectives": [
+            {
+              "id": "second-temple-days-m6-o1",
+              "description": "Build the Rock-cut Cistern",
+              "kind": "build",
+              "buildingType": "water_tower",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m6-o2",
+              "description": "Lay 4 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 44000000,
+            "badge": "Keeper of the Cisterns"
+          }
+        },
+        {
+          "id": "second-temple-days-mission-7",
+          "title": "A Bed and a Stall",
+          "subtitle": "Guests and markets",
+          "briefing": "Visitors need a place to sleep and something to buy. Open a guesthouse and a market street.",
+          "completionText": "You can hear Aramaic, Greek and Hebrew in the same queue for bread.",
+          "factIds": [
+            "second-temple-days-fact-7"
+          ],
+          "prerequisiteMissionIds": [
+            "second-temple-days-mission-6"
+          ],
+          "scenarioId": "second-temple-days-scenario-2",
+          "objectives": [
+            {
+              "id": "second-temple-days-m7-o1",
+              "description": "Build the Pilgrim Guesthouse",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m7-o2",
+              "description": "Have 4 plots of commercial land (market plots)",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Innkeeper of Jerusalem"
+          }
+        },
+        {
+          "id": "second-temple-days-mission-8",
+          "title": "The Tax Collector Is Coming",
+          "subtitle": "Keep your own laws",
+          "briefing": "An agent of the king is on the road, counting everything. Form an assembly that can speak for the city, and grow enough food to pay him.",
+          "completionText": "He leaves with his flour, his receipts and a good opinion of the city. Your laws stay your own.",
+          "factIds": [
+            "second-temple-days-fact-6"
+          ],
+          "prerequisiteMissionIds": [
+            "second-temple-days-mission-7"
+          ],
+          "scenarioId": "second-temple-days-scenario-2",
+          "objectives": [
+            {
+              "id": "second-temple-days-m8-o1",
+              "description": "Build the Civic Assembly",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "second-temple-days-m8-o2",
+              "description": "Have 4 plots of agriculture land (fields)",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Voice of the City"
           }
         }
       ],
       "storyEvents": [
         {
           "id": "second-temple-days-opening",
-          "title": "Return and Rebuild",
-          "narrative": "Rebuild Jerusalem and support residents, craftspeople, merchants and pilgrims in the early Second Temple era.",
+          "title": "The Road from Babylon",
+          "narrative": "Four months on the road. The children know Jerusalem only from songs. Now they stand on the last hill and look at broken walls, thorn bushes and a few thin columns of smoke. “Is that it?” asks the youngest. “Not yet,” you say.",
+          "factIds": [
+            "second-temple-days-fact-1"
+          ],
           "trigger": {
             "kind": "on_start"
           },
-          "factIds": [
-            "second-temple-days-fact-1"
-          ]
+          "cue": {
+            "animationCue": "construction_boom"
+          }
         },
         {
           "id": "second-temple-days-event-1",
-          "title": "Visitors at the Gates",
-          "narrative": "A festival draws more people to Jerusalem. Residents and guests need food, water and room to move through the city.",
+          "title": "Offer from the Neighbours",
+          "narrative": "People from the north ask to help build the Temple. “We worship your God too,” they say. Some elders welcome the extra hands. Others fear losing control of the work.",
           "trigger": {
             "kind": "game_year",
             "gameYear": 2
           },
           "choices": [
             {
-              "id": "fund-services",
-              "label": "Expand Guest Lodging",
-              "outcomeText": "Invest in visitor services.",
-              "moneyDelta": -3500
+              "id": "alone",
+              "label": "Build Alone",
+              "description": "Refuse politely, and pay for all the work yourselves.",
+              "outcomeText": "The visitors leave with stony faces. Tonight the elders are proud, and poorer.",
+              "moneyDelta": -6000000
             },
             {
-              "id": "local-priority",
-              "label": "Strengthen Water Stores",
-              "outcomeText": "Prioritize water resilience.",
-              "moneyDelta": 0
+              "id": "together",
+              "label": "Accept Their Help",
+              "description": "Their gold and workers speed things up.",
+              "outcomeText": "Many hands lift the first stones. In the back row, an old priest does not sing.",
+              "moneyDelta": 4000000
             }
           ]
         },
         {
-          "id": "second-temple-days-finale",
-          "title": "Second Temple Days: A City Takes Shape",
-          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "id": "second-temple-days-event-1-alone",
+          "title": "A Letter in the Archive",
+          "narrative": "The neighbours complained to Persia, so the king’s clerks searched the archives and found the old permit from Cyrus. The work may go on, and the empire pays 5 million towards it.",
+          "factIds": [
+            "second-temple-days-fact-3"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "second-temple-days-event-1",
+            "choiceId": "alone",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "second-temple-days-event-1-together",
+          "title": "Whose Temple Is It?",
+          "narrative": "The partners want their own priests at the altar. After a bitter winter of arguments you buy back their share for 3 million. The question of who belongs will not go away.",
+          "factIds": [
+            "second-temple-days-fact-2"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "second-temple-days-event-1",
+            "choiceId": "together",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "second-temple-days-interlude",
+          "title": "Weapons and Trowels",
+          "narrative": "Rumours say that raiders will come at night. Half the people build while the other half stand guard. Nobody takes off their clothes to sleep. By morning the wall is one stone higher.",
+          "factIds": [
+            "second-temple-days-fact-4"
+          ],
           "trigger": {
             "kind": "mission_completed",
             "missionId": "second-temple-days-mission-3"
-          },
+          }
+        },
+        {
+          "id": "second-temple-days-finale",
+          "title": "The Reader at the Water Gate",
+          "narrative": "At sunrise the whole city gathers in the square. A scribe opens a scroll and reads until noon, while others explain the words to those who no longer understand Hebrew. People cry, and then they are told to go home, eat well and send food to anyone who has none. The walls are stone. This is what will last.",
           "factIds": [
-            "second-temple-days-fact-3"
+            "second-temple-days-fact-8"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "second-temple-days-mission-5"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "second-temple-days-opening-2",
+          "title": "A New King’s Face on the Coins",
+          "narrative": "Alexander is dead, and his generals have cut the world into pieces. Your piece now belongs to Ptolemy, in Egypt. The new coins have a face on them. In Jerusalem people shrug, bake bread and get ready for the festival.",
+          "scenarioId": "second-temple-days-scenario-2",
+          "trigger": {
+            "kind": "on_start"
+          }
+        },
+        {
+          "id": "second-temple-days-event-2",
+          "title": "Too Many Pilgrims",
+          "narrative": "The festival is a week away, and twice as many visitors as usual are on the road. The innkeepers would love to raise their prices.",
+          "scenarioId": "second-temple-days-scenario-2",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "welcome",
+              "label": "Open Every Courtyard",
+              "description": "Pay for food and mats, so that nobody sleeps outside the wall.",
+              "outcomeText": "Strangers share roofs, bread and bad jokes.",
+              "moneyDelta": -6000000
+            },
+            {
+              "id": "charge",
+              "label": "Let the Prices Rise",
+              "description": "It is a busy week, and business is business.",
+              "outcomeText": "The purses of the innkeepers grow heavy. The poorest pilgrims sleep in the fields.",
+              "moneyDelta": 4000000
+            }
           ]
+        },
+        {
+          "id": "second-temple-days-event-2-welcome",
+          "title": "Word Reaches Alexandria",
+          "narrative": "The pilgrims went home and told everyone about their welcome. This year, visitors from as far as Egypt bring gifts worth 5 million.",
+          "factIds": [
+            "second-temple-days-fact-8"
+          ],
+          "scenarioId": "second-temple-days-scenario-2",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "second-temple-days-event-2",
+            "choiceId": "welcome",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "second-temple-days-event-2-charge",
+          "title": "Empty Mats",
+          "narrative": "Fewer visitors come this year, and a fight over prices ends with a burned market stall. It costs the city 3 million.",
+          "factIds": [
+            "second-temple-days-fact-7"
+          ],
+          "scenarioId": "second-temple-days-scenario-2",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "second-temple-days-event-2",
+            "choiceId": "charge",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "second-temple-days-finale-2",
+          "title": "Two Languages at One Table",
+          "narrative": "A boy from Alexandria reads the Torah aloud in Greek. His cousin from Jerusalem follows in Hebrew, one finger on the line. They stop, argue about one word, laugh and go on. Empires will keep changing. The argument about that word is still going.",
+          "factIds": [
+            "second-temple-days-fact-8"
+          ],
+          "scenarioId": "second-temple-days-scenario-2",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "second-temple-days-mission-8"
+          }
         }
       ],
       "scenarios": [
@@ -609,24 +993,34 @@
           "yearLabel": "520 BCE",
           "startYear": -520,
           "cityName": "Jerusalem",
-          "description": "Restore a working city around the Temple precinct.",
-          "historicalContext": "Its precinct shaped the city’s sacred geography and the routes that visitors took through it.",
+          "description": "Bring a ruined hill town back to life, and finish the Temple.",
+          "historicalContext": "In 520 BCE Jerusalem was a small town in the Persian province of Yehud. Families had returned from Babylon, but the Temple was still unfinished and the walls were broken.",
           "difficulty": "story",
-          "startingMoney": 95000,
+          "startingMoney": 75000000,
           "missionIds": [
             "second-temple-days-mission-1",
             "second-temple-days-mission-2",
-            "second-temple-days-mission-3"
+            "second-temple-days-mission-3",
+            "second-temple-days-mission-4",
+            "second-temple-days-mission-5"
           ],
           "eventIds": [
             "second-temple-days-opening",
             "second-temple-days-event-1",
+            "second-temple-days-event-1-alone",
+            "second-temple-days-event-1-together",
+            "second-temple-days-interlude",
             "second-temple-days-finale"
           ],
           "factIds": [
+            "second-temple-days-fact-3",
             "second-temple-days-fact-1",
+            "second-temple-days-fact-4",
+            "second-temple-days-fact-5",
             "second-temple-days-fact-2",
-            "second-temple-days-fact-3"
+            "second-temple-days-fact-6",
+            "second-temple-days-fact-7",
+            "second-temple-days-fact-8"
           ]
         },
         {
@@ -634,24 +1028,27 @@
           "title": "Festival City",
           "yearLabel": "300 BCE",
           "startYear": -300,
-          "cityName": "Jericho",
-          "description": "Plan for a large temporary population during pilgrimage seasons.",
-          "historicalContext": "Its precinct shaped the city’s sacred geography and the routes that visitors took through it.",
+          "cityName": "Jerusalem",
+          "description": "Prepare the city for crowds of pilgrims and for a new empire’s tax men.",
+          "historicalContext": "After Alexander the Great, the Ptolemies of Egypt ruled the land for about a century. Jerusalem kept its Temple and its laws, while Greek language and trade spread around it.",
           "difficulty": "challenge",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "missionIds": [
-            "second-temple-days-mission-1",
-            "second-temple-days-mission-2",
-            "second-temple-days-mission-3"
+            "second-temple-days-mission-6",
+            "second-temple-days-mission-7",
+            "second-temple-days-mission-8"
           ],
           "eventIds": [
-            "second-temple-days-event-1",
-            "second-temple-days-finale"
+            "second-temple-days-opening-2",
+            "second-temple-days-event-2",
+            "second-temple-days-event-2-welcome",
+            "second-temple-days-event-2-charge",
+            "second-temple-days-finale-2"
           ],
           "factIds": [
-            "second-temple-days-fact-1",
-            "second-temple-days-fact-2",
-            "second-temple-days-fact-3"
+            "second-temple-days-fact-5",
+            "second-temple-days-fact-7",
+            "second-temple-days-fact-6"
           ]
         }
       ]

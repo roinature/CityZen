@@ -1317,6 +1317,15 @@
             "mark": "🛞"
           },
           {
+            "id": "veh-camel-wagon",
+            "name": "Desert Caravan Wagon",
+            "price": 2200,
+            "note": "Camel-drawn trade wagon, slow but steady over sand",
+            "vehicleId": "camel-wagon",
+            "paint": "#a8402c",
+            "mark": "🐪"
+          },
+          {
             "id": "veh-solar-chariot",
             "name": "Pharaoh's Solar Chariot",
             "price": 4500,

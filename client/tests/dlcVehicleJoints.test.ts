@@ -10,6 +10,9 @@ const { assembleVehicle, MAX_HITCH_ANGLE, prepareVehicleJoints, vehicleJointOf, 
 const { advanceVehicleWheels } = await import('../src/world/VehicleWheels.ts');
 type Part = import('../src/world/DLCVehicleJoints.ts').VehiclePart;
 
+// The camel has a colour map. Node cannot decode it, and the loader goes on without.
+(globalThis as { self?: unknown }).self ??= globalThis;
+
 const SCALE = 0.0877;
 
 async function build(file: string) {

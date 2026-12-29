@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 
-export interface CarLegPose { yaw: number; legs: number; side: number }
+export interface CarLegPose { yaw: number; legs: number; side: number; step?: CarStep }
+
+/**
+ * Stepping into a car one foot at a time, in the car's frame: where the body is, the seat it is going to,
+ * and where it stood beside the car. `lead` (the leg nearest the car) and `trail` go from 0, planted on
+ * the ground, to 1, in the footwell.
+ */
+export interface CarStep {
+  position: THREE.Vector3; seat: THREE.Vector3; stand: THREE.Vector3; standYaw: number; lead: number; trail: number;
+}
+
+/** Seated: thighs a little up, shins angled down to the pedals. */
+const SEATED_THIGH_RISE = .28, SEATED_SHIN_DROP = -.6;
 
 /**
  * A bicycle's controls in the rider's own frame (+X the way they face, Y up, +Z their right): the
@@ -57,6 +69,8 @@ export class CharacterCarPose {
   readonly hipHeight: number;
   /** Where each ankle is as the figure stands, in the root's frame. */
   private ankles = new Map<string, THREE.Vector3>();
+  /** Which way each foot points as the figure stands, in the root's frame. */
+  private toes = new Map<string, THREE.Vector3>();
 
   constructor(private root: THREE.Object3D) {
     root.traverse(node => {
@@ -67,7 +81,11 @@ export class CharacterCarPose {
     this.hipHeight = pelvis ? root.worldToLocal(pelvis.getWorldPosition(new THREE.Vector3())).y : .077;
     for (const name of ['Bip01LFoot', 'Bip01RFoot']) {
       const foot = this.bones.get(name);
-      if (foot) this.ankles.set(name, root.worldToLocal(foot.getWorldPosition(new THREE.Vector3())));
+      if (!foot) continue;
+      const ankle = root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));
+      this.ankles.set(name, ankle);
+      const toe = this.bones.get(name.replace('Foot', 'Toe0'));
+      if (toe) this.toes.set(name, root.worldToLocal(toe.getWorldPosition(new THREE.Vector3())).sub(ankle).normalize());
     }
     this.standing = [...this.bones.values()].map(bone => ({ bone, rotation: bone.quaternion.clone(), position: bone.position.clone(), scale: bone.scale.clone() }));
   }
@@ -119,6 +137,11 @@ export class CharacterCarPose {
       // Keep both feet outside while the hips settle. The inside leg comes in
       // first; the trailing leg follows after the body is supported by the seat.
       const first = entry && spread === -entry.side;
+      if (entry?.step) {
+        this.stepLeg(prefix, spread, entry.yaw, entry.step, first ? entry.step.lead : entry.step.trail);
+        this.wheelArm(prefix, spread, steer, wheelBlend);
+        continue;
+      }
       const legTurn = entry ? THREE.MathUtils.smoothstep(entry.legs, first ? 0 : .28, first ? .72 : 1) : 1;
       const yaw = entry ? -entry.side * Math.PI / 2 * (1 - legTurn) - entry.yaw : 0;
       const legAim = (name: string, child: string, x: number, y: number, z: number) => {
@@ -127,14 +150,47 @@ export class CharacterCarPose {
       };
       // Natural seated thigh angle; shins hang toward the pavement while outside,
       // then angle smoothly toward the pedals as each leg enters the footwell.
-      const calfY = THREE.MathUtils.lerp(-1.1, -.6, legTurn);
-      legAim('Thigh', 'Calf', 1, .28, spread * .05);
+      const calfY = THREE.MathUtils.lerp(-1.1, SEATED_SHIN_DROP, legTurn);
+      legAim('Thigh', 'Calf', 1, SEATED_THIGH_RISE, spread * .05);
       legAim('Calf', 'Foot', 1, calfY, 0);
       legAim('Foot', 'Toe0', 1, -.08, 0);
-      // Both hands move from the sides to the steering wheel once facing forward.
-      this.aim(prefix + 'UpperArm', prefix + 'Forearm', .48, -.85, spread * .08, wheelBlend);
-      this.aim(prefix + 'Forearm', prefix + 'Hand', 1, .35 + spread * steer * .25, -spread * .18, wheelBlend);
+      this.wheelArm(prefix, spread, steer, wheelBlend);
     }
+  }
+
+  /** A hand moves from the side to the steering wheel once facing forward. */
+  private wheelArm(prefix: string, spread: number, steer: number, weight: number): void {
+    this.aim(prefix + 'UpperArm', prefix + 'Forearm', .48, -.85, spread * .08, weight);
+    this.aim(prefix + 'Forearm', prefix + 'Hand', 1, .35 + spread * steer * .25, -spread * .18, weight);
+  }
+
+  /**
+   * One leg of getting into a car. `k` 0 holds the foot where it stood on the ground however the hips
+   * move; to 1 it lifts over the sill and in, ending exactly where the seated pose has it.
+   */
+  private stepLeg(prefix: string, spread: number, yaw: number, step: CarStep, k: number): void {
+    const ankle = this.ankles.get(prefix + 'Foot');
+    const hip = this.bones.get(prefix + 'Thigh'), knee = this.bones.get(prefix + 'Calf'), foot = this.bones.get(prefix + 'Foot');
+    if (!ankle || !hip || !knee || !foot) return;
+    const local = (bone: THREE.Bone) => this.root.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
+    const at = local(hip), bend = local(knee), end = local(foot);
+    // The ankle of the seated pose, in the car's frame: the hips sit over the seat, facing ahead.
+    const inside = at.clone()
+      .addScaledVector(new THREE.Vector3(1, SEATED_THIGH_RISE, spread * .05).normalize(), at.distanceTo(bend))
+      .addScaledVector(new THREE.Vector3(1, SEATED_SHIN_DROP, 0).normalize(), bend.distanceTo(end))
+      .add(step.seat);
+    const up = THREE.Object3D.DEFAULT_UP;
+    const goal = ankle.clone().applyAxisAngle(up, step.standYaw).add(step.stand);
+    // Up first, then across, so the shoe clears the sill.
+    const across = THREE.MathUtils.smoothstep(k, .15, 1);
+    goal.x += (inside.x - goal.x) * across;
+    goal.z += (inside.z - goal.z) * across;
+    goal.y += (inside.y - goal.y) * THREE.MathUtils.smoothstep(k, 0, .6) + .012 * Math.sin(Math.PI * k) ** 2;
+    goal.sub(step.position).applyAxisAngle(up, -yaw);
+    this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', goal, 1, 1, 0, 1);
+    const toe = (this.toes.get(prefix + 'Foot') ?? new THREE.Vector3(1, 0, 0)).clone().applyAxisAngle(up, step.standYaw)
+      .lerp(new THREE.Vector3(1, -.08, 0).normalize(), THREE.MathUtils.smoothstep(k, 0, 1)).applyAxisAngle(up, -yaw);
+    this.aim(prefix + 'Foot', prefix + 'Toe0', toe.x, toe.y, toe.z, 1);
   }
 
   /**

@@ -152,7 +152,9 @@ export type StoryEventTrigger =
   | { kind: 'game_year'; gameYear: number }
   | { kind: 'population'; target: number }
   | { kind: 'building_built'; buildingType: BuildingType; count?: number }
-  | { kind: 'mission_completed'; missionId: string };
+  | { kind: 'mission_completed'; missionId: string }
+  /** Follows up on an earlier choice, optionally not before a given game year. */
+  | { kind: 'choice_made'; eventId: string; choiceId: string; gameYear?: number };
 
 /** A narrative beat that fires during play to relive a real historical moment. */
 export interface HistoricalStoryEvent {

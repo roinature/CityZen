@@ -252,7 +252,9 @@
           "icon": "icons/well.webp"
         },
         "water_tower": {
-          "icon": "icons/well.webp"
+          "icon": "icons/well.webp",
+          "label": "Rock-cut Cistern",
+          "description": "Stores winter rain for the dry months."
         },
         "police_hq": {
           "icon": "icons/tower.webp"
@@ -414,37 +416,105 @@
       "facts": [
         {
           "id": "before-the-kings-fact-1",
-          "title": "Hill-country villages",
-          "summary": "The period associated with the Judges included small villages and towns in the central highlands.",
-          "body": "Archaeology shows a varied landscape of highland settlements. The biblical narrative and archaeological chronology do not map onto each other perfectly.",
-          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
-          "category": "culture",
+          "title": "Hundreds of New Villages",
+          "yearLabel": "12th–11th centuries BCE",
+          "summary": "In the 1100s BCE, hundreds of small farming villages appeared in the hills of central Canaan.",
+          "body": "Most were founded on empty ground, not on the ruins of older cities. Archaeologists connect many of them with early Israel, but the biblical stories and the finds do not match in every detail.",
+          "sourceUrl": "https://library.biblicalarchaeology.org/sidebar/the-merneptah-stela-israel-enters-history/",
+          "category": "society",
           "relatedBuildings": [
-            "gov_city_hall"
+            "zone_residential"
           ],
           "unlockOnStart": true
         },
         {
           "id": "before-the-kings-fact-2",
-          "title": "Water and terraces",
-          "summary": "Water access and hillside cultivation shaped where communities could grow.",
-          "body": "A reliable spring and managed fields mattered to settlements whose food supply depended on local rainfall and labor.",
-          "sourceUrl": "https://www.metmuseum.org/toah/ht/04/wae.html",
-          "category": "society",
+          "title": "The Terraces Are Younger Than They Look",
+          "yearLabel": "studied since the 2010s",
+          "summary": "The stone terraces around Jerusalem look ancient, but many were built in the last few centuries.",
+          "body": "Scientists dated the soil behind the walls on Mount Eitan. The standing terraces there were 200 to 500 years old, with some older traces underneath. How much early villagers terraced these hills is still an open question.",
+          "sourceUrl": "https://antiquity.ac.uk/projgall/gadot346",
+          "category": "engineering",
           "relatedBuildings": [
-            "water_pump_station"
+            "zone_agriculture"
           ],
           "unlockOnStart": false
         },
         {
           "id": "before-the-kings-fact-3",
-          "title": "From villages to kings",
-          "summary": "Regional kingdoms emerged from a landscape of smaller communities.",
-          "body": "The shift toward monarchy was gradual and remains an area of historical debate. This scenario treats it as a civic choice rather than a single inevitable moment.",
-          "sourceUrl": "https://www.metmuseum.org/ko/perspectives/cyrus-and-the-judean-diaspora",
-          "category": "culture",
+          "title": "A Stone That Names the House of David",
+          "yearLabel": "9th century BCE",
+          "summary": "A broken stone from Tel Dan carries the words “House of David”, written by an enemy king.",
+          "body": "It was carved in Aramaic more than a century after David is thought to have lived, probably for Hazael of Damascus. Few written records survive from the first kings themselves, so how the villages became kingdoms is still debated.",
+          "sourceUrl": "https://thejewishmuseum.org/exhibitions/tel-dan-stele/",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "before-the-kings-fact-4",
+          "title": "Israel’s First Mention Is a Boast",
+          "yearLabel": "c. 1208 BCE",
+          "summary": "The oldest known mention of Israel comes from an Egyptian king who claimed to have destroyed it.",
+          "body": "Pharaoh Merneptah listed his victories in Canaan on a tall stone. Most scholars read one of the names as “Israel” and place that people in the central hills. The boast was premature.",
+          "sourceUrl": "https://www.biblicalarchaeology.org/daily/ancient-cultures/ancient-israel/does-the-merneptah-stele-contain-the-first-mention-of-israel/",
+          "category": "military",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "before-the-kings-fact-5",
+          "title": "The Four-Room House",
+          "yearLabel": "Iron Age",
+          "summary": "Many hill families lived in houses with the same basic plan: long rooms split by pillars, and one broad room at the back.",
+          "body": "The plan became common in the hills in the 12th and 11th centuries BCE and stayed popular for centuries. The name is misleading, because the number of rooms varied.",
+          "sourceUrl": "https://www.journals.uchicago.edu/doi/10.2307/3210929",
+          "category": "daily-life",
+          "relatedBuildings": [
+            "zone_residential"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "before-the-kings-fact-6",
+          "title": "The Burned Jars of Shiloh",
+          "yearLabel": "mid-11th century BCE",
+          "summary": "At Shiloh, archaeologists found big storage jars still leaning against the wall where a fire had buried them.",
+          "body": "The jars could hold wine, oil or water. The storerooms were burned in the middle of the 11th century BCE, and the excavators linked the fire to the Philistines.",
+          "sourceUrl": "https://library.biblicalarchaeology.org/article/shiloh-yields-some-but-not-all-of-its-secrets/",
+          "category": "economy",
           "relatedBuildings": [
             "tour_museum"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "before-the-kings-fact-7",
+          "title": "Someone Practised the Alphabet Here",
+          "yearLabel": "12th–11th centuries BCE",
+          "summary": "In the small village of Izbet Sartah, a beginner scratched the alphabet onto a piece of broken pottery.",
+          "body": "It was found in a grain silo. One of its five lines runs through the letters in order, and the others look like practice. Even a tiny farming village had someone learning to write.",
+          "sourceUrl": "https://library.biblicalarchaeology.org/sidebar/the-abcs-of-an-abecedary/",
+          "category": "culture",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "before-the-kings-fact-8",
+          "title": "The Neighbours Came by Sea",
+          "yearLabel": "12th century BCE",
+          "summary": "Ancient DNA suggests that some of the first Philistines at Ashkelon had family roots in southern Europe.",
+          "body": "Researchers studied ten people buried at Ashkelon across many centuries. The European share was highest in the early Iron Age and soon faded, as newcomers and locals started families together.",
+          "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6609216",
+          "category": "society",
+          "relatedBuildings": [
+            "police_station"
           ],
           "unlockOnStart": false
         }
@@ -453,41 +523,41 @@
         {
           "id": "before-the-kings-mission-1",
           "title": "The Spring",
-          "subtitle": "Hill Country Communities",
-          "briefing": "Secure water and a first residential quarter.",
-          "completionText": "The Spring is complete. Your city has gained a stronger foundation.",
+          "subtitle": "Water comes first",
+          "briefing": "Your families have camped by a spring in an empty valley. Shelter the water and mark out the first house plots before the rains.",
+          "completionText": "Women fill their jars at the new spring house, and smoke rises from the first roofs. A camp has become a village.",
           "factIds": [
             "before-the-kings-fact-1"
           ],
           "objectives": [
             {
               "id": "before-the-kings-m1-o1",
-              "description": "Build 1 Spring House",
+              "description": "Build the Spring House",
               "kind": "build",
               "buildingType": "water_pump_station",
               "count": 1
             },
             {
               "id": "before-the-kings-m1-o2",
-              "description": "Zone 3 residential areas",
+              "description": "Have 3 plots of residential land (homes)",
               "kind": "zone_count",
               "zone": "residential",
               "count": 3
             }
           ],
           "reward": {
-            "money": 12000,
-            "badge": "The Spring"
+            "money": 5000000,
+            "badge": "Finder of the Spring"
           }
         },
         {
           "id": "before-the-kings-mission-2",
-          "title": "The Lean Year",
-          "subtitle": "Hill Country Communities",
-          "briefing": "Build shared storage and fields for the villages.",
-          "completionText": "The Lean Year is complete. Your city has gained a stronger foundation.",
+          "title": "Rooms for Everyone",
+          "subtitle": "The four-room house",
+          "briefing": "Families, goats and grain all need a roof. Lay water channels to the new plots and leave shared olive ground between the houses.",
+          "completionText": "Pillared houses stand in a ring, with animals below and beds above. The olive trees between them belong to everyone.",
           "factIds": [
-            "before-the-kings-fact-2"
+            "before-the-kings-fact-5"
           ],
           "prerequisiteMissionIds": [
             "before-the-kings-mission-1"
@@ -495,32 +565,40 @@
           "objectives": [
             {
               "id": "before-the-kings-m2-o1",
-              "description": "Build 1 Communal Granary",
+              "description": "Lay 4 water channels",
               "kind": "build",
-              "buildingType": "tour_museum",
-              "count": 1
+              "buildingType": "utility_water_pipe",
+              "count": 4
             },
             {
               "id": "before-the-kings-m2-o2",
-              "description": "Zone 4 agriculture areas",
+              "description": "Plant 2 groves or gardens (Park)",
+              "kind": "build",
+              "buildingType": "park",
+              "count": 2
+            },
+            {
+              "id": "before-the-kings-m2-o3",
+              "description": "Have 6 plots of residential land (homes)",
               "kind": "zone_count",
-              "zone": "agriculture",
-              "count": 4
+              "zone": "residential",
+              "count": 6
             }
           ],
           "reward": {
-            "money": 18000,
-            "badge": "The Lean Year"
+            "money": 44000000,
+            "badge": "Head of the Household"
           }
         },
         {
           "id": "before-the-kings-mission-3",
-          "title": "A Common Council",
-          "subtitle": "Hill Country Communities",
-          "briefing": "Raise an assembly and a village watch.",
-          "completionText": "A Common Council is complete. Your city has gained a stronger foundation.",
+          "title": "Jars for the Lean Year",
+          "subtitle": "Shared storage",
+          "briefing": "One dry winter can empty every house. Plant fields and raise a granary, so that no family faces hunger alone.",
+          "completionText": "Rows of heavy jars line the granary wall. If the rains fail, the village will eat.",
           "factIds": [
-            "before-the-kings-fact-3"
+            "before-the-kings-fact-2",
+            "before-the-kings-fact-6"
           ],
           "prerequisiteMissionIds": [
             "before-the-kings-mission-2"
@@ -528,71 +606,313 @@
           "objectives": [
             {
               "id": "before-the-kings-m3-o1",
-              "description": "Build 1 Village Assembly",
+              "description": "Build the Communal Granary",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "before-the-kings-m3-o2",
+              "description": "Have 4 plots of agriculture land (fields)",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Keeper of the Jars"
+          }
+        },
+        {
+          "id": "before-the-kings-mission-4",
+          "title": "The Elders Sit Down",
+          "subtitle": "A village council",
+          "briefing": "There is no king here. Build a place where elders can settle quarrels, and grow to 60 people, enough for real arguments.",
+          "completionText": "The first case is a stolen goat. The elders talk until evening, and both sides go home satisfied, more or less.",
+          "factIds": [
+            "before-the-kings-fact-7",
+            "before-the-kings-fact-1"
+          ],
+          "prerequisiteMissionIds": [
+            "before-the-kings-mission-3"
+          ],
+          "objectives": [
+            {
+              "id": "before-the-kings-m4-o1",
+              "description": "Build the Village Assembly",
               "kind": "build",
               "buildingType": "gov_city_hall",
               "count": 1
             },
             {
-              "id": "before-the-kings-m3-o2",
-              "description": "Build 1 Village Watch",
+              "id": "before-the-kings-m4-o2",
+              "description": "Reach a population of 60",
+              "kind": "population",
+              "target": 60
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Voice Among the Elders"
+          }
+        },
+        {
+          "id": "before-the-kings-mission-5",
+          "title": "Eyes on the Coast Road",
+          "subtitle": "The first call for a king",
+          "briefing": "Strangers with iron and ships hold the coast. Set a watch over the valley and keep the villages content enough to stand together.",
+          "completionText": "Fires on the hilltops can now warn the whole valley. Someone at the gate says what many are thinking: “Other peoples have a king.”",
+          "factIds": [
+            "before-the-kings-fact-8",
+            "before-the-kings-fact-4"
+          ],
+          "prerequisiteMissionIds": [
+            "before-the-kings-mission-4"
+          ],
+          "objectives": [
+            {
+              "id": "before-the-kings-m5-o1",
+              "description": "Build the Village Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            },
+            {
+              "id": "before-the-kings-m5-o2",
+              "description": "Reach 65% happiness",
+              "kind": "happiness",
+              "target": 65
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Captain of the Watch"
+          }
+        },
+        {
+          "id": "before-the-kings-mission-6",
+          "title": "Water in the Rock",
+          "subtitle": "Mizpah, 1080 BCE",
+          "briefing": "The spring is a long walk away. Cut a cistern to catch the winter rain, and build homes around it.",
+          "completionText": "Rain runs down the channels and into the dark rock. The village can now survive a dry summer.",
+          "factIds": [
+            "before-the-kings-fact-1"
+          ],
+          "scenarioId": "before-the-kings-scenario-2",
+          "objectives": [
+            {
+              "id": "before-the-kings-m6-o1",
+              "description": "Build the Rock-cut Cistern",
+              "kind": "build",
+              "buildingType": "water_tower",
+              "count": 1
+            },
+            {
+              "id": "before-the-kings-m6-o2",
+              "description": "Have 4 plots of residential land (homes)",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Cistern Cutter"
+          }
+        },
+        {
+          "id": "before-the-kings-mission-7",
+          "title": "Bread for the Assembly",
+          "subtitle": "Fields and paths",
+          "briefing": "The villages will only meet where they can be fed. Plant the slopes and send water to them.",
+          "completionText": "Barley covers the hillside. Runners go out with the message: come to Mizpah.",
+          "factIds": [
+            "before-the-kings-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "before-the-kings-mission-6"
+          ],
+          "scenarioId": "before-the-kings-scenario-2",
+          "objectives": [
+            {
+              "id": "before-the-kings-m7-o1",
+              "description": "Have 5 plots of agriculture land (fields)",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 5
+            },
+            {
+              "id": "before-the-kings-m7-o2",
+              "description": "Lay 4 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 14000000,
+            "badge": "Host of the Villages"
+          }
+        },
+        {
+          "id": "before-the-kings-mission-8",
+          "title": "All the Villages Gather",
+          "subtitle": "A council without a crown",
+          "briefing": "Raise a hall and a watch post, so that rival villages can meet without fear.",
+          "completionText": "Old enemies sit on the same bench. Nobody wears a crown, but for the first time they act as one people.",
+          "factIds": [
+            "before-the-kings-fact-3",
+            "before-the-kings-fact-4"
+          ],
+          "prerequisiteMissionIds": [
+            "before-the-kings-mission-7"
+          ],
+          "scenarioId": "before-the-kings-scenario-2",
+          "objectives": [
+            {
+              "id": "before-the-kings-m8-o1",
+              "description": "Build the Village Assembly",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "before-the-kings-m8-o2",
+              "description": "Build the Village Watch",
               "kind": "build",
               "buildingType": "police_station",
               "count": 1
             }
           ],
           "reward": {
-            "money": 24000,
-            "badge": "Hill Country Communities Steward"
+            "money": 15000000,
+            "badge": "Speaker of the Assembly"
           }
         }
       ],
       "storyEvents": [
         {
           "id": "before-the-kings-opening",
-          "title": "The Spring and the Granary",
-          "narrative": "Build a network of hill-country villages through water, farming, communal storage and local councils before the first kings.",
+          "title": "Smoke in the Hills",
+          "narrative": "The great cities on the plain are failing, and the roads are no longer safe. Your families have climbed into the hills with their goats, their seed grain and a few big jars. There is a spring here. It is a start.",
+          "factIds": [
+            "before-the-kings-fact-1"
+          ],
           "trigger": {
             "kind": "on_start"
           },
-          "factIds": [
-            "before-the-kings-fact-1"
-          ]
+          "cue": {
+            "animationCue": "construction_boom"
+          }
         },
         {
           "id": "before-the-kings-event-1",
-          "title": "The Villages Confer",
-          "narrative": "Families from nearby settlements ask to share a spring and granary. Their cooperation strengthens the region, but each village keeps its own needs.",
+          "title": "A Dry Winter",
+          "narrative": "The rains came late, and the next village has eaten its seed grain. Their elder stands at your granary door with empty jars.",
           "trigger": {
             "kind": "game_year",
             "gameYear": 2
           },
           "choices": [
             {
-              "id": "fund-services",
-              "label": "Open the Storehouses",
-              "outcomeText": "Share supplies across the villages.",
-              "moneyDelta": -3500
+              "id": "share",
+              "label": "Fill Their Jars",
+              "description": "You buy extra grain and share it. Your own margin is thin.",
+              "outcomeText": "They carry the jars home in silence. They will remember this.",
+              "moneyDelta": -6000000
             },
             {
-              "id": "local-priority",
-              "label": "Keep Stores Local",
-              "outcomeText": "Preserve reserves for your own settlement.",
-              "moneyDelta": 0
+              "id": "sell",
+              "label": "Sell Them Grain",
+              "description": "They pay with flocks and bronze. The treasury grows.",
+              "outcomeText": "The deal is fair, and it leaves a cold feeling on both sides.",
+              "moneyDelta": 4000000
             }
           ]
         },
         {
-          "id": "before-the-kings-finale",
-          "title": "Before the Kings: A City Takes Shape",
-          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "id": "before-the-kings-event-1-share",
+          "title": "The Neighbours Return",
+          "narrative": "It is harvest time, and the village you fed comes back with full jars and twenty strong workers. Their gift adds 5 million to your treasury. The two villages now share one threshing floor.",
+          "factIds": [
+            "before-the-kings-fact-6"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "before-the-kings-event-1",
+            "choiceId": "share",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "before-the-kings-event-1-sell",
+          "title": "Trouble at the Spring",
+          "narrative": "The village you charged for grain has blocked the upper channel. Repairs and a peace gift cost 3 million. The elders say that grain was the most expensive you ever sold.",
+          "factIds": [
+            "before-the-kings-fact-4"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "before-the-kings-event-1",
+            "choiceId": "sell",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "before-the-kings-interlude",
+          "title": "Letters in the Dust",
+          "narrative": "A child sits by the granary, scratching signs onto a broken pot: an ox head, a house, a hand. A trader taught them. Twenty-two signs, the child says, and you can write down anything.",
+          "factIds": [
+            "before-the-kings-fact-7"
+          ],
           "trigger": {
             "kind": "mission_completed",
             "missionId": "before-the-kings-mission-3"
-          },
+          }
+        },
+        {
+          "id": "before-the-kings-finale",
+          "title": "“Give Us a King”",
+          "narrative": "The council hall is full. The coast is armed, the villages are many, and the old way of talking until everyone agrees feels slow. Some ask for a king. Others warn what a king will take: sons, fields and a tenth of the grain. The age of villages is ending, and yours helped decide what comes next.",
           "factIds": [
             "before-the-kings-fact-3"
-          ]
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "before-the-kings-mission-5"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "before-the-kings-opening-2",
+          "title": "The Long Walk for Water",
+          "narrative": "It takes an hour to reach the spring and longer to come back. The hill of Mizpah has everything else: good views, good stone and quarrelsome neighbours. An old mason taps the rock with his staff and listens. “Here,” he says. “Dig here.”",
+          "scenarioId": "before-the-kings-scenario-2",
+          "trigger": {
+            "kind": "on_start"
+          }
+        },
+        {
+          "id": "before-the-kings-finale-2",
+          "title": "“Give Us a King”",
+          "narrative": "The council hall is full. The coast is armed, the villages are many, and the old way of talking until everyone agrees feels slow. Some ask for a king. Others warn what a king will take: sons, fields and a tenth of the grain. The age of villages is ending, and yours helped decide what comes next.",
+          "factIds": [
+            "before-the-kings-fact-3"
+          ],
+          "scenarioId": "before-the-kings-scenario-2",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "before-the-kings-mission-8"
+          }
         }
       ],
       "scenarios": [
@@ -602,24 +922,33 @@
           "yearLabel": "1120 BCE",
           "startYear": -1120,
           "cityName": "Shiloh",
-          "description": "Build a network of villages around water and food stores.",
-          "historicalContext": "Archaeology shows a varied landscape of highland settlements. The biblical narrative and archaeological chronology do not map onto each other perfectly.",
+          "description": "Turn a camp by a spring into a village that can survive a bad year.",
+          "historicalContext": "Small farming villages were spreading through the central hills. Shiloh became a gathering place with large storerooms, until a fire destroyed them in the 11th century BCE.",
           "difficulty": "story",
-          "startingMoney": 95000,
+          "startingMoney": 75000000,
           "missionIds": [
             "before-the-kings-mission-1",
             "before-the-kings-mission-2",
-            "before-the-kings-mission-3"
+            "before-the-kings-mission-3",
+            "before-the-kings-mission-4",
+            "before-the-kings-mission-5"
           ],
           "eventIds": [
             "before-the-kings-opening",
             "before-the-kings-event-1",
+            "before-the-kings-event-1-share",
+            "before-the-kings-event-1-sell",
+            "before-the-kings-interlude",
             "before-the-kings-finale"
           ],
           "factIds": [
             "before-the-kings-fact-1",
+            "before-the-kings-fact-5",
             "before-the-kings-fact-2",
-            "before-the-kings-fact-3"
+            "before-the-kings-fact-6",
+            "before-the-kings-fact-7",
+            "before-the-kings-fact-8",
+            "before-the-kings-fact-4"
           ]
         },
         {
@@ -628,23 +957,27 @@
           "yearLabel": "1080 BCE",
           "startYear": -1080,
           "cityName": "Mizpah",
-          "description": "Start with a tighter treasury and establish a shared council.",
-          "historicalContext": "Archaeology shows a varied landscape of highland settlements. The biblical narrative and archaeological chronology do not map onto each other perfectly.",
+          "description": "Start with less money and no nearby spring, and bring rival villages to one table.",
+          "historicalContext": "In the biblical story, the tribes gather at Mizpah in times of crisis. Archaeology cannot confirm those meetings, but it does show many small communities living close together without a capital.",
           "difficulty": "challenge",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "missionIds": [
-            "before-the-kings-mission-1",
-            "before-the-kings-mission-2",
-            "before-the-kings-mission-3"
+            "before-the-kings-mission-6",
+            "before-the-kings-mission-7",
+            "before-the-kings-mission-8"
           ],
           "eventIds": [
+            "before-the-kings-opening-2",
             "before-the-kings-event-1",
-            "before-the-kings-finale"
+            "before-the-kings-event-1-share",
+            "before-the-kings-event-1-sell",
+            "before-the-kings-finale-2"
           ],
           "factIds": [
             "before-the-kings-fact-1",
             "before-the-kings-fact-2",
-            "before-the-kings-fact-3"
+            "before-the-kings-fact-3",
+            "before-the-kings-fact-4"
           ]
         }
       ]

@@ -255,10 +255,14 @@
           "icon": "icons/palm-oasis.webp"
         },
         "water_tower": {
-          "icon": "icons/palm-oasis.webp"
+          "icon": "icons/palm-oasis.webp",
+          "label": "Rock-cut Cistern",
+          "description": "Stores winter rain for the dry months."
         },
         "water_pump_station": {
-          "icon": "icons/palm-oasis.webp"
+          "icon": "icons/palm-oasis.webp",
+          "label": "Well House",
+          "description": "A sheltered well inside the city."
         },
         "waterfront_dock": {
           "icon": "icons/harbor.webp"
@@ -421,37 +425,105 @@
       "facts": [
         {
           "id": "hasmonean-crossroads-fact-1",
-          "title": "Hasmonean independence",
-          "summary": "The Hasmonean dynasty governed an independent Judaea.",
-          "body": "Independence followed the Maccabean revolt and developed into a kingdom with its own political tensions.",
-          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
-          "category": "culture",
+          "title": "The Revolt Behind Hanukkah",
+          "yearLabel": "167–160s BCE",
+          "summary": "A family of priests from a small town led a revolt that won back the Temple.",
+          "body": "King Antiochus IV had banned central Jewish practices and changed the Temple’s worship. Judah Maccabee’s fighters took Jerusalem and purified the Temple, usually dated to 164 BCE. Hanukkah remembers that day.",
+          "sourceUrl": "https://jewishvirtuallibrary.org/history-and-overview-of-the-maccabees",
+          "category": "military",
           "relatedBuildings": [
-            "gov_city_hall"
+            "tour_landmark"
           ],
           "unlockOnStart": true
         },
         {
           "id": "hasmonean-crossroads-fact-2",
-          "title": "Competing claims",
-          "summary": "Leadership contests affected the state’s stability.",
-          "body": "Disputes within the dynasty helped draw outside powers into Judaean affairs.",
-          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "title": "Coins Without a Face",
+          "yearLabel": "c. 129–76 BCE",
+          "summary": "Hasmonean rulers put anchors, stars and horns of plenty on their coins, but not their own portraits.",
+          "body": "Greek kings showed their faces on money. In Judaea, images of people were avoided, so symbols did the talking. Some coins of Alexander Jannaeus use Hebrew on one side and Greek on the other.",
+          "sourceUrl": "https://www.jewishvirtuallibrary.org/hasmonean-macabbean-coins",
+          "category": "economy",
+          "relatedBuildings": [
+            "zone_commercial"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "hasmonean-crossroads-fact-3",
+          "title": "Rome Is Invited In",
+          "yearLabel": "63 BCE",
+          "summary": "Two brothers fought for the crown, both turned to Rome, and Rome took the country.",
+          "body": "Pompey chose Hyrcanus over Aristobulus. When Aristobulus’s side held out on the Temple Mount, the Romans captured it. Judaea’s independence was over.",
+          "sourceUrl": "https://www.bu.edu/mzank/Jerusalem/cp/hasmoneans.htm",
+          "category": "military",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "hasmonean-crossroads-fact-4",
+          "title": "Free at Last, After a Long War",
+          "yearLabel": "142 BCE",
+          "summary": "Around 142 BCE Simon, the last of the Maccabee brothers, won independence for Judaea.",
+          "body": "The fight had lasted a generation, and his brothers died along the way. The Seleucid kings were busy fighting each other, which helped. His family ruled for about eighty years.",
+          "sourceUrl": "https://www.jewishvirtuallibrary.org/jsource/History/Maccabees.html",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "hasmonean-crossroads-fact-5",
+          "title": "The Temple They Destroyed",
+          "yearLabel": "c. 111–110 BCE",
+          "summary": "A dynasty born in a fight for its own Temple destroyed the temple of its neighbours, the Samaritans.",
+          "body": "John Hyrcanus razed the sanctuary on Mount Gerizim. He also conquered Idumea, where ancient writers say people had to adopt Jewish customs. Historians still debate how much was force.",
+          "sourceUrl": "https://muse.jhu.edu/article/630968",
           "category": "society",
+          "relatedBuildings": [
+            "police_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "hasmonean-crossroads-fact-6",
+          "title": "Queen Salome Alexandra",
+          "yearLabel": "76–67 BCE",
+          "summary": "A queen ruled Judaea for nine years, and they were among its calmest.",
+          "body": "She made peace with the Pharisees, whom her husband had fought, and brought them into government. She also kept her two sons apart. Soon after her death they were at war.",
+          "sourceUrl": "https://archive.archaeology.org/online/features/iron_ladies/salome_alexandra.html",
+          "category": "politics",
           "relatedBuildings": [
             "gov_courthouse"
           ],
           "unlockOnStart": false
         },
         {
-          "id": "hasmonean-crossroads-fact-3",
-          "title": "Pompey and Rome",
-          "summary": "Pompey intervened in Jerusalem in 63 BCE.",
-          "body": "His intervention ended Hasmonean independence and made Judaea a client of Rome, setting the stage for the Roman era.",
-          "sourceUrl": "https://resources.metmuseum.org/resources/metpublications/pdf/The_World_between_Empires_Art_and_Identity_in_the_Ancient_Middle_East.pdf",
+          "id": "hasmonean-crossroads-fact-7",
+          "title": "Swimming Pools in the Desert",
+          "yearLabel": "2nd–1st centuries BCE",
+          "summary": "At Jericho, Hasmonean kings built winter palaces with gardens and swimming pools.",
+          "body": "Aqueducts carried spring water from Wadi Qelt. The same water fed estates of date palms and balsam, a costly perfume plant that helped to pay for the kingdom.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Hasmonean_and_Herodian_royal_winter_palaces",
+          "category": "engineering",
+          "relatedBuildings": [
+            "water_pump_station"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "hasmonean-crossroads-fact-8",
+          "title": "A Library in the Caves",
+          "yearLabel": "3rd century BCE–1st century CE",
+          "summary": "The Dead Sea Scrolls include the oldest known copies of many books of the Hebrew Bible.",
+          "body": "They were hidden in eleven caves near Qumran. Beside the biblical books are hymns, rules and arguments from a Jewish group with strict ideas of its own.",
+          "sourceUrl": "https://www.deadseascrolls.org.il/learn-about-the-scrolls/introduction",
           "category": "culture",
           "relatedBuildings": [
-            "police_station"
+            "gov_courthouse"
           ],
           "unlockOnStart": false
         }
@@ -459,42 +531,42 @@
       "missions": [
         {
           "id": "hasmonean-crossroads-mission-1",
-          "title": "An Independent Capital",
-          "subtitle": "Before Roman Rule",
-          "briefing": "Build council and residential districts.",
-          "completionText": "An Independent Capital is complete. Your city has gained a stronger foundation.",
+          "title": "The Yoke Is Lifted",
+          "subtitle": "An independent capital",
+          "briefing": "After twenty-five years of war, the foreign garrison is gone. House the people coming home and give them a council of their own.",
+          "completionText": "People date their contracts “in the first year of Simon”. It is a small line of ink, and it means everything.",
           "factIds": [
-            "hasmonean-crossroads-fact-1"
+            "hasmonean-crossroads-fact-4"
           ],
           "objectives": [
             {
               "id": "hasmonean-crossroads-m1-o1",
-              "description": "Build 1 Hasmonean Council",
+              "description": "Build the Hasmonean Council",
               "kind": "build",
               "buildingType": "gov_city_hall",
               "count": 1
             },
             {
               "id": "hasmonean-crossroads-m1-o2",
-              "description": "Zone 4 residential areas",
+              "description": "Have 4 plots of residential land (homes)",
               "kind": "zone_count",
               "zone": "residential",
               "count": 4
             }
           ],
           "reward": {
-            "money": 12000,
-            "badge": "An Independent Capital"
+            "money": 20000000,
+            "badge": "Friend of Simon"
           }
         },
         {
           "id": "hasmonean-crossroads-mission-2",
-          "title": "A City of Institutions",
-          "subtitle": "Before Roman Rule",
-          "briefing": "Build the precinct and court.",
-          "completionText": "A City of Institutions is complete. Your city has gained a stronger foundation.",
+          "title": "The Lamps Again",
+          "subtitle": "Care for the Temple",
+          "briefing": "The Temple was won back in battle. Now give it a precinct worthy of the price, and water for the crowds.",
+          "completionText": "The lamps burn all night. Old fighters show their grandchildren where they stood.",
           "factIds": [
-            "hasmonean-crossroads-fact-2"
+            "hasmonean-crossroads-fact-1"
           ],
           "prerequisiteMissionIds": [
             "hasmonean-crossroads-mission-1"
@@ -502,32 +574,32 @@
           "objectives": [
             {
               "id": "hasmonean-crossroads-m2-o1",
-              "description": "Build 1 Temple Precinct",
+              "description": "Build the Temple Precinct",
               "kind": "build",
               "buildingType": "tour_landmark",
               "count": 1
             },
             {
               "id": "hasmonean-crossroads-m2-o2",
-              "description": "Build 1 Civic Court",
+              "description": "Build the Well House",
               "kind": "build",
-              "buildingType": "gov_courthouse",
+              "buildingType": "water_pump_station",
               "count": 1
             }
           ],
           "reward": {
-            "money": 18000,
-            "badge": "A City of Institutions"
+            "money": 5000000,
+            "badge": "Keeper of the Lamps"
           }
         },
         {
           "id": "hasmonean-crossroads-mission-3",
-          "title": "The Crossroads",
-          "subtitle": "Before Roman Rule",
-          "briefing": "Support trade and guard the city.",
-          "completionText": "The Crossroads is complete. Your city has gained a stronger foundation.",
+          "title": "An Anchor and a Star",
+          "subtitle": "Money of your own",
+          "briefing": "A free state strikes its own coins. Open markets where they will be used, and workshops to make them.",
+          "completionText": "The new bronze is light and rough. A fish seller bites one, shrugs and accepts it. You have a currency.",
           "factIds": [
-            "hasmonean-crossroads-fact-3"
+            "hasmonean-crossroads-fact-2"
           ],
           "prerequisiteMissionIds": [
             "hasmonean-crossroads-mission-2"
@@ -535,71 +607,382 @@
           "objectives": [
             {
               "id": "hasmonean-crossroads-m3-o1",
-              "description": "Zone 4 commercial areas",
+              "description": "Have 4 plots of commercial land (market plots)",
               "kind": "zone_count",
               "zone": "commercial",
               "count": 4
             },
             {
               "id": "hasmonean-crossroads-m3-o2",
-              "description": "Build 1 Wall Watch",
-              "kind": "build",
-              "buildingType": "police_station",
-              "count": 1
+              "description": "Have 2 plots of industrial land (workshop plots)",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 2
             }
           ],
           "reward": {
-            "money": 24000,
-            "badge": "Before Roman Rule Steward"
+            "money": 25000000,
+            "badge": "Master of the Mint"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-mission-4",
+          "title": "Pharisees and Sadducees",
+          "subtitle": "A court for a divided city",
+          "briefing": "Teachers and priests disagree about the law, the Temple and the king. Give them a court to argue in, before they argue in the street.",
+          "completionText": "Both sides claim to have won. That is how you know the court is fair.",
+          "factIds": [
+            "hasmonean-crossroads-fact-6",
+            "hasmonean-crossroads-fact-8"
+          ],
+          "prerequisiteMissionIds": [
+            "hasmonean-crossroads-mission-3"
+          ],
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m4-o1",
+              "description": "Build the Civic Court",
+              "kind": "build",
+              "buildingType": "gov_courthouse",
+              "count": 1
+            },
+            {
+              "id": "hasmonean-crossroads-m4-o2",
+              "description": "Reach a population of 60",
+              "kind": "population",
+              "target": 60
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Keeper of the Peace"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-mission-5",
+          "title": "Two Brothers, One Crown",
+          "subtitle": "Hold the walls",
+          "briefing": "The queen is dead, and her sons are raising armies. Set a watch on the wall and keep the people on your side.",
+          "completionText": "The gates hold, and the city stays calm. From the tower you can see a long column on the northern road, with eagles on its standards.",
+          "factIds": [
+            "hasmonean-crossroads-fact-3",
+            "hasmonean-crossroads-fact-5"
+          ],
+          "prerequisiteMissionIds": [
+            "hasmonean-crossroads-mission-4"
+          ],
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m5-o1",
+              "description": "Build the Wall Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            },
+            {
+              "id": "hasmonean-crossroads-m5-o2",
+              "description": "Reach 65% happiness",
+              "kind": "happiness",
+              "target": 65
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Captain of the Wall"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-mission-6",
+          "title": "Bring Down the Spring",
+          "subtitle": "Jericho, 70 BCE",
+          "briefing": "Jericho is an oven with a treasure in it. Bring spring water down from the hills to the dry plain.",
+          "completionText": "Water runs across the desert and into the first garden. Everything it touches turns green.",
+          "factIds": [
+            "hasmonean-crossroads-fact-7"
+          ],
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m6-o1",
+              "description": "Build the Well House",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "hasmonean-crossroads-m6-o2",
+              "description": "Lay 8 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 8
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Master of the Aqueduct"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-mission-7",
+          "title": "Dates and Balsam",
+          "subtitle": "The royal estate",
+          "briefing": "Merchants pay fortunes for Jericho’s perfume. Plant the groves, and leave some shade for the court.",
+          "completionText": "The whole valley smells of balsam. The treasurer has not stopped smiling.",
+          "factIds": [
+            "hasmonean-crossroads-fact-2"
+          ],
+          "prerequisiteMissionIds": [
+            "hasmonean-crossroads-mission-6"
+          ],
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m7-o1",
+              "description": "Have 5 plots of agriculture land (fields)",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 5
+            },
+            {
+              "id": "hasmonean-crossroads-m7-o2",
+              "description": "Plant 3 groves or gardens (Park)",
+              "kind": "build",
+              "buildingType": "park",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 14000000,
+            "badge": "Lord of the Groves"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-mission-8",
+          "title": "A Palace with Nervous Guards",
+          "subtitle": "Court life before the fall",
+          "briefing": "Two princes come to stay, and they will not eat at the same table. Build a council hall, homes for the staff and a guard you can trust.",
+          "completionText": "They smile at each other beside the pool. Everyone counts the knives.",
+          "factIds": [
+            "hasmonean-crossroads-fact-6",
+            "hasmonean-crossroads-fact-3"
+          ],
+          "prerequisiteMissionIds": [
+            "hasmonean-crossroads-mission-7"
+          ],
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "objectives": [
+            {
+              "id": "hasmonean-crossroads-m8-o1",
+              "description": "Build the Hasmonean Council",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "hasmonean-crossroads-m8-o2",
+              "description": "Build the Wall Watch",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1
+            },
+            {
+              "id": "hasmonean-crossroads-m8-o3",
+              "description": "Have 4 plots of residential land (homes)",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Steward of the Winter Palace"
           }
         }
       ],
       "storyEvents": [
         {
           "id": "hasmonean-crossroads-opening",
-          "title": "Independent Judaea",
-          "narrative": "Steer independent Judaea through rebuilding, civic factions and the approach of Roman power.",
+          "title": "In the First Year of Simon",
+          "narrative": "The last enemy soldiers march out of the fortress, hungry and silent. Crowds come in with palm branches, harps and far too much wine. Of the five brothers who began this war, only Simon has lived to see it. He looks tired. “Now comes the hard part,” he says.",
+          "factIds": [
+            "hasmonean-crossroads-fact-1"
+          ],
           "trigger": {
             "kind": "on_start"
           },
-          "factIds": [
-            "hasmonean-crossroads-fact-1"
-          ]
+          "cue": {
+            "animationCue": "construction_boom"
+          }
         },
         {
           "id": "hasmonean-crossroads-event-1",
-          "title": "Rival Petitioners",
-          "narrative": "Competing leaders seek support from the city. Local institutions must continue serving residents while the dispute grows.",
+          "title": "The Mountain to the North",
+          "narrative": "The army has reached Mount Gerizim, where the Samaritans have a temple of their own. The generals want it gone. A quiet adviser reminds you what your own family fought for.",
           "trigger": {
             "kind": "game_year",
             "gameYear": 2
           },
           "choices": [
             {
-              "id": "fund-services",
-              "label": "Back the Council",
-              "outcomeText": "Support local civic decision-making.",
-              "moneyDelta": -3500
+              "id": "spare",
+              "label": "Spare the Temple",
+              "description": "Pay off the army and leave the mountain in peace.",
+              "outcomeText": "The soldiers grumble. On the mountain, somebody lights a lamp.",
+              "moneyDelta": -6000000
             },
             {
-              "id": "local-priority",
-              "label": "Fund the Watch",
-              "outcomeText": "Increase protection for city services.",
-              "moneyDelta": 0
+              "id": "raze",
+              "label": "Let the Army Loose",
+              "description": "The army takes the treasure and brings you a share.",
+              "outcomeText": "Smoke stands over the mountain for two days. Nobody at court mentions lamps.",
+              "moneyDelta": 4000000
             }
           ]
         },
         {
-          "id": "hasmonean-crossroads-finale",
-          "title": "Hasmonean Crossroads: A City Takes Shape",
-          "narrative": "The campaign reaches its final civic milestone. The city carries its earlier decisions into the next chapter.",
+          "id": "hasmonean-crossroads-event-1-spare",
+          "title": "The Road North Stays Open",
+          "narrative": "This is not what history records: the real temple was destroyed. In your city, northern merchants still come to market, and their trade adds 5 million.",
+          "factIds": [
+            "hasmonean-crossroads-fact-5"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "hasmonean-crossroads-event-1",
+            "choiceId": "spare",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-event-1-raze",
+          "title": "A Grudge for Centuries",
+          "narrative": "This is close to what really happened. The north closes its roads to you, and guarding the border costs 3 million. Jews and Samaritans will remember this for centuries.",
+          "factIds": [
+            "hasmonean-crossroads-fact-5"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "hasmonean-crossroads-event-1",
+            "choiceId": "raze",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-interlude",
+          "title": "The Queen’s Table",
+          "narrative": "Queen Salome Alexandra seats a Pharisee beside a general who once hunted him. She talks about the harvest until both of them are bored. Nobody dies. At this court, that counts as a triumph.",
+          "factIds": [
+            "hasmonean-crossroads-fact-6"
+          ],
           "trigger": {
             "kind": "mission_completed",
             "missionId": "hasmonean-crossroads-mission-3"
-          },
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-finale",
+          "title": "The Man with Clean Boots",
+          "narrative": "Pompey listens to one brother, and then to the other. A third group asks him to send both of them away. He is polite, he takes notes, and he already knows the answer. In 63 BCE his soldiers climb the Temple Mount. No king will rule here again without Rome’s permission.",
           "factIds": [
             "hasmonean-crossroads-fact-3"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "hasmonean-crossroads-mission-5"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-opening-2",
+          "title": "Heat, Dust and Perfume",
+          "narrative": "It is midwinter, and in Jerusalem it is sleeting. Down here in Jericho the queen’s household sits outside in the sun. The air smells of balsam. Her two sons arrive on the same day, with separate guards and separate cooks.",
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "trigger": {
+            "kind": "on_start"
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-event-2",
+          "title": "The Prince’s Request",
+          "narrative": "Aristobulus, the younger prince, asks quietly for the keys to a fortress above the valley. He offers gold. The queen has not been told.",
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "tell",
+              "label": "Tell the Queen",
+              "description": "Lose the gold, and pay for more guards.",
+              "outcomeText": "Queen Salome Alexandra thanks you. She does not look surprised.",
+              "moneyDelta": -6000000
+            },
+            {
+              "id": "keys",
+              "label": "Take the Gold",
+              "description": "It is only one fortress.",
+              "outcomeText": "He smiles, and has the locks changed the same night.",
+              "moneyDelta": 4000000
+            }
           ]
+        },
+        {
+          "id": "hasmonean-crossroads-event-2-tell",
+          "title": "The Queen Remembers",
+          "narrative": "The queen rewards loyalty with new water rights for Jericho, worth 5 million. For as long as she lives, the two brothers will keep the peace.",
+          "factIds": [
+            "hasmonean-crossroads-fact-6"
+          ],
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "hasmonean-crossroads-event-2",
+            "choiceId": "tell",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-event-2-keys",
+          "title": "One Fortress Too Many",
+          "narrative": "The prince now holds more than twenty fortresses, and his soldiers eat for free. Feeding them costs you 3 million.",
+          "factIds": [
+            "hasmonean-crossroads-fact-3"
+          ],
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "hasmonean-crossroads-event-2",
+            "choiceId": "keys",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-finale-2",
+          "title": "The Man with Clean Boots",
+          "narrative": "Pompey listens to one brother, and then to the other. A third group asks him to send both of them away. He is polite, he takes notes, and he already knows the answer. In 63 BCE his soldiers climb the Temple Mount. No king will rule here again without Rome’s permission.",
+          "factIds": [
+            "hasmonean-crossroads-fact-3"
+          ],
+          "scenarioId": "hasmonean-crossroads-scenario-2",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "hasmonean-crossroads-mission-8"
+          }
         }
       ],
       "scenarios": [
@@ -609,48 +992,61 @@
           "yearLabel": "140 BCE",
           "startYear": -140,
           "cityName": "Jerusalem",
-          "description": "Build an independent capital with functioning institutions.",
-          "historicalContext": "Independence followed the Maccabean revolt and developed into a kingdom with its own political tensions.",
+          "description": "Lead a newly free capital from its first coins to its last civil war.",
+          "historicalContext": "Simon had just won independence from the Seleucid kings. His family ruled as high priests, and later also as kings, for about eighty years.",
           "difficulty": "story",
-          "startingMoney": 95000,
+          "startingMoney": 75000000,
           "missionIds": [
             "hasmonean-crossroads-mission-1",
             "hasmonean-crossroads-mission-2",
-            "hasmonean-crossroads-mission-3"
+            "hasmonean-crossroads-mission-3",
+            "hasmonean-crossroads-mission-4",
+            "hasmonean-crossroads-mission-5"
           ],
           "eventIds": [
             "hasmonean-crossroads-opening",
             "hasmonean-crossroads-event-1",
+            "hasmonean-crossroads-event-1-spare",
+            "hasmonean-crossroads-event-1-raze",
+            "hasmonean-crossroads-interlude",
             "hasmonean-crossroads-finale"
           ],
           "factIds": [
+            "hasmonean-crossroads-fact-4",
             "hasmonean-crossroads-fact-1",
             "hasmonean-crossroads-fact-2",
-            "hasmonean-crossroads-fact-3"
+            "hasmonean-crossroads-fact-6",
+            "hasmonean-crossroads-fact-8",
+            "hasmonean-crossroads-fact-3",
+            "hasmonean-crossroads-fact-5"
           ]
         },
         {
           "id": "hasmonean-crossroads-scenario-2",
-          "title": "On the Roman Frontier",
+          "title": "The Winter Palace",
           "yearLabel": "70 BCE",
           "startYear": -70,
           "cityName": "Jericho",
-          "description": "Prepare the city for the crisis that leads into the Roman DLC.",
-          "historicalContext": "Independence followed the Maccabean revolt and developed into a kingdom with its own political tensions.",
+          "description": "Turn a hot desert plain into a royal garden, while Queen Salome’s sons prepare for war.",
+          "historicalContext": "The Hasmoneans built palaces, pools and plantations at Jericho. In 70 BCE Queen Salome Alexandra ruled in peace, but her sons were already rivals. Seven years later Pompey arrived.",
           "difficulty": "challenge",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "missionIds": [
-            "hasmonean-crossroads-mission-1",
-            "hasmonean-crossroads-mission-2",
-            "hasmonean-crossroads-mission-3"
+            "hasmonean-crossroads-mission-6",
+            "hasmonean-crossroads-mission-7",
+            "hasmonean-crossroads-mission-8"
           ],
           "eventIds": [
-            "hasmonean-crossroads-event-1",
-            "hasmonean-crossroads-finale"
+            "hasmonean-crossroads-opening-2",
+            "hasmonean-crossroads-event-2",
+            "hasmonean-crossroads-event-2-tell",
+            "hasmonean-crossroads-event-2-keys",
+            "hasmonean-crossroads-finale-2"
           ],
           "factIds": [
-            "hasmonean-crossroads-fact-1",
+            "hasmonean-crossroads-fact-7",
             "hasmonean-crossroads-fact-2",
+            "hasmonean-crossroads-fact-6",
             "hasmonean-crossroads-fact-3"
           ]
         }

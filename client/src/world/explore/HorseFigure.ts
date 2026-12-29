@@ -439,19 +439,19 @@ export class HorseFigure {
       if (fore) { x += 0.07 * p.air; y += 0.2 * p.air; bent += 1.3 * p.air; }
       else { x += p.air * (p.climb > 0 ? -0.2 : 0.02) * Math.abs(p.climb); y += p.air * (0.12 - 0.07 * p.climb); bent += 0.9 * p.air; }
       const [shift, foot] = fore ? COUCH.fore : COUCH.hind;
-      this.setLeg(name, fold, x + foot * couch, y, bent, shift * couch);
+      this.setLeg(name, fold, x + foot * couch, y, bent, shift * couch, foot * couch);
     });
     this.layReins();
   }
 
-  /** Puts a hoof `x` ahead of where it stands and `y` off the ground, folding the leg to suit. */
-  private setLeg(name: 'LH' | 'LF' | 'RH' | 'RF', fold: number, x: number, y: number, bent: number, shift: number): void {
+  /** Puts a hoof `x` ahead of where it stands and `y` off the ground, folding the leg to suit; of that, `foot` leaves the joint where it is, `shift` along. */
+  private setLeg(name: 'LH' | 'LF' | 'RH' | 'RF', fold: number, x: number, y: number, bent: number, shift: number, foot: number): void {
     const { joints } = this.breed;
     const upper = this.bones[name], lower = this.bones[`${name}2`], pastern = this.bones[`${name}3`];
     const [hx, hy, hz, parentName] = joints[name], [kx, ky] = joints[`${name}2`], [fx, fy] = joints[`${name}3`];
     const parent = this.bones[parentName!], [px, py, pz] = joints[parentName!];
     // The shoulder blade and pelvis carry the joint along with the leg.
-    upper.position.set(hx - px + (shift || x * 0.28), hy - py, hz - pz);
+    upper.position.set(hx - px + shift + (x - foot) * 0.28, hy - py, hz - pz);
     // The fetlock rides over the toe as the hoof tips up on it.
     const tx = fx + x + 0.045 * (1 - Math.cos(bent)) + 0.02 * Math.sin(bent), ty = fy + y + 0.03 * Math.sin(Math.min(bent, 1.2));
     parent.updateMatrix(); this.bones.body.updateMatrix();

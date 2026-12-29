@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Build six history DLC cultures with era models, missions, events and scenarios. */
 import path from 'node:path';
-import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { THREE, mat, addBox, addCyl, addCone, addGableRoof, addArch, addColonnade, exportGLB } from './lib/dlcModelKit.mjs';
 
 const ROOT = path.resolve('dlc');
@@ -322,6 +322,8 @@ for(const s of packs) {
   const hasPaintedIcons=(await readdir(path.join(dir,'icons'))).some(f=>f.endsWith('.webp'));
   if(hasPaintedIcons) console.log(`Keeping existing ${s.id}/pack.json (painted WebP icons)`);
   else await writeFile(packPath,JSON.stringify(makePack(s),null,2)+'\n');
-  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${s.missions.length} missions, ${s.scenarios.length} scenarios, ${s.facts.length} sourced Chronicle facts and story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n`);
+  // The hand-finished pack.json is the source of the history content, so count from it.
+  const c=JSON.parse(await readFile(packPath,'utf8')).cultures[0];
+  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${c.missions.length} missions, ${c.scenarios.length} scenarios, ${c.facts.length} sourced Chronicle facts and ${c.storyEvents.length} story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n`);
   console.log(`Built ${s.id}`);
 }

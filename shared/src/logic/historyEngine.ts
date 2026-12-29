@@ -331,6 +331,7 @@ function isStoryEventTriggered(
   city: CityState,
   event: HistoricalStoryEvent,
   completedMissions: ReadonlySet<string>,
+  eventChoices?: Readonly<Record<string, string>>,
 ): boolean {
   const t = event.trigger;
   switch (t.kind) {
@@ -347,6 +348,8 @@ function isStoryEventTriggered(
     }
     case 'mission_completed':
       return completedMissions.has(t.missionId);
+    case 'choice_made':
+      return eventChoices?.[t.eventId] === t.choiceId && (city.clock?.gameYear ?? 1) >= (t.gameYear ?? 1);
   }
 }
 
@@ -451,7 +454,7 @@ export function stepCityHistory(
   }
   for (const ev of events) {
     if (triggeredSet.has(ev.id)) continue;
-    if (isStoryEventTriggered(city, ev, completedSet)) {
+    if (isStoryEventTriggered(city, ev, completedSet, prev.eventChoices)) {
       triggerEvent(ev);
     }
   }

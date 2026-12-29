@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BUILD_COST } from '../dist/constants/buildCosts.js';
 import { BuildingType, validateCultureConfig, type CultureConfig } from '../dist/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dlc');
@@ -10,6 +11,7 @@ const ids = [
   'before-the-kings', 'kingdom-of-israel', 'second-temple-days',
   'hasmonean-crossroads', 'islamic-golden-age', 'early-israel-1933-1950',
 ];
+const allTexts = new Map<string, string>();
 const validTypes = new Set<string>(Object.values(BuildingType));
 
 for (const id of ids) {
@@ -24,8 +26,17 @@ for (const id of ids) {
     assert.deepEqual(validateCultureConfig(culture, validTypes, files), []);
     assert.equal(culture.buildings?.length, 4);
     assert.equal(culture.scenarios?.length, 2);
-    assert.equal(culture.missions?.length, 3);
-    assert.equal(culture.facts?.length, 3);
+    assert.ok((culture.missions?.length ?? 0) >= 5);
+    assert.ok((culture.facts?.length ?? 0) >= 8);
+    assert.ok((culture.storyEvents?.length ?? 0) >= 5);
+    const texts = [
+      ...culture.missions!.flatMap(m => [m.briefing, m.completionText]),
+      ...culture.storyEvents!.map(e => e.narrative),
+    ];
+    for (const text of texts) {
+      assert.ok(!allTexts.has(text) || allTexts.get(text) === id, `"${text}" is also used by ${allTexts.get(text)}`);
+      allTexts.set(text, id);
+    }
     assert.ok(culture.facts?.every(f => f.sourceUrl?.startsWith('https://')));
     for (const model of culture.buildings ?? []) {
       const glb = readFileSync(path.join(dir, model.file));
@@ -55,3 +66,37 @@ test('1933–1950 pack dates 1948 within the Mandate scenario and explains displ
   assert.match(event.narrative, /Palestinian.*displaced/i);
   assert.equal(event.scenarioId, 'early-israel-1933-1950-scenario-1');
 });
+
+for (const id of ids) {
+  test(`${id} scenarios can be paid for and never ask for something already built`, () => {
+    const culture = (JSON.parse(readFileSync(path.join(root, id, 'pack.json'), 'utf8')).cultures[0]) as CultureConfig;
+    for (const scenario of culture.scenarios ?? []) {
+      const events = culture.storyEvents!.filter(e => scenario.eventIds!.includes(e.id));
+      const worstChoices = events.flatMap(e => e.choices ? [Math.min(...e.choices.map(c => c.moneyDelta ?? 0))] : [])
+        .reduce((a, b) => a + b, 0);
+      let money = scenario.startingMoney! + worstChoices;
+      const built = new Map<string, number>();
+      for (const missionId of scenario.missionIds) {
+        const mission = culture.missions!.find(m => m.id === missionId)!;
+        for (const o of mission.objectives) {
+          if (o.kind !== 'build' && o.kind !== 'zone_count') continue;
+          const type = (o.kind === 'build' ? o.buildingType : `zone_${o.zone}`) as BuildingType;
+          const have = built.get(type) ?? 0;
+          const need = o.count ?? 1;
+          assert.ok(need > have, `${mission.id}: ${type} is already built by an earlier mission`);
+          assert.ok(!culture.disabledBuildings?.includes(type), `${mission.id}: ${type} is disabled`);
+          money -= (need - have) * BUILD_COST[type];
+          built.set(type, need);
+        }
+        assert.ok(money > 5e6, `${mission.id}: the treasury runs out`);
+        money += mission.reward?.money ?? 0;
+      }
+      for (const e of events) {
+        for (const choice of e.choices ?? []) {
+          assert.ok(events.some(f => f.trigger.kind === 'choice_made' && f.trigger.eventId === e.id && f.trigger.choiceId === choice.id),
+            `${scenario.id}: choice "${choice.id}" has no consequence`);
+        }
+      }
+    }
+  });
+}
