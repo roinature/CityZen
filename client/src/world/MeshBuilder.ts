@@ -8,11 +8,38 @@ export class MeshBuilder {
   private normals: number[] = [];
   private colors: number[] = [];
   private color = new THREE.Color();
+  private wearData: number[] | null = null;
+  private currentWear: readonly [number, number, number] = [0, 0, 0];
 
   private push(x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
     this.positions.push(x, y, z);
     this.normals.push(nx, ny, nz);
     this.colors.push(this.color.r, this.color.g, this.color.b);
+    this.wearData?.push(...this.currentWear);
+  }
+
+  /** Enable the per-vertex wear attribute for a builder of road details. */
+  enableWear(): void {
+    if (!this.wearData) this.wearData = new Array<number>(this.positions.length).fill(0);
+  }
+
+  /** A road-coloured quad whose vertices carry wear strength and the direction across the track. */
+  wear(points: readonly [Point, Point, Point, Point], y: number, color: number,
+    strengths: readonly [number, number, number, number], across: Point): void {
+    this.enableWear();
+    this.color.setHex(color);
+    for (const tri of [[0, 1, 2], [0, 2, 3]]) {
+      const [ia, ib, ic] = tri;
+      const a = points[ia];
+      let b = ib, c = ic;
+      const pb = points[b], pc = points[c];
+      if ((pb[0] - a[0]) * (pc[1] - a[1]) - (pb[1] - a[1]) * (pc[0] - a[0]) > 0) [b, c] = [c, b];
+      for (const i of [ia, b, c]) {
+        this.currentWear = [strengths[i], across[0], across[1]];
+        this.push(points[i][0], y, points[i][1], 0, 1, 0);
+      }
+    }
+    this.currentWear = [0, 0, 0];
   }
 
   /** Upward-facing convex polygon, in either winding. */
@@ -61,6 +88,7 @@ export class MeshBuilder {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    if (this.wearData) geometry.setAttribute('roadWear', new THREE.Float32BufferAttribute(this.wearData, 3));
     geometry.computeBoundingSphere();
     return geometry;
   }
