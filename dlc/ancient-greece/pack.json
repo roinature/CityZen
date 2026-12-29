@@ -217,7 +217,7 @@
           },
           "Waterfront": {
             "label": "Aegean Harbor",
-            "icon": "icons/trireme.svg",
+            "icon": "icons/trireme.webp",
             "types": [
               "waterfront_dock",
               "trans_harbor"
@@ -397,12 +397,12 @@
         "health_hospital": {
           "label": "Asclepeion Sanctuary",
           "description": "Healing sanctuary with a colonnade, sacred spring, and serpent staff of Asclepius.",
-          "icon": "icons/tripod-flame.svg"
+          "icon": "icons/tripod-flame.webp"
         },
         "health_clinic": {
           "label": "Asclepeion Shrine",
           "description": "Small healing shrine with a sacred spring.",
-          "icon": "icons/tripod-flame.svg"
+          "icon": "icons/tripod-flame.webp"
         },
         "fire_station": {
           "label": "Cistern Fire Watch",
@@ -427,12 +427,12 @@
         "waterfront_dock": {
           "label": "Aegean Quay",
           "description": "Stone quay for fishing boats and merchant galleys.",
-          "icon": "icons/trireme.svg"
+          "icon": "icons/trireme.webp"
         },
         "trans_harbor": {
           "label": "Trireme Harbor",
           "description": "Sheltered harbor slips for triremes and Aegean merchant galleys.",
-          "icon": "icons/trireme.svg"
+          "icon": "icons/trireme.webp"
         },
         "zone_agriculture": {
           "icon": "icons/attic-harvest.webp"

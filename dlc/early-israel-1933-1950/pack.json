@@ -161,49 +161,369 @@
         "gov_city_hall": {
           "label": "Municipal Office",
           "description": "A civic office for planning and public services.",
-          "icon": "icons/modern-hall.svg"
+          "icon": "icons/modern-hall.webp"
         },
         "health_clinic": {
           "label": "Community Clinic",
           "description": "Local health care for residents and newcomers.",
-          "icon": "icons/modern-clinic.svg"
+          "icon": "icons/modern-clinic.webp"
         },
         "tour_museum": {
           "label": "Community Archive",
           "description": "Records of residents, neighborhoods and places.",
-          "icon": "icons/modern-archive.svg"
+          "icon": "icons/modern-archive.webp"
         },
         "edu_elementary": {
           "label": "Neighborhood School",
           "description": "School serving children through rapid change.",
-          "icon": "icons/modern-school.svg"
+          "icon": "icons/modern-school.webp"
+        },
+        "road_street": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "road_highway": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "rail_track": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "rail_electrified": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "rail_crossing": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "rail_depot": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "trans_train_station": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "parking": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "auto_garage": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "gas_station": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "trans_bus_depot": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "trans_taxi_station": {
+          "icon": "icons/vintage-bus.webp"
+        },
+        "road_dirt": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "water_tower": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "water_pump_station": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "water_treatment": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "utility_sewage_pipe": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "sewage_pump_station": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "water_sewage_plant": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "utility_power_line": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "energy_substation": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "fire_station": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "fire_hq": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "fire_training": {
+          "icon": "icons/kibbutz-water-tower.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/bauhaus-apartments.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/bauhaus-apartments.webp"
+        },
+        "edu_university": {
+          "icon": "icons/bauhaus-apartments.webp"
+        },
+        "tour_landmark": {
+          "icon": "icons/bauhaus-apartments.webp"
+        },
+        "tour_stadium": {
+          "icon": "icons/bauhaus-apartments.webp"
+        },
+        "tour_amusement": {
+          "icon": "icons/bauhaus-apartments.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/citrus-grove.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/citrus-grove.webp"
+        },
+        "park": {
+          "icon": "icons/citrus-grove.webp"
+        },
+        "art_sculpture_park": {
+          "icon": "icons/citrus-grove.webp"
+        },
+        "health_cemetery": {
+          "icon": "icons/citrus-grove.webp"
+        },
+        "waterfront_dock": {
+          "icon": "icons/port.webp"
+        },
+        "waterfront_marina": {
+          "icon": "icons/port.webp"
+        },
+        "waterfront_ferry": {
+          "icon": "icons/port.webp"
+        },
+        "waterfront_port": {
+          "icon": "icons/port.webp"
+        },
+        "trans_harbor": {
+          "icon": "icons/port.webp"
+        },
+        "rail_freight_yard": {
+          "icon": "icons/port.webp"
+        },
+        "trans_small_airport": {
+          "icon": "icons/port.webp"
+        },
+        "energy_coal_plant": {
+          "icon": "icons/port.webp"
+        },
+        "police_station": {
+          "icon": "icons/modern-hall.webp"
+        },
+        "police_hq": {
+          "icon": "icons/modern-hall.webp"
+        },
+        "police_jail": {
+          "icon": "icons/modern-hall.webp"
+        },
+        "police_academy": {
+          "icon": "icons/modern-hall.webp"
+        },
+        "gov_courthouse": {
+          "icon": "icons/modern-hall.webp"
+        },
+        "gov_parliament": {
+          "icon": "icons/modern-hall.webp"
+        },
+        "gov_monument": {
+          "icon": "icons/modern-hall.webp"
+        },
+        "health_hospital": {
+          "icon": "icons/modern-clinic.webp"
+        },
+        "health_research_center": {
+          "icon": "icons/modern-clinic.webp"
+        },
+        "edu_high_school": {
+          "icon": "icons/modern-school.webp"
+        },
+        "edu_library": {
+          "icon": "icons/modern-archive.webp"
+        },
+        "art_gallery": {
+          "icon": "icons/dining-hall.webp"
+        },
+        "art_theater": {
+          "icon": "icons/dining-hall.webp"
+        },
+        "art_concert_hall": {
+          "icon": "icons/dining-hall.webp"
         }
       },
       "toolbar": {
         "categories": {
           "Roads": {
             "label": "Streets",
-            "icon": "icons/modern-hall.svg"
+            "icon": "icons/vintage-bus.webp"
+          },
+          "Rail": {
+            "label": "Railways",
+            "icon": "icons/vintage-bus.webp",
+            "types": [
+              "rail_track",
+              "rail_electrified",
+              "rail_crossing",
+              "trans_train_station",
+              "rail_depot",
+              "rail_freight_yard"
+            ]
           },
           "Zones": {
-            "label": "Neighborhoods and Fields",
-            "icon": "icons/modern-clinic.svg"
+            "label": "Neighborhoods & Fields",
+            "icon": "icons/bauhaus-apartments.webp"
+          },
+          "Parks": {
+            "label": "Orchards & Public Spaces",
+            "icon": "icons/citrus-grove.webp"
+          },
+          "Waterfront": {
+            "label": "Seaports",
+            "icon": "icons/port.webp",
+            "types": [
+              "waterfront_dock",
+              "waterfront_marina",
+              "waterfront_ferry",
+              "waterfront_port",
+              "trans_harbor"
+            ]
           },
           "Services": {
             "label": "Mandate to Statehood",
-            "icon": "icons/modern-hall.svg"
+            "icon": "icons/modern-hall.webp"
           }
         },
         "services": [
           {
             "id": "era",
             "label": "Mandate to Statehood",
-            "icon": "icons/modern-hall.svg",
+            "icon": "icons/modern-hall.webp",
             "types": [
               "gov_city_hall",
               "health_clinic",
               "tour_museum",
               "edu_elementary"
+            ]
+          },
+          {
+            "id": "energy",
+            "label": "Energy",
+            "icon": "icons/bauhaus-apartments.webp",
+            "types": [
+              "utility_power_line",
+              "energy_substation",
+              "energy_coal_plant"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Water Towers & Irrigation",
+            "icon": "icons/kibbutz-water-tower.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower",
+              "water_pump_station",
+              "water_treatment"
+            ]
+          },
+          {
+            "id": "sewage",
+            "label": "Sanitation",
+            "icon": "icons/kibbutz-water-tower.webp",
+            "types": [
+              "utility_sewage_pipe",
+              "sewage_pump_station",
+              "water_sewage_plant"
+            ]
+          },
+          {
+            "id": "police",
+            "label": "Police",
+            "icon": "icons/modern-hall.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "police_academy"
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire Department",
+            "icon": "icons/kibbutz-water-tower.webp",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "fire_training"
+            ]
+          },
+          {
+            "id": "health",
+            "label": "Hospitals & Care",
+            "icon": "icons/modern-clinic.webp",
+            "types": [
+              "health_hospital",
+              "health_research_center",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "education",
+            "label": "Schools & Libraries",
+            "icon": "icons/modern-school.webp",
+            "types": [
+              "edu_high_school",
+              "edu_university",
+              "edu_library"
+            ]
+          },
+          {
+            "id": "government",
+            "label": "Government",
+            "icon": "icons/modern-hall.webp",
+            "types": [
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "tourism",
+            "label": "Landmarks & Leisure",
+            "icon": "icons/bauhaus-apartments.webp",
+            "types": [
+              "tour_landmark",
+              "tour_stadium",
+              "tour_amusement"
+            ]
+          },
+          {
+            "id": "transport",
+            "label": "Buses & Transport",
+            "icon": "icons/vintage-bus.webp",
+            "types": [
+              "trans_bus_depot",
+              "trans_taxi_station",
+              "trans_small_airport"
+            ]
+          },
+          {
+            "id": "art_culture",
+            "label": "Community & Culture",
+            "icon": "icons/dining-hall.webp",
+            "types": [
+              "art_gallery",
+              "art_theater",
+              "art_concert_hall",
+              "art_sculpture_park"
             ]
           }
         ]
