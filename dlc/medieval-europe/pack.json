@@ -791,6 +791,54 @@
           "hasLights": false,
           "drawnBy": "ox",
           "draftBuild": "heavy"
+        },
+        {
+          "id": "infirmary-wagon",
+          "name": "Monastic Infirmary Wagon",
+          "description": "Covered wagon of the monastery infirmary, marked with a red cross, carrying the sick to the monks.",
+          "file": "models/infirmary-wagon.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.55,
+          "serviceRole": "ambulance",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "raker-refuse-cart",
+          "name": "Rakers' Refuse Cart",
+          "description": "Ox cart of the town rakers, heaped with refuse and dung hauled outside the walls.",
+          "file": "models/raker-refuse-cart.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.4,
+          "serviceRole": "garbage",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "town-passenger-wagon",
+          "name": "Town Passenger Wagon",
+          "description": "Covered wagon carrying townsfolk.",
+          "file": "models/town-passenger-wagon.glb",
+          "lengthMeters": 8,
+          "speedFactor": 0.58,
+          "serviceRole": "bus",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "hired-carriage",
+          "name": "Hired Carriage",
+          "description": "Carriage hired for a fare.",
+          "file": "models/hired-carriage.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.6,
+          "serviceRole": "taxi",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
         }
       ],
       "exclusiveBoats": true,

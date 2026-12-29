@@ -209,15 +209,15 @@
           },
           "Zones": {
             "label": "Oikoi & Quarters",
-            "icon": "icons/amphora.webp"
+            "icon": "icons/attic-houses.webp"
           },
           "Parks": {
             "label": "Olive & Laurel Groves",
-            "icon": "icons/olive-laurel.svg"
+            "icon": "icons/olive-laurel.webp"
           },
           "Waterfront": {
             "label": "Aegean Harbor",
-            "icon": "icons/trireme.svg",
+            "icon": "icons/trireme.webp",
             "types": [
               "waterfront_dock",
               "trans_harbor"
@@ -225,14 +225,14 @@
           },
           "Services": {
             "label": "Polis & Agora",
-            "icon": "icons/parthenon-pediment.svg"
+            "icon": "icons/parthenon-pediment.webp"
           }
         },
         "services": [
           {
             "id": "water",
             "label": "Fountain Houses & Springs",
-            "icon": "icons/marble-fountain.svg",
+            "icon": "icons/marble-fountain.webp",
             "types": [
               "utility_water_pipe",
               "water_pump_station",
@@ -271,7 +271,7 @@
           {
             "id": "polis",
             "label": "Asclepeion, Fire Watch & Academy",
-            "icon": "icons/tripod-flame.svg",
+            "icon": "icons/cistern-fire-watch.webp",
             "types": [
               "health_clinic",
               "health_hospital",
@@ -280,54 +280,84 @@
               "edu_elementary",
               "edu_university"
             ]
+          },
+          {
+            "id": "health",
+            "label": "Health",
+            "icon": "icons/kerameikos-cemetery.webp",
+            "types": [
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "government",
+            "label": "Government",
+            "icon": "icons/polis-assembly.webp",
+            "types": [
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "art_culture",
+            "label": "Art & Culture",
+            "icon": "icons/marble-sculpture-garden.webp",
+            "types": [
+              "art_sculpture_park"
+            ]
           }
-        ]
+        ],
+        "tools": {
+          "pointer": "icons/greek-pointer.webp",
+          "bulldoze": "icons/greek-bulldoze.webp",
+          "terrain": "icons/greek-terrain.webp"
+        }
       },
       "buildingOverrides": {
         "road_dirt": {
           "label": "Packed Earth Odos",
           "description": "Packed earth road for ox carts, amphora carts, and chariots.",
-          "icon": "icons/horse-chariot.webp"
+          "icon": "icons/packed-earth-odos.webp"
         },
         "road_street": {
           "label": "Marble-Paved Street",
           "description": "Stone-paved polis street lit by bronze tripod oil lamps.",
-          "icon": "icons/horse-chariot.webp"
+          "icon": "icons/marble-paved-street.webp"
         },
         "road_avenue": {
           "label": "Panathenaic Way",
           "description": "Broad processional avenue leading up to the Acropolis.",
-          "icon": "icons/parthenon-pediment.svg"
+          "icon": "icons/panathenaic-way.webp"
         },
         "zone_residential": {
           "label": "Attic Houses",
           "description": "Whitewashed Attic cottages, peristyle courtyard oikoi, artisan stoa houses, and archon villas.",
-          "icon": "icons/amphora.webp"
+          "icon": "icons/attic-houses.webp"
         },
         "zone_commercial": {
           "label": "Agora Market",
           "description": "Potters, olive-oil merchants, and agora stalls.",
-          "icon": "icons/amphora.webp"
+          "icon": "icons/agora-market.webp"
         },
         "zone_industrial": {
           "label": "Kerameikos Workshops",
           "description": "Pottery kilns, bronze foundries, and shipwright yards.",
-          "icon": "icons/amphora.webp"
+          "icon": "icons/kerameikos-workshops.webp"
         },
         "park": {
           "label": "Olive & Laurel Grove",
           "description": "Gnarled olive trees, tall Mediterranean cypresses, a bronze statue, and a tiled plaza.",
-          "icon": "icons/olive-laurel.svg"
+          "icon": "icons/olive-laurel.webp"
         },
         "water_tower": {
           "label": "Marble Fountain House",
           "description": "Enneakrounos-style marble spring house with lion-head spouts.",
-          "icon": "icons/marble-fountain.svg"
+          "icon": "icons/marble-fountain.webp"
         },
         "water_pump_station": {
           "label": "Nine-Spout Spring House",
           "description": "Marble fountain house fed by a stone spring conduit.",
-          "icon": "icons/marble-fountain.svg"
+          "icon": "icons/nine-spout-spring.webp"
         },
         "gov_city_hall": {
           "label": "Bouleuterion Hall",
@@ -337,7 +367,7 @@
         "gov_courthouse": {
           "label": "Areopagus Court",
           "description": "Open marble court of the Areopagus council with judges' stone benches.",
-          "icon": "icons/ionic-column.webp"
+          "icon": "icons/areopagus-court.webp"
         },
         "police_station": {
           "label": "Hoplite Garrison",
@@ -347,7 +377,7 @@
         "police_hq": {
           "label": "Hoplite Command Tower",
           "description": "Central watchtower of the polis hoplite garrison.",
-          "icon": "icons/hoplite-shield.webp"
+          "icon": "icons/hoplite-command-tower.webp"
         },
         "art_theater": {
           "label": "Epidaurus Amphitheater",
@@ -357,12 +387,12 @@
         "tour_stadium": {
           "label": "Olympic Stadium",
           "description": "U-shaped Panathenaic marble stadium with a bronze victory tripod and banners.",
-          "icon": "icons/olive-laurel.svg"
+          "icon": "icons/olympic-stadium.webp"
         },
         "tour_landmark": {
           "label": "Parthenon Temple",
           "description": "Stepped marble stylobate, fluted Doric peristyle, Aegean-blue frieze, and a gold Athena in the pronaos.",
-          "icon": "icons/parthenon-pediment.svg"
+          "icon": "icons/parthenon-pediment.webp"
         },
         "tour_museum": {
           "label": "Agora Stoa",
@@ -372,42 +402,60 @@
         "health_hospital": {
           "label": "Asclepeion Sanctuary",
           "description": "Healing sanctuary with a colonnade, sacred spring, and serpent staff of Asclepius.",
-          "icon": "icons/tripod-flame.svg"
+          "icon": "icons/asclepeion-sanctuary.webp"
         },
         "health_clinic": {
           "label": "Asclepeion Shrine",
           "description": "Small healing shrine with a sacred spring.",
-          "icon": "icons/tripod-flame.svg"
+          "icon": "icons/asclepeion-shrine.webp"
         },
         "fire_station": {
           "label": "Cistern Fire Watch",
           "description": "Fire watch tower with a beacon brazier beside a round stone cistern.",
-          "icon": "icons/tripod-flame.svg"
+          "icon": "icons/cistern-fire-watch.webp"
         },
         "fire_hq": {
           "label": "Fire Watch Tower",
           "description": "Central beacon tower coordinating the water-amphora wagons.",
-          "icon": "icons/tripod-flame.svg"
+          "icon": "icons/fire-watch-tower.webp"
         },
         "edu_elementary": {
           "label": "Plato's Academy",
           "description": "Shaded marble portico and olive courtyard where students debate.",
-          "icon": "icons/olive-laurel.svg"
+          "icon": "icons/platos-academy.webp"
         },
         "edu_university": {
           "label": "Academy of Philosophy",
           "description": "Portico and olive grove of the philosophers.",
-          "icon": "icons/olive-laurel.svg"
+          "icon": "icons/academy-of-philosophy.webp"
         },
         "waterfront_dock": {
           "label": "Aegean Quay",
           "description": "Stone quay for fishing boats and merchant galleys.",
-          "icon": "icons/trireme.svg"
+          "icon": "icons/aegean-quay.webp"
         },
         "trans_harbor": {
           "label": "Trireme Harbor",
           "description": "Sheltered harbor slips for triremes and Aegean merchant galleys.",
-          "icon": "icons/trireme.svg"
+          "icon": "icons/trireme.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/attic-harvest.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/spring-conduit.webp"
+        },
+        "gov_parliament": {
+          "icon": "icons/polis-assembly.webp"
+        },
+        "gov_monument": {
+          "icon": "icons/victory-stele.webp"
+        },
+        "health_cemetery": {
+          "icon": "icons/kerameikos-cemetery.webp"
+        },
+        "art_sculpture_park": {
+          "icon": "icons/marble-sculpture-garden.webp"
         }
       },
       "exclusiveResidentialModels": true,
@@ -634,6 +682,53 @@
           "hasLights": false,
           "drawnBy": "ox",
           "draftBuild": "heavy"
+        },
+        {
+          "id": "asclepius-healer-wagon",
+          "name": "Asclepieion Healer's Wagon",
+          "description": "Ox wagon with a linen canopy and stretcher, carrying healers from the Asclepieion.",
+          "file": "models/asclepius-healer-wagon.glb",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.42,
+          "serviceRole": "ambulance",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "kopros-refuse-cart",
+          "name": "Koprologoi Refuse Cart",
+          "description": "Handcart of the koprologoi dung-collectors, loaded with baskets of refuse.",
+          "file": "models/kopros-refuse-cart.glb",
+          "lengthMeters": 3.7,
+          "speedFactor": 0.36,
+          "serviceRole": "garbage",
+          "hasLights": false,
+          "drawnBy": "human"
+        },
+        {
+          "id": "agora-handcart-omnibus",
+          "name": "Agora Ox Wagon",
+          "description": "Ox wagon carrying townsfolk to the agora.",
+          "file": "models/agora-handcart-omnibus.glb",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.4,
+          "serviceRole": "bus",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "hire-chariot",
+          "name": "Hired Chariot",
+          "description": "Light chariot hired for a fare.",
+          "file": "models/hire-chariot.glb",
+          "lengthMeters": 5.4,
+          "speedFactor": 0.6,
+          "serviceRole": "taxi",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         }
       ],
       "exclusiveBoats": true,

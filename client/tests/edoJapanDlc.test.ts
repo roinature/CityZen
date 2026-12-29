@@ -89,7 +89,7 @@ describe('Edo Japan (1603) DLC Pack', () => {
     assert.equal(resolveStreetFurniture(EDO.rules).hideModernProps, true);
     assert.equal(resolveStreetFurniture(EDO.rules).lampModel, 'models/toro-lantern.glb');
 
-    assert.equal(EDO.vehicles?.length, 4);
+    assert.equal(EDO.vehicles?.length, 10);
     for (const v of EDO.vehicles ?? []) {
       assert.equal(v.hasLights, false, `Edo vehicle ${v.id} should have hasLights: false`);
     }

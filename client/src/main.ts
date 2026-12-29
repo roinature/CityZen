@@ -60,6 +60,7 @@ import {
   isBuildingAllowedInCulture,
   stepCityHistory,
   type StoryEventCue,
+  eraAllowsElectricSirens,
 } from '@cityzen/shared';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
@@ -108,7 +109,7 @@ import { TownCartDialog } from './ui/TownCartDialog.js';
 import { CITYZEN_DLC_REGISTRY_URL } from './cart/cartFile.js';
 import { DLCManager, type PngCartDLC } from './cart/dlcManager.js';
 import { getActiveCulture, getCulture, onActiveCultureChanged, resolveTownCulture, setActiveCulture } from './cart/cultureRegistry.js';
-import { getActiveDLCVehicleSpecs, loadDLCVehicleModel } from './world/DLCVehicleModels.js';
+import { getActiveDLCVehicleSpecs, getRegisteredDLCVehicleSpecs, loadDLCVehicleModel } from './world/DLCVehicleModels.js';
 import { getActiveDLCBoatSpecs, loadDLCBoatModel } from './world/DLCBoatModels.js';
 import { loadAqueductKit } from './world/Aqueduct.js';
 import type { FrameStyle } from './cart/frame.js';
@@ -432,6 +433,11 @@ async function preloadActiveDlcAssets(cultureId?: string | null): Promise<void> 
   const jobs: Promise<unknown>[] = [];
   for (const spec of getActiveDLCVehicleSpecs(culture.id)) {
     jobs.push(loadDLCVehicleModel(spec));
+  }
+  // The era's service vehicles (ambulance, fire, police, garbage...) too, so stations never
+  // send out a stand-in while their model is still loading.
+  for (const spec of getRegisteredDLCVehicleSpecs()) {
+    if (spec.serviceRole && spec.cultureId === culture.id) jobs.push(loadDLCVehicleModel(spec));
   }
   for (const spec of getActiveDLCBoatSpecs(culture.id)) {
     jobs.push(loadDLCBoatModel(spec));
@@ -2139,7 +2145,8 @@ connect({
       isRead: false,
       displayType: responderOk ? DisplayType.NOTIFICATION : DisplayType.BOTH,
     });
-    soundManager.triggerEmergencyAlert();
+    // Pre-industrial towns have no electric sirens; their crews answer with bells, horns or shouts.
+    if (eraAllowsElectricSirens(resolveTownCulture(cityState.cultureId))) soundManager.triggerEmergencyAlert();
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
   },
 

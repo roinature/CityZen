@@ -35,11 +35,17 @@ export const KNOWN_DRAFT_VEHICLES: Readonly<Record<string, DraftSpec>> = {
   'medjay-chariot': { drawnBy: 'horse', build: 'light' },
   'nile-water-cart': { drawnBy: 'horse', build: 'heavy' },
   'imhotep-litter': { drawnBy: 'horse', build: 'coach' },
+  'reed-basket-cart': { drawnBy: 'horse', build: 'heavy' },
+  'nile-passenger-cart': { drawnBy: 'horse', build: 'heavy' },
+  'hired-chariot': { drawnBy: 'horse', build: 'light' },
   // Ancient Greece.
   'olive-ox-cart': { drawnBy: 'ox', build: 'heavy' },
   'greek-chariot': { drawnBy: 'horse', build: 'light' },
   'hoplite-patrol-chariot': { drawnBy: 'horse', build: 'light' },
   'water-amphora-wagon': { drawnBy: 'ox', build: 'heavy' },
+  'asclepius-healer-wagon': { drawnBy: 'ox', build: 'heavy' },
+  'agora-handcart-omnibus': { drawnBy: 'ox', build: 'heavy' },
+  'hire-chariot': { drawnBy: 'horse', build: 'light' },
   // Imperial Rome.
   'chariot': { drawnBy: 'horse', build: 'light' },
   'amphora-cart': { drawnBy: 'ox', build: 'heavy' },
@@ -48,6 +54,8 @@ export const KNOWN_DRAFT_VEHICLES: Readonly<Record<string, DraftSpec>> = {
   'praetorian-chariot': { drawnBy: 'horse', build: 'light' },
   'medicus-cart': { drawnBy: 'horse', build: 'coach' },
   'cloaca-cart': { drawnBy: 'ox', build: 'heavy' },
+  'raeda-omnibus': { drawnBy: 'horse', build: 'coach' },
+  'cisium-hire-cart': { drawnBy: 'horse', build: 'light' },
   // Edo Japan.
   'gissha-oxcart': { drawnBy: 'ox', build: 'coach' },
   // Medieval Europe.
@@ -57,17 +65,27 @@ export const KNOWN_DRAFT_VEHICLES: Readonly<Record<string, DraftSpec>> = {
   'travelling-coach': { drawnBy: 'horse', build: 'coach' },
   'watch-patrol-cart': { drawnBy: 'horse', build: 'coach' },
   'water-barrel-cart': { drawnBy: 'ox', build: 'heavy' },
+  'infirmary-wagon': { drawnBy: 'horse', build: 'coach' },
+  'raker-refuse-cart': { drawnBy: 'ox', build: 'heavy' },
+  'town-passenger-wagon': { drawnBy: 'horse', build: 'coach' },
+  'hired-carriage': { drawnBy: 'horse', build: 'coach' },
   // Viking Norse.
   'norse-ox-cart': { drawnBy: 'ox', build: 'heavy' },
   'timber-sledge': { drawnBy: 'ox', build: 'heavy' },
   'merchant-wagon': { drawnBy: 'ox', build: 'heavy' },
   'huskarl-patrol-cart': { drawnBy: 'horse', build: 'coach' },
   'water-cask-wagon': { drawnBy: 'ox', build: 'heavy' },
+  'healer-wagon': { drawnBy: 'ox', build: 'heavy' },
+  'midden-cart': { drawnBy: 'ox', build: 'heavy' },
+  'passenger-wagon': { drawnBy: 'ox', build: 'heavy' },
+  'hired-wagon': { drawnBy: 'ox', build: 'heavy' },
   // Polynesian Island.
   'coconut-ox-cart': { drawnBy: 'ox', build: 'heavy' },
   'tapa-trade-wagon': { drawnBy: 'ox', build: 'heavy' },
   'guardian-patrol-cart': { drawnBy: 'ox', build: 'heavy' },
   'water-gourd-cart': { drawnBy: 'ox', build: 'heavy' },
+  'healer-litter-cart': { drawnBy: 'ox', build: 'heavy' },
+  'village-wagon': { drawnBy: 'ox', build: 'heavy' },
   // Wild West.
   'conestoga-wagon': { drawnBy: 'ox', build: 'heavy' },
   'concord-stagecoach': { drawnBy: 'horse', build: 'coach' },
@@ -75,6 +93,10 @@ export const KNOWN_DRAFT_VEHICLES: Readonly<Record<string, DraftSpec>> = {
   'overland-coach': { drawnBy: 'horse', build: 'coach' },
   'sheriff-buggy': { drawnBy: 'horse', build: 'light' },
   'water-tanker-wagon': { drawnBy: 'horse', build: 'heavy' },
+  'ambulance-wagon': { drawnBy: 'horse', build: 'coach' },
+  'night-soil-wagon': { drawnBy: 'ox', build: 'heavy' },
+  'passenger-stagecoach': { drawnBy: 'horse', build: 'coach' },
+  'hired-buckboard': { drawnBy: 'horse', build: 'coach' },
 };
 
 /** Human-drawn or carried vehicles: slow, but not animals. Never classified as drawn. */

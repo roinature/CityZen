@@ -769,6 +769,54 @@
           "hasLights": false,
           "drawnBy": "ox",
           "draftBuild": "heavy"
+        },
+        {
+          "id": "healer-wagon",
+          "name": "Völva Healer's Wagon",
+          "description": "Hide-covered wagon carrying the settlement healer and a stretcher to the sick.",
+          "file": "models/healer-wagon.glb",
+          "lengthMeters": 7.2,
+          "speedFactor": 0.46,
+          "serviceRole": "ambulance",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "midden-cart",
+          "name": "Midden Cart",
+          "description": "Ox cart hauling ash, bones and refuse out to the midden.",
+          "file": "models/midden-cart.glb",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.4,
+          "serviceRole": "garbage",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "passenger-wagon",
+          "name": "Passenger Wagon",
+          "description": "Wagon carrying villagers.",
+          "file": "models/passenger-wagon.glb",
+          "lengthMeters": 7.2,
+          "speedFactor": 0.46,
+          "serviceRole": "bus",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "hired-wagon",
+          "name": "Hired Wagon",
+          "description": "Wagon hired for a fare.",
+          "file": "models/hired-wagon.glb",
+          "lengthMeters": 7.2,
+          "speedFactor": 0.48,
+          "serviceRole": "taxi",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

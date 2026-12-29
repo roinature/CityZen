@@ -3842,7 +3842,11 @@ export class CarManager {
     const draftProfileNow = draft ? draftProfile(draft) : null;
     const brakeEase = draftProfileNow ? BRAKE * 0.45 : BRAKE;
     let vmax = path.speed[car.seg];
+    // Animal-drawn vehicles already move at their gait pace. Other era service vehicles (handcarts, litters)
+    // keep their era pace on every leg of a trip.
+    const eraPace = car.service ? (car.mesh.userData.serviceSpeedFactor as number | undefined) : undefined;
     if (draftProfileNow) vmax = draftTrafficSpeed(draftProfileNow, vmax, pathTopSpeed(path));
+    else if (eraPace !== undefined && eraPace !== 1) vmax *= eraPace;
     for (let k = car.seg + 1; k < path.ss.length - 1 && path.ss[k] < car.s + 2; k++) {
       const ahead = draftProfileNow ? draftTrafficSpeed(draftProfileNow, path.speed[k], pathTopSpeed(path)) : path.speed[k];
       vmax = Math.min(vmax, Math.sqrt(ahead ** 2 + 2 * brakeEase * Math.max(0, path.ss[k] - car.s)));

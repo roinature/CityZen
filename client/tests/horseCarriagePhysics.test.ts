@@ -33,8 +33,8 @@ for (const pack of packs) {
 }
 
 const EXPECTED: Record<string, number> = {
-  'age-of-pyramids': 6, 'ancient-greece': 4, 'edo-japan': 1, 'medieval-europe': 6,
-  'polynesian-island': 4, 'roman-times': 7, 'viking-norse': 5, 'wild-west': 6,
+  'age-of-pyramids': 9, 'ancient-greece': 7, 'edo-japan': 1, 'medieval-europe': 10,
+  'polynesian-island': 6, 'roman-times': 9, 'viking-norse': 9, 'wild-west': 10,
 };
 
 test('every animal-drawn DLC vehicle is classified, and nothing motorised or hand-drawn is', () => {
@@ -51,7 +51,7 @@ test('every animal-drawn DLC vehicle is classified, and nothing motorised or han
     if (KNOWN_DRAFT_VEHICLES[v.id]) assert.ok(v.drawnBy === 'horse' || v.drawnBy === 'ox', `${v.id} missing drawnBy in pack`);
   }
   assert.deepEqual(counts, EXPECTED);
-  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 39);
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 61);
   // Older carts without the field are still recognised by id.
   assert.deepEqual(draftSpecOf({ id: 'wild-west:conestoga-wagon' }), { drawnBy: 'ox', build: 'heavy' });
   assert.deepEqual(draftSpecOf({ id: 'imperial-rome:chariot' }), { drawnBy: 'horse', build: 'light' });

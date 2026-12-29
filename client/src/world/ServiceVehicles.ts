@@ -15,9 +15,17 @@ import { createGarbageTruck, loadGarbageTruck } from './GarbageTruck.js';
 import { createTaxiBody, loadTaxi } from './Taxi.js';
 import {
   createDLCServiceVehicleBody,
-  getActiveDLCServiceVehicleSpec,
+  getRegisteredDLCVehicleSpecs,
   loadDLCVehicleModel,
+  type DLCVehicleSpec,
 } from './DLCVehicleModels.js';
+import { getActiveCulture, resolveTownCulture } from '../cart/cultureRegistry.js';
+import {
+  resolveEraServiceVehicle,
+  type CultureConfig,
+  type EraServiceVehicleChoice,
+  type ServiceVehicleRole,
+} from '@cityzen/shared';
 
 /**
  * City service vehicles: what each service building sends out, how many,
@@ -300,16 +308,129 @@ const BUILDERS: Record<ServiceKind, (g: THREE.Group) => THREE.MeshStandardMateri
   police, ambulance, fire: fireTruck, garbage: garbageTruck, bus, taxi,
 };
 
-export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh {
+
+/** Role colours for the generic stand-ins. */
+const ERA_ROLE_ACCENT: Record<ServiceKind, number> = {
+  police: 0x1e3a6e, fire: 0xa8321f, ambulance: 0xf1ece0, garbage: 0x8a7444, bus: 0x7a5a36, taxi: 0xb08a3e,
+};
+
+/**
+ * Generic pre-industrial service vehicle: a wooden hand cart with a draught horse, role cargo
+ * (stretcher and canopy, water barrels, a banner, refuse baskets) - used when a pre-industrial
+ * pack defines no vehicle for the role. Faces +X, wheels on Y = 0.
+ */
+function createEraHandcartFallback(kind: ServiceKind): THREE.Group {
+  const g = new THREE.Group();
+  g.name = `era-handcart-${kind}`;
+  const wood = mat(0x7a5130, 0.05, 0.88);
+  const dark = mat(0x4a2f1c, 0.05, 0.9);
+  const accent = mat(ERA_ROLE_ACCENT[kind], 0.05, 0.8);
+  const linen = mat(0xf0e7d4, 0.02, 0.92);
+  // Cart bed and side boards
+  box(g, 0.34, 0.025, 0.2, wood, -0.06, 0.075);
+  for (const side of [-1, 1]) box(g, 0.34, 0.06, 0.012, dark, -0.06, 0.1, side * 0.1);
+  box(g, 0.012, 0.06, 0.2, dark, -0.23, 0.1);
+  box(g, 0.012, 0.05, 0.2, dark, 0.11, 0.1);
+  // Two big wooden wheels
+  const wheel = mat(0x5a3a20, 0.05, 0.85);
+  for (const side of [-1, 1]) {
+    const pivot = createWheelPivot(g, -0.06, 0.075, side * 0.115, 0.075, false);
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.014, 12), wheel);
+    w.rotation.x = Math.PI / 2;
+    pivot.spinner.add(w);
+  }
+  // Shafts and a horse
+  for (const side of [-1, 1]) box(g, 0.2, 0.012, 0.012, dark, 0.2, 0.07, side * 0.06);
+  const coat = mat(0x6b4428, 0.02, 0.85);
+  box(g, 0.2, 0.09, 0.08, coat, 0.33, 0.09);
+  box(g, 0.05, 0.1, 0.05, coat, 0.44, 0.13);
+  box(g, 0.06, 0.04, 0.04, coat, 0.48, 0.19);
+  for (const [lx, lz] of [[0.26, 0.025], [0.26, -0.025], [0.4, 0.025], [0.4, -0.025]] as const) box(g, 0.018, 0.09, 0.018, coat, lx, 0, lz);
+  // Role cargo
+  if (kind === 'ambulance') {
+    box(g, 0.26, 0.015, 0.1, linen, -0.06, 0.1);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.01, 0.14, 0.01, dark, -0.06 + sx * 0.13, 0.1, sz * 0.085);
+    box(g, 0.3, 0.015, 0.2, linen, -0.06, 0.24);
+    box(g, 0.06, 0.004, 0.018, mat(0xb3261e, 0.05, 0.7), -0.06, 0.255);
+    box(g, 0.018, 0.004, 0.06, mat(0xb3261e, 0.05, 0.7), -0.06, 0.255);
+  } else if (kind === 'fire') {
+    const barrel = mat(0x6b4528, 0.05, 0.85);
+    for (const [bx, bz] of [[-0.13, 0.045], [-0.13, -0.045], [0.0, 0]] as const) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.09, 10), barrel);
+      b.position.set(bx, 0.145, bz);
+      g.add(b);
+    }
+  } else if (kind === 'police') {
+    box(g, 0.01, 0.26, 0.01, dark, -0.2, 0.1);
+    box(g, 0.006, 0.09, 0.12, accent, -0.2, 0.26, -0.06);
+  } else if (kind === 'garbage') {
+    const reed = mat(0xcab068, 0.02, 0.95);
+    for (const [bx, bz] of [[-0.14, 0.04], [-0.14, -0.045], [0.0, 0]] as const) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.07, 9), reed);
+      b.position.set(bx, 0.135, bz);
+      g.add(b);
+    }
+  } else {
+    box(g, 0.28, 0.012, 0.18, accent, -0.06, 0.1);
+    box(g, 0.3, 0.012, 0.2, linen, -0.06, 0.22);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.01, 0.11, 0.01, dark, -0.06 + sx * 0.13, 0.11, sz * 0.085);
+  }
+  return g;
+}
+
+/**
+ * Generic motor-era service vehicle for a motorised DLC era whose pack lacks the role: a plain
+ * boxy van in the role colour. Never used for pre-industrial cultures.
+ */
+function createEraMotorFallback(kind: ServiceKind): THREE.Group {
+  const g = new THREE.Group();
+  g.name = `era-motor-${kind}`;
+  const body = mat(kind === 'ambulance' ? 0xf1efe8 : ERA_ROLE_ACCENT[kind], 0.3, 0.5);
+  const glass = glassMat();
+  box(g, 0.56, 0.2, 0.26, body, -0.02, 0.045);
+  box(g, 0.14, 0.1, 0.24, body, 0.2, 0.1);
+  box(g, 0.012, 0.07, 0.2, glass, 0.272, 0.12);
+  wheels(g, [0.17, -0.17], 0.13);
+  return g;
+}
+
+/**
+ * Which vehicle a service fleet of `kind` uses in a culture (the active town's culture by default).
+ * Mixed-era worlds show one town at a time, and the active culture follows the town on screen.
+ */
+export function resolveServiceVehicleForCulture(
+  kind: ServiceKind,
+  culture: CultureConfig = getActiveCulture(),
+): EraServiceVehicleChoice<DLCVehicleSpec> {
+  return resolveEraServiceVehicle(kind as ServiceVehicleRole, culture, getRegisteredDLCVehicleSpecs());
+}
+
+/** Resolves a town's service vehicle from its saved culture id (falls back to Modern if the pack is not mounted). */
+export function resolveServiceVehicleForTown(kind: ServiceKind, townCultureId: string | null | undefined) {
+  return resolveServiceVehicleForCulture(kind, resolveTownCulture(townCultureId));
+}
+
+export interface CreateServiceVehicleOptions {
+  /** Culture to match; defaults to the active town culture. */
+  culture?: CultureConfig;
+}
+
+export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServiceVehicleOptions = {}): ServiceVehicleMesh {
+  const culture = options.culture ?? getActiveCulture();
+  const choice = resolveServiceVehicleForCulture(kind, culture);
   const group = new THREE.Group();
   group.userData.vehicleModel = kind === 'police' || kind === 'fire' || kind === 'taxi' || kind === 'ambulance' || kind === 'garbage' ? kind : 'default';
+  group.userData.serviceCultureId = culture.id;
+  group.userData.serviceSpeedFactor = choice.speedFactor;
+  group.userData.eraServiceSource = choice.source;
   const shadow = createContactShadow();
   // Longer vehicles get a longer shadow.
   if (kind === 'bus' || kind === 'fire') shadow.scale.x = 1.3;
   else if (kind !== 'police') shadow.scale.x = 1.12;
   group.add(shadow);
-  const dlcServiceSpec = getActiveDLCServiceVehicleSpec(kind);
-  if (dlcServiceSpec) {
+  if (choice.source === 'pack') {
+    const dlcServiceSpec = choice.spec;
+    group.userData.eraServiceVehicleId = dlcServiceSpec.id;
     group.scale.setScalar(0.9);
     const flashers: THREE.MeshStandardMaterial[] = [];
     let disposed = false;
@@ -340,6 +461,28 @@ export function createServiceVehicleMesh(kind: ServiceKind): ServiceVehicleMesh 
       (shadow.material as THREE.Material).dispose();
     };
     return { group, flashers };
+  }
+  if (choice.source === 'fallback') {
+    // The era's pack has no vehicle for this role: a generic era stand-in, never a modern motor vehicle
+    // in a pre-industrial town.
+    const body = choice.fallback === 'handcart' ? createEraHandcartFallback(kind) : createEraMotorFallback(kind);
+    group.add(body);
+    group.scale.setScalar(0.9);
+    group.name = `era-service-${choice.fallback}-${kind}`;
+    group.userData.eraServiceVehicleId = group.name;
+    let disposed = false;
+    group.userData.disposeVehicle = () => {
+      if (disposed) return;
+      disposed = true;
+      body.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return;
+        node.geometry.dispose();
+        for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose();
+      });
+      shadow.geometry.dispose();
+      (shadow.material as THREE.Material).dispose();
+    };
+    return { group, flashers: [] };
   }
   const flashers = BUILDERS[kind](group);
   group.scale.setScalar(0.9);

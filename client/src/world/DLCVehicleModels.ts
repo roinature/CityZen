@@ -117,6 +117,16 @@ export function getActiveDLCServiceVehicleSpec(
   return globalMatch;
 }
 
+/** Every registered DLC vehicle spec (ambient and service), for era-aware lookups. */
+export function getRegisteredDLCVehicleSpecs(): DLCVehicleSpec[] {
+  return [...specs.values()];
+}
+
+/** The culture whose vehicles the traffic filter currently uses (undefined for the modern city). */
+export function getActiveVehicleCultureId(): string | undefined {
+  return activeCultureId;
+}
+
 /** Instantiates a loaded DLC service vehicle body inside ServiceVehicles's 0.9 wrapper scale. */
 export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group | null {
   const proto = loaded.get(spec.url);

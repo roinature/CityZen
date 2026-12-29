@@ -14,6 +14,10 @@ A Year & Culture DLC cart for CityZen set in **2560 BC**.
   - **Nile Vessels (`exclusiveBoats: true`)**: *Royal Solar Barque* & *Nile Limestone & Reed Freighter*.
 - **Desert Limestone Skyline**: Low flat-roofed mudbrick/limestone skyline (`maxBuildingHeight: 1.25`, `pitchedRoofs: false`) so the Great Pyramids and gilded obelisks dominate the horizon.
 
+## Toolbar icons
+
+All 32 enabled building buttons have distinct 160 × 160 WebP icons. Select, clear tiles, and terrain also have Egyptian icons; category and service-group buttons reuse the matching era artwork. Refresh the visual audit with `npm run dlc:icon-report` after changing icons or toolbar mappings.
+
 ## Commands
 
 ```bash

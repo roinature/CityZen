@@ -73,7 +73,7 @@ describe('Viking Norse Coast (900) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
-    assert.equal(glbs.length, 34, 'expected 34 Viking Norse GLB models');
+    assert.equal(glbs.length, 38, 'expected 38 Viking Norse GLB models');
     assert.equal(icons.length, 10, 'expected 10 custom Viking Norse WebP icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 
@@ -197,14 +197,14 @@ describe('Viking Norse Coast (900) DLC Pack', () => {
   it('ships 5 period vehicles with hasLights: false, police/fire roles, and longship & knarr', async () => {
     const raw = await loadCulture();
     const vehicles = raw.cultures[0].vehicles;
-    assert.equal(vehicles.length, 5);
+    assert.equal(vehicles.length, 9);
     assert.deepEqual(
       vehicles.map((v: { id: string }) => v.id).sort(),
-      ['huskarl-patrol-cart', 'merchant-wagon', 'norse-ox-cart', 'timber-sledge', 'water-cask-wagon'],
+      ['healer-wagon', 'hired-wagon', 'huskarl-patrol-cart', 'merchant-wagon', 'midden-cart', 'norse-ox-cart', 'passenger-wagon', 'timber-sledge', 'water-cask-wagon'],
     );
     for (const v of vehicles) {
       assert.equal(v.hasLights, false, `expected vehicle "${v.id}" to have hasLights: false`);
-      assert.ok(v.lengthMeters > 3 && v.lengthMeters < 6, `unexpected lengthMeters for "${v.id}"`);
+      assert.ok(v.lengthMeters > 3 && v.lengthMeters < 9, `unexpected lengthMeters for "${v.id}"`);
     }
     const roleOf = (id: string) => vehicles.find((v: { id: string }) => v.id === id)?.serviceRole;
     assert.equal(roleOf('huskarl-patrol-cart'), 'police');

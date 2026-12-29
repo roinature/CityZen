@@ -60,6 +60,7 @@ async function checkCartToolbarIcons(culture: CultureConfig): Promise<string[]> 
   assert.deepEqual(packedCulture.buildingOverrides, culture.buildingOverrides);
 
   const icons = [...new Set([
+    ...Object.values(culture.toolbar?.tools ?? {}).map(icon => ({ icon })),
     ...Object.values(culture.buildingOverrides ?? {}),
     ...Object.values(culture.toolbar?.categories ?? {}),
     ...(culture.toolbar?.services ?? []),

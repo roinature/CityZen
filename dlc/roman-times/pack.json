@@ -901,6 +901,30 @@
           "serviceRole": "garbage",
           "drawnBy": "ox",
           "draftBuild": "heavy"
+        },
+        {
+          "id": "raeda-omnibus",
+          "name": "Raeda Passenger Carriage",
+          "description": "Covered four-wheeled carriage carrying townsfolk between the fora.",
+          "file": "models/raeda-omnibus.glb",
+          "lengthMeters": 5,
+          "speedFactor": 0.55,
+          "serviceRole": "bus",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "cisium-hire-cart",
+          "name": "Cisium Hire Cart",
+          "description": "Light two-wheeled hired cart for a single fare.",
+          "file": "models/cisium-hire-cart.glb",
+          "lengthMeters": 3.9,
+          "speedFactor": 0.7,
+          "serviceRole": "taxi",
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
         }
       ],
       "exclusiveBoats": true,
