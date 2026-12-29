@@ -934,6 +934,16 @@
           "speedFactor": 0.85,
           "serviceRole": "garbage",
           "hasLights": true
+        },
+        {
+          "id": "reef-construction-sub",
+          "name": "Reef Construction Sub",
+          "description": "Heavy cargo sub with a manipulator claw and a deck of habitat panels for underwater construction crews.",
+          "lengthMeters": 10.7,
+          "speedFactor": 0.7,
+          "file": "models/reef-construction-sub.glb",
+          "serviceRole": "construction",
+          "hasLights": true
         }
       ],
       "exclusiveBoats": true,

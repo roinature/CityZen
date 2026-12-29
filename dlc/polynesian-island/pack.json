@@ -795,6 +795,16 @@
           "speedFactor": 0.36,
           "serviceRole": "taxi",
           "hasLights": false
+        },
+        {
+          "id": "thatch-log-handcart",
+          "name": "Thatch and Log Handcart",
+          "description": "Bamboo handcart carrying logs, lashed poles and bundles of palm thatch for the hale builders.",
+          "lengthMeters": 3.4,
+          "speedFactor": 0.36,
+          "file": "models/thatch-log-handcart.glb",
+          "serviceRole": "construction",
+          "hasLights": false
         }
       ],
       "exclusiveBoats": true,

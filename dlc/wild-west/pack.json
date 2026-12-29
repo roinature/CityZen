@@ -870,6 +870,16 @@
           "speedFactor": 0.55,
           "serviceRole": "taxi",
           "hasLights": false
+        },
+        {
+          "id": "lumber-wagon",
+          "name": "Lumber Wagon",
+          "description": "Horse-drawn lumber wagon stacked with sawn planks and beams for the frontier carpenters.",
+          "lengthMeters": 6.3,
+          "speedFactor": 0.5,
+          "file": "models/lumber-wagon.glb",
+          "serviceRole": "construction",
+          "hasLights": false
         }
       ],
       "exclusiveBoats": true,

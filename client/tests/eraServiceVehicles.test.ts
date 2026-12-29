@@ -8,6 +8,7 @@ import {
   eraAllowsElectricSirens,
   isPreIndustrialCulture,
   resolveEraServiceVehicle,
+  eraConstructionLook,
   type CultureConfig,
   type ServiceVehicleRole,
 } from '@cityzen/shared';
@@ -35,7 +36,7 @@ registerHooks({
 
 const { registerCulture, setActiveCulture, unregisterCulture } = await import('../src/cart/cultureRegistry.ts');
 const { registerDLCVehicleModel, unregisterDLCVehicleModel } = await import('../src/world/DLCVehicleModels.ts');
-const { createServiceVehicleMesh, resolveServiceVehicleForTown } = await import('../src/world/ServiceVehicles.ts');
+const { createServiceVehicleMesh, createConstructionVehicleMesh, resolveServiceVehicleForTown } = await import('../src/world/ServiceVehicles.ts');
 
 const PACKS = [
   'abyssal-reef', 'age-of-pyramids', 'ancient-greece', 'art-deco-1920s', 'cyberpunk-2099', 'edo-japan',
@@ -193,5 +194,100 @@ describe('era service vehicles', () => {
     assert.equal(choice.source, 'fallback');
     const motor = resolveEraServiceVehicle('ambulance', { id: 'future', startYear: 2099, rules: { requiresPower: true } }, specs);
     assert.equal(motor.source, 'pack');
+  });
+});
+
+const CONSTRUCTION_IDS: Record<string, string> = {
+  'age-of-pyramids': 'stone-block-sledge',
+  'ancient-greece': 'marble-ox-wagon',
+  'imperial-rome': 'plaustrum-stone-cart',
+  'medieval-europe': 'masons-timber-wagon',
+  'viking-norse': 'timber-haul-sledge',
+  'edo-japan': 'daiku-timber-cart',
+  'polynesian-island': 'thatch-log-handcart',
+  'wild-west': 'lumber-wagon',
+  'art-deco-1920s': 'deco-flatbed-truck',
+  'ww2-times': 'ww2-utility-lorry',
+  'cyberpunk-2099': 'construction-mech-hauler',
+  'abyssal-reef': 'reef-construction-sub',
+};
+
+describe('era construction crews', () => {
+  it('every era sends its own construction vehicle, and the modern city keeps its pickup', async () => {
+    const packs = await loadPacks();
+    const ids = packs.flatMap(({ culture }) => registerPackVehicles(culture));
+    for (const { culture } of packs) registerCulture(culture);
+    try {
+      for (const { culture } of packs) {
+        setActiveCulture(culture.id);
+        const mesh = createConstructionVehicleMesh();
+        assert.equal(mesh.userData.eraServiceSource, 'pack', `${culture.id} construction vehicle comes from its pack`);
+        assert.equal(mesh.userData.eraServiceVehicleId, `${culture.id}:${CONSTRUCTION_IDS[culture.id]}`);
+        assert.notEqual(mesh.userData.vehicleModel, 'pickup', `${culture.id} does not use the contractor pickup`);
+        if (PRE_INDUSTRIAL.includes(culture.id)) {
+          assert.ok((mesh.userData.serviceSpeedFactor as number) < 0.7, `${culture.id} construction vehicle keeps an era pace`);
+        }
+      }
+      setActiveCulture('modern');
+      const modern = createConstructionVehicleMesh();
+      assert.equal(modern.userData.eraServiceSource, 'modern');
+      assert.equal(modern.userData.vehicleModel, 'pickup');
+    } finally {
+      setActiveCulture('modern');
+      for (const { culture } of packs) unregisterCulture(culture.id);
+      ids.forEach(unregisterDLCVehicleModel);
+    }
+  });
+
+  it('a pre-industrial town without a construction vehicle gets a hand cart, never a motor vehicle', () => {
+    const culture: CultureConfig = { id: 'test-iron-age', name: 'Test Iron Age', startYear: -700, rules: { requiresPower: false } };
+    registerCulture(culture);
+    try {
+      setActiveCulture(culture.id);
+      const mesh = createConstructionVehicleMesh();
+      assert.equal(mesh.userData.eraServiceSource, 'fallback');
+      assert.equal(mesh.userData.eraServiceVehicleId, 'era-construction-handcart');
+      assert.notEqual(mesh.userData.vehicleModel, 'pickup');
+    } finally {
+      setActiveCulture('modern');
+      unregisterCulture(culture.id);
+    }
+  });
+
+  it('construction workers dress for their town era, with no hard hat or tool belt before motor eras', async () => {
+    const packs = await loadPacks();
+    const expected: Record<string, { headwear: string; tool: string }> = {
+      'age-of-pyramids': { headwear: 'none', tool: 'rope' },
+      'ancient-greece': { headwear: 'none', tool: 'mallet' },
+      'imperial-rome': { headwear: 'none', tool: 'mallet' },
+      'medieval-europe': { headwear: 'none', tool: 'hammer' },
+      'viking-norse': { headwear: 'none', tool: 'axe' },
+      'edo-japan': { headwear: 'headband', tool: 'adze' },
+      'polynesian-island': { headwear: 'none', tool: 'adze' },
+      'wild-west': { headwear: 'cowboy', tool: 'hammer' },
+    };
+    for (const { culture } of packs) {
+      const look = eraConstructionLook(culture);
+      assert.equal(look.cultureId, culture.id);
+      assert.notEqual(look.worker, eraConstructionLook(null).worker, `${culture.id} has its own crew look`);
+      if (PRE_INDUSTRIAL.includes(culture.id)) {
+        assert.equal(look.preIndustrial, true);
+        assert.notEqual(look.headwear, 'hardhat', `${culture.id} crew wears no hard hat`);
+        assert.equal(look.toolBelt, false, `${culture.id} crew wears no modern tool belt`);
+        assert.equal(look.headwear, expected[culture.id].headwear);
+        assert.equal(look.tool, expected[culture.id].tool);
+        assert.ok(['timber', 'edo', 'bamboo', 'frontier'].includes(look.site), `${culture.id} sites use timber-era scaffolding`);
+      }
+    }
+    const modern = eraConstructionLook(null);
+    assert.equal(modern.headwear, 'hardhat');
+    assert.equal(modern.toolBelt, true);
+    assert.equal(modern.site, 'modern');
+    assert.equal(eraConstructionLook({ id: 'art-deco-1920s', startYear: 1925 }).headwear, 'flatcap');
+    assert.equal(eraConstructionLook({ id: 'cyberpunk-2099', startYear: 2099 }).headwear, 'visor');
+    assert.equal(eraConstructionLook({ id: 'abyssal-reef', startYear: 2085 }).headwear, 'divehood');
+    // Mixed-era worlds: each town's own culture decides its crew, whatever the town on screen.
+    assert.equal(eraConstructionLook({ id: 'edo-japan' }).headwear, 'headband');
+    assert.equal(eraConstructionLook({ id: 'age-of-pyramids' }).tool, 'rope');
   });
 });

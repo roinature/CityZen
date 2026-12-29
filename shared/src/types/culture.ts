@@ -377,7 +377,7 @@ export interface CultureVehicleSpec {
   /** Speed multiplier relative to modern road cars (e.g. 0.55 for horse carts, default 0.7). */
   speedFactor?: number;
   /** When set, replaces this emergency/service fleet vehicle instead of spawning as ambient traffic. */
-  serviceRole?: 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
+  serviceRole?: 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi' | 'construction';
   /** Whether this DLC vehicle has working headlights/taillights at night (defaults to false for historical carts/chariots; set true for motorized vehicles). */
   hasLights?: boolean;
 }

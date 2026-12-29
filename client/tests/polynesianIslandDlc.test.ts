@@ -73,7 +73,7 @@ describe('Polynesian Island (1350) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
-    assert.equal(glbs.length, 38, 'expected 38 Polynesian Island GLB models');
+    assert.equal(glbs.length, 39, 'expected 39 Polynesian Island GLB models');
     assert.equal(icons.length, 10, 'expected 10 custom Polynesian Island WebP icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 
@@ -197,10 +197,10 @@ describe('Polynesian Island (1350) DLC Pack', () => {
   it('ships 5 period vehicles with hasLights: false, police/fire roles, and voyaging catamaran & outrigger canoe', async () => {
     const raw = await loadCulture();
     const vehicles = raw.cultures[0].vehicles;
-    assert.equal(vehicles.length, 9);
+    assert.equal(vehicles.length, 10);
     assert.deepEqual(
       vehicles.map((v: { id: string }) => v.id).sort(),
-      ['bamboo-handcart', 'coconut-ox-cart', 'guardian-patrol-cart', 'healer-litter-cart', 'hired-handcart', 'refuse-basket-cart', 'tapa-trade-wagon', 'village-wagon', 'water-gourd-cart'],
+      ['bamboo-handcart', 'coconut-ox-cart', 'guardian-patrol-cart', 'healer-litter-cart', 'hired-handcart', 'refuse-basket-cart', 'thatch-log-handcart', 'tapa-trade-wagon', 'village-wagon', 'water-gourd-cart'],
     );
     for (const v of vehicles) {
       assert.equal(v.hasLights, false, `expected vehicle "${v.id}" to have hasLights: false`);

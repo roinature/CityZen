@@ -7,7 +7,6 @@ import { advanceVehicleWheels } from './VehicleWheels.js';
 import type { EmergencyCrewControl } from './people/EmergencyCrewControl.js';
 import { disposeEmergencyVehicleDoors } from './people/EmergencyVehicleDoors.js';
 import { createPickupTruck, loadPickupTruck } from './PickupTruck.js';
-import { createConstructionTruck } from './ConstructionTruck.js';
 import { createCheetah, loadCheetah } from './Cheetah.js';
 import { createContainerTruck, warehouseExchange } from './ContainerTruck.js';
 import { disposeFreightLoad } from './FreightContainers.js';
@@ -58,6 +57,7 @@ import {
   SERVICE_FLEETS,
   SERVICE_PROFILES,
   createServiceVehicleMesh,
+  createConstructionVehicleMesh,
   setBusLineSign,
   type ServiceKind,
 } from './ServiceVehicles.js';
@@ -1630,6 +1630,8 @@ export class CarManager {
       for (const car of this.cars) {
         if (car.constructionTrip && !['claiming', 'driving'].includes(car.constructionTrip.phase)) continue;
         if (car.pickupColor === undefined || car.mesh.name === 'chevrolet-pickup') continue;
+        // An era construction vehicle (cart, sledge, lorry) is not the contractor pickup.
+        if (car.constructionTrip && car.mesh.userData.eraServiceSource && car.mesh.userData.eraServiceSource !== 'modern') continue;
         const mesh = createPickupTruck(car.pickupColor, createContactShadow)!;
         mesh.position.copy(car.mesh.position);
         mesh.quaternion.copy(car.mesh.quaternion);
@@ -2851,7 +2853,7 @@ export class CarManager {
       this.constructionReachable.add(b.id);
       if (this.isOccupied(path.xs[0], path.zs[0], SPAWN_CLEARANCE)) continue;
       if (typeof window !== 'undefined') this.ensurePickupModel();
-      const mesh = createConstructionTruck(createContactShadow);
+      const mesh = createConstructionVehicleMesh();
       const car = this.addAmbientCar(mesh, { pickupColor: 0xe3ac25 }, steps, path, -1, source.entering, 0, 0);
       const start = b.construction!.start;
       car.constructionTrip = { siteId: b.id, jobId: `construction:${b.id}:${start}`,
@@ -3803,7 +3805,7 @@ export class CarManager {
     car.ghost -= dt;
     let vmax = path.speed[car.seg];
     // Era service vehicles (carts, chariots, litters) keep their era pace on every leg of a trip.
-    const eraPace = car.service ? (car.mesh.userData.serviceSpeedFactor as number | undefined) : undefined;
+    const eraPace = car.service || car.constructionTrip ? (car.mesh.userData.serviceSpeedFactor as number | undefined) : undefined;
     if (eraPace !== undefined && eraPace !== 1) vmax *= eraPace;
     for (let k = car.seg + 1; k < path.ss.length - 1 && path.ss[k] < car.s + 2; k++) {
       vmax = Math.min(vmax, Math.sqrt(path.speed[k] ** 2 + 2 * BRAKE * Math.max(0, path.ss[k] - car.s)));

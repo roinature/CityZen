@@ -16,9 +16,9 @@ import { DEFAULT_CULTURE_ID, normalizeCultureId, type CultureConfig } from '../t
  *     cart built in code), never a modern motor vehicle.
  */
 
-export type ServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
+export type ServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi' | 'construction';
 
-export const SERVICE_VEHICLE_ROLES: readonly ServiceVehicleRole[] = ['police', 'fire', 'ambulance', 'garbage', 'bus', 'taxi'];
+export const SERVICE_VEHICLE_ROLES: readonly ServiceVehicleRole[] = ['police', 'fire', 'ambulance', 'garbage', 'bus', 'taxi', 'construction'];
 
 /** The bits of a culture the resolver needs. */
 export type EraCultureLike = Pick<CultureConfig, 'id' | 'startYear' | 'rules'> | null | undefined;
@@ -38,8 +38,8 @@ export type EraServiceVehicleChoice<T extends EraVehicleLike = EraVehicleLike> =
 
 /** Stand-in speeds relative to modern traffic, by role. */
 const FALLBACK_SPEED: Record<'handcart' | 'motor', Record<ServiceVehicleRole, number>> = {
-  handcart: { police: 0.6, fire: 0.55, ambulance: 0.5, garbage: 0.4, bus: 0.45, taxi: 0.55 },
-  motor: { police: 1, fire: 0.85, ambulance: 0.9, garbage: 0.75, bus: 0.75, taxi: 0.9 },
+  handcart: { police: 0.6, fire: 0.55, ambulance: 0.5, garbage: 0.4, bus: 0.45, taxi: 0.55, construction: 0.4 },
+  motor: { police: 1, fire: 0.85, ambulance: 0.9, garbage: 0.75, bus: 0.75, taxi: 0.9, construction: 0.8 },
 };
 
 /**

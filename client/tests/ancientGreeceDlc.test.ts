@@ -211,7 +211,7 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
   it('ships 5 period vehicles with hasLights: false, police/fire roles, and the trireme & merchant galley', async () => {
     const raw = await loadCulture();
     const vehicles = raw.cultures[0].vehicles;
-    assert.equal(vehicles.length, 9);
+    assert.equal(vehicles.length, 10);
     assert.deepEqual(
       vehicles.map((v: { id: string }) => v.id).sort(),
       ['agora-handcart-omnibus', 'amphora-handcart', 'asclepius-healer-wagon', 'greek-chariot', 'hire-chariot', 'hoplite-patrol-chariot', 'kopros-refuse-cart', 'olive-ox-cart', 'water-amphora-wagon'],

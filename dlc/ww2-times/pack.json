@@ -910,6 +910,16 @@
           "speedFactor": 0.78,
           "serviceRole": "taxi",
           "hasLights": true
+        },
+        {
+          "id": "ww2-utility-lorry",
+          "name": "Wartime Utility Lorry",
+          "description": "Olive 2.5-ton utility lorry carrying timber, sandbags and repair stores to rebuilding sites.",
+          "lengthMeters": 6.4,
+          "speedFactor": 0.65,
+          "file": "models/ww2-utility-lorry.glb",
+          "serviceRole": "construction",
+          "hasLights": true
         }
       ],
       "exclusiveBoats": true,

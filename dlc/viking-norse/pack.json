@@ -799,6 +799,16 @@
           "speedFactor": 0.48,
           "serviceRole": "taxi",
           "hasLights": false
+        },
+        {
+          "id": "timber-haul-sledge",
+          "name": "Timber Haul Sledge",
+          "description": "Ox-drawn timber sledge carrying logs and planks for the longhouse builders.",
+          "lengthMeters": 7.0,
+          "speedFactor": 0.38,
+          "file": "models/timber-haul-sledge.glb",
+          "serviceRole": "construction",
+          "hasLights": false
         }
       ],
       "exclusiveBoats": true,

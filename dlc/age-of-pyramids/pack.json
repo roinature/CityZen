@@ -677,6 +677,16 @@
           "speedFactor": 0.7,
           "serviceRole": "taxi",
           "hasLights": false
+        },
+        {
+          "id": "stone-block-sledge",
+          "name": "Ox Stone-Block Sledge",
+          "description": "Timber sledge hauled by oxen, carrying a dressed limestone block and coils of hauling rope to the building site.",
+          "lengthMeters": 5.0,
+          "speedFactor": 0.4,
+          "file": "models/stone-block-sledge.glb",
+          "serviceRole": "construction",
+          "hasLights": false
         }
       ],
       "exclusiveBoats": true,

@@ -820,6 +820,8 @@ export class CityRenderer {
     const townCulture = resolveTownCulture(state.cultureId);
     const activeRules = state.eraRules ?? townCulture.rules;
     this.townCultureId = townCulture.id;
+    this.workers.setCulture(townCulture);
+    this.construction.setCulture(townCulture.id);
     this.townEraRules = activeRules;
     this.furniture.setCitizenColors(townCulture.citizenColors);
     const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');

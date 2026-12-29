@@ -90,6 +90,8 @@ export type {
 export { applyCultureToCity, isBuildingAllowedInEra } from './types/culture.js';
 export { isPreIndustrialCulture, isEraCulture, resolveEraServiceVehicle, eraAllowsElectricSirens, SERVICE_VEHICLE_ROLES } from './logic/eraServiceVehicles.js';
 export type { ServiceVehicleRole, EraServiceVehicleChoice, EraCultureLike, EraVehicleLike } from './logic/eraServiceVehicles.js';
+export { eraConstructionLook, ERA_CONSTRUCTION_LOOK_IDS } from './logic/eraConstructionLook.js';
+export type { EraConstructionLook, EraHeadwear, EraHandTool, EraSiteStyle } from './logic/eraConstructionLook.js';
 export type {
   HistoricalFactCategory,
   HistoricalFact,
