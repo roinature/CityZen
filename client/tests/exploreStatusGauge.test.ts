@@ -18,9 +18,9 @@ const {
   ringDashOffset,
 } = await import('../src/ui/ExploreStatusGauge.ts');
 
-test('concentric rings order health outside, armor middle, oxygen inside', () => {
-  assert.ok(HEALTH_RING_R > ARMOR_RING_R, 'health ring must be outside armor ring');
-  assert.ok(ARMOR_RING_R > OXYGEN_RING_R, 'armor ring must be outside oxygen ring');
+test('concentric rings order health outside, oxygen immediately inside, armor innermost', () => {
+  assert.ok(HEALTH_RING_R > OXYGEN_RING_R, 'health ring must be outside oxygen ring');
+  assert.ok(OXYGEN_RING_R > ARMOR_RING_R, 'oxygen ring must be outside armor ring');
 });
 
 test('ringDashOffset maps 0..1 fill fractions to circumference..0 and clamps out-of-range values', () => {

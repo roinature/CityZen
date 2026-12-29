@@ -7,9 +7,9 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const GAUGE_SIZE = 136;
 const CENTER = GAUGE_SIZE / 2;
 
-export const HEALTH_RING_R = 61;
-export const ARMOR_RING_R = 52;
-export const OXYGEN_RING_R = 44.5;
+export const HEALTH_RING_R = 63;
+export const OXYGEN_RING_R = 56.5;
+export const ARMOR_RING_R = 50.5;
 
 const THUMB_W = 160;
 const THUMB_H = 112;
@@ -193,8 +193,8 @@ const FIST_SVG = `
 /**
  * Unified circular Explore HUD gauge:
  * - Outer ring: Health (life)
- * - Middle ring: Ballistic armor
- * - Inner ring: Oxygen (breath / O₂ tank)
+ * - Inner ring (1px gap): Oxygen (breath / O₂ tank)
+ * - Third inner ring (1px gap, shown when equipped): Ballistic armor
  * - Center: 3D model of the equipped weapon (or fist icon when unarmed)
  * - Top of center (above weapon): Bullet count (`mag / reserve`)
  */
@@ -240,14 +240,14 @@ export class ExploreStatusGauge {
     const healthTrack = makeCircle(HEALTH_RING_R, 'esg-track esg-health-track');
     this.healthArc = makeCircle(HEALTH_RING_R, 'esg-arc esg-health-arc');
 
+    const oxygenTrack = makeCircle(OXYGEN_RING_R, 'esg-track esg-oxygen-track');
+    this.oxygenArc = makeCircle(OXYGEN_RING_R, 'esg-arc esg-oxygen-arc');
+
     const armorTrack = makeCircle(ARMOR_RING_R, 'esg-track esg-armor-track');
     this.armorArc = makeCircle(ARMOR_RING_R, 'esg-arc esg-armor-arc');
     this.armorArc.style.strokeDashoffset = `${ringDashOffset(0, ARMOR_RING_R).toFixed(2)}`;
 
-    const oxygenTrack = makeCircle(OXYGEN_RING_R, 'esg-track esg-oxygen-track');
-    this.oxygenArc = makeCircle(OXYGEN_RING_R, 'esg-arc esg-oxygen-arc');
-
-    svg.append(healthTrack, this.healthArc, armorTrack, this.armorArc, oxygenTrack, this.oxygenArc);
+    svg.append(healthTrack, this.healthArc, oxygenTrack, this.oxygenArc, armorTrack, this.armorArc);
 
     const center = document.createElement('div');
     center.className = 'explore-status-center';

@@ -4251,7 +4251,7 @@ body.driving .compass-indicator {
 /* Unified circular Explore status gauge: health (outer), armor (middle), oxygen (inner), weapon & ammo (center) */
 .explore-status-gauge {
   position: fixed;
-  right: 24px;
+  left: 20px;
   top: 82px;
   z-index: 9;
   width: 136px;
@@ -4285,12 +4285,18 @@ body.driving .compass-indicator {
 
 .esg-health-track {
   stroke: rgba(255, 255, 255, 0.13);
-  stroke-width: 6.5;
+  stroke-width: 6;
 }
 
 .esg-armor-track {
-  stroke: rgba(255, 255, 255, 0.08);
+  stroke: rgba(255, 255, 255, 0.1);
   stroke-width: 5;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.esg-has-armor .esg-armor-track {
+  opacity: 1;
 }
 
 .esg-oxygen-track {
@@ -4306,7 +4312,7 @@ body.driving .compass-indicator {
 
 .esg-health-arc {
   stroke: #58c26a;
-  stroke-width: 6.5;
+  stroke-width: 6;
 }
 
 .esg-health-low .esg-health-arc {
@@ -4340,12 +4346,12 @@ body.driving .compass-indicator {
 
 .explore-status-center {
   position: absolute;
-  inset: 27px;
+  inset: 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 0 2px;
+  padding: 5px 0 4px;
   text-align: center;
 }
 
@@ -4443,15 +4449,15 @@ body.driving .compass-indicator {
 
 @media (pointer: coarse) {
   .explore-status-gauge {
-    right: 16px;
-    top: max(176px, calc(env(safe-area-inset-top) + 168px));
+    left: 136px;
+    top: max(80px, calc(env(safe-area-inset-top) + 72px));
     width: 112px;
     height: 112px;
   }
 
   .explore-status-center {
-    inset: 22px;
-    padding: 2px 0 1px;
+    inset: 18px;
+    padding: 3px 0 2px;
   }
 
   .explore-status-ammo-mag {
