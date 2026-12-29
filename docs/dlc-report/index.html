@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CityZen DLC content report</title>
+<meta name="claude:search" content="A reading report of all the history content in the CityZen game DLC packs: facts, missions, scenarios and story events. Readers see which packs have enough content, search and filter the full text, and see notes on what needs work. Blue header with a mosaic of era cover pictures. Also a content audit or codex.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a24);--ink:light-dark(#14222d,#e8eef2);--soft:light-dark(#526370,#a3b4c0);--line:light-dark(#d5dee4,#2a3d4a);--sea:#0b3f63;--link:light-dark(#0b5a8e,#7cc4f0);--bad:light-dark(#b8321a,#ff9379);--badbg:light-dark(#fdeee9,#3a1d17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Alegreya,Georgia,serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,52px);max-width:28ch}h2{font-size:clamp(28px,3.6vw,40px)}h3{font-size:24px;margin:32px 0 4px}h4{font-size:19px;line-height:1.25;margin:0}
+p{margin:6px 0;max-width:68ch}a{color:var(--link)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+header{background:var(--sea);color:#fff}
+header p{font-size:19px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 36px;margin:18px 0 28px;padding:0;list-style:none}.figs b{font:700 36px/1 Alegreya,serif;margin-right:7px}
+.group{margin:22px 0 8px;font-size:18px}.group b{font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+.tiles a{color:#fff;text-decoration:none;background:#072c47;border-radius:6px;overflow:hidden;display:block}
+.tiles img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.tiles span{display:block;padding:7px 10px 9px;font-size:14px;line-height:1.3}.tiles b{display:block;font-size:16px}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #f0a03c;outline-offset:2px}
+.fix{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px 40px;padding:0;list-style:none;margin:20px 0 0}
+.fix b{font-size:19px}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-block:1px solid var(--line);padding:10px max(5vw,16px)}
+.bar .in{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;padding:3px}
+input{flex:1 1 220px;min-width:150px;height:44px;font:16px "Alegreya Sans",sans-serif;padding:0 12px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{flex:none;height:44px;padding:0 14px;font:500 16px "Alegreya Sans",sans-serif;border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
+.pack{border-top:1px solid var(--line);padding:44px 0}
+.pack:first-child{border:0;padding-top:0}
+.top{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;align-items:start}.top img{width:100%;height:auto;border-radius:6px;display:block}
+.meta{color:var(--soft);font-size:15px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:26px 36px;margin-top:14px}
+.item p{margin:5px 0}.item ul{margin:6px 0;padding-left:20px}
+.lead{font-weight:500}
+.flag{background:var(--badbg);color:var(--bad);padding:5px 10px;border-radius:5px;font-size:15px}
+.none{color:var(--bad);font-weight:500}
+#status{color:var(--soft)}
+[hidden]{display:none!important}
+@media(max-width:700px){.top{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<header class="band"><div class="in">
+<h1>Most facts are strong, but ten DLCs have nothing to play yet</h1>
+<p id="intro">Every fact, mission, scenario and story in the CityZen DLC packs, in one place to read and judge.</p>
+<ul class="figs" id="figs"></ul><div id="tiles"><p>Loading the packs…</p></div>
+</div></header>
+<section class="band"><div class="in"><h2>What to fix first</h2>
+<ol class="fix">
+<li><b>Write campaigns for ten packs</b><p>Pyramids, Vikings, Medieval, Edo, Polynesia, Wild West, Art Deco, WW2, Cyberpunk and the Reef have good facts but no missions, scenarios or stories.</p></li>
+<li><b>Deepen the six newest history packs</b><p>Each has only three general facts. Their mission endings and finales use the same sentences with the name swapped.</p></li>
+<li><b>Make choices matter</b><p>In those six packs, the paid story choice costs 3,500 and gives nothing back. The free one is always better.</p></li>
+<li><b>Add sources to Greece and Rome</b><p>Our two best packs have 22 facts without a source link. Every other pack has a link on every fact.</p></li>
+<li><b>Correct the history slips</b><p>The Temple is built in Jericho in two scenarios, Rome gets its eleventh aqueduct a century early, and Plato’s Academy opens before Plato.</p></li>
+</ol>
+<p class="meta">The notes are Claude’s reading on 29 December 2026. “Enough” here means at least 8 facts, 5 missions, 2 scenarios and 3 stories, close to what Rome has. Source links were tested for loading, not for whether they support each fact. Many museum and government sites block automated checks, so those links are untested.</p>
+</div></section>
+<div class="bar"><div class="in"><input id="q" type="search" placeholder="Search all the text" aria-label="Search all the text">
+<button data-k="all" aria-pressed="true">Everything</button><button data-k="facts" aria-pressed="false">Facts</button><button data-k="missions" aria-pressed="false">Missions</button><button data-k="stories" aria-pressed="false">Stories</button><button data-k="scenarios" aria-pressed="false">Scenarios</button><button id="flagged" aria-pressed="false">Needs work</button></div></div>
+<main class="band"><div class="in"><p id="status" role="status"></p><div id="packs"></div></div></main>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const p=(s,c)=>s?`<p${c?` class="${c}"`:''}>${esc(s)}</p>`:'',num=n=>Number(n).toLocaleString('en');
+const meta=a=>p(a.filter(Boolean).join(' · '),'meta'),KINDS=['facts','scenarios','missions','stories'];
+const one={facts:'fact',scenarios:'scenario',missions:'mission',stories:'story'};
+const count=(n,k)=>`${n} ${n===1?one[k]:k}`,cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
+const view={
+facts:f=>meta([f.year,cap(f.category?.replace('-',' '))])+p(f.summary,'lead')+p(f.body)+meta([f.start?'Open from the start':'Unlocks in play',f.buildings.length&&'Linked to '+f.buildings.join(', ')])+(/^https:/.test(f.source||'')?`<p><a href="${esc(f.source)}">Source: ${esc(new URL(f.source).hostname.replace('www.',''))}</a></p>`:''),
+missions:m=>meta([m.subtitle])+p(m.briefing,'lead')+`<ul>${m.objectives.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`+p(m.completion)+meta([m.money&&'Reward '+num(m.money),m.badge&&'Badge: '+m.badge,m.facts.length&&'Teaches: '+m.facts.join(', ')]),
+scenarios:s=>meta([s.year,s.city,cap(s.difficulty),count(s.missions,'missions'),s.money&&'Starts with '+num(s.money)])+p(s.description,'lead')+p(s.context),
+stories:e=>meta([e.year,e.trigger])+p(e.narrative)+(e.choices.length?`<ul>${e.choices.map(c=>`<li><b>${esc(c.label)}</b> (${c.money?num(c.money):'free'}). ${esc(c.description)} ${esc(c.outcome)}</li>`).join('')}</ul>`:'')};
+const BAR={facts:8,missions:5,scenarios:2,stories:3};
+const level=d=>KINDS.every(k=>d[k].length>=BAR[k])?0:d.missions.length?2:1;
+const groups=[['Enough to play and learn','full campaigns'],['Good facts, nothing to play','no missions, scenarios or stories'],['Playable, but thin','three facts and three missions each']];
+let kind='all',only=false;
+const filter=()=>{const q=$('q').value.trim().toLowerCase();let shown=0;
+for(const s of document.querySelectorAll('.pack')){let n=0;
+for(const g of s.querySelectorAll('.kind')){let m=0;const on=kind==='all'||kind===g.dataset.k;
+for(const i of g.querySelectorAll('.item')){const ok=on&&(!only||i.dataset.f==='1')&&(!q||i.textContent.toLowerCase().includes(q));i.hidden=!ok;if(ok)m++}
+g.hidden=!m;n+=m}
+const e=s.querySelector('.none');if(e)e.hidden=!!q||only||kind==='facts';
+s.hidden=!n&&!(e&&!e.hidden);shown+=n}
+$('status').textContent=shown?`Showing ${num(shown)} items, oldest era first.`:'Nothing matches. Try another word or filter.'};
+$('q').addEventListener('input',filter);
+for(const b of document.querySelectorAll('[data-k]'))if(b.tagName==='BUTTON')b.addEventListener('click',()=>{kind=b.dataset.k;for(const x of document.querySelectorAll('button[data-k]'))x.setAttribute('aria-pressed',x===b);filter()});
+$('flagged').addEventListener('click',()=>{only=!only;$('flagged').setAttribute('aria-pressed',only);filter()});
+$('tiles').addEventListener('click',e=>{if(!e.target.closest('a'))return;kind='all';only=false;$('q').value='';$('flagged').setAttribute('aria-pressed',false);for(const x of document.querySelectorAll('button[data-k]'))x.setAttribute('aria-pressed',x.dataset.k==='all');filter()});
+fetch('content.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(D=>{
+$('figs').innerHTML=`<li><b>${D.length}</b>packs</li>`+KINDS.map(k=>`<li><b>${D.reduce((s,d)=>s+d[k].length,0)}</b>${k}</li>`).join('');
+$('tiles').innerHTML=groups.map(([t,x],i)=>{const g=D.filter(d=>level(d)===i);return g.length?`<p class="group"><b>${t}</b>: ${g.length} packs, ${x}</p><div class="tiles">${g.map(d=>`<a href="#${esc(d.id)}"><img src="covers/${esc(d.id)}.webp" alt=""><span><b>${esc(d.name)}</b>${count(d.facts.length,'facts')}, ${d.missions.length?count(d.missions.length,'missions'):'no missions'}</span></a>`).join('')}</div>`:''}).join('');
+$('packs').innerHTML=D.map(d=>`<section class="pack" id="${esc(d.id)}"><div class="top"><img loading="lazy" src="covers/${esc(d.id)}.webp" width="640" height="360" alt="${esc(d.name)} cover"><div><h2>${esc(d.name)}</h2>${meta([d.era,d.startYear<0?'Starts '+-d.startYear+' BC':'Starts '+d.startYear,...KINDS.filter(k=>d[k].length).map(k=>count(d[k].length,k))])}${p(d.description)}<p><b>Claude’s note:</b> ${esc(d.note)}</p>${d.missions.length?'':'<p class="none">No missions, scenarios or stories yet.</p>'}</div></div>${KINDS.map(k=>d[k].length?`<div class="kind" data-k="${k}"><h3>${cap(k)}</h3><div class="list">${d[k].map(i=>`<article class="item" data-f="${i.flags.length?1:0}"><h4>${esc(i.title)}</h4>${view[k](i)}${i.flags.map(f=>p(f,'flag')).join('')}</article>`).join('')}</div></div>`:'').join('')}</section>`).join('');
+filter();
+const go=()=>{const el=location.hash&&$(location.hash.slice(1));if(el)el.scrollIntoView()};go();addEventListener('hashchange',go);
+}).catch(()=>{$('tiles').textContent='The report data did not load. Reload the page to try again.'});
+}
+</script></body></html>

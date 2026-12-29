@@ -1,0 +1,167 @@
+# False-Front Timber House, for the Wild West Frontier pack. Build: npm run dlc:false-front-house (needs Bob).
+# A plain gabled timber house behind a tall square-topped street front. The front faces -y (+z in the game).
+# z=0 is the ground, the lot is 19.2 square and the cornice tops out at 9.6: the game sizes the lot by these.
+# A material name is a surface of scripts/build-false-front-house.mjs, which joins the parts of a surface into one
+# mesh, keeps each part's colour in its vertices and lays board and shingle pictures over siding, boards and shingle.
+G = 0.25         # top of the lot
+DECK = 0.61      # top of the boardwalk
+FRONT = -3.975   # face of the street front
+BACK = -3.45     # its back
+HX = 6.1         # half the width of the house
+REAR = 4.4       # rear wall; the kitchen lean-to goes on to 7
+EAVES = 5.5
+RIDGE = 8.3
+
+TAN = "#b0865c"
+# Under a picture a colour comes out about a sixth darker, so these are lighter than they look.
+GREY = "#b89c7c"
+DARK = "#5c3e26"
+WOOD = "#8b6240"
+PLANK = "#9c7552"
+CREAM = "#f0e6d2"
+OXIDE = "#7d3526"
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+# An outline in (y, z), from x0 to x1; and one in (x, z), from y0 to y1.
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def timber(p, c=DARK) = p | mat("timber", color=c)
+def paint(p, c=CREAM) = p | mat("paint", color=c)
+def rect(x0, x1, z0, z1) = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+
+# ---- the lot: packed dust, a worn way to the steps ----
+lot = B(-9.6, 9.6, -9.6, 9.6, 0, G) | mat("ground", color="#c29e70")
+way = extrude2d([(-1.5, -9.6), (1.7, -9.6), (1.35, -6.8), (-1.3, -6.8)], z0=G - 0.1, z1=G + 0.03) | mat("ground", color="#ad8a5f")
+yard = extrude2d([(-3.4, 6.8), (6.4, 6.8), (8.9, 6.6), (8.8, 7.6), (3.2, 8.6), (-2.6, 8.2)], z0=G - 0.1, z1=G + 0.03) | mat("ground", color="#ad8a5f")
+
+# ---- the house: a stone footing, board walls and a gable from front to back ----
+footing = B(-HX - 0.08, HX + 0.08, BACK, REAR + 0.08, G - 0.1, G + 0.4) | mat("stone", color="#8f7a66")
+footing2 = B(-4.68, 4.68, REAR, 7.0, G - 0.1, G + 0.35) | mat("stone", color="#8f7a66")
+house = XZ([(-HX, G), (HX, G), (HX, EAVES), (0, RIDGE), (-HX, EAVES)], BACK - 0.1, REAR) | mat("boards", color=GREY)
+kitchen = YZ([(REAR - 0.1, G), (6.92, G), (6.92, 3.45), (REAR - 0.1, 4.62)], -4.6, 4.6) | mat("boards", color="#ab8f70")
+corners = [timber(B(s*HX - 0.13, s*HX + 0.13, REAR - 0.16, REAR + 0.07, G + 0.3, EAVES)) for s in (-1, 1)]
+corners2 = [timber(B(s*4.6 - 0.12, s*4.6 + 0.12, 6.78, 6.99, G + 0.3, 3.42)) for s in (-1, 1)]
+
+SL = (RIDGE - EAVES)/HX
+def zr(x) = RIDGE + 0.16 - SL*abs(x)
+def slope(s) = XZ([(0, zr(0)), (0, zr(0) - 0.16), (s*6.5, zr(6.5) - 0.16), (s*6.5, zr(6.5))] if s < 0 else [(0, zr(0)), (s*6.5, zr(6.5)), (s*6.5, zr(6.5) - 0.16), (0, zr(0) - 0.16)], BACK - 0.05, REAR + 0.5)
+roof = [slope(s) | mat("shingle", color="#7d6350") for s in (-1, 1)]
+ridge = XZ([(-0.32, zr(0.32) + 0.06), (-0.32, zr(0.32) - 0.05), (0, zr(0) - 0.05), (0.32, zr(0.32) - 0.05), (0.32, zr(0.32) + 0.06), (0, zr(0) + 0.08)], BACK - 0.05, REAR + 0.56) | mat("timber", color="#4d3a2c")
+# Verge boards on the rear gable; the eaves boards double as gutters.
+verge = [timber(XZ([(0, zr(0) + 0.03), (0, zr(0) - 0.34), (s*6.52, zr(6.52) - 0.34), (s*6.52, zr(6.52) + 0.03)] if s < 0 else [(0, zr(0) + 0.03), (s*6.52, zr(6.52) + 0.03), (s*6.52, zr(6.52) - 0.34), (0, zr(0) - 0.34)], REAR + 0.46, REAR + 0.58)) for s in (-1, 1)]
+eaves = [timber(B(s*6.48 - 0.07, s*6.48 + 0.07, BACK, REAR + 0.5, zr(6.5) - 0.27, zr(6.5) - 0.02)) for s in (-1, 1)]
+kroof = YZ([(REAR - 0.05, 4.62), (7.3, 3.3), (7.3, 3.45), (REAR - 0.05, 4.78)], -4.95, 4.95) | mat("shingle", color="#725a48")
+
+# ---- the street front: a lapped screen with real openings, corner boards and a bracketed cornice ----
+WX = 3.75
+_low = [B(s*WX - 0.95, s*WX + 0.95, FRONT - 1, FRONT + 0.26, 1.45, 3.55) for s in (-1, 1)]
+_high = [B(x - 0.75, x + 0.75, FRONT - 1, FRONT + 0.26, 4.95, 6.6) for x in (-WX, 0, WX)]
+_door = B(-0.95, 0.95, FRONT - 1, FRONT + 0.3, 0, 3.72)
+front = B(-6.4, 6.4, FRONT, BACK, G, 9.1) - _low - _high - _door | mat("siding", color="#cd9d6d")
+skirt = [timber(B(min(s*1.15, s*6.45), max(s*1.15, s*6.45), FRONT - 0.07, FRONT + 0.1, DECK - 0.1, DECK + 0.32)) for s in (-1, 1)]
+pilasters = [timber(B(s*6.25 - 0.22, s*6.25 + 0.22, FRONT - 0.1, BACK + 0.06, G, 8.75)) for s in (-1, 1)]
+frieze = timber(B(-6.47, 6.47, FRONT - 0.12, FRONT + 0.1, 8.62, 9.12))
+cornice = timber(YZ([(FRONT - 0.62, 9.36), (FRONT - 0.42, 9.08), (BACK + 0.14, 9.08), (BACK + 0.14, 9.6), (FRONT - 0.62, 9.6)], -6.7, 6.7))
+brackets = [timber(YZ([(FRONT - 0.48, 9.12), (FRONT - 0.48, 8.98), (FRONT - 0.2, 8.4), (FRONT - 0.05, 8.4), (FRONT - 0.05, 9.12)], x - 0.13, x + 0.13), WOOD) for x in [-6.25 + 12.5*i/6 for i in range(7)]]
+belt = timber(B(-6.47, 6.47, FRONT - 0.1, FRONT + 0.1, 4.5, 4.7))
+# The long cream name board, framed, with a painted lozenge.
+sign = paint(B(-5.05, 5.05, FRONT - 0.12, FRONT + 0.1, 7.1, 8.2))
+sign_frame = timber(XZ(rect(-5.25, 5.25, 6.96, 8.34), FRONT - 0.2, FRONT + 0.05) - B(-5.05, 5.05, -9, 0, 7.12, 8.18))
+lozenge = [paint(XZ([(x - w, 7.65), (x, 7.65 - h), (x + w, 7.65), (x, 7.65 + h)], FRONT - 0.16, FRONT - 0.08), OXIDE) for x, w, h in [(0, 0.62, 0.36), (-1.25, 0.22, 0.2), (1.25, 0.22, 0.2)]]
+lines = [paint(B(min(s*1.75, s*4.7), max(s*1.75, s*4.7), FRONT - 0.15, FRONT - 0.08, 7.6, 7.7), OXIDE) for s in (-1, 1)]
+# Raking props hold the screen up from the roof behind.
+props = [timber(tube([(x, BACK - 0.02, 8.7), (x, BACK + 2.1, zr(x) - 0.05)], r=0.09, segs=4), WOOD) for x in (-4.6, 4.6)]
+rail_back = timber(B(-6.3, 6.3, BACK - 0.02, BACK + 0.12, 8.45, 8.7), WOOD)
+
+# ---- windows. Each is drawn at the origin, facing -y, its foot at z=0, then turned to its wall ----
+def ring(w, h, t, y0, y1) = XZ(rect(-w/2 - t, w/2 + t, -t, h + t), y0, y1) - B(-w/2, w/2, -9, 9, 0, h)
+def bars(w, h, y) = B(-0.045, 0.045, y - 0.05, y + 0.05, 0, h) | add(B(-w/2, w/2, y - 0.05, y + 0.05, h/2 - 0.045, h/2 + 0.045))
+def sill(w) = B(-w/2 - 0.26, w/2 + 0.26, -0.26, 0.05, -0.2, -0.06)
+def cap(w, h) = B(-w/2 - 0.26, w/2 + 0.26, -0.22, 0.05, h + 0.1, h + 0.26)
+def glass(w, h, y) = B(-w/2, w/2, y, y + 0.1, 0, h)
+def lit(p) = p | mat("lit", color="#e8b566")
+def dim(p) = p | mat("pane", color="#3d5260")
+LOW = [(s*WX, 1.45) for s in (-1, 1)]
+HIGH = [(x, 4.95) for x in (-WX, 0, WX)]
+fw_frames = [paint(ring(1.9, 2.1, 0.13, -0.09, 0.05) | add(sill(1.9)) | add(cap(1.9, 2.1)) | move(x, FRONT, z)) for x, z in LOW]
+fw_bars = [paint(bars(1.9, 2.1, 0.12) | move(x, FRONT, z)) for x, z in LOW]
+fw_panes = [lit(glass(1.9, 2.1, 0.16) | move(x, FRONT, z)) for x, z in LOW]
+fw_drapes = [paint(XZ([(s*0.95, 0.35), (s*0.95, 2.1), (s*0.12, 2.1), (s*0.62, 1.2)] if s < 0 else [(s*0.95, 0.35), (s*0.62, 1.2), (s*0.12, 2.1), (s*0.95, 2.1)], 0.13, 0.18) | move(x, FRONT, z), "#d9c9a8") for x, z in LOW for s in (-1, 1)]
+up_frames = [paint(ring(1.5, 1.65, 0.12, -0.09, 0.05) | add(sill(1.5)) | add(cap(1.5, 1.65)) | move(x, FRONT, z)) for x, z in HIGH]
+up_bars = [paint(bars(1.5, 1.65, 0.12) | move(x, FRONT, z)) for x, z in HIGH]
+up_panes = [dim(glass(1.5, 1.65, 0.16) | move(x, FRONT, z)) for x, z in HIGH]
+up_blinds = [paint(B(x - 0.75, x + 0.75, FRONT + 0.13, FRONT + 0.18, 6.6 - d, 6.6), "#d9c9a8") for x, d in [(-WX, 0.5), (WX, 0.8)]]
+
+# Sides, rear gable and kitchen: turn, x, y, foot, lit or not.
+SIDE = [(90, HX, -1.3, 1.5, 1), (90, HX, 2.3, 1.5, 0), (90, HX, 0.5, 3.6, 0),
+        (-90, -HX, -1.3, 1.5, 0), (-90, -HX, 2.3, 1.5, 1), (-90, -HX, 0.5, 3.6, 0),
+        (180, 0, REAR, 5.35, 0), (180, -2.4, 6.92, 1.55, 1)]
+sw_frames = [paint(ring(1.25, 1.35, 0.13, -0.12, 0.05) | add(sill(1.25)) | add(bars(1.25, 1.35, -0.05)) | rot(0, 0, a) | move(x, y, z)) for a, x, y, z, on in SIDE]
+sw_lit = [lit(glass(1.25, 1.35, -0.03) | rot(0, 0, a) | move(x, y, z)) for a, x, y, z, on in SIDE if on]
+sw_dim = [dim(glass(1.25, 1.35, -0.03) | rot(0, 0, a) | move(x, y, z)) for a, x, y, z, on in SIDE if not on]
+
+# ---- doors ----
+door = timber(B(-0.95, 0.95, FRONT + 0.2, FRONT + 0.34, DECK, 3.05), "#6b2f22")
+door_panels = [timber(B(x - 0.32, x + 0.32, FRONT + 0.15, FRONT + 0.25, z0, z1), "#823c2c") for x in (-0.42, 0.42) for z0, z1 in [(0.85, 1.6), (1.8, 2.85)]]
+knob = icosphere(0.08, 0, at=(0.78, FRONT + 0.12, 1.75)) | mat("metal", color="#b08a3c")
+transom = lit(B(-0.95, 0.95, FRONT + 0.2, FRONT + 0.3, 3.17, 3.72))
+door_bar = paint(B(-0.95, 0.95, FRONT + 0.05, FRONT + 0.3, 3.03, 3.18))
+door_case = paint(XZ(rect(-1.13, 1.13, DECK - 0.05, 3.92), FRONT - 0.1, FRONT + 0.05) - B(-0.95, 0.95, -9, 0, 0, 3.72))
+back_door = timber(B(1.4, 2.7, 6.85, 7.0, G + 0.2, 2.75), WOOD)
+back_case = paint(XZ(rect(1.25, 2.85, G + 0.15, 2.9), 6.85, 7.05) - B(1.4, 2.7, 6, 9, 0, 2.75))
+back_step = timber(B(1.2, 2.9, 6.9, 7.65, G - 0.05, G + 0.22), PLANK)
+
+# ---- boardwalk, steps and porch roof ----
+deck = B(-6.6, 6.6, -6.95, FRONT + 0.2, 0.47, DECK) | mat("boards", color=PLANK)
+fascia = timber(B(-6.55, 6.55, -6.85, FRONT, G - 0.05, 0.48), "#4a3220")
+step1 = B(-1.7, 1.7, -7.38, -6.9, G - 0.05, 0.43) | mat("boards", color=PLANK)
+PX = [-6.3, -2.1, 2.1, 6.3]
+PY = -6.6
+posts = [timber(B(x - 0.13, x + 0.13, PY - 0.13, PY + 0.13, DECK - 0.05, 3.72)) for x in PX]
+feet = [timber(B(x - 0.19, x + 0.19, PY - 0.19, PY + 0.19, DECK - 0.05, DECK + 0.22)) for x in PX]
+beam = timber(B(-6.55, 6.55, PY - 0.14, PY + 0.14, 3.55, 3.82))
+# Curved-looking knee brackets either side of a post.
+def knee(x, s) = XZ([(x + s*0.1, 3.58), (x + s*0.1, 2.85), (x + s*0.3, 3.3), (x + s*0.78, 3.58)] if s > 0 else [(x + s*0.1, 3.58), (x + s*0.78, 3.58), (x + s*0.3, 3.3), (x + s*0.1, 2.85)], PY - 0.06, PY + 0.06)
+knees = [timber(knee(PX[i], s), WOOD) for i in range(4) for s in (-1, 1) if not (i == 0 and s < 0) and not (i == 3 and s > 0)]
+awning = YZ([(FRONT + 0.05, 4.32), (FRONT + 0.05, 4.46), (-7.15, 3.86), (-7.15, 3.72)], -6.72, 6.72) | mat("shingle", color="#7d6350")
+awning_edge = timber(B(-6.78, 6.78, -7.2, -7.08, 3.64, 3.9))
+awning_sides = [timber(YZ([(FRONT, 4.24), (FRONT, 4.49), (-7.15, 3.89), (-7.15, 3.64)], s*6.75 - 0.05, s*6.75 + 0.05)) for s in (-1, 1)]
+rafters = [timber(YZ([(FRONT, 4.18), (FRONT, 4.34), (-7.05, 3.75), (-7.05, 3.59)], x - 0.07, x + 0.07), WOOD) for x in (-4.2, 0, 4.2)]
+# Railings on the outer bays, and at the ends.
+def span(x0, x1, z) = B(x0, x1, PY - 0.05, PY + 0.05, z, z + 0.1)
+rails = [paint(span(x0, x1, z)) for x0, x1 in [(-6.2, -2.2), (2.2, 6.2)] for z in (0.8, 1.52)]
+balusters = [paint(B(x0 + 0.44*i - 0.04, x0 + 0.44*i + 0.04, PY - 0.035, PY + 0.035, 0.85, 1.55)) for x0 in (-5.86, 2.54) for i in range(8)]
+end_rails = [paint(B(s*6.3 - 0.05, s*6.3 + 0.05, PY + 0.1, FRONT, z, z + 0.1)) for s in (-1, 1) for z in (0.8, 1.52)]
+end_bal = [paint(B(s*6.3 - 0.035, s*6.3 + 0.035, PY + 0.52*i - 0.04, PY + 0.52*i + 0.04, 0.85, 1.55)) for s in (-1, 1) for i in range(1, 5)]
+
+# ---- on the porch: a bench, a barrel, the crate and a lamp ----
+bench = timber(B(-5.0, -2.5, -4.75, -4.15, 1.12, 1.22) | add([B(x - 0.08, x + 0.08, -4.7, -4.15, DECK - 0.02, 1.15) for x in (-4.7, -2.8)]), WOOD)
+bench_back = timber(B(-5.0, -2.5, -4.2, -4.11, 1.35, 1.75), WOOD)
+barrel = revolve([(0, 0), (0.3, 0), (0.38, 0.45), (0.3, 0.92), (0, 0.92)], segs=10) | move(5.65, -4.6, DECK) | mat("timber", color=WOOD)
+hoops = [cyl(0.365, 0.07, segs=10, at=(5.65, -4.6, 0), z0=DECK + z) | mat("metal", color="#3a3a3d") for z in (0.2, 0.65)]
+crate = timber(B(4.1, 5.0, -5.0, -4.15, DECK - 0.02, 1.36), TAN)
+crate_slats = [timber(B(4.05, 5.05, -5.05, -4.1, z, z + 0.14), WOOD) for z in (DECK, 1.24)]
+lamp_arm = B(1.42, 1.48, FRONT - 0.42, FRONT + 0.02, 3.2, 3.26) | mat("metal", color="#2e2e30")
+lamp = lit(B(1.34, 1.56, FRONT - 0.48, FRONT - 0.26, 2.76, 3.06))
+lamp_cap = cone(0.2, 0.05, 0.16, segs=4) | rot(0, 0, 45) | move(1.45, FRONT - 0.37, 3.13) | mat("metal", color="#2e2e30")
+
+# ---- chimney and stovepipe ----
+chimney = B(1.5, 2.5, 2.2, 3.1, 6.6, 9.05) | mat("stone", color="#8a5442")
+crown = B(1.4, 2.6, 2.1, 3.2, 8.95, 9.2) | mat("stone", color="#6b3f33")
+flue = B(1.75, 2.25, 2.42, 2.88, 9.15, 9.34) | mat("stone", color="#3b2a24")
+pipe_ = cyl(0.16, 2.3, segs=8, at=(-3.3, 5.7, 0), z0=3.7) | mat("metal", color="#4a4a4d")
+pipe_cap = cone(0.32, 0.03, 0.22, segs=8) | align_z0(6.02) | move(-3.3, 5.7, 0) | mat("metal", color="#3a3a3d")
+
+# ---- the yard: hitching rail and trough, woodpile, privy ----
+hitch = [timber(B(x - 0.1, x + 0.1, -8.1, -7.9, G - 0.05, 1.42)) for x in (-6.1, -3.1)]
+hitch_bar = tube([(-6.35, -8, 1.3), (-2.85, -8, 1.3)], r=0.075, segs=6) | mat("timber", color=WOOD)
+trough = timber(B(-8.9, -7.2, -8.35, -7.6, G - 0.02, 0.85) - B(-8.8, -7.3, -8.25, -7.7, 0.5, 2), WOOD)
+water = B(-8.82, -7.28, -8.27, -7.68, 0.6, 0.72) | mat("pane", color="#497e96")
+logs = [cyl(0.19, 1.1, axis="x", segs=6, at=(-6.8 - 0.06*((i*3 + j) % 3), -1.7 + 0.38*i + 0.19*(j % 2), G + 0.17 + 0.32*j)) | mat("timber", color=[TAN, WOOD, "#75533a"][(i*2 + j) % 3]) for j in range(4) for i in range(7 - j % 2)]
+log_posts = [timber(B(-7.0, -6.86, y - 0.06, y + 0.06, G - 0.05, 1.75)) for y in (-1.97, 0.85)]
+privy = YZ([(7.3, G), (9.0, G), (9.0, 2.75), (7.3, 3.25)], 7.1, 8.8) | mat("boards", color=GREY)
+privy_roof = YZ([(7.05, 3.32), (9.2, 2.69), (9.2, 2.81), (7.05, 3.44)], 6.9, 9.0) | mat("shingle", color="#725a48")
+privy_door = timber(B(7.45, 8.45, 7.22, 7.34, G + 0.12, 2.6), WOOD)
+privy_moon = XZ([(7.85, 2.2), (7.95, 2.1), (8.08, 2.2), (7.95, 2.3)], 7.19, 7.26) | mat("metal", color="#2a201a")
+
+camera((14, -26, 11), (0, 0, 3.6), fov=36)

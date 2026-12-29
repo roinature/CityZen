@@ -17,9 +17,23 @@ Self-contained Year & Culture DLC pack for **CityZen** set on the 1870s American
 # Regenerate the overland coach (needs Blender)
 npm run dlc:coach-models
 
-# Regenerate all 24 GLB models
+# Regenerate the other GLB models
 node scripts/build-wild-west-models.mjs
+
+# Rebuild homestead-cabin.glb from its .pipe file (needs Bob)
+npm run dlc:wild-west-cabin
+
+# Rebuild false-front-house.glb from its .pipe file (needs Bob)
+npm run dlc:false-front-house
 
 # Pack into a distributable PNG cart (dlc/wild-west/cityzen-culture-wild-west.cart.png)
 npm run dlc:pack -- dlc/wild-west
 ```
+
+## Model credits
+- `homestead-cabin.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
+  `models/homestead-cabin.pipe`, after the pack's earlier code-built cabin. `scripts/build-wild-west-cabin.mjs`
+  joins its parts and draws its bark, shake and fieldstone pictures; nothing in it is third-party.
+- `false-front-house.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
+  `models/false-front-house.pipe` beside it. `scripts/build-false-front-house.mjs` joins its parts and draws its
+  siding, board and shingle pictures; nothing in it is third-party.

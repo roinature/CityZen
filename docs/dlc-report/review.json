@@ -1,0 +1,174 @@
+{
+ "packs": {
+  "ancient-greece": "The best pack to copy. Six missions build on each other, and the facts are the richest we have. It needs source links on all 14 facts.",
+  "roman-times": "Strong and complete. The missions feel Roman and the drought is a real decision. Eight of its ten facts need a source.",
+  "age-of-pyramids": "Good, surprising facts: Snefru’s three attempts, the workers’ town, papyrus. There is nothing to play yet. The Nile flood is an obvious first story.",
+  "viking-norse": "Among the best fact sets, with law, slavery and textiles beside the ships. An Althing mission and a Jelling story are waiting to be written.",
+  "medieval-europe": "Solid and varied, and the two-storey latrine is a gem. A market charter could open the campaign, with Magna Carta as the big decision.",
+  "edo-japan": "Clear and memorable. The 1657 fire is a ready-made scenario, like Rome’s Great Fire.",
+  "polynesian-island": "Respectful and specific. Two wayfinding facts overlap. A voyage to a new island is the natural campaign.",
+  "wild-west": "The most human fact set: Chinese rail workers, Black cowboys, women homesteaders. The Bodie boom and bust would make a great campaign.",
+  "art-deco-1920s": "Lively facts, and the secret Chrysler spire is a highlight. Two jazz facts overlap. The race for the tallest tower should be a mission.",
+  "ww2-times": "Strong home-front stories: evacuation, blackout, the St Paul’s watch. They already read like missions. One source link is dead.",
+  "cyberpunk-2099": "Honest about what is real and what is fiction, but every title starts with “Real Precursor”, which gets repetitive. It needs an invented story of its own.",
+  "abyssal-reef": "Good real science behind the fiction. The titles repeat “Real Precursor”, and two facts cover undersea labs. It needs a story of its own.",
+  "before-the-kings": "The idea is good, but the facts are general. It needs names, places and finds, such as a four-room house or a collared-rim jar.",
+  "kingdom-of-israel": "Too thin for such a rich subject. Omri, Ahab, the Samaria ivories and the Mesha Stele are all missing.",
+  "second-temple-days": "Too general. The return from Babylon, Nehemiah’s wall and the Persian province deserve their own facts.",
+  "hasmonean-crossroads": "The drama is missing. The revolt, the coins, Queen Salome Alexandra and the brothers’ civil war are not there.",
+  "islamic-golden-age": "Three broad facts for one of the richest eras. The round city of Baghdad, al-Khwarizmi, paper-making and the hospitals need real detail.",
+  "early-israel-1933-1950": "Careful and balanced on 1948, with two extra story events. Everyday life is missing: the ma’abarot, rationing, the port, and Arab and Jewish city life."
+ },
+ "items": {
+  "before-the-kings-mission-1": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "before-the-kings-mission-2": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "before-the-kings-mission-3": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "before-the-kings-finale": [
+   "The ending is the same text in six packs, with only the name changed."
+  ],
+  "before-the-kings-event-1": [
+   "Paying costs 3,500 and gives nothing back, so the free option is always better."
+  ],
+  "before-the-kings-scenario-2": [
+   "Uses the same missions and the same historical context as the first scenario."
+  ],
+  "kingdom-of-israel-mission-1": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "kingdom-of-israel-mission-2": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "kingdom-of-israel-mission-3": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "kingdom-of-israel-finale": [
+   "The ending is the same text in six packs, with only the name changed."
+  ],
+  "kingdom-of-israel-event-1": [
+   "Paying costs 3,500 and gives nothing back, so the free option is always better."
+  ],
+  "kingdom-of-israel-scenario-2": [
+   "Uses the same missions and the same historical context as the first scenario."
+  ],
+  "second-temple-days-mission-1": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "second-temple-days-mission-2": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "second-temple-days-mission-3": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "second-temple-days-finale": [
+   "The ending is the same text in six packs, with only the name changed."
+  ],
+  "second-temple-days-event-1": [
+   "Paying costs 3,500 and gives nothing back, so the free option is always better."
+  ],
+  "second-temple-days-scenario-2": [
+   "Set in Jericho, but mission 2 asks the player to build the Second Temple, which stood in Jerusalem.",
+   "Uses the same missions and the same historical context as the first scenario."
+  ],
+  "hasmonean-crossroads-mission-1": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "hasmonean-crossroads-mission-2": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "hasmonean-crossroads-mission-3": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "hasmonean-crossroads-finale": [
+   "The ending is the same text in six packs, with only the name changed."
+  ],
+  "hasmonean-crossroads-event-1": [
+   "Paying costs 3,500 and gives nothing back, so the free option is always better."
+  ],
+  "hasmonean-crossroads-scenario-2": [
+   "“…leads into the Roman DLC” is product wording inside the story.",
+   "Set in Jericho, but mission 2 asks for the Temple Precinct, which belongs in Jerusalem.",
+   "Uses the same missions and the same historical context as the first scenario."
+  ],
+  "islamic-golden-age-mission-1": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "islamic-golden-age-mission-2": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "islamic-golden-age-mission-3": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "islamic-golden-age-finale": [
+   "The ending is the same text in six packs, with only the name changed."
+  ],
+  "islamic-golden-age-event-1": [
+   "Paying costs 3,500 and gives nothing back, so the free option is always better."
+  ],
+  "islamic-golden-age-scenario-2": [
+   "Uses the same missions and the same historical context as the first scenario."
+  ],
+  "early-israel-1933-1950-mission-1": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "early-israel-1933-1950-mission-2": [
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "early-israel-1933-1950-mission-3": [
+   "The clinic objective is already met: mission 1 asks for the same single clinic.",
+   "The completion text is the shared template: “… is complete. Your city has gained a stronger foundation.”"
+  ],
+  "early-israel-1933-1950-finale": [
+   "The ending is the same text in six packs, with only the name changed."
+  ],
+  "early-israel-1933-1950-event-1": [
+   "Paying costs 3,500 and gives nothing back, so the free option is always better."
+  ],
+  "early-israel-1933-1950-scenario-2": [
+   "Starts in 1948, but its context text describes 1933.",
+   "Uses the same missions and the same historical context as the first scenario."
+  ],
+  "early-israel-1933-1950-fact-3": [
+   "“The scenario keeps these outcomes visible…” explains our design choice. Players should read only the history."
+  ],
+  "kingdom-of-israel-fact-3": [
+   "Check the source: the page looks like the 2000–1000 BC timeline, and this event is in the 700s BC.",
+   "“The game does not allow a building objective to erase this event” is a note to ourselves, not history."
+  ],
+  "before-the-kings-fact-3": [
+   "“This scenario treats it as a civic choice…” is a design note, not history."
+  ],
+  "rome-aqueducts": [
+   "Rome had ten major aqueducts by AD 117. The eleventh came in 226, after this era."
+  ],
+  "rome-m1-aqueducts": [
+   "Same count problem as the aqueduct fact: ten by AD 117, not eleven."
+  ],
+  "greece-m5-mousai": [
+   "Plato’s Academy opened around 387 BC, but the scenario starts in 450 BC. Our own philosophy fact gives the later date."
+  ],
+  "ww2-convoys": [
+   "The source link is dead (404)."
+  ],
+  "west-railroad": [
+   "The source is a timeline for the novel Island of the Blue Dolphins. A railroad page would be stronger."
+  ],
+  "west-mining-land": [
+   "The source is a timeline for the novel Island of the Blue Dolphins. A mining law page would be stronger."
+  ],
+  "deco-speakeasies": [
+   "Overlaps with “Jazz and the Roaring Twenties”, and uses the same source."
+  ],
+  "abyssal-aquarius": [
+   "Close to the Hydrolab fact: both are about undersea labs."
+  ],
+  "polynesia-reef-signs": [
+   "Overlaps with “Wayfinding Across the Pacific”, and uses the same source."
+  ]
+ }
+}

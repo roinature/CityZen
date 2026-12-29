@@ -196,6 +196,7 @@ function withPictures(glb, pictures) {
 /**
  * Builds `<file>.glb` from `<file>.pipe`. `surfaces` maps Bob's material names to what they are made of:
  * `tile` is how much wall one picture covers, `draw` draws it, `emissive` and `emissiveIntensity` make it glow.
+ * `topOnly` leaves out the faces that look down, as for slates.
  * The meshes are named `<prefix>-<surface>`. `models` is the folder of the pipe and the GLB.
  */
 export async function buildFromPipe({ file, name, prefix, surfaces, models = MODELS }) {
@@ -218,7 +219,7 @@ export async function buildFromPipe({ file, name, prefix, surfaces, models = MOD
         geometry.setIndex(outer);
       }
       // Far away the underside of the slates would be gathered into the slope, and darken it.
-      if (surface === 'slate') {
+      if (surface === 'slate' || surfaces[surface]?.topOnly) {
         const { normal } = geometry.attributes, upper = [];
         for (let i = 0; i < normal.count; i += 3) if (normal.getY(i) > -0.1) upper.push(i, i + 1, i + 2);
         geometry.setIndex(upper);
@@ -231,7 +232,7 @@ export async function buildFromPipe({ file, name, prefix, surfaces, models = MOD
     group.name = name;
     const pictures = [];
     let triangles = 0;
-    for (const [surface, { roughness, metalness, tile, draw, ...glow }] of Object.entries(surfaces)) {
+    for (const [surface, { roughness, metalness, tile, draw, topOnly, ...glow }] of Object.entries(surfaces)) {
       let geometry = mergeGeometries(visible.filter((piece, i) => piece && names[i] === surface));
       const count = geometry.attributes.position.count / 3;
       triangles += count;

@@ -1,0 +1,194 @@
+# Homestead Log Cabin, for the Wild West pack. Build: npm run dlc:wild-west-cabin
+# The porch faces -y (+z in the game). z=0 is the ground; the yard is 19.2 square, the chimney ends at 9.85.
+# A material name is a surface of scripts/build-wild-west-cabin.mjs, which joins the parts of a surface into one mesh.
+G = 0.25              # top of the yard
+FLOOR = 0.61          # top of the porch
+LEFT = -6.27          # centre lines of the four log walls
+RIGHT = 4.67
+FRONT = -2.27
+BACK = 5.47
+MID = 1.6             # the ridge runs along x over this y
+RIDGE = 8.2
+PITCH = 0.84
+BREAK = -2.6          # the main slope ends here and the flatter porch roof takes over
+PORCH = 0.32
+
+BARK = ["#8a6242", "#7b5539", "#976d49"]
+CUT = "#c79d69"
+DARK = "#64462f"
+BOARD = "#8d7358"
+SHAKE = "#7c6754"
+STONE = "#a3917b"
+IRON = "#2f2f32"
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def slope(y) = RIDGE - PITCH*abs(y - MID) if y > BREAK else RIDGE - PITCH*(MID - BREAK) - PORCH*(BREAK - y)
+
+# ---- yard ----
+yard = B(-9.6, 9.6, -9.6, 9.6, 0, G) | mat("ground", color="#b8966a")
+path = extrude2d([(-1.7, -5.7), (-1.95, -7.0), (-1.55, -8.3), (-1.75, -9.55), (0.55, -9.55), (0.35, -8.4), (0.5, -7.1), (0.1, -5.7)], z0=G - 0.05, z1=G + 0.025) | mat("ground", color="#cfb083")
+def tuft(x, y, s, k) = join([cone(0.07*s, 0, (0.5 + 0.25*rand(k + i))*s, segs=3, z0=0) | rot(24*cos(radians(72*i + 40*k)), 24*sin(radians(72*i + 40*k)), 0) | move(x + 0.09*s*sin(radians(72*i + 40*k)), y - 0.09*s*cos(radians(72*i + 40*k)), G - 0.04) for i in range(5)])
+tufts = join([tuft(p[0], p[1], 0.9 + 0.5*rand(i), i) for (i, p) in zip(range(11), [(-8.6, -8.3), (-3.1, -8.0), (2.2, -8.1), (6.0, -7.95), (8.9, -4.2), (8.0, 1.1), (8.9, 5.6), (-8.5, 0.6), (-7.9, 7.4), (1.5, 7.9), (-7.9, -6.2)])]) | mat("leaf", color="#8c8a55")
+rocks = [icosphere(p[2], 0) | scale(1.2, 1, 0.65) | rot(0, 0, 50*i) | move(p[0], p[1], G + 0.05) for (i, p) in zip(range(4), [(-8.3, -4.5, 0.34), (-7.95, -4.95, 0.2), (7.6, 7.3, 0.42), (8.2, 7.0, 0.24)])] | mat("stone", color="#a08a72")
+
+# ---- log walls: courses 0.46 apart, the side walls half a course down, so the ends cross at the corners ----
+R = 0.24
+STEP = 0.46
+def lx(x0, x1, y, z, k) = cyl(R - 0.02*rand(k), x1 - x0, axis="x", segs=8, at=((x0 + x1)/2, y, z)) | smooth(50)
+def ly(y0, y1, x, z, k) = cyl(R - 0.02*rand(k), y1 - y0, axis="y", segs=8, at=(x, (y0 + y1)/2, z)) | smooth(50)
+FZ = [0.73 + STEP*i for i in range(9)]
+SZ = [0.5 + STEP*i for i in range(10)]
+X0 = -6.86
+X1 = 5.26
+def reach(k) = 0.12*rand(k + 50)
+# Front: a door (x -1.62..0.02) and two windows, over courses 0-5 and 2-5. Back: one window. Left: one.
+def front(i) = [(X0 - reach(i), X1 + reach(i + 9))] if i > 5 else ([(X0 - reach(i), -4.75), (-3.05, -1.6), (0.0, 1.45), (3.15, X1 + reach(i + 9))] if i > 1 else [(X0 - reach(i), -1.6), (0.0, X1 + reach(i + 9))])
+def back(i) = [(X0 - reach(i + 20), X1 + reach(i + 29))] if i > 5 or i < 2 else [(X0 - reach(i + 20), -1.65), (0.05, X1 + reach(i + 29))]
+def left(i) = [(FRONT - 0.6 - reach(i + 40), BACK + 0.6 + reach(i + 49))] if i > 6 or i < 3 else [(FRONT - 0.6 - reach(i + 40), 0.75), (2.45, BACK + 0.6 + reach(i + 49))]
+FL = [(a, b, FRONT, FZ[i], i) for i in range(9) for (a, b) in front(i)] + [(a, b, BACK, FZ[i], i + 1) for i in range(9) for (a, b) in back(i)]
+SL = [(a, b, LEFT, SZ[i], i) for i in range(9) for (a, b) in left(i)] + [(FRONT - 0.6 - reach(i + 60), BACK + 0.6 + reach(i + 69), RIGHT, SZ[i], i + 1) for i in range(9)] + [(FRONT, BACK, x, SZ[9], 2) for x in (LEFT, RIGHT)]
+logs_a = join([lx(a, b, y, z, k) for (a, b, y, z, k) in FL if k % 3 == 0] + [ly(a, b, x, z, k) for (a, b, x, z, k) in SL if k % 3 == 0]) | mat("log", color=BARK[0])
+logs_b = join([lx(a, b, y, z, k) for (a, b, y, z, k) in FL if k % 3 == 1] + [ly(a, b, x, z, k) for (a, b, x, z, k) in SL if k % 3 == 1]) | mat("log", color=BARK[1])
+logs_c = join([lx(a, b, y, z, k) for (a, b, y, z, k) in FL if k % 3 == 2] + [ly(a, b, x, z, k) for (a, b, x, z, k) in SL if k % 3 == 2]) | mat("log", color=BARK[2])
+# Axe-cut ends: a low cone over each, pale as fresh wood.
+def tip(x, y, z, a, r=R) = cone(r, 0, 0.05, segs=8, z0=-0.004) | rot(0, 90, 0) | rot(0, 0, a) | move(x, y, z)
+tips = join([tip(a, y, z, 180) for (a, b, y, z, k) in FL if a < X0 + 0.01] + [tip(b, y, z, 0) for (a, b, y, z, k) in FL if b > X1 - 0.01] + [tip(x, a, z, -90) for (a, b, x, z, k) in SL if a < FRONT - 0.5] + [tip(x, b, z, 90) for (a, b, x, z, k) in SL if b > BACK + 0.5]) | mat("timber", color=CUT)
+# The chinking is one body just inside the logs, showing between them. Far away the game gathers the logs to slivers
+# (SimpleMesh.ts) and this is most of the wall, so it is not much paler than they are.
+chinking = B(LEFT - 0.16, RIGHT + 0.16, FRONT - 0.16, BACK + 0.16, G, 4.72) | mat("daub", color="#ab9070")
+sill_stones = [B(x - 0.42, x + 0.42, BACK - 0.4, BACK + 0.4, G - 0.1, 0.5) for x in (-6.3, -3.4, -0.6, 2.2, 4.6)] + [B(x - 0.4, x + 0.4, y - 0.42, y + 0.42, G - 0.1, 0.36) for x in (LEFT, RIGHT) for y in (-1.6, 1.0, 3.3)] | mat("stone", color=STONE)
+
+# ---- gables: upright boards and battens, with a loft hatch on the left ----
+def gable(x0, x1) = YZ([(FRONT - 0.2, 4.6), (BACK + 0.2, 4.6), (BACK + 0.2, slope(BACK + 0.2) - 0.1), (MID, RIDGE - 0.1), (FRONT - 0.2, slope(FRONT - 0.2) - 0.1)], x0, x1)
+gables = join(gable(LEFT - 0.2, LEFT + 0.05), gable(RIGHT - 0.05, RIGHT + 0.2)) | mat("plank", color=BOARD)
+battens = join([B(x - 0.05, x + 0.05, y - 0.05, y + 0.05, 4.7, slope(y) - 0.12) for x in (LEFT - 0.21, RIGHT + 0.21) for y in [MID + 0.62*i for i in range(-5, 6)]]) | mat("timber", color="#6f5842")
+gable_beams = [B(x - 0.09, x + 0.09, FRONT - 0.3, BACK + 0.3, 4.62, 4.84) for x in (LEFT - 0.24, RIGHT + 0.24)] | mat("timber", color=DARK)
+hatch = B(LEFT - 0.32, LEFT - 0.1, MID - 0.55, MID + 0.55, 5.35, 6.65) | mat("plank", color="#6b4a31")
+hatch_trim = YZ([(MID - 0.68, 5.22), (MID + 0.68, 5.22), (MID + 0.68, 6.78), (MID - 0.68, 6.78)], LEFT - 0.35, LEFT - 0.1) - B(LEFT - 1, LEFT + 1, MID - 0.55, MID + 0.55, 5.35, 6.65) | add(B(LEFT - 0.36, LEFT - 0.3, MID - 0.55, MID + 0.55, 5.55, 5.7)) | add(B(LEFT - 0.36, LEFT - 0.3, MID - 0.55, MID + 0.55, 6.3, 6.45)) | mat("timber", color=DARK)
+
+# ---- roof: courses of split shakes, stepped, breaking to a flatter pitch over the porch ----
+RX0 = -7.25
+RX1 = 5.65
+EAVE = -5.65
+REAR = 6.35
+# From the ridge down, each course ends in a step t thick.
+def courses(ys, t) = [p for y in ys for p in ((y, slope(y) + t), (y, slope(y) + 0.02))]
+YF = [MID - 0.6*i for i in range(1, 7)] + [BREAK] + [BREAK - 0.61*i for i in range(1, 5)] + [EAVE]
+YB = [MID + 0.594*i for i in range(1, 9)]
+shakes = YZ([(REAR, slope(REAR) - 0.1)] + [p for i in range(7, -1, -1) for p in ((YB[i], slope(YB[i]) + 0.02), (YB[i], slope(YB[i]) + 0.1))][1:] + [(MID, RIDGE + 0.05)] + courses(YF, 0.1)[:-1] + [(EAVE, slope(EAVE) - 0.1), (BREAK, slope(BREAK) - 0.1), (MID, RIDGE - 0.1)], RX0, RX1) | mat("shake", color=SHAKE)
+# Boards under the shakes, whose own undersides the build leaves out.
+lining = YZ([(REAR - 0.03, slope(REAR) - 0.14), (REAR - 0.03, slope(REAR) - 0.09), (MID, RIDGE - 0.09), (BREAK, slope(BREAK) - 0.09), (EAVE + 0.03, slope(EAVE) - 0.09), (EAVE + 0.03, slope(EAVE) - 0.14), (BREAK, slope(BREAK) - 0.14), (MID, RIDGE - 0.14)], RX0 + 0.03, RX1 - 0.03) | mat("plank", color="#7d6248")
+# Odd shakes, longer or curled, break up the straight courses.
+def odd(x, y, w, k) = box(w, 0.7, 0.05) | rot((-1 if y > MID else 1)*degrees(atan(PITCH if y > BREAK else PORCH)) + (3 if y < MID else -3), 0, 4*rand(k) - 2) | move(x, y, slope(y) + 0.09)
+def place(i) = (RX0 + 0.3 + (RX1 - RX0 - 0.6)*rand(i, 3), (YF[i % 11] + 0.26) if i % 5 < 3 else (YB[i % 8] - 0.26))
+odd_a = join([odd(place(i)[0], place(i)[1], 0.3 + 0.3*rand(i, 5), i) for i in range(0, 60, 2)]) | mat("shake", color="#92806b")
+odd_b = join([odd(place(i)[0], place(i)[1], 0.3 + 0.3*rand(i, 5), i) for i in range(1, 60, 2)]) | mat("shake", color="#65523f")
+ridge = YZ([(MID - 0.38, RIDGE - 0.2), (MID, RIDGE + 0.12), (MID + 0.38, RIDGE - 0.2), (MID + 0.38, RIDGE - 0.1), (MID, RIDGE + 0.22), (MID - 0.38, RIDGE - 0.1)], RX0 - 0.06, RX1 + 0.06) | mat("timber", color="#4d3b2d")
+def barge(x0, x1) = YZ([(REAR + 0.02, slope(REAR) - 0.22), (REAR + 0.02, slope(REAR) + 0.03), (MID, RIDGE + 0.03), (BREAK, slope(BREAK) + 0.03), (EAVE - 0.02, slope(EAVE) + 0.03), (EAVE - 0.02, slope(EAVE) - 0.22), (BREAK, slope(BREAK) - 0.24), (MID, RIDGE - 0.26)], x0, x1)
+barges = join(barge(RX0 - 0.05, RX0 + 0.05), barge(RX1 - 0.05, RX1 + 0.05)) | mat("timber", color=DARK)
+# Purlin poles carry the overhang and show at each gable.
+PUR = [MID, MID + 2.1, MID - 2.1, 5.55]
+purlins = join([cyl(0.13, x1 - x0, axis="x", segs=6, at=((x0 + x1)/2, y, slope(y) - 0.3)) for y in PUR for (x0, x1) in ((RX0 - 0.16, LEFT), (RIGHT, RX1 + 0.16))]) | mat("log", color=BARK[1])
+purlin_tips = join([tip(x, y, slope(y) - 0.3, a, 0.13) for y in PUR for (x, a) in ((RX0 - 0.16, 180), (RX1 + 0.16, 0))]) | mat("timber", color=CUT)
+
+# ---- chimney: fieldstone, stepping in at the shoulders, with a corbelled head ----
+CY = 2.2
+stackwork = YZ([(CY - 1.3, G - 0.05), (CY + 1.3, G - 0.05), (CY + 1.2, 3.5), (CY + 0.72, 4.7), (CY + 0.64, 9.3), (CY - 0.64, 9.3), (CY - 0.72, 4.7), (CY - 1.2, 3.5)], RIGHT + 0.05, 6.4) | mat("stone", color=STONE)
+head = B(4.6, 6.52, CY - 0.78, CY + 0.78, 9.25, 9.45) | add(B(4.68, 6.44, CY - 0.7, CY + 0.7, 9.4, 9.72)) | cut(B(5.05, 6.05, CY - 0.38, CY + 0.38, 9.55, 10)) | mat("stone", color="#8f7d6a")
+flue = B(5.0, 6.1, CY - 0.42, CY + 0.42, 9.5, 9.6) | mat("timber", color="#1c1816")
+caps = join([B(x - 0.16, x + 0.16, y - 0.13, y + 0.13, 9.7, 9.8) for x in (4.9, 6.2) for y in (CY - 0.5, CY + 0.5)] + [B(4.72, 6.4, CY - 0.66, CY + 0.66, 9.77, 9.85)]) | mat("stone", color="#a5927c")
+
+# ---- openings, each made facing -y at y=0, then turned and set on its wall ----
+def set(s, x, y, a) = s | rot(0, 0, a) | move(x, y, 0)
+def rectangle(x, z, w, h) = [(x - w/2, z), (x + w/2, z), (x + w/2, z + h), (x - w/2, z + h)]
+W = 1.72
+H = 1.86
+WINS = [(-3.9, FRONT, 0, 1.41), (2.3, FRONT, 0, 1.41), (-0.8, BACK, 180, 1.41), (LEFT, 1.6, -90, 1.64)]
+def casing(z) = XZ(rectangle(0, z, W, H), -0.3, 0) - XZ(rectangle(0, z + 0.17, W - 0.34, H - 0.34), -1, 1)
+def ledge(z) = B(-W/2 - 0.12, W/2 + 0.12, -0.42, -0.1, z - 0.06, z + 0.08) | add(B(-W/2 - 0.1, W/2 + 0.1, -0.36, -0.1, z + H - 0.05, z + H + 0.1))
+def bars(z) = B(-0.035, 0.035, -0.25, -0.12, z + 0.1, z + H - 0.1) | add(B(-W/2 + 0.1, W/2 - 0.1, -0.245, -0.12, z + H/2 - 0.035, z + H/2 + 0.035))
+def light_(z) = B(-W/2 + 0.1, W/2 - 0.1, -0.2, 0, z + 0.1, z + H - 0.1)
+casings = [set(casing(z), x, y, a) for (x, y, a, z) in WINS] | mat("timber", color=DARK)
+ledges = [set(ledge(z), x, y, a) for (x, y, a, z) in WINS] | mat("timber", color="#6d4b32")
+muntins = [set(bars(z), x, y, a) for (x, y, a, z) in WINS] | mat("timber", color="#4a3322")
+panes = [set(light_(z), x, y, a) for (x, y, a, z) in WINS] | mat("glow", color="#ffd27a")
+# Board shutters, folded back against the logs, each with a Z brace.
+def shutter(x, z) = B(x - 0.38, x + 0.38, -0.33, -0.2, z + 0.02, z + H - 0.02)
+def brace(x, z) = B(x - 0.35, x + 0.35, -0.38, -0.3, z + 0.25, z + 0.4) | add(B(x - 0.35, x + 0.35, -0.38, -0.3, z + H - 0.4, z + H - 0.25))
+shutters = [set(shutter(s*(W/2 + 0.42), z), x, y, a) for (x, y, a, z) in WINS for s in (-1, 1)] | mat("plank", color="#7f8478")
+shutter_braces = [set(brace(s*(W/2 + 0.42), z), x, y, a) for (x, y, a, z) in WINS for s in (-1, 1)] | mat("timber", color="#666a5e")
+DX = -0.8
+door = [B(DX - 0.63 + 0.315*i + 0.008, DX - 0.63 + 0.315*(i + 1) - 0.008, FRONT - 0.24, FRONT, FLOOR, 3.15) for i in range(4)] | mat("plank", color="#87552f")
+door_frame = XZ(rectangle(DX, FLOOR - 0.05, 1.64, 2.8), FRONT - 0.33, FRONT) - XZ(rectangle(DX, FLOOR - 0.2, 1.28, 2.75), FRONT - 1, FRONT + 1) | add(B(DX - 0.95, DX + 0.95, FRONT - 0.38, FRONT, 3.3, 3.5)) | mat("timber", color=DARK)
+door_battens = [B(DX - 0.58, DX + 0.58, FRONT - 0.29, FRONT - 0.2, z, z + 0.16) for z in (1.0, 2.6)] | mat("timber", color="#59351f")
+door_iron = join([B(DX - 0.62, DX - 0.05, FRONT - 0.32, FRONT - 0.27, z, z + 0.07) for z in (1.045, 2.645)] + [B(DX + 0.42, DX + 0.5, FRONT - 0.34, FRONT - 0.2, 1.75, 2.05)]) | mat("iron", color=IRON)
+# A lantern by the door.
+LX = 0.35
+lantern = B(LX - 0.03, LX + 0.03, FRONT - 0.62, FRONT - 0.1, 3.0, 3.06) | add(cone(0.17, 0.04, 0.12, segs=6, at=(LX, FRONT - 0.55, 0), z0=2.86)) | add(cyl(0.14, 0.06, segs=6, at=(LX, FRONT - 0.55, 0), z0=2.5)) | mat("iron", color=IRON)
+lantern_glass = cyl(0.1, 0.32, segs=6, at=(LX, FRONT - 0.55, 0), z0=2.55) | mat("glow", color="#ffd27a")
+
+# ---- porch ----
+PY0 = -5.3
+PX0 = -6.5
+PX1 = 4.9
+BW = (PX1 - PX0)/19
+def deckboard(i) = B(PX0 + BW*i + 0.02, PX0 + BW*(i + 1) - 0.02, PY0 - 0.06*rand(i, 21), FRONT - 0.1, FLOOR - 0.09, FLOOR - 0.012*rand(i, 22))
+deck_a = [deckboard(i) for i in range(0, 19, 2)] | mat("plank", color="#8d6a4b")
+deck_b = [deckboard(i) for i in range(1, 19, 2)] | mat("plank", color="#7d5b3f")
+deck_beam = B(PX0 + 0.05, PX1 - 0.05, PY0 + 0.08, FRONT, G - 0.05, FLOOR - 0.07) | mat("timber", color="#4a3323")
+step = B(-1.8, 0.2, PY0 - 0.5, PY0 + 0.1, G - 0.05, G + 0.17) | mat("stone", color="#a5927c")
+POSTS = [-6.1, -2.5, 0.95, 4.5]
+PY = -4.98
+BEAM = slope(PY) - 0.2
+posts = join([cone(0.17, 0.13, BEAM - 0.21 - FLOOR + 0.05, segs=8, at=(x, PY, 0), z0=FLOOR - 0.05) | smooth(50) for x in POSTS]) | mat("timber", color="#9a744f")
+porch_beam = cyl(0.17, 12.2, axis="x", segs=8, at=(-0.8, PY, BEAM - 0.1)) | smooth(50) | mat("log", color=BARK[1])
+porch_tips = join(tip(-6.9, PY, BEAM - 0.1, 180, 0.17), tip(5.3, PY, BEAM - 0.1, 0, 0.17)) | mat("timber", color=CUT)
+def knee(x, s) = B(-0.06, 0.06, PY - 0.06, PY + 0.06, 0, 0.95) | rot(0, 45*s, 0, origin=(0, PY, 0)) | move(x, 0, BEAM - 0.85)
+knees = join([knee(x, s) for (x, s) in ((-6.1, 1), (-2.5, -1), (-2.5, 1), (0.95, -1), (0.95, 1), (4.5, -1))]) | mat("timber", color="#7b5a3c")
+rafters = join([YZ([(BREAK + 0.3, slope(BREAK) - 0.26), (EAVE + 0.12, slope(EAVE) - 0.24), (EAVE + 0.12, slope(EAVE) - 0.08), (BREAK + 0.3, slope(BREAK) - 0.05)], x - 0.06, x + 0.06) for x in [-6.4 + 1.6*i for i in range(8)]]) | mat("timber", color="#6d4f36")
+# Pole railing, crossed in each bay; the bay before the door is open.
+def pole(p, q, r) = tube([p, q], r=r, segs=5)
+def bay(a, b) = join(pole((a, PY, 1.62), (b, PY, 1.6), 0.065), pole((a, PY, 0.86), (b, PY, 0.88), 0.05), pole((a, PY - 0.02, 0.88), ((a + b)/2, PY - 0.02, 1.6), 0.04), pole((a, PY + 0.02, 1.6), ((a + b)/2, PY + 0.02, 0.88), 0.04), pole(((a + b)/2, PY - 0.02, 0.88), (b, PY - 0.02, 1.6), 0.04), pole(((a + b)/2, PY + 0.02, 1.6), (b, PY + 0.02, 0.88), 0.04))
+railing = join(bay(-6.1, -2.5), bay(0.95, 4.5)) | mat("timber", color="#8a6644")
+
+# ---- on the porch: a bench under the window and a rain barrel ----
+bench = B(-4.9, -2.9, -3.2, -2.72, 1.05, 1.13) | add([B(x - 0.05, x + 0.05, -3.16, -2.76, FLOOR - 0.03, 1.08) for x in (-4.65, -3.15)]) | mat("plank", color="#a07a52")
+BX = 3.95
+BY = -4.2
+barrel = revolve([(0, 0), (0.27, 0), (0.335, 0.27), (0.335, 0.53), (0.28, 0.8), (0.24, 0.8), (0.24, 0.72), (0, 0.72)], segs=10) | smooth(50) | move(BX, BY, FLOOR - 0.01) | mat("timber", color="#8f683f")
+hoops = join([cyl(r, 0.06, segs=10, at=(BX, BY, 0), z0=FLOOR + z) for (r, z) in ((0.325, 0.14), (0.33, 0.6))]) | mat("iron", color=IRON)
+
+# ---- in the yard: firewood against the left wall, a chopping block with its axe ----
+def billet(i, j) = (-7.0, 3.35 + 0.31*i + (0.155 if j % 2 else 0), G + 0.13 + 0.26*j, i + 5*j)
+WOOD = [billet(i, j) for j in range(4) for i in range(6 - j % 2)]
+firewood = join([cyl(0.155, 0.85 + 0.12*rand(k), axis="x", segs=6, at=(x, y, z)) for (x, y, z, k) in WOOD]) | mat("log", color="#75543a")
+firewood_tips = join([tip(x - 0.42 - 0.06*rand(k), y, z, 180, 0.155) for (x, y, z, k) in WOOD]) | mat("timber", color="#d0a872")
+block = cyl(0.36, 0.55, segs=9, at=(-7.9, 0.1, 0), z0=G - 0.03) | smooth(50) | mat("log", color=BARK[0])
+block_top = cone(0.36, 0, 0.03, segs=9, at=(-7.9, 0.1, 0), z0=G + 0.515) | mat("timber", color=CUT)
+axe = pole((-7.85, 0.05, G + 0.62), (-7.35, -0.35, G + 1.2), 0.035) | mat("timber", color="#b98f5c")
+axe_head = box(0.34, 0.07, 0.2) | rot(0, 35, 0) | rot(0, 0, -39) | move(-7.87, 0.07, G + 0.6) | mat("iron", color="#6c6f73")
+
+# ---- split-rail fence: weathered posts, and rails cleft to a wedge that overlap at each post ----
+def rail(p, q, k) = tube([(p[0], p[1], p[2] + 0.1*rand(k, 31) - 0.05), (q[0], q[1], q[2] + 0.1*rand(k, 32) - 0.05)], r=[0.12, 0.095], segs=3)
+def span(ps) = [(ps[i], ps[i + 1]) for i in range(len(ps) - 1)]
+FA = [(-8.5, -7.6), (-5.5, -7.62), (-2.5, -7.6)]
+FB = [(1.5, -7.6), (3.85, -7.58), (6.2, -7.62), (8.5, -7.6)]
+FC = [(8.5, -7.6), (8.52, -4.55), (8.48, -1.5), (8.52, 1.5), (8.48, 4.55), (8.5, 7.6)]
+SPANS = span(FA) + span(FB) + span(FC)
+def along(p, q) = (0.22*(q[0] - p[0])/3, 0.22*(q[1] - p[1])/3)
+def beside(p, q, i) = (0.05*(-1 if i % 2 else 1)*(q[1] - p[1])/3, 0.05*(-1 if i % 2 else 1)*(q[0] - p[0])/3)
+def ends(p, q, i) = (p[0] - along(p, q)[0] + beside(p, q, i)[0], p[1] - along(p, q)[1] + beside(p, q, i)[1], q[0] + along(p, q)[0] + beside(p, q, i)[0], q[1] + along(p, q)[1] + beside(p, q, i)[1])
+def railset(js) = join([rail((e[0], e[1], z), (e[2], e[3], z), 3*i + j) for (i, pq) in zip(range(len(SPANS)), SPANS) for e in [ends(pq[0], pq[1], i)] for (j, z) in zip(range(3), (0.58, 0.98, 1.38)) if (i + j) % 2 == js])
+rails_a = railset(0) | mat("timber", color="#a08a6e")
+rails_b = railset(1) | mat("timber", color="#87725a")
+def fencepost(x, y, h, k) = box(0.21, 0.19, h, z0=0) | rot(4*rand(k, 41) - 2, 4*rand(k, 42) - 2, 20*rand(k, 43)) | move(x, y, G - 0.06)
+fence_posts = [fencepost(p[0], p[1], 1.42 + 0.14*rand(i, 44), i) for (i, p) in zip(range(20), [FA[0], FA[1]] + FB[1:] + FC[1:])] + [fencepost(x, -7.6, 1.95, 60 + int(x)) for x in (-2.5, 1.5)] | mat("timber", color="#75614b")
+
+# ---- saguaro: ribbed, round-topped, one arm higher than the other ----
+def flesh(path, r) = tube(path, r, segs=9) | smooth(50)
+CX = -7.2
+SY = -5.4
+saguaro = flesh([(CX, SY, G - 0.05), (CX, SY, 1.4), (CX, SY, 2.9), (CX, SY, 3.5), (CX, SY, 3.72), (CX, SY, 3.8)], [0.25, 0.3, 0.29, 0.25, 0.15, 0.03]) | mat("leaf", color="#55794a")
+saguaro_arms = join(flesh([(CX - 0.1, SY, 1.7), (CX - 0.6, SY, 1.75), (CX - 0.8, SY, 2.0), (CX - 0.82, SY, 2.75), (CX - 0.82, SY, 2.95), (CX - 0.82, SY, 3.02)], [0.16, 0.17, 0.18, 0.17, 0.1, 0.02]), flesh([(CX + 0.1, SY, 2.1), (CX + 0.5, SY, 2.15), (CX + 0.68, SY, 2.4), (CX + 0.7, SY, 3.0), (CX + 0.7, SY, 3.18), (CX + 0.7, SY, 3.25)], [0.15, 0.16, 0.17, 0.16, 0.1, 0.02])) | mat("leaf", color="#5e8351")

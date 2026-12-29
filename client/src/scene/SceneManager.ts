@@ -27,6 +27,11 @@ export class SceneManager {
   private perspective = true;
   private fog = new THREE.Fog(0xcfdbe6, 100, 400);
   private underwaterFog = new THREE.Fog(0x0b526c, 0.12, 3.8);
+  /**
+   * Haze too far off to see, for the orthographic view. With no fog at all, three.js would
+   * compile every material's shader again, freezing the first switch to that view for seconds.
+   */
+  private readonly clearFog = new THREE.Fog(0xcfdbe6, 1e6, 2e6);
   renderer: THREE.WebGLRenderer;
   /** Glow, grading and antialiasing between the scene and the screen. */
   readonly post: PostProcessing;
@@ -177,7 +182,7 @@ export class SceneManager {
       this.underwaterFog.far = uw.far;
       this.scene.fog = this.underwaterFog;
     } else {
-      this.scene.fog = this.isPerspective() ? this.fog : null;
+      this.scene.fog = this.isPerspective() ? this.fog : this.clearFog;
     }
   }
 

@@ -173,70 +173,9 @@ function addFenceSpan(g, x1, z1, x2, z2, y = 0.25) {
 // RESIDENTIAL BUILDINGS (4 — 3x3 / 4x4 lots)
 // ---------------------------------------------------------------------------
 
-/** 1. Frontier Homestead Log Cabin (Residential 3x3). */
-function buildHomesteadCabin() {
-  const g = new THREE.Group();
-  g.name = 'ww-homestead-cabin';
-  addBox(g, 19.2, 0.25, 19.2, MAT.dust, 0, 0, 0);
-  // Log cabin body
-  addBox(g, 11.4, 4.4, 8.2, MAT.timber, -0.8, 0.25, -1.6);
-  // Horizontal log corner notches
-  for (const ly of [0.8, 1.6, 2.4, 3.2, 4.0]) {
-    addBox(g, 12.1, 0.34, 0.38, MAT.timberDark, -0.8, ly, -5.5);
-    addBox(g, 12.1, 0.34, 0.38, MAT.timberDark, -0.8, ly, 2.3);
-  }
-  // Pitched shingle roof
-  addGableRoof(g, 12.6, 3.1, 9.6, MAT.shingle, -0.8, 4.65, -1.6);
-  // Covered front porch
-  addBoardwalk(g, 11.4, 2.8, -0.8, 0.25, 3.9);
-  addPorchPosts(g, [-6.0, -2.5, 1.0, 4.4], 0.61, 5.05, 3.4);
-  const porchRoof = addBox(g, 11.8, 0.24, 3.3, MAT.shingle, -0.8, 3.85, 3.95);
-  porchRoof.rotation.x = 0.16;
-  // Stone chimney on right side
-  addBox(g, 1.9, 6.2, 2.0, MAT.rock, 5.5, 0.25, -2.2);
-  addBox(g, 1.35, 3.4, 1.4, MAT.rock, 5.5, 6.45, -2.2);
-  // Door & glowing windows
-  addBox(g, 1.45, 2.6, 0.22, MAT.timberDark, -0.8, 0.61, 2.55);
-  addBox(g, 1.6, 1.45, 0.2, MAT.warmGlow, -3.9, 1.75, 2.55);
-  addBox(g, 1.6, 1.45, 0.2, MAT.warmGlow, 2.3, 1.75, 2.55);
-  // Split-rail yard fence, barrels & saguaro
-  addFenceSpan(g, -8.5, 7.6, -2.5, 7.6);
-  addFenceSpan(g, 1.5, 7.6, 8.5, 7.6);
-  addFenceSpan(g, 8.5, 7.6, 8.5, -7.6);
-  addBarrel(g, 4.4, 0.61, 4.4, 0.9);
-  addSaguaro(g, -7.2, 0.25, 5.4, 3.4);
-  return g;
-}
+// 1. Frontier Homestead Log Cabin is modelled with Bob: see build-wild-west-cabin.mjs.
 
-/** 2. False-Front Frontier House (Residential 3x3). */
-function buildFalseFrontHouse() {
-  const g = new THREE.Group();
-  g.name = 'ww-false-front-house';
-  addBox(g, 19.2, 0.25, 19.2, MAT.dust, 0, 0, 0);
-  // Main timber house behind false front
-  addBox(g, 12.2, 5.6, 10.4, MAT.weathered, 0, 0.25, -1.8);
-  addGableRoof(g, 12.6, 2.8, 10.8, MAT.shingle, 0, 5.85, -1.8);
-  // Iconic tall rectangular Western false-front facade
-  addBox(g, 12.6, 8.8, 0.85, MAT.timberLight, 0, 0.25, 3.55);
-  addBox(g, 13.1, 0.55, 1.15, MAT.timberDark, 0, 9.05, 3.6);
-  addBox(g, 10.4, 1.35, 0.25, MAT.cream, 0, 6.9, 4.0);
-  // Boardwalk & covered awning porch
-  addBoardwalk(g, 13.2, 3.0, 0, 0.25, 5.3);
-  addPorchPosts(g, [-5.8, -2.0, 2.0, 5.8], 0.61, 6.55, 3.6);
-  const awning = addBox(g, 13.2, 0.22, 3.4, MAT.timberDark, 0, 4.15, 5.45);
-  awning.rotation.x = 0.14;
-  // Windows & door
-  addBox(g, 1.6, 2.8, 0.22, MAT.timberDark, 0, 0.61, 4.0);
-  for (const wx of [-3.6, 3.6]) {
-    addBox(g, 1.7, 1.8, 0.2, MAT.warmGlow, wx, 1.65, 4.0);
-    addBox(g, 1.6, 1.6, 0.2, MAT.glass, wx, 4.85, 4.0);
-  }
-  addBox(g, 1.6, 1.6, 0.2, MAT.glass, 0, 4.85, 4.0);
-  // Hitching rail & crate
-  addHitchingRail(g, -4.6, 0.25, 8.0, 3.0);
-  addBox(g, 1.1, 0.9, 1.1, MAT.timber, 4.8, 0.61, 5.4);
-  return g;
-}
+// 2. False-Front Timber House is modelled with Bob: see build-false-front-house.mjs.
 
 /** 3. Frontier Rancher House (Residential 4x4). */
 function buildRancherHouse() {
@@ -1192,8 +1131,6 @@ async function exportGlb(group, filename) {
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   // Residential (4)
-  await exportGlb(buildHomesteadCabin(), 'homestead-cabin.glb');
-  await exportGlb(buildFalseFrontHouse(), 'false-front-house.glb');
   await exportGlb(buildRancherHouse(), 'rancher-house.glb');
   await exportGlb(buildFrontierBunkhouse(), 'frontier-bunkhouse.glb');
   // Civic, Landmark, Waterworks & Park (12)
