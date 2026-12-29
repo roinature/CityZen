@@ -1043,8 +1043,14 @@ export class CityRenderer {
   private clearSurface(): void {
     if (!this.surface) return;
     this.scene.remove(this.surface);
-    // Its fine detail is in children, which share its material.
-    this.surface.traverse(object => (object as THREE.Mesh).geometry?.dispose());
+    // Its fine detail shares its material, except for the wheel wear.
+    const disposed = new Set<THREE.Material>();
+    this.surface.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      mesh.geometry?.dispose();
+      if (mesh.name === 'road-wear' && !Array.isArray(mesh.material) && mesh.material) disposed.add(mesh.material);
+    });
+    for (const material of disposed) material.dispose();
     (this.surface.material as THREE.Material).dispose();
     this.surface = null;
   }
