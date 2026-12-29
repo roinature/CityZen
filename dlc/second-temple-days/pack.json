@@ -192,49 +192,228 @@
         "tour_landmark": {
           "label": "Second Temple Precinct",
           "description": "The city’s central sacred precinct.",
-          "icon": "icons/temple.svg"
+          "icon": "icons/temple.webp"
         },
         "gov_city_hall": {
           "label": "Civic Assembly",
           "description": "Public meeting place for civic decisions.",
-          "icon": "icons/hall.svg"
+          "icon": "icons/hall.webp"
         },
         "tour_museum": {
           "label": "Pilgrim Guesthouse",
           "description": "Lodging and gathering space for visitors.",
-          "icon": "icons/courtyard.svg"
+          "icon": "icons/courtyard.webp"
         },
         "water_pump_station": {
           "label": "Stone Cistern",
           "description": "Storage for a city with seasonal demand.",
-          "icon": "icons/well.svg"
+          "icon": "icons/well.webp"
+        },
+        "road_dirt": {
+          "icon": "icons/stone-street.webp"
+        },
+        "road_street": {
+          "icon": "icons/stone-street.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/stone-street.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/stone-street.webp"
+        },
+        "zone_residential": {
+          "icon": "icons/courtyard.webp"
+        },
+        "zone_commercial": {
+          "icon": "icons/market.webp"
+        },
+        "zone_industrial": {
+          "icon": "icons/market.webp"
+        },
+        "tour_stadium": {
+          "icon": "icons/market.webp"
+        },
+        "art_gallery": {
+          "icon": "icons/market.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/siloam-pool.webp"
+        },
+        "park": {
+          "icon": "icons/siloam-pool.webp"
+        },
+        "art_sculpture_park": {
+          "icon": "icons/siloam-pool.webp"
+        },
+        "waterfront_dock": {
+          "icon": "icons/siloam-pool.webp"
+        },
+        "waterfront_port": {
+          "icon": "icons/siloam-pool.webp"
+        },
+        "trans_harbor": {
+          "icon": "icons/siloam-pool.webp"
+        },
+        "gov_courthouse": {
+          "icon": "icons/hall.webp"
+        },
+        "gov_parliament": {
+          "icon": "icons/hall.webp"
+        },
+        "edu_elementary": {
+          "icon": "icons/hall.webp"
+        },
+        "edu_university": {
+          "icon": "icons/hall.webp"
+        },
+        "fire_station": {
+          "icon": "icons/well.webp"
+        },
+        "fire_hq": {
+          "icon": "icons/well.webp"
+        },
+        "fire_training": {
+          "icon": "icons/well.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/aqueduct.webp"
+        },
+        "water_tower": {
+          "icon": "icons/aqueduct.webp"
+        },
+        "police_station": {
+          "icon": "icons/colonnade.webp"
+        },
+        "police_hq": {
+          "icon": "icons/colonnade.webp"
+        },
+        "police_jail": {
+          "icon": "icons/colonnade.webp"
+        },
+        "gov_monument": {
+          "icon": "icons/colonnade.webp"
+        },
+        "edu_library": {
+          "icon": "icons/colonnade.webp"
+        },
+        "art_theater": {
+          "icon": "icons/colonnade.webp"
+        },
+        "art_concert_hall": {
+          "icon": "icons/colonnade.webp"
+        },
+        "health_clinic": {
+          "icon": "icons/mikveh.webp"
+        },
+        "health_hospital": {
+          "icon": "icons/mikveh.webp"
+        },
+        "health_cemetery": {
+          "icon": "icons/temple.webp"
         }
       },
       "toolbar": {
         "categories": {
           "Roads": {
-            "label": "Paths and Roads",
-            "icon": "icons/temple.svg"
+            "label": "Jerusalem Stone Streets",
+            "icon": "icons/stone-street.webp"
           },
           "Zones": {
-            "label": "Neighborhoods and Fields",
-            "icon": "icons/hall.svg"
+            "label": "Neighborhoods & Markets",
+            "icon": "icons/courtyard.webp"
+          },
+          "Parks": {
+            "label": "Pools & Gardens",
+            "icon": "icons/siloam-pool.webp"
+          },
+          "Waterfront": {
+            "label": "Pools & Waterfronts",
+            "icon": "icons/siloam-pool.webp",
+            "types": [
+              "waterfront_dock",
+              "waterfront_port",
+              "trans_harbor"
+            ]
           },
           "Services": {
             "label": "Return and Rebuild",
-            "icon": "icons/temple.svg"
+            "icon": "icons/temple.webp"
           }
         },
         "services": [
           {
             "id": "era",
             "label": "Return and Rebuild",
-            "icon": "icons/temple.svg",
+            "icon": "icons/temple.webp",
             "types": [
               "tour_landmark",
               "gov_city_hall",
               "tour_museum",
               "water_pump_station"
+            ]
+          },
+          {
+            "id": "water",
+            "label": "Aqueducts & Cisterns",
+            "icon": "icons/aqueduct.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_tower"
+            ]
+          },
+          {
+            "id": "watch",
+            "label": "Temple & City Watch",
+            "icon": "icons/colonnade.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail"
+            ]
+          },
+          {
+            "id": "council",
+            "label": "Civic Assembly",
+            "icon": "icons/hall.webp",
+            "types": [
+              "gov_courthouse",
+              "gov_parliament",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire Watch",
+            "icon": "icons/well.webp",
+            "types": [
+              "fire_station",
+              "fire_hq",
+              "fire_training"
+            ]
+          },
+          {
+            "id": "welfare",
+            "label": "Mikvaot, Healing & Learning",
+            "icon": "icons/mikveh.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery",
+              "edu_elementary",
+              "edu_university",
+              "edu_library"
+            ]
+          },
+          {
+            "id": "gatherings",
+            "label": "Pilgrim Markets & Gatherings",
+            "icon": "icons/market.webp",
+            "types": [
+              "tour_stadium",
+              "art_gallery",
+              "art_theater",
+              "art_concert_hall",
+              "art_sculpture_park"
             ]
           }
         ]
