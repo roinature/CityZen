@@ -494,3 +494,14 @@ test('the ferry terminal can be walked from the shore, and its ferry boarded up 
     boats.clear();
   }
 });
+
+test('a waterfront model with no deck of its own gets no shore ramp', async () => {
+  const { connectWaterfrontToShore } = await import('../src/world/MaritimeModels.ts');
+  for (const type of [BuildingType.WATERFRONT_DOCK, BuildingType.WATERFRONT_MARINA,
+    BuildingType.WATERFRONT_PORT, BuildingType.WATERFRONT_FERRY]) {
+    const model = new THREE.Group();
+    model.position.y = .32;
+    connectWaterfrontToShore(model, type, { heightAt: () => 0 } as never);
+    assert.equal(model.children.length, 0, type);
+  }
+});

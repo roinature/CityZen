@@ -237,6 +237,8 @@ interface Unit {
   /** Public door of a building with a floor plan; `fx, fz` is its outward normal. */
   planDoor?: { x: number; z: number; fx: number; fz: number; width: number; plan: FloorPlan; name: string };
   importedResidential?: ResidentialModelId;
+  /** The way the imported model looks. Content packs also put them on lots with no residential design. */
+  importedFacing?: number;
   /** Roof colour that tells a public building from the rest. */
   accent?: number;
   /** Grid footprint for zone units so placement hover can temporarily clear them. */
@@ -1149,7 +1151,7 @@ export class CityBuildings {
       const grow = u.kind === HOUSE && !pascalExterior && !u.rowhouse && !u.cottage ? 1.14 : 1;
       // A narrow wing grows too little to cover its own roof overhang.
       const trim = streetCorner ? 0 : u.rowhouse ? 0.028 : u.cottage ? 0.012 : u.residential && u.kind !== HOUSE ? 0.03 : block ? 0.008 : 0;
-      const [fx, fz] = SIDES[u.residential?.facing ?? u.shop?.facing ?? 1];
+      const [fx, fz] = SIDES[u.residential?.facing ?? u.importedFacing ?? u.shop?.facing ?? 1];
       const frontage = u.residential && !pascalExterior && !u.cottage && !streetCorner && block?.front !== false ? 0.1 : 0;
       const entranceDepth = (fx ? u.w : u.d) * (streetCorner ? CORNER_FRONT : 0.5) + 0.028;
       const footprintScale = streetCorner ? CORNER_FRONT * 2 : grow;
@@ -2091,7 +2093,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, awaitingModel, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, cornerShop, commercialBlock, sawmill, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, importedFacing: importedResidential ? facing : undefined, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, cornerShop, commercialBlock, sawmill, ...shaped,
     };
   }
 
@@ -2140,7 +2142,7 @@ export class CityBuildings {
       if (u.importedResidential) {
         // A small lobby portal on the plot perimeter stays reachable despite the
         // complex's conservative collision envelope and any recessed model doors.
-        const [fx, fz] = SIDES[u.residential!.facing];
+        const [fx, fz] = SIDES[u.importedFacing!];
         const depth = fx ? u.w : u.d;
         const front = (across: number, outward: number, y: number, w: number, h: number, d: number, color: number) =>
           complexEntries.push({ unit: u,
@@ -2440,7 +2442,7 @@ export class CityBuildings {
         kitLevels(drafts));
 
     for (const id of getAllResidentialModelIds()) for (let facing = 0; facing < 4; facing++) {
-      const selected = units.filter(u => u.importedResidential === id && u.residential?.facing === facing);
+      const selected = units.filter(u => u.importedResidential === id && u.importedFacing === facing);
       if (!selected.length) continue;
       const variants = this.residentialModels.get(id);
       if (!variants) continue;

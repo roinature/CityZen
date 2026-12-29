@@ -310,6 +310,8 @@ const FISHING_PIER_TOP = .125;
 export function connectWaterfrontToShore(model: THREE.Group, type: BuildingType, ground: HeightField, grid?: Grid): void {
   const fishing = type === BuildingType.WATERFRONT_DOCK;
   if (!maritimeDeckExtent(type) && type !== BuildingType.WATERFRONT_FERRY && !fishing) return;
+  // A content pack's replacement model has no procedural deck to ramp up to.
+  if (!model.userData.collisionBoxes) return;
   const deckTop = fishing ? FISHING_DECK_TOP : MARITIME_DECK_TOP;
   const { d } = BUILDING_DEFS[type].size;
   const shoreEdge = d / 2;

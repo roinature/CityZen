@@ -147,3 +147,35 @@ test('homes whose model is on its way hold their site undrawn, then appear full-
   assert.equal(city['growing'].length, 0);
   city.clear();
 });
+
+test('content pack models on lots with no residential design are drawn and face the street', async () => {
+  const { registerDLCResidentialModel, unregisterDLCResidentialModel, setActiveCultureResidentialFilter } = await import('../src/world/ResidentialModels.ts');
+  const source = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(2, 1, 2), new THREE.MeshStandardMaterial()));
+  const models = SIDES.map((_, facing) => prepareResidentialModel(source, facing));
+  for (const [zoneType, type, density] of [
+    ['commercial', BuildingType.ZONE_COMMERCIAL, ZoneDensity.LOW],
+    ['industrial', BuildingType.ZONE_INDUSTRIAL, ZoneDensity.MEDIUM],
+    ['residential', BuildingType.ZONE_RESIDENTIAL, ZoneDensity.HIGH],
+  ] as const) {
+    const id = `test-${zoneType}`;
+    registerDLCResidentialModel(id, 'unused.glb', { w: 1, d: 1 }, 'test-culture', zoneType);
+    setActiveCultureResidentialFilter('test-culture', true);
+    try {
+      const city = new CityBuildings();
+      city['residentialModels'].set(id, models);
+      const lot: PlacedBuilding = { id: 'lot', type, position: { x: 5, z: 5 }, placedBy: 'test', placedAt: 0,
+        developmentLevel: 1, density };
+      const placed = [lot, { ...lot, id: 'road', type: BuildingType.ROAD_STREET, position: { x: 6, z: 5 } }];
+      const roads = indexRoads(placed);
+      const withCulture = { ...options, cultureId: 'test-culture' };
+      const unit = city['layOut'](placed, roads, withCulture)[0];
+      assert.equal(unit.importedResidential, id);
+      assert.equal(unit.importedFacing, 0);
+      city.rebuild(placed, roads, withCulture);
+      assert.ok(city.group.children.some(c => c.name.startsWith(id)), `${zoneType} model is drawn`);
+    } finally {
+      unregisterDLCResidentialModel(id);
+      setActiveCultureResidentialFilter(undefined);
+    }
+  }
+});
