@@ -105,7 +105,7 @@ import {
 import { TownHalls } from './agent/townHall.js';
 import { GameMenu } from './ui/GameMenu.js';
 import { TownCartDialog } from './ui/TownCartDialog.js';
-import { CART_LAUNCHER_URL } from './cart/cartFile.js';
+import { CITYZEN_DLC_REGISTRY_URL } from './cart/cartFile.js';
 import { DLCManager, type PngCartDLC } from './cart/dlcManager.js';
 import { getActiveCulture, getCulture, onActiveCultureChanged, resolveTownCulture, setActiveCulture } from './cart/cultureRegistry.js';
 import { getActiveDLCVehicleSpecs, loadDLCVehicleModel } from './world/DLCVehicleModels.js';
@@ -2529,10 +2529,9 @@ const lobby = new Lobby(uiRoot, {
 });
 
 // --- Era DLC Showcase ---
-const isGitHubPages = !__DESKTOP_BUILD__ && !window.pngcart && window.location.hostname.endsWith('.github.io');
 const dlcCatalogPage = new DlcCatalogPage(uiRoot, {
   onImportCart: () => void importCart(),
-  importUrl: isGitHubPages ? CART_LAUNCHER_URL : undefined,
+  importUrl: CITYZEN_DLC_REGISTRY_URL,
   onSelectCulture: (cultureId) => {
     optionsPanel.setCulture(cultureId);
     const chosen = getActiveCulture();

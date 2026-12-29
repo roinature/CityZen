@@ -73,4 +73,45 @@ describe('Era DLC catalog promotion data', () => {
     assert.equal(custom.entry.emblem, 'custom');
     assert.equal(custom.mounted?.id, 'community-steampunk:victorian-steam');
   });
+
+  it('merges live CityZen Carts registry entries and appends registry-only DLCs', () => {
+    const resolved = resolveDlcCatalog([], [
+      {
+        id: 'cityzen-culture-imperial-rome',
+        title: 'Imperial Rome',
+        version: '1.0.0',
+        kind: 'dlc',
+        extends: 'cityzen',
+        path: 'carts/dlc/cityzen/cityzen-culture-imperial-rome.cart.png',
+        size: 1_400_000,
+      },
+      {
+        id: 'cityzen-culture-ancient-greece',
+        title: 'Ancient Greece',
+        version: '1.0.0',
+        kind: 'dlc',
+        extends: 'cityzen',
+        description: 'Found a Classical Age polis.',
+        tags: ['cityzen', 'dlc', 'ancient', 'greece'],
+        path: 'carts/dlc/cityzen/cityzen-culture-ancient-greece.cart.png',
+        size: 644_000,
+      },
+      {
+        id: 'other-game-pack',
+        title: 'Other Game Pack',
+        kind: 'dlc',
+        extends: 'other-game',
+        path: 'carts/dlc/other-game/other-game-pack.cart.png',
+      },
+    ]);
+
+    assert.equal(resolved.length, OFFICIAL_DLC_CATALOG.length + 1);
+    const rome = resolved.find(i => i.entry.id === 'imperial-rome');
+    assert.equal(rome?.registryCart?.id, 'cityzen-culture-imperial-rome');
+    const greece = resolved.find(i => i.entry.id === 'ancient-greece');
+    assert.ok(greece, 'should append registry-only Ancient Greece DLC');
+    assert.equal(greece.entry.name, 'Ancient Greece');
+    assert.equal(greece.entry.cartFilename, 'cityzen-culture-ancient-greece.cart.png');
+    assert.equal(resolved.some(i => i.entry.id === 'other-game-pack'), false);
+  });
 });

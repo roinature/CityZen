@@ -3,7 +3,7 @@ import { strToU8 } from 'fflate';
 import type { CultureConfig } from '@cityzen/shared';
 import { buildPascalExterior, disposePascalExterior } from '../world/PascalExterior.js';
 import type { PascalBuilding } from '../world/explore/PascalInterior.js';
-import { CART_LAUNCHER_URL, encodeCart, type CartManifest } from './cartFile.js';
+import { CITYZEN_DLC_REGISTRY_URL, encodeCart, type CartManifest } from './cartFile.js';
 import { toPng } from './cover.js';
 import { drawFrame, type CartFrame, type FrameStyle } from './frame.js';
 
@@ -209,7 +209,7 @@ export async function exportBuildingAsDLCCart(
       '__dlc_info.html': strToU8(dlcInfoPage(title)),
     };
 
-    const note = `This picture is a cart: it carries an expansion for cityzen. To open it, go to ${CART_LAUNCHER_URL} and add this file there.`;
+    const note = `This picture is a cart: it carries an expansion for cityzen. To open it, go to ${CITYZEN_DLC_REGISTRY_URL} and add this file there.`;
     const bytes = await encodeCart(coverPng, manifest, files, note);
     return { id, filename: `${id}.cart.png`, bytes };
   } finally {
@@ -268,7 +268,7 @@ export async function exportCultureAsDLCCart(
     '__dlc_info.html': strToU8(dlcInfoPage(title)),
   };
 
-  const note = `This picture is a cart: it carries the "${title}" culture & era expansion for cityzen. To open it, go to ${CART_LAUNCHER_URL} and add this file there.`;
+  const note = `This picture is a cart: it carries the "${title}" culture & era expansion for cityzen. To open it, go to ${CITYZEN_DLC_REGISTRY_URL} and add this file there.`;
   const bytes = await encodeCart(opts.coverPng, manifest, files, note);
   return { id, filename: `${id}.cart.png`, bytes };
 }

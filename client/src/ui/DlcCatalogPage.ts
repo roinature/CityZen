@@ -1,6 +1,11 @@
 import { formatCalendarYear } from '@cityzen/shared';
 import { getActiveCulture, listCultures, onActiveCultureChanged, onCulturesChanged } from '../cart/cultureRegistry.js';
-import { resolveDlcCatalog, type DlcCatalogEntry, type ResolvedDlcCatalogItem } from './dlcCatalogData.js';
+import {
+  resolveDlcCatalog,
+  type DlcCatalogEntry,
+  type RegistryCartEntry,
+  type ResolvedDlcCatalogItem,
+} from './dlcCatalogData.js';
 import './styles/dlc-catalog.css';
 
 export interface DlcCatalogCallbacks {
@@ -126,6 +131,8 @@ export class DlcCatalogPage {
   private heroHost: HTMLElement;
   private gridHost: HTMLElement;
   private countEl: HTMLElement;
+  private registryCarts: RegistryCartEntry[] = [];
+  private registryLoaded = false;
   private unsubList: () => void;
   private unsubActive: () => void;
 
@@ -312,7 +319,7 @@ export class DlcCatalogPage {
   }
 
   render(): void {
-    const items = resolveDlcCatalog(listCultures());
+    const items = resolveDlcCatalog(listCultures(), this.registryCarts);
     const activeId = getActiveCulture().id;
     const installedCount = items.filter(i => i.mounted).length;
     this.countEl.textContent = `${installedCount} of ${items.length} installed`;
@@ -329,9 +336,29 @@ export class DlcCatalogPage {
     }
   }
 
+  private async loadRegistryIndex(): Promise<void> {
+    if (this.registryLoaded || !this.callbacks.importUrl) return;
+    this.registryLoaded = true;
+    try {
+      const base = this.callbacks.importUrl.endsWith('/')
+        ? this.callbacks.importUrl
+        : `${this.callbacks.importUrl}/`;
+      const res = await fetch(`${base}index.json`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { carts?: RegistryCartEntry[] };
+      if (Array.isArray(data?.carts)) {
+        this.registryCarts = data.carts;
+        this.render();
+      }
+    } catch {
+      // Offline or registry unreachable; keep built-in catalog entries.
+    }
+  }
+
   show(): void {
     this.render();
     this.overlay.style.display = 'flex';
+    void this.loadRegistryIndex();
   }
 
   hide(): void {

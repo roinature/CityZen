@@ -15,6 +15,7 @@ const MAGIC = 'GCRT';
 const FORMAT_PLAIN = 1;
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 export const CART_LAUNCHER_URL = 'https://roinature.github.io/carts-registry/';
+export const CITYZEN_DLC_REGISTRY_URL = 'https://roinature.github.io/cityzen-carts/';
 
 export interface CartManifest {
   id: string;

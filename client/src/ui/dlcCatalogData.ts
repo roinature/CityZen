@@ -264,10 +264,24 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
   },
 ];
 
+export interface RegistryCartEntry {
+  id: string;
+  title: string;
+  version?: string;
+  kind?: string;
+  extends?: string;
+  description?: string;
+  tags?: readonly string[];
+  path: string;
+  size?: number;
+}
+
 export interface ResolvedDlcCatalogItem {
   entry: DlcCatalogEntry;
   /** The mounted CultureConfig when this DLC is currently loaded in cultureRegistry. */
   mounted?: CultureConfig;
+  /** Matching entry from the live CityZen Carts registry index, when loaded. */
+  registryCart?: RegistryCartEntry;
 }
 
 /** Matches a catalog base id (e.g. "ww2-times") against a mounted culture id (e.g. "dev-ww2-times:ww2-times"). */
@@ -275,19 +289,69 @@ export function matchesCultureBaseId(cultureId: string, baseId: string): boolean
   return cultureId === baseId || cultureId.endsWith(`:${baseId}`);
 }
 
+function registryBaseId(cart: RegistryCartEntry): string {
+  return cart.id.replace(/^cityzen-culture-/, '');
+}
+
 /**
- * Combines the official promoted Era DLC catalog with all currently mounted cultures,
- * attaching live mount status and appending any extra community/custom DLCs.
+ * Combines the official promoted Era DLC catalog with all currently mounted cultures
+ * and optional live entries from the CityZen Carts registry (`index.json`),
+ * attaching live mount status and appending any extra registry/community DLCs.
  */
-export function resolveDlcCatalog(mountedCultures: readonly CultureConfig[]): ResolvedDlcCatalogItem[] {
+export function resolveDlcCatalog(
+  mountedCultures: readonly CultureConfig[],
+  registryCarts: readonly RegistryCartEntry[] = [],
+): ResolvedDlcCatalogItem[] {
   const nonModern = mountedCultures.filter(c => c.id !== DEFAULT_CULTURE_ID);
+  const cityzenRegistryDlcs = registryCarts.filter(
+    c => c.kind === 'dlc' && (!c.extends || c.extends === 'cityzen'),
+  );
   const matchedIds = new Set<string>();
+  const matchedRegistryIds = new Set<string>();
 
   const items: ResolvedDlcCatalogItem[] = OFFICIAL_DLC_CATALOG.map(entry => {
     const mounted = nonModern.find(c => matchesCultureBaseId(c.id, entry.id));
     if (mounted) matchedIds.add(mounted.id);
-    return { entry, mounted };
+    const registryCart = cityzenRegistryDlcs.find(
+      rc => registryBaseId(rc) === entry.id || rc.path.endsWith(`/${entry.cartFilename}`),
+    );
+    if (registryCart) matchedRegistryIds.add(registryCart.id);
+    return { entry, mounted, registryCart };
   });
+
+  for (const rc of cityzenRegistryDlcs) {
+    if (matchedRegistryIds.has(rc.id)) continue;
+    const baseId = registryBaseId(rc);
+    const mounted = nonModern.find(c => matchesCultureBaseId(c.id, baseId));
+    if (mounted) matchedIds.add(mounted.id);
+    const filename = rc.path.split('/').pop() || `${rc.id}.cart.png`;
+    const stats: string[] = [];
+    if (rc.version) stats.push(`v${rc.version}`);
+    if (rc.size) stats.push(`${(rc.size / (1024 * 1024)).toFixed(1)} MB`);
+    if (!stats.length) stats.push('Era DLC Cart');
+
+    items.push({
+      mounted,
+      registryCart: rc,
+      entry: {
+        id: baseId,
+        name: mounted?.name ?? rc.title,
+        eraLabel: mounted?.eraLabel ?? 'Era DLC',
+        startYear: mounted?.startYear ?? 2000,
+        currencySymbol: mounted?.currencySymbol ?? '$',
+        tagline: mounted?.eraLabel ? `${mounted.eraLabel} Expansion` : 'CityZen Carts Registry DLC',
+        description: mounted?.description ?? rc.description ?? 'Era DLC pack available in the CityZen Carts registry.',
+        cartFilename: filename,
+        accent: '#3b6e8c',
+        swatches: ['#3b6e8c', '#6cb899', '#d8cdb8', '#2c3e50'],
+        stats,
+        highlights: [
+          rc.tags?.length ? `Tags: ${rc.tags.join(', ')}` : 'Available on CityZen Carts Registry',
+        ],
+        emblem: 'custom',
+      },
+    });
+  }
 
   for (const c of nonModern) {
     if (matchedIds.has(c.id)) continue;
