@@ -4,7 +4,7 @@ import { simplifyGlass } from './Glass.js';
 import { draftSpecOf, type DraftSpec } from '@cityzen/shared';
 import { assembleVehicle, prepareVehicleJoints, restBounds, vehicleJointOf, draftAnimalOf, walkFramesOf, type VehicleJoints, type VehiclePart } from './DLCVehicleJoints.js';
 
-export type DLCServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi';
+export type DLCServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi' | 'construction';
 
 export interface DLCVehicleSpec {
   id: string;

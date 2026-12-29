@@ -15,11 +15,14 @@ import { createGarbageTruck, loadGarbageTruck } from './GarbageTruck.js';
 import { createTaxiBody, loadTaxi } from './Taxi.js';
 import {
   createDLCServiceVehicleBody,
+  createDLCVehicleMesh,
   getRegisteredDLCVehicleSpecs,
   loadDLCVehicleModel,
   type DLCVehicleSpec,
 } from './DLCVehicleModels.js';
 import { getActiveCulture, resolveTownCulture } from '../cart/cultureRegistry.js';
+import { createConstructionTruck } from './ConstructionTruck.js';
+import { CAR_SCALE } from './CarScale.js';
 import {
   resolveEraServiceVehicle,
   type CultureConfig,
@@ -310,8 +313,8 @@ const BUILDERS: Record<ServiceKind, (g: THREE.Group) => THREE.MeshStandardMateri
 
 
 /** Role colours for the generic stand-ins. */
-const ERA_ROLE_ACCENT: Record<ServiceKind, number> = {
-  police: 0x1e3a6e, fire: 0xa8321f, ambulance: 0xf1ece0, garbage: 0x8a7444, bus: 0x7a5a36, taxi: 0xb08a3e,
+const ERA_ROLE_ACCENT: Record<ServiceVehicleRole, number> = {
+  police: 0x1e3a6e, fire: 0xa8321f, ambulance: 0xf1ece0, garbage: 0x8a7444, bus: 0x7a5a36, taxi: 0xb08a3e, construction: 0x8a6a3a,
 };
 
 /**
@@ -319,7 +322,7 @@ const ERA_ROLE_ACCENT: Record<ServiceKind, number> = {
  * (stretcher and canopy, water barrels, a banner, refuse baskets) - used when a pre-industrial
  * pack defines no vehicle for the role. Faces +X, wheels on Y = 0.
  */
-function createEraHandcartFallback(kind: ServiceKind): THREE.Group {
+function createEraHandcartFallback(kind: ServiceVehicleRole): THREE.Group {
   const g = new THREE.Group();
   g.name = `era-handcart-${kind}`;
   const wood = mat(0x7a5130, 0.05, 0.88);
@@ -363,6 +366,9 @@ function createEraHandcartFallback(kind: ServiceKind): THREE.Group {
   } else if (kind === 'police') {
     box(g, 0.01, 0.26, 0.01, dark, -0.2, 0.1);
     box(g, 0.006, 0.09, 0.12, accent, -0.2, 0.26, -0.06);
+  } else if (kind === 'construction') {
+    for (let i = 0; i < 3; i++) box(g, 0.28, 0.025, 0.04, wood, -0.06, 0.1 + i * 0.025, (i - 1) * 0.045);
+    box(g, 0.1, 0.07, 0.1, mat(0xb8b0a0, 0.02, 0.9), -0.12, 0.175);
   } else if (kind === 'garbage') {
     const reed = mat(0xcab068, 0.02, 0.95);
     for (const [bx, bz] of [[-0.14, 0.04], [-0.14, -0.045], [0.0, 0]] as const) {
@@ -382,7 +388,7 @@ function createEraHandcartFallback(kind: ServiceKind): THREE.Group {
  * Generic motor-era service vehicle for a motorised DLC era whose pack lacks the role: a plain
  * boxy van in the role colour. Never used for pre-industrial cultures.
  */
-function createEraMotorFallback(kind: ServiceKind): THREE.Group {
+function createEraMotorFallback(kind: ServiceVehicleRole): THREE.Group {
   const g = new THREE.Group();
   g.name = `era-motor-${kind}`;
   const body = mat(kind === 'ambulance' ? 0xf1efe8 : ERA_ROLE_ACCENT[kind], 0.3, 0.5);
@@ -394,19 +400,76 @@ function createEraMotorFallback(kind: ServiceKind): THREE.Group {
   return g;
 }
 
+
+/**
+ * The vehicle that brings a construction crew to a site, matching the town's era: the modern
+ * contractor pickup only in the modern city, otherwise the era's pack vehicle tagged
+ * `construction` (or an era stand-in, never a motor vehicle in a pre-industrial town).
+ */
+export function createConstructionVehicleMesh(): THREE.Group {
+  const culture = getActiveCulture();
+  const choice = resolveServiceVehicleForCulture('construction', culture);
+  if (choice.source === 'modern') {
+    const truck = createConstructionTruck(createContactShadow);
+    truck.userData.eraServiceSource = 'modern';
+    truck.userData.serviceSpeedFactor = 1;
+    return truck;
+  }
+  let group: THREE.Group | null = null;
+  if (choice.source === 'pack') {
+    const spec = choice.spec;
+    group = createDLCVehicleMesh(spec, createContactShadow);
+    if (!group) {
+      // Stand-in cart until the era model has loaded; swap the body in when it arrives.
+      group = new THREE.Group();
+      const placeholder = choice.preIndustrial ? createEraHandcartFallback('construction') : createEraMotorFallback('construction');
+      placeholder.scale.setScalar(CAR_SCALE);
+      group.add(placeholder);
+      group.add(createContactShadow());
+      if (typeof window !== 'undefined') {
+        const target = group;
+        void loadDLCVehicleModel(spec).then(ok => {
+          const loaded = ok ? createDLCVehicleMesh(spec, createContactShadow) : null;
+          if (!loaded) return;
+          for (const child of [...target.children]) target.remove(child);
+          target.scale.setScalar(1);
+          for (const child of [...loaded.children]) target.add(child);
+          target.scale.copy(loaded.scale);
+          target.userData.trafficScale = loaded.userData.trafficScale;
+        });
+      }
+    }
+    group.userData.eraServiceVehicleId = spec.id;
+  } else {
+    group = new THREE.Group();
+    const body = choice.fallback === 'handcart' ? createEraHandcartFallback('construction') : createEraMotorFallback('construction');
+    body.scale.setScalar(CAR_SCALE);
+    group.add(body);
+    group.add(createContactShadow());
+    group.name = `era-construction-${choice.fallback}`;
+    group.userData.eraServiceVehicleId = group.name;
+  }
+  group.userData.eraServiceSource = choice.source;
+  group.userData.serviceCultureId = culture.id;
+  group.userData.serviceSpeedFactor = choice.speedFactor;
+  // Not a pickup: no pickup doors, cab seats or pickup engine profile.
+  group.userData.vehicleModel = undefined;
+  return group;
+}
+
 /**
  * Which vehicle a service fleet of `kind` uses in a culture (the active town's culture by default).
  * Mixed-era worlds show one town at a time, and the active culture follows the town on screen.
  */
 export function resolveServiceVehicleForCulture(
-  kind: ServiceKind,
+  kind: ServiceVehicleRole,
   culture: CultureConfig = getActiveCulture(),
 ): EraServiceVehicleChoice<DLCVehicleSpec> {
-  return resolveEraServiceVehicle(kind as ServiceVehicleRole, culture, getRegisteredDLCVehicleSpecs());
+  return resolveEraServiceVehicle(kind, culture, getRegisteredDLCVehicleSpecs());
 }
 
 /** Resolves a town's service vehicle from its saved culture id (falls back to Modern if the pack is not mounted). */
-export function resolveServiceVehicleForTown(kind: ServiceKind, townCultureId: string | null | undefined) {
+export function resolveServiceVehicleForTown(kind: ServiceVehicleRole, townCultureId: string | null | undefined) {
   return resolveServiceVehicleForCulture(kind, resolveTownCulture(townCultureId));
 }
 
@@ -416,6 +479,11 @@ export interface CreateServiceVehicleOptions {
 }
 
 export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServiceVehicleOptions = {}): ServiceVehicleMesh {
+  // Construction crews have their own era vehicle (see createConstructionVehicleMesh).
+  if ((kind as string) === 'construction') {
+    const group = createConstructionVehicleMesh();
+    return { group, flashers: [] };
+  }
   const culture = options.culture ?? getActiveCulture();
   const choice = resolveServiceVehicleForCulture(kind, culture);
   const group = new THREE.Group();

@@ -1,3 +1,4 @@
+import { resolveTownCulture as resolveTownCultureSafe } from '../cart/cultureRegistry.js';
 import * as THREE from 'three';
 import {
   CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, buildingFootprint, isRoad, isRailTrack,
@@ -7,6 +8,7 @@ import { groundAt, groundPitch } from './ground.js';
 import { isTransportType } from './transportView.js';
 import { CAR_SCALE } from './CarScale.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
+import { eraConstructionLook } from '@cityzen/shared';
 
 interface Site {
   building: PlacedBuilding;
@@ -38,6 +40,31 @@ const yellow = new THREE.MeshStandardMaterial({ color: 0xe4a824 });
 const glass = new THREE.MeshStandardMaterial({ color: 0x335364 });
 const concrete = new THREE.MeshStandardMaterial({ color: 0xb8b6ac });
 const barrier = new THREE.MeshStandardMaterial({ color: 0xd8792e });
+type EraSiteStyle = ReturnType<typeof eraConstructionLook>['site'];
+const poleWood = new THREE.MeshStandardMaterial({ color: 0x8a6239 });
+const darkWood = new THREE.MeshStandardMaterial({ color: 0x5a3d24 });
+const plank = new THREE.MeshStandardMaterial({ color: 0xc09a6a });
+const bambooPole = new THREE.MeshStandardMaterial({ color: 0xc8b46a });
+const ropeMat = new THREE.MeshStandardMaterial({ color: 0xb59a62 });
+const stone = new THREE.MeshStandardMaterial({ color: 0xb8b0a0 });
+const cyberBody = new THREE.MeshStandardMaterial({ color: 0x1d2330, metalness: 0.6, roughness: 0.35 });
+const cyberGlow = new THREE.MeshStandardMaterial({ color: 0x0b3a44, emissive: 0x27e8ff, emissiveIntensity: 1.1 });
+const reefBody = new THREE.MeshStandardMaterial({ color: 0x2d6f7a, metalness: 0.4, roughness: 0.4 });
+
+interface SitePalette { pole: THREE.Material; deck: THREE.Material; foot: THREE.Material; rail: THREE.Material; timber: boolean }
+function paletteFor(style: EraSiteStyle): SitePalette {
+  switch (style) {
+    case 'timber': return { pole: poleWood, deck: plank, foot: stone, rail: ropeMat, timber: true };
+    case 'edo': return { pole: darkWood, deck: plank, foot: stone, rail: ropeMat, timber: true };
+    case 'bamboo': return { pole: bambooPole, deck: plank, foot: stone, rail: ropeMat, timber: true };
+    case 'frontier': return { pole: poleWood, deck: plank, foot: darkWood, rail: plank, timber: true };
+    case 'cyber': return { pole: cyberBody, deck: steel, foot: cyberGlow, rail: cyberGlow, timber: false };
+    case 'reef': return { pole: reefBody, deck: steel, foot: reefBody, rail: reefBody, timber: false };
+    // 1920s and wartime sites used timber scaffolds and wooden hoarding.
+    case 'deco': case 'wartime': return { pole: poleWood, deck: plank, foot: darkWood, rail: plank, timber: true };
+    default: return { pole: steel, deck: concrete, foot: barrier, rail: barrier, timber: false };
+  }
+}
 // Compact, single-operator machines, fitted to the pickup and pedestrian scale.
 const WORK_VEHICLE_SCALE = CAR_SCALE * .8;
 
@@ -51,7 +78,8 @@ function part(group: THREE.Group, material: THREE.Material, x: number, y: number
   return mesh;
 }
 
-function roller(): THREE.Group {
+function roller(style: EraSiteStyle = 'modern'): THREE.Group {
+  if (PRE_MOTOR_SITES.includes(style)) return stoneRoller();
   const group = new THREE.Group();
   group.scale.setScalar(WORK_VEHICLE_SCALE);
   for (const x of [-0.17, 0.17]) part(group, steel, x, 0.09, 0, 0.09, 0.09, 0.31, drum);
@@ -62,7 +90,8 @@ function roller(): THREE.Group {
 }
 
 /** Rail-mounted work car with a stack of sleepers and a front lifting gantry. */
-function trackLayer(): THREE.Group {
+function trackLayer(style: EraSiteStyle = 'modern'): THREE.Group {
+  if (PRE_MOTOR_SITES.includes(style)) return timberTrackWagon();
   const group = new THREE.Group();
   group.scale.setScalar(WORK_VEHICLE_SCALE);
   for (const x of [-0.24, 0.24]) for (const z of [-0.12, 0.12]) {
@@ -79,7 +108,44 @@ function trackLayer(): THREE.Group {
   return group;
 }
 
-function scaffold(site: Site): void {
+
+const PRE_MOTOR_SITES: readonly EraSiteStyle[] = ['timber', 'edo', 'bamboo', 'frontier'];
+
+/** Pre-motor road work: a stone roller drum in a wooden frame, drawn by animals or pulled by hand. */
+function stoneRoller(): THREE.Group {
+  const group = new THREE.Group();
+  group.scale.setScalar(WORK_VEHICLE_SCALE);
+  part(group, stone, 0, 0.12, 0, 0.12, 0.12, 0.42, drum);
+  for (const z of [-0.24, 0.24]) part(group, poleWood, 0, 0.14, z, 0.36, 0.05, 0.04);
+  part(group, poleWood, -0.2, 0.14, 0, 0.04, 0.05, 0.52);
+  part(group, poleWood, 0.34, 0.1, 0, 0.34, 0.03, 0.04);
+  return group;
+}
+
+/** Pre-motor rail work: a wooden flat wagon stacked with sleepers. */
+function timberTrackWagon(): THREE.Group {
+  const group = new THREE.Group();
+  group.scale.setScalar(WORK_VEHICLE_SCALE);
+  for (const x of [-0.22, 0.22]) for (const z of [-0.13, 0.13]) part(group, darkWood, x, 0.06, z, 0.06, 0.06, 0.04, drum);
+  part(group, poleWood, 0, 0.14, 0, 0.72, 0.06, 0.34);
+  for (let i = 0; i < 3; i++) part(group, plank, 0, 0.2 + i * 0.045, 0, 0.5, 0.04, 0.3);
+  return group;
+}
+
+/** Timber treadwheel crane beside ancient and medieval scaffolds: mast, jib and a large wheel. */
+function treadwheelCrane(prop: THREE.Group, w: number, d: number, rise: number): void {
+  const x = w / 2 + 0.12, z = d / 2 - 0.05;
+  const h = Math.max(0.5, rise * 0.9);
+  part(prop, darkWood, x, h / 2, z, 0.035, h, 0.035);
+  const jib = part(prop, poleWood, x - 0.16, h - 0.05, z, 0.36, 0.025, 0.025);
+  jib.rotation.z = 0.35;
+  part(prop, ropeMat, x - 0.32, h - 0.2, z, 0.008, 0.22, 0.008);
+  const wheel = part(prop, poleWood, x + 0.02, 0.2, z + 0.07, 0.19, 0.19, 0.05, drum);
+  wheel.rotation.y = Math.PI / 2;
+}
+
+function scaffold(site: Site, style: EraSiteStyle = 'modern'): void {
+  const pal = paletteFor(style);
   const { prop, frame, rect, height, standing, floors } = site;
   const w = rect.w * 0.92, d = rect.d * 0.92;
   const rise = Math.max(0.18, height - standing);
@@ -87,24 +153,25 @@ function scaffold(site: Site): void {
   prop.add(frame);
   const levels = Math.max(1, Math.min(12, Math.ceil(rise / 0.38)));
   for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) {
-    part(frame, steel, x, rise / 2, z, 0.025, rise, 0.025);
-    if (standing) part(prop, steel, x, standing / 2, z, 0.025, standing, 0.025);
-    part(prop, barrier, x, 0.075, z, 0.045, 0.15, 0.045);
+    part(frame, pal.pole, x, rise / 2, z, 0.025, rise, 0.025);
+    if (standing) part(prop, pal.pole, x, standing / 2, z, 0.025, standing, 0.025);
+    part(prop, pal.rail, x, 0.075, z, 0.045, 0.15, 0.045);
   }
   for (const z of [-d / 2, d / 2]) {
-    for (const x of [-w * 0.34, w * 0.34]) part(prop, barrier, x, 0.09, z, w * 0.32, 0.075, 0.022);
+    for (const x of [-w * 0.34, w * 0.34]) part(prop, pal.rail, x, 0.09, z, w * 0.32, 0.075, 0.022);
   }
   for (let n = 1; n <= levels; n++) {
     const y = rise * n / levels;
     for (const z of [-d / 2, d / 2]) {
-      part(frame, timber, 0, y, z, w, 0.027, 0.076);
+      part(frame, pal.timber ? pal.deck : timber, 0, y, z, w, 0.027, 0.076);
       const step = rise / levels;
-      const brace = part(frame, steel, 0, y - step / 2, z, Math.hypot(w, step), 0.018, 0.018);
+      const brace = part(frame, pal.pole, 0, y - step / 2, z, Math.hypot(w, step), 0.018, 0.018);
       brace.rotation.z = Math.atan2(step, w) * (n % 2 ? 1 : -1);
     }
-    for (const x of [-w / 2, w / 2]) part(frame, steel, x, y, 0, 0.025, 0.025, d);
-    floors.push(part(frame, concrete, 0, y - 0.035, 0, w * 0.84, 0.034, d * 0.84));
+    for (const x of [-w / 2, w / 2]) part(frame, pal.pole, x, y, 0, 0.025, 0.025, d);
+    floors.push(part(frame, pal.deck, 0, y - 0.035, 0, w * 0.84, 0.034, d * 0.84));
   }
+  if (style === 'timber' || style === 'edo') treadwheelCrane(prop, w, d, rise);
 }
 
 type Layer = 'surface' | 'rail' | 'bridge';
@@ -191,6 +258,24 @@ export class ConstructionSites {
   transportOnly = false;
   private sites = new Map<string, Site>();
   private rev = 0;
+  /** The town's construction-site style, from its culture. */
+  private siteStyle: EraSiteStyle = 'modern';
+  private siteCulture: string | null = null;
+
+
+  /** Dress this town's sites for its culture: wooden scaffolds and cranes before motor eras. */
+  setCulture(cultureId: string | null | undefined): void {
+    const id = cultureId ?? null;
+    if (id === this.siteCulture) return;
+    this.siteCulture = id;
+    const style = eraConstructionLook(resolveTownCultureSafe(id)).site;
+    if (style === this.siteStyle) return;
+    this.siteStyle = style;
+    // Rebuild the props in the new style on the next sync.
+    for (const site of this.sites.values()) this.group.remove(site.prop);
+    this.sites.clear();
+    this.rev++;
+  }
 
   /** Increments whenever active construction sites change, for obstacle-map invalidation. */
   get revision(): number {
@@ -258,8 +343,8 @@ export class ConstructionSites {
       const rail = isRailTrack(building.type);
       const segment = rail || isRoad(building.type);
       const site: Site = { building, rect, height, base, standing, dx, dz, start, end,
-        prop: rail ? trackLayer() : segment ? roller() : new THREE.Group(), frame: new THREE.Group(), floors: [] };
-      if (!segment) scaffold(site);
+        prop: rail ? trackLayer(this.siteStyle) : segment ? roller(this.siteStyle) : new THREE.Group(), frame: new THREE.Group(), floors: [] };
+      if (!segment) scaffold(site, this.siteStyle);
       this.group.add(site.prop);
       this.sites.set(key, site);
       changed = true;

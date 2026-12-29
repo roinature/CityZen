@@ -1052,6 +1052,16 @@
           "speedFactor": 0.78,
           "serviceRole": "garbage",
           "hasLights": true
+        },
+        {
+          "id": "construction-mech-hauler",
+          "name": "Construction Mech Hauler",
+          "description": "Armoured hauler with a folded manipulator arm and glowing hazard stripes, carrying prefab panels.",
+          "lengthMeters": 7.8,
+          "speedFactor": 0.8,
+          "file": "models/construction-mech-hauler.glb",
+          "serviceRole": "construction",
+          "hasLights": true
         }
       ],
       "exclusiveBoats": true,

@@ -729,6 +729,18 @@
           "hasLights": false,
           "drawnBy": "horse",
           "draftBuild": "light"
+        },
+        {
+          "id": "marble-ox-wagon",
+          "name": "Marble Block Ox Wagon",
+          "description": "Ox wagon carrying cut marble blocks and timber beams to the building site.",
+          "lengthMeters": 5.6,
+          "speedFactor": 0.4,
+          "file": "models/marble-ox-wagon.glb",
+          "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

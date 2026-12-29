@@ -61,9 +61,9 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (36) and custom WebP toolbar icons (10)', async () => {
+  it('ships valid GLB models (37) and custom WebP toolbar icons (10)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
-    assert.equal(models.length, 40, 'expected 40 Medieval Europe GLB models');
+    assert.equal(models.length, 41, 'expected 41 Medieval Europe GLB models');
     for (const file of models) {
       const bytes = await readFile(path.join(PACK_DIR, 'models', file));
       assert.ok(bytes.byteLength > 500, `${file} unexpectedly small`);

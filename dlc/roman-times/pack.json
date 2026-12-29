@@ -925,6 +925,18 @@
           "hasLights": false,
           "drawnBy": "horse",
           "draftBuild": "light"
+        },
+        {
+          "id": "plaustrum-stone-cart",
+          "name": "Plaustrum Stone Cart",
+          "description": "Heavy Roman plaustrum carrying travertine blocks, bricks and a lifting pulley for the fabri.",
+          "lengthMeters": 4.6,
+          "speedFactor": 0.4,
+          "file": "models/plaustrum-stone-cart.glb",
+          "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

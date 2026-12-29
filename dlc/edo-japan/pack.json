@@ -832,6 +832,17 @@
           "serviceRole": "taxi",
           "hasLights": false,
           "drawnBy": "human"
+        },
+        {
+          "id": "daiku-timber-cart",
+          "name": "Daiku Timber Cart",
+          "description": "Heavy hand cart of the daiku carpenters, stacked with cedar beams, planks and a toolbox.",
+          "lengthMeters": 3.6,
+          "speedFactor": 0.42,
+          "file": "models/daiku-timber-cart.glb",
+          "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "human"
         }
       ],
       "boats": [

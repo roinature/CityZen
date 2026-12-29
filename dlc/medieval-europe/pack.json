@@ -839,6 +839,18 @@
           "hasLights": false,
           "drawnBy": "horse",
           "draftBuild": "coach"
+        },
+        {
+          "id": "masons-timber-wagon",
+          "name": "Masons Timber and Stone Wagon",
+          "description": "Ox wagon loaded with squared timber beams and dressed stone for the masons and carpenters.",
+          "lengthMeters": 6.8,
+          "speedFactor": 0.4,
+          "file": "models/masons-timber-wagon.glb",
+          "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
         }
       ],
       "exclusiveBoats": true,

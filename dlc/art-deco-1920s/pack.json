@@ -993,6 +993,16 @@
           "speedFactor": 0.72,
           "serviceRole": "garbage",
           "hasLights": true
+        },
+        {
+          "id": "deco-flatbed-truck",
+          "name": "1920s Flatbed Truck",
+          "description": "Open-bed 1920s contractor flatbed carrying bricks, timber and cement sacks.",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.75,
+          "file": "models/deco-flatbed-truck.glb",
+          "serviceRole": "construction",
+          "hasLights": true
         }
       ],
       "exclusiveBoats": true,

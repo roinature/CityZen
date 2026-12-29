@@ -416,6 +416,104 @@ const VEHICLES = [
       box(g, 0.7, 0.35, size.z * 0.8, M.bronze, b.max.x - 0.2, 0.05, 0);
       cyl(g, 0.45, 0.45, size.y * 0.5, M.titanium, b.min.x + 0.4, size.y * 0.3, 0, 12);
     } },
+
+  // ---- Construction crews (role: construction) ----
+  { folder: 'age-of-pyramids', id: 'stone-block-sledge', base: 'stone-sledge.glb', role: 'construction', lengthMeters: 5.0, speedFactor: 0.4, hasLights: false,
+    name: 'Ox Stone-Block Sledge', description: 'Timber sledge hauled by oxen, carrying a dressed limestone block and coils of hauling rope to the building site.',
+    decorate(g, { b }) {
+      const rear = b.min.x;
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.06, 6, 14), M.reed);
+      coil.rotation.x = Math.PI / 2; coil.position.set(rear + 0.35, 1.25, 0.45); g.add(coil);
+      logX(g, 0.05, 1.4, M.woodDark, rear + 0.6, 1.35, -0.5);
+    } },
+  { folder: 'ancient-greece', id: 'marble-ox-wagon', base: 'olive-ox-cart.glb', role: 'construction', lengthMeters: 5.6, speedFactor: 0.4, hasLights: false,
+    name: 'Marble Block Ox Wagon', description: 'Ox wagon carrying cut marble blocks, timber beams and a mason mallet to the building site.',
+    decorate(g, { b }) {
+      const rear = b.min.x, y = 1.0;
+      box(g, 0.9, 0.5, 0.7, M.white, rear + 0.75, y, 0.05);
+      box(g, 0.7, 0.42, 0.6, M.linenShade, rear + 1.65, y, -0.05);
+      logX(g, 0.09, 2.2, M.woodLight, rear + 1.2, y + 0.6, 0.55);
+    } },
+  { folder: 'roman-times', id: 'plaustrum-stone-cart', base: 'amphora-cart.glb', role: 'construction', lengthMeters: 4.6, speedFactor: 0.4, hasLights: false,
+    name: 'Plaustrum Stone Cart', description: 'Heavy Roman plaustrum carrying travertine blocks, bricks and a lifting pulley for the fabri.',
+    decorate(g, { b }) {
+      const rear = b.min.x, y = 0.95;
+      box(g, 0.85, 0.48, 0.75, M.cream, rear + 0.7, y, 0);
+      for (let i = 0; i < 3; i++) box(g, 0.32, 0.1, 0.18, M.clay, rear + 1.55, y + i * 0.1, (i - 1) * 0.22);
+      cyl(g, 0.04, 0.05, 1.3, M.woodDark, rear + 0.25, y, 0.35, 6);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 6, 12), M.bronze);
+      wheel.position.set(rear + 0.25, y + 1.2, 0.35); g.add(wheel);
+    } },
+  { folder: 'medieval-europe', id: 'masons-timber-wagon', base: 'ox-cart.glb', role: 'construction', lengthMeters: 6.8, speedFactor: 0.4, hasLights: false,
+    name: 'Masons Timber and Stone Wagon', description: 'Ox wagon loaded with squared timber beams and dressed stone for the masons and carpenters.',
+    decorate(g, { b }) {
+      const rear = b.min.x, y = 1.05;
+      for (let i = 0; i < 3; i++) logX(g, 0.1, 2.3, i % 2 ? M.woodLight : M.wood, rear + 1.25, y + 0.1 + (i === 2 ? 0.18 : 0), (i === 2 ? 0 : (i - 0.5) * 0.24));
+      box(g, 0.55, 0.38, 0.45, M.linenShade, rear + 0.45, y, -0.35);
+    } },
+  { folder: 'viking-norse', id: 'timber-haul-sledge', base: 'timber-sledge.glb', role: 'construction', lengthMeters: 7.0, speedFactor: 0.38, hasLights: false,
+    name: 'Timber Haul Sledge', description: 'Ox-drawn timber sledge carrying logs, planks and an axe for the longhouse builders.',
+    decorate(g, { b }) {
+      const rear = b.min.x, y = 0.75;
+      for (const z of [-0.25, 0.25]) logX(g, 0.13, 2.4, M.woodLight, rear + 1.3, y + 0.35, z);
+      logX(g, 0.13, 2.4, M.wood, rear + 1.3, y + 0.58, 0);
+    } },
+  { folder: 'edo-japan', id: 'daiku-timber-cart', base: 'daihachiguruma.glb', role: 'construction', lengthMeters: 3.6, speedFactor: 0.42, hasLights: false,
+    name: 'Daiku Timber Cart', description: 'Heavy hand cart of the daiku carpenters, stacked with cedar beams, planks and a toolbox.',
+    decorate(g, { b }) {
+      const rear = b.min.x, y = 0.62;
+      for (let i = 0; i < 3; i++) logX(g, 0.07, 1.7, i % 2 ? M.woodLight : M.wood, rear + 0.95, y + 0.08 + (i === 2 ? 0.13 : 0), i === 2 ? 0 : (i - 0.5) * 0.18);
+      box(g, 0.35, 0.22, 0.25, M.edoRed, rear + 0.3, y, 0.3);
+    } },
+  { folder: 'polynesian-island', id: 'thatch-log-handcart', base: 'bamboo-handcart.glb', role: 'construction', lengthMeters: 3.4, speedFactor: 0.36, hasLights: false,
+    name: 'Thatch and Log Handcart', description: 'Bamboo handcart carrying logs, lashed poles and bundles of palm thatch for the hale builders.',
+    decorate(g, { b }) {
+      const rear = b.min.x, y = 0.6;
+      for (const z of [-0.2, 0.2]) logX(g, 0.09, 1.6, M.wood, rear + 0.9, y + 0.1, z);
+      for (let i = 0; i < 2; i++) logX(g, 0.14, 1.2, i ? M.reed : M.reedDark, rear + 0.9, y + 0.36, (i - 0.5) * 0.3);
+    } },
+  { folder: 'wild-west', id: 'lumber-wagon', base: 'buckboard-wagon.glb', role: 'construction', lengthMeters: 6.3, speedFactor: 0.5, hasLights: false,
+    name: 'Lumber Wagon', description: 'Horse-drawn lumber wagon stacked with sawn planks and beams for the frontier carpenters.',
+    decorate(g, { b }) {
+      const rear = b.min.x, y = 0.95;
+      for (let i = 0; i < 4; i++) box(g, 2.2, 0.06, 0.22, i % 2 ? M.woodLight : M.wood, rear + 1.2, y + Math.floor(i / 2) * 0.06, ((i % 2) - 0.5) * 0.26);
+      logX(g, 0.09, 2.3, M.woodDark, rear + 1.2, y + 0.22, 0);
+    } },
+  { folder: 'art-deco-1920s', id: 'deco-flatbed-truck', base: 'delivery-van.glb', role: 'construction', lengthMeters: 4.8, speedFactor: 0.75, hasLights: true,
+    name: '1920s Flatbed Truck', description: 'Open-bed 1920s contractor flatbed carrying bricks, timber and cement sacks.',
+    recolour: m => sat(m) > 0.12, tint: 0x3b4a3a,
+    decorate(g, { b, size }) {
+      const rear = b.min.x, y = size.y * 0.42;
+      for (let i = 0; i < 3; i++) box(g, 1.3, 0.05, 0.2, M.woodLight, rear + 0.9, y + i * 0.05, -0.3);
+      for (let i = 0; i < 2; i++) box(g, 0.45, 0.22, 0.3, M.clay, rear + 0.6 + i * 0.5, y, 0.35);
+      box(g, 0.4, 0.2, 0.3, M.linenShade, rear + 1.5, y, 0.35);
+    } },
+  { folder: 'ww2-times', id: 'ww2-utility-lorry', base: 'deuce-truck.glb', role: 'construction', lengthMeters: 6.4, speedFactor: 0.65, hasLights: true,
+    name: 'Wartime Utility Lorry', description: 'Olive 2.5-ton utility lorry carrying timber, sandbags and repair stores to rebuilding sites.',
+    decorate(g, { b, size }) {
+      const rear = b.min.x, y = size.y * 0.45;
+      for (let i = 0; i < 3; i++) box(g, 1.8, 0.06, 0.22, M.woodLight, rear + 1.2, y + i * 0.06, -0.3);
+      for (let i = 0; i < 3; i++) sphere(g, 0.2, M.khaki, rear + 0.6 + i * 0.45, y + 0.1, 0.4).scale.set(1.2, 0.5, 0.8);
+    } },
+  { folder: 'cyberpunk-2099', id: 'construction-mech-hauler', base: 'cargo-hauler.glb', role: 'construction', lengthMeters: 7.8, speedFactor: 0.8, hasLights: true,
+    name: 'Construction Mech Hauler', description: 'Armoured hauler with a folded manipulator arm and glowing hazard stripes, carrying prefab panels.',
+    recolour: m => sat(m) > 0.12, tint: 0xd8a020,
+    decorate(g, { b, size }) {
+      const rear = b.min.x, top = b.max.y;
+      box(g, 1.6, 0.12, 1.4, M.titanium, rear + 1.4, top * 0.62, 0);
+      const arm = box(g, 1.8, 0.18, 0.22, M.neon, rear + 1.6, top * 0.62 + 0.2, 0.5); arm.rotation.z = 0.15;
+      box(g, 0.3, 0.3, 0.3, M.cyanGlow, rear + 2.6, top * 0.62 + 0.25, 0.5);
+      for (const sz of [-1, 1]) box(g, 1.2, 0.08, 0.02, M.magentaGlow, rear + 1.4, top * 0.45, sz * (size.z / 2 + 0.01));
+    } },
+  { folder: 'abyssal-reef', id: 'reef-construction-sub', base: 'heavy-cargo-sub.glb', role: 'construction', lengthMeters: 10.7, speedFactor: 0.7, hasLights: true,
+    name: 'Reef Construction Sub', description: 'Heavy cargo sub with a manipulator claw and a deck of habitat panels for underwater construction crews.',
+    recolour: m => sat(m) > 0.12, tint: 0xd8a020,
+    decorate(g, { b, size }) {
+      const cx = (b.min.x + b.max.x) / 2;
+      box(g, 2.4, 0.25, 1.6, M.titanium, cx - 0.5, b.max.y, 0);
+      box(g, 0.9, 0.25, 0.25, M.bronze, b.max.x - 0.6, size.y * 0.35, 0);
+      for (const sz of [-1, 1]) box(g, 1.6, 0.1, 0.02, M.cyanGlow, cx, size.y * 0.4, sz * (size.z / 2 + 0.01));
+    } },
 ];
 
 // Egypt bus/taxi disabled; still add nothing extra.

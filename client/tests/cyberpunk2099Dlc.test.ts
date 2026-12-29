@@ -74,7 +74,7 @@ describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     const billboards = files.filter(f => f.startsWith('billboards/') && f.endsWith('.png'));
-    assert.equal(glbs.length, 67, 'expected 67 Cyberpunk GLB models');
+    assert.equal(glbs.length, 68, 'expected 68 Cyberpunk GLB models');
     assert.equal(icons.length, 10, 'expected 10 custom Cyberpunk WebP icons');
     assert.equal(billboards.length, 7, 'expected 7 neon billboard PNGs');
 
@@ -185,7 +185,7 @@ describe('Cyberpunk 2099 (Neon Megalopolis) DLC Pack', () => {
   it('equips all 7 futuristic vehicles with hasLights: true and covers service roles', async () => {
     const raw = await loadCulture();
     const vehicles = raw.cultures[0].vehicles;
-    assert.equal(vehicles.length, 9);
+    assert.equal(vehicles.length, 10);
     const ids = vehicles.map((v: { id: string }) => v.id);
     for (const id of ['cyber-coupe', 'neon-spinner', 'auto-cab', 'mag-shuttle', 'cargo-hauler', 'enforcer-cruiser', 'plasma-fire-rig']) {
       assert.ok(ids.includes(id), `missing vehicle ${id}`);
