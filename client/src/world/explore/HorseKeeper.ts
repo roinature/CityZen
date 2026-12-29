@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { HorseFigure, standing } from './HorseFigure.js';
+import type { SaddleStyle } from './PlayerWallet.js';
 
 /** A horse standing where someone on foot can get on it. `yaw` is a vehicle's heading: it points along (cos yaw, -sin yaw). */
 export interface StreetHorse { readonly id: string; readonly x: number; readonly z: number; readonly yaw: number; readonly coat: number }
@@ -70,6 +71,11 @@ export class HorseKeeper {
   giveBack(horse: SaddledHorse): void {
     horse.figure.dispose();
     if (horse.home) this.pastures?.returnHorse(horse.home);
+  }
+
+  /** A newly bought saddle goes on the waiting horse too. */
+  setSaddle(style: SaddleStyle): void {
+    this.loose?.figure.setSaddle(style);
   }
 
   sendHome(): void {

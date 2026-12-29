@@ -785,6 +785,7 @@ export class ExploreMode {
     this.walletEl.hidden = false;
     const show = () => { this.walletEl.textContent = formatCash(wallet.cash); };
     wallet.subscribe(show);
+    wallet.subscribe(() => this.horses.setSaddle(wallet.saddle()));
     show();
   }
 

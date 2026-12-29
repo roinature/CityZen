@@ -115,7 +115,7 @@ export function createTerrain(scene: THREE.Scene) {
   const geometry = new THREE.PlaneGeometry(size, size, plotSegs, plotSegs);
   geometry.rotateX(-Math.PI / 2);
   const groundMaterial = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 });
-  applyGroundShader(groundMaterial);
+  const plotGroundUniforms = applyGroundShader(groundMaterial);
   const mesh = new THREE.Mesh(geometry, groundMaterial);
   mesh.position.set(size / 2, 0, size / 2);
   mesh.receiveShadow = true;
@@ -133,7 +133,7 @@ export function createTerrain(scene: THREE.Scene) {
   outerGeometry.rotateX(-Math.PI / 2);
   const outerMaterial = new THREE.MeshLambertMaterial({ map: outerGrass });
   // Same seed and scales as the plot, so the noise runs on across the edge.
-  applyGroundShader(outerMaterial);
+  const outerGroundUniforms = applyGroundShader(outerMaterial);
   const outer = new THREE.Mesh(outerGeometry, outerMaterial);
   // Separate the fallback plane from the graded landscape to avoid z-fighting
   // in the level shoulder around the city and along the entrance road.
@@ -350,6 +350,11 @@ export function createTerrain(scene: THREE.Scene) {
   });
   return {
     setSite,
+    /** Rain darkens the existing terrain continuously, without replacing its mesh. */
+    setGroundMoisture(value: number) {
+      plotGroundUniforms.uGroundMoisture.value = value;
+      outerGroundUniforms.uGroundMoisture.value = value;
+    },
     setTreesVisible,
     /** Show or hide the plot's outline (hidden in street view, as the grid is). */
     setBorderVisible(visible: boolean) { border.visible = visible; },

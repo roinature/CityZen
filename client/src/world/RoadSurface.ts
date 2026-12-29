@@ -804,6 +804,11 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
  * - At street level (StreetTextures) asphalt and paving also take the detail of
  *   photographed asphalt and concrete: cracks, patches, stains and their bumps.
  */
+const roadWetness = { value: 0 };
+
+/** Rain response for the existing street and pavement meshes. */
+export function setRoadWetness(value: number): void { roadWetness.value = THREE.MathUtils.clamp(value, 0, 1); }
+
 export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -814,7 +819,7 @@ export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardM
   material.customProgramCacheKey = () => withWear ? 'cityzen-road-pbr-v2-wear' : 'cityzen-road-pbr-v2';
   const finishes = streetFinishes();
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { streetDetail },
+    Object.assign(shader.uniforms, { streetDetail, roadWetness },
       finishUniforms('roadAsphalt', finishes?.asphalt), finishUniforms('roadConcrete', finishes?.concrete));
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -829,6 +834,7 @@ export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardM
         ${finishDeclarations('roadAsphalt')}
         ${finishDeclarations('roadConcrete')}
         ${STREET_FINISH_GLSL}
+        uniform float roadWetness;
         // How much of each photo this pixel takes, and what they give: set in color_fragment, used for the normal.
         float roadAsphaltShare, roadConcreteShare;
         Finish roadAsphaltFinish, roadConcreteFinish;
@@ -917,6 +923,9 @@ export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardM
           diffuseColor.rgb *= 1.0 + mottle * isLawn;
           roadSurfaceRough = mix(roadSurfaceRough, 0.95, isLawn);
         }
+        float rainFilm = roadWetness * (1.0 - isLawn) * (1.0 - smoothstep(0.72, 0.86, luma));
+        diffuseColor.rgb *= 1.0 - rainFilm * (0.17 + 0.05 * isAsphalt);
+        roadSurfaceRough = mix(roadSurfaceRough, mix(0.34, 0.58, isConcrete), rainFilm);
         ${withWear ? `
           {
             // How much ground one pixel covers across the wheel track.

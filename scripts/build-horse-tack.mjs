@@ -59,17 +59,20 @@ const taper = (x, y, side) => THREE.MathUtils.radToDeg(Math.atan((flank(x + 0.00
 
 // ── The face ─────────────────────────────────────────────
 const EYE = { x: 0.372, y: 0.752 }, NOSTRIL = { x: 0.475, y: 0.674 };
-const eyes = [], glints = [], lids = [], nostrils = [], rims = [], mouth = [], blaze = [], forelock = [];
+const eyes = [], whites = [], pupils = [], glints = [], lids = [], nostrils = [], rims = [], mouth = [], blaze = [], forelock = [];
 for (const side of [-1, 1]) {
   const turn = -taper(EYE.x, EYE.y, side);
   const eye = flank(EYE.x, EYE.y, side, -0.001);
-  eyes.push(bead(eye, 0.0115, 0.0048, 0.0082, turn, 8));
-  glints.push(bead(eye.clone().add(v(0.0035, 0.0028, side * 0.0047)), 0.0022, 0.0012, 0.0022, turn));
+  eyes.push(bead(eye, 0.0145, 0.0058, 0.0108, turn, 8));
+  // The white at either corner is what shows on a dark coat from the saddle or the street.
+  for (const dx of [-0.0095, 0.0095]) whites.push(bead(eye.clone().add(v(dx, -dx * 0.12, side * 0.0036)), 0.0046, 0.0022, 0.0046, turn));
+  pupils.push(bead(eye.clone().add(v(0.0008, 0, side * 0.0048)), 0.0082, 0.0018, 0.0072, turn, 8));
+  glints.push(bead(eye.clone().add(v(0.0042, 0.0032, side * 0.0068)), 0.003, 0.0014, 0.003, turn));
   // Upper and lower lids, each following the skull round the eye.
   const lid = (rise, reach) => [-1, -0.5, 0, 0.5, 1].map(t =>
-    flank(EYE.x + t * 0.0135 * reach, EYE.y + rise * (1 - t * t) - t * 0.002, side, 0.0028));
-  lids.push(tube(lid(0.0092, 1), [0.0016, 0.0028, 0.0032, 0.0028, 0.0016]));
-  lids.push(tube(lid(-0.0075, 0.9), [0.0012, 0.0018, 0.002, 0.0018, 0.0012]));
+    flank(EYE.x + t * 0.0165 * reach, EYE.y + rise * (1 - t * t) - t * 0.002, side, 0.0036));
+  lids.push(tube(lid(0.012, 1), [0.0016, 0.0028, 0.0032, 0.0028, 0.0016]));
+  lids.push(tube(lid(-0.01, 0.9), [0.0012, 0.0018, 0.002, 0.0018, 0.0012]));
   const nose = flank(NOSTRIL.x, NOSTRIL.y, side, -0.0008);
   const noseTurn = -taper(NOSTRIL.x, NOSTRIL.y, side);
   nostrils.push(bead(nose, 0.0062, 0.0034, 0.0092, noseTurn, 38));
@@ -79,14 +82,16 @@ for (const side of [-1, 1]) {
     .map(([x, y]) => flank(x, y, side, 0.0006)), [0.0022, 0.0022, 0.0018, 0.001]));
 }
 // A white blaze down the nose, half sunk in the skin.
-blaze.push(tube([0.362, 0.378, 0.396, 0.415, 0.436, 0.455, 0.47].map(x => brow(x, 0, -0.0075)),
-  [0.0095, 0.0145, 0.0125, 0.01, 0.0095, 0.0105, 0.0085]));
+blaze.push(tube([0.362, 0.378, 0.396, 0.415, 0.436, 0.455, 0.47].map(x => brow(x, 0, -0.0062)),
+  [0.0095, 0.016, 0.0135, 0.0105, 0.01, 0.0115, 0.009]));
 // A forelock falling between the ears.
 for (const [z, end, sway] of [[-0.016, 0.372, -0.006], [-0.004, 0.388, 0.003], [0.01, 0.38, -0.002], [0.019, 0.362, 0.006]]) {
   forelock.push(tube([top(0.312, z * 0.4, 0.002), top(0.336, z * 0.8, 0.012), top((0.336 + end) / 2, z + sway, 0.009), top(end, z + sway * 1.6, 0.003)],
     [0.009, 0.0075, 0.0055, 0.0008]));
 }
-part('face_eyes', eyes, look('#140d0a', 0.12));
+part('face_eyes', eyes, look('#5a3214', 0.14));
+part('face_whites', whites, look('#e9e3d8', 0.35));
+part('face_pupils', pupils, look('#0b0807', 0.1));
 part('face_glints', glints, look('#ffffff', 0.2));
 part('face_lids', lids, look('#3b2a23', 0.8));
 part('face_nostrils', nostrils, look('#160d0c', 0.9));

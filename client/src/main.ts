@@ -124,6 +124,7 @@ import { BoatManager } from './world/BoatManager.js';
 import { TrainManager } from './world/TrainManager.js';
 import { EXPLORE_MODES, ExploreMode, type ExploreKind } from './world/explore/ExploreMode.js';
 import { SurfacePilot } from './world/explore/SurfacePilot.js';
+import { setRoadWetness } from './world/RoadSurface.js';
 import { ExploreSessionStore } from './world/explore/ExploreSession.js';
 import { PlayerWallet } from './world/explore/PlayerWallet.js';
 import { GridRaycaster } from './input/Raycaster.js';
@@ -259,7 +260,7 @@ const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const weatherSystem = new WeatherSystem(sceneManager.scene);
 const underwaterEnvironment = new UnderwaterEnvironment(sceneManager.scene);
-const { setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, syncWaterFlooding, updateWater: updateTerrainWater, setTreesVisible, setBorderVisible } = createTerrain(sceneManager.scene);
+const { setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, syncWaterFlooding, updateWater: updateTerrainWater, setTreesVisible, setBorderVisible, setGroundMoisture } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
 onHeightFieldChange(field => {
   drapeGridOverlay(gridHelper, field);
@@ -3521,11 +3522,13 @@ function gameLoop(now = performance.now()): void {
   const cultureUnderwater = resolveCultureEnvironment(activeCulture).mode === 'underwater';
   weatherCtx.indoors = weatherIndoors || underwater.active || cultureUnderwater;
   weatherSystem.update(deltaTime, weatherCtx, dayCycle.sunDir);
+  setGroundMoisture(0.25 + weatherSystem.getParams().rainIntensity * 0.65);
+  setRoadWetness(weatherSystem.getParams().rainIntensity);
   const surfaceAt = exploreMode.getPosition();
   surfacePilot.update(deltaTime, (cityRenderer.getOperatingCity() ?? cityState)?.id ?? null,
     surfaceAt && exploreMode.indoorsKey() === null
       ? { ...surfaceAt, yaw: exploreMode.getHeading(), kind: exploreMode.getKind() ?? '' } : null,
-    weatherSystem.getParams().rainIntensity, dayCycle.sunDir);
+    weatherSystem.getParams().rainIntensity);
   lighting.setWeather(weatherSystem.getLightingSnapshot());
   lighting.setUnderwater(underwater.active, underwater.depth);
   sceneManager.setWeatherFog(weatherSystem.getParams().fogDensity, weatherIndoors || cultureUnderwater);

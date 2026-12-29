@@ -251,7 +251,7 @@ describe('Culture- and era-matching clothing & stores', () => {
     setActiveCulture(TEST_CULTURE_ID);
 
     // Disabled shop types never spawn
-    assert.deepEqual(getEnabledShopKinds(), ['clothes', 'barber', 'laundry', 'cars']);
+    assert.deepEqual(getEnabledShopKinds(), ['clothes', 'barber', 'laundry', 'cars', 'saddles']);
     for (let i = 0; i < 100; i++) {
       const kind = shopKindFor(i / 100);
       assert.notEqual(kind, 'guns');

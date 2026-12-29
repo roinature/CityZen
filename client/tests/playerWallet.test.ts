@@ -177,3 +177,17 @@ test('shops keep their hours, and the laundromat and gun shop never close', () =
   assert.equal(shopOpensAt('laundry'), null);
   assert.equal(shopOpensAt('guns'), null);
 });
+
+test('a saddle is bought once, rides on the horse, and is remembered', () => {
+  const store = new Map<string, string>();
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+  const wallet = new PlayerWallet('saddles', storage);
+  assert.equal(wallet.saddle(), 'farm');
+  assert.ok(wallet.buy('saddle-western').ok);
+  assert.equal(wallet.saddle(), 'western');
+  assert.equal(wallet.cash, STARTING_CASH - 1200);
+  assert.ok(wallet.buy('saddle-farm').ok);
+  assert.ok(wallet.buy('saddle-western').ok, 'an owned saddle goes back on for free');
+  assert.equal(wallet.cash, STARTING_CASH - 1200);
+  assert.equal(new PlayerWallet('saddles', storage).saddle(), 'western');
+});
