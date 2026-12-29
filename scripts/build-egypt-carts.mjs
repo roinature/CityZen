@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Builds the horse-drawn vehicles of the Age of Pyramids pack: npm run dlc:egypt-carts (needs Bob, github.com/bndrwe/bob).
+// Builds the horse-drawn and camel-drawn vehicles of the Age of Pyramids pack: npm run dlc:egypt-carts (needs Bob, github.com/bndrwe/bob).
 // Bob models each cart and its harness from the .pipe beside the GLB. This adds the game's own farm horse, with its
-// painted coat and its walk as shape keys, and merges the parts by surface within each moving section, to keep the
+// painted coat and its walk as shape keys (or the camel, with its colour map), and merges the parts by surface within each moving section, to keep the
 // draw calls few. The sections are the groups of the .pipe: `joint-horse` turns at the hitch and `axle-<n>` rolls (see
 // client/src/world/DLCVehicleJoints.ts); the rest is the cart.
 // Name a cart to build only that one: npm run dlc:egypt-carts -- nile-water-cart
@@ -12,6 +12,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { straightenCamel } from '../client/src/world/explore/CamelShape.ts';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 globalThis.FileReader ??= class {
@@ -20,13 +21,16 @@ globalThis.FileReader ??= class {
 
 const MODELS = path.resolve('dlc/age-of-pyramids/models');
 const HORSE = path.resolve('client/public/models/livestock/horse.glb');
+const CAMEL = path.resolve('client/public/models/livestock/camel.glb');
 /** The frames of its walk, evenly spaced over one stride. */
 const WALK = Array.from({ length: 8 }, (_, i) => `walk${i}`);
 /** Parts strapped to the horse move with its body. The reins do so towards the head only; the shafts stay straight. */
-const STRAPPED = ['cloth_pad', 'girth', 'collar', 'collar_trim', 'noseband', 'browband', 'yoke_saddles'];
+const STRAPPED = ['cloth_pad', 'girth', 'collar', 'collar_trim', 'noseband', 'browband', 'yoke_saddles', 'rug', 'rug_stripes', 'rug_band'];
 const fitOf = (part, x) => STRAPPED.includes(part) ? 1 : part === 'reins' ? THREE.MathUtils.smoothstep(x, 0.3, 1.2) : 0;
 /** HS and HX in the .pipe files. */
 const HORSE_SCALE = 2.033;
+/** CS in camel-wagon.pipe. */
+const CAMEL_SCALE = 2.26;
 /** How far each of a pair stands from the middle: PY in the .pipe files. */
 const CHARIOT_PAIR = [-0.42, 0.42], WAGON_PAIR = [-0.43, 0.43];
 /** The second horse of a pair is this many frames ahead, so that the two do not march in step. */
@@ -38,6 +42,7 @@ const CARTS = [
   { file: 'papyrus-cart', name: 'egypt-papyrus-cart', horseX: 1.2785 },
   { file: 'nile-water-cart', name: 'egypt-nile-water-cart', horseX: 1.2785 },
   { file: 'imhotep-litter', name: 'egypt-healer-cart', horseX: 1.3085 },
+  { file: 'camel-wagon', name: 'egypt-camel-wagon', horseX: 1.42, camel: true },
 ];
 /** Bob's material names, by surface. The colours go into the vertices. */
 const SURFACES = {
@@ -45,6 +50,50 @@ const SURFACES = {
   glaze: { roughness: 0.38, metalness: 0.05 },
   gilt: { roughness: 0.32, metalness: 0.65 },
 };
+
+/** Splits a GLB into its JSON and its binary chunk. */
+function readGlb(bytes) {
+  const length = bytes.readUInt32LE(12);
+  return { json: JSON.parse(bytes.subarray(20, 20 + length).toString('utf8')), bin: bytes.subarray(28 + length, 28 + length + bytes.readUInt32LE(20 + length)) };
+}
+
+function writeGlb({ json, bin }) {
+  const pad = (buffer, fill) => Buffer.concat([buffer, Buffer.alloc(-buffer.length & 3, fill)]);
+  const text = pad(Buffer.from(JSON.stringify(json)), 0x20), data = pad(bin, 0), head = Buffer.alloc(20), chunk = Buffer.alloc(8);
+  head.write('glTF'); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + text.length + data.length, 8);
+  head.writeUInt32LE(text.length, 12); head.write('JSON', 16);
+  chunk.writeUInt32LE(data.length, 0); chunk.write('BIN\0', 4);
+  return Buffer.concat([head, text, chunk, data]);
+}
+
+/** The camel looking ahead, and its colour map, which three.js cannot carry through Node: it is put back by `paintCamel`. */
+async function loadCamel() {
+  const { json, bin } = readGlb(await readFile(CAMEL));
+  const image = json.images[0], view = json.bufferViews[image.bufferView];
+  const map = Buffer.from(bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength));
+  delete json.materials[0].pbrMetallicRoughness.baseColorTexture;
+  delete json.images; delete json.textures;
+  const bytes = writeGlb({ json, bin });
+  const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
+  let mesh;
+  scene.traverse(node => { if (node.isMesh) mesh = node; });
+  mesh.geometry = straightenCamel(mesh.geometry);
+  return { mesh, map, mimeType: image.mimeType };
+}
+
+async function paintCamel(file, { map, mimeType }) {
+  const { json, bin } = readGlb(await readFile(file));
+  const start = Buffer.concat([bin, Buffer.alloc(-bin.length & 3)]);
+  json.bufferViews.push({ buffer: 0, byteOffset: start.length, byteLength: map.length });
+  json.buffers[0].byteLength = start.length + map.length;
+  json.images = [{ name: 'coat', mimeType, bufferView: json.bufferViews.length - 1 }];
+  json.samplers = [{ magFilter: 9729, minFilter: 9987 }];
+  json.textures = [{ source: 0, sampler: 0 }];
+  json.materials.find(({ name }) => name === 'camel').pbrMetallicRoughness.baseColorTexture = { index: 0 };
+  const bytes = writeGlb({ json, bin: Buffer.concat([start, map]) });
+  await writeFile(file, bytes);
+  return bytes.length;
+}
 
 async function load(file) {
   const bytes = await readFile(file);
@@ -61,15 +110,15 @@ async function save(object, file) {
 
 const triangles = geometry => (geometry.index?.count ?? geometry.attributes.position.count) / 3;
 
-/** The farm horse in the cart's space, standing, with its walk as shape keys; a pair is one mesh. */
-async function harnessedHorses({ horseX, horses = [0] }) {
-  let source;
-  (await load(HORSE)).traverse(node => { if (node.isMesh) source = node; });
-  const { position, normal, color } = source.geometry.attributes;
+/** The farm horse (or `camel`) in the cart's space, standing, with its walk as shape keys; a pair is one mesh. */
+async function harnessedHorses({ horseX, horses = [0] }, camel) {
+  let source = camel?.mesh;
+  if (!source) (await load(HORSE)).traverse(node => { if (node.isMesh) source = node; });
+  const { position, normal, color, uv } = source.geometry.attributes, scale = camel ? CAMEL_SCALE : HORSE_SCALE;
   const scaled = (attribute, offset = [0, 0, 0]) => {
     const points = new Float32Array(attribute.count * 3);
     for (let i = 0; i < attribute.count; i++) {
-      for (let k = 0; k < 3; k++) points[i * 3 + k] = attribute.getComponent(i, k) * HORSE_SCALE + offset[k];
+      for (let k = 0; k < 3; k++) points[i * 3 + k] = attribute.getComponent(i, k) * scale + offset[k];
     }
     return new THREE.BufferAttribute(points, 3);
   };
@@ -79,14 +128,15 @@ async function harnessedHorses({ horseX, horses = [0] }) {
     horse.setIndex(source.geometry.index);
     horse.setAttribute('position', scaled(position, [horseX, 0, z]));
     horse.setAttribute('normal', normal);
-    horse.setAttribute('color', color);
+    if (camel) horse.setAttribute('uv', uv);
+    else horse.setAttribute('color', color);
     addWalk(horse, WALK.map((_, frame) => walk[(frame + i * PAIR_PHASE) % WALK.length].clone()));
     return horse;
   }));
   addWalk(geometry, geometry.morphAttributes.position);
-  const material = new THREE.MeshStandardMaterial({ name: 'horse', roughness: 0.9, metalness: 0, vertexColors: true, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ name: camel ? 'camel' : 'horse', roughness: 0.9, metalness: 0, vertexColors: !camel, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'horse';
+  mesh.name = material.name;
   return mesh;
 }
 
@@ -194,8 +244,15 @@ const work = await mkdtemp(path.join(os.tmpdir(), 'egypt-carts-'));
 try {
   for (const cart of CARTS.filter(({ file }) => !process.argv[2] || file === process.argv[2])) {
     const cartFile = path.join(work, `${cart.file}.glb`);
-    execFileSync('bob', ['eval', '-q', '--scene', ...(cart.set ? ['--set', cart.set] : []), '--out', cartFile, path.join(MODELS, `${cart.pipe ?? cart.file}.pipe`)], { cwd: MODELS, stdio: 'inherit' });
-    const horse = await harnessedHorses(cart);
+    const camel = cart.camel && await loadCamel(), set = cart.set ? ['--set', cart.set] : [];
+    if (camel) {
+      const straight = path.join(work, 'camel-straight.glb'), bare = new THREE.BufferGeometry().setIndex(camel.mesh.geometry.index);
+      for (const name of ['position', 'normal']) bare.setAttribute(name, camel.mesh.geometry.attributes[name]);
+      await save(new THREE.Mesh(bare), straight);
+      set.push('--set', `CAMEL="${straight}"`);
+    }
+    execFileSync('bob', ['eval', '-q', '--scene', ...set, '--out', cartFile, path.join(MODELS, `${cart.pipe ?? cart.file}.pipe`)], { cwd: MODELS, stdio: 'inherit' });
+    const horse = await harnessedHorses(cart, camel);
     const sections = new Map([['cart', { origin: new THREE.Vector3(), names: [], pieces: [] }]]);
     (await load(cartFile)).traverse(node => {
       if (!node.isMesh) return;
@@ -233,11 +290,12 @@ try {
         parent.add(horse);
       }
     }
-    const bytes = await save(group, path.join(MODELS, `${cart.file}.glb`));
+    const file = path.join(MODELS, `${cart.file}.glb`), saved = await save(group, file);
+    const bytes = camel ? await paintCamel(file, camel) : saved;
     const { min, max } = new THREE.Box3().setFromObject(group, true);
     let total = 0, meshes = 0;
     group.traverse(node => { if (node.isMesh) { total += triangles(node.geometry); meshes++; } });
-    console.log(`${cart.file}: ${meshes} meshes, ${total} triangles (horse ${triangles(horse.geometry)}), ${bytes} bytes, ${[min, max].map(v => v.toArray().map(n => n.toFixed(3)).join(' ')).join(' to ')}`);
+    console.log(`${cart.file}: ${meshes} meshes, ${total} triangles (${horse.name} ${triangles(horse.geometry)}), ${bytes} bytes, ${[min, max].map(v => v.toArray().map(n => n.toFixed(3)).join(' ')).join(' to ')}`);
   }
 } finally {
   await rm(work, { recursive: true, force: true });

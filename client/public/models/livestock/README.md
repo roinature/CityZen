@@ -17,3 +17,4 @@ and tail the horse lacks. The horse is painted pale for the coats in `GrazingAni
 `npm run dlc:coach-models` (`scripts/build-coach.py`) builds the coaches.
 
 The horse also draws the carts and chariots of the Age of Pyramids pack (`npm run dlc:egypt-carts`), so its licence covers those too.
+The camel draws that pack's caravan wagon, and can be ridden: `client/src/world/explore/Mounts.ts` gives it bones and tack.

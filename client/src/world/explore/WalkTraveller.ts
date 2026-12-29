@@ -11,7 +11,7 @@ import { deckLiftAt } from '../ground.js';
 import type { ExploreWorld, FootSurface } from './ExploreWorld.js';
 import type { PlayerCar, Rideable } from '../CarManager.js';
 import type { StreetBike } from '../BikeRacks.js';
-import { loadHorse } from './HorseFigure.js';
+import { breedOf } from './Mounts.js';
 import type { StreetHorse } from './HorseKeeper.js';
 import { PASSENGER_FERRY_MODEL } from '../PassengerFerry.js';
 import { isMotorcycleModel, loadGigantRoad } from '../KawasakiNinja.js';
@@ -706,7 +706,7 @@ export class WalkTraveller implements Traveller {
     if (this.door) return this.door.name ? `E: enter ${this.door.name}` : `E: enter this ${this.door.label}`;
     if (this.plane) return 'E: fly this plane';
     if (this.bike) return 'E: ride this bike';
-    if (this.horse) return 'E: ride this horse';
+    if (this.horse) return `E: ride this ${this.horse.kind ?? 'horse'}`;
     if (this.carDoor) return `F: ${vehicleDoorIsOpen(this.carDoor.target.mesh, this.carDoor.side, this.carDoor.row) ? 'close' : 'open'} door · E: drive this car`;
     if (!this.reach) return null;
     if (this.reach.target.mesh.name === PASSENGER_FERRY_MODEL) return 'E: ride this car ferry';
@@ -769,7 +769,7 @@ export class WalkTraveller implements Traveller {
     this.plane = this.outside ? null : world.nearestPlane?.(this.x, this.z, PLANE_BOARD_DISTANCE) ?? null;
     this.bike = this.outside ? null : world.bikes?.nearest(this.x, this.z, BOARD_BIKE) ?? null;
     this.horse = this.outside || this.bike ? null : world.horses?.nearest(this.x, this.z, BOARD_HORSE) ?? null;
-    if (this.horse) void loadHorse();
+    if (this.horse) void breedOf(this.horse.kind).load();
     // Fetched ahead, so getting on does not wait for the model.
     if (this.bike) void loadGigantRoad().catch(() => {});
     if (this.boarding) {

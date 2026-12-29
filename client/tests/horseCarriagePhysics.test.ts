@@ -33,7 +33,7 @@ for (const pack of packs) {
 }
 
 const EXPECTED: Record<string, number> = {
-  'age-of-pyramids': 10, 'ancient-greece': 8, 'edo-japan': 1, 'medieval-europe': 11,
+  'age-of-pyramids': 11, 'ancient-greece': 8, 'edo-japan': 1, 'medieval-europe': 11,
   'polynesian-island': 6, 'roman-times': 10, 'viking-norse': 10, 'wild-west': 11,
 };
 
@@ -41,17 +41,17 @@ test('every animal-drawn DLC vehicle is classified, and nothing motorised or han
   const counts: Record<string, number> = {};
   for (const { pack, v } of vehicles) {
     const spec = draftSpecOf(v);
-    if (v.drawnBy === 'horse' || v.drawnBy === 'ox') {
+    if (['horse', 'ox', 'camel'].includes(v.drawnBy)) {
       assert.ok(spec, `${pack}:${v.id} declares drawnBy but is not classified`);
       assert.equal(spec!.drawnBy, v.drawnBy);
       counts[pack] = (counts[pack] ?? 0) + 1;
     } else {
       assert.equal(spec, null, `${pack}:${v.id} should not be animal-drawn`);
     }
-    if (KNOWN_DRAFT_VEHICLES[v.id]) assert.ok(v.drawnBy === 'horse' || v.drawnBy === 'ox', `${v.id} missing drawnBy in pack`);
+    if (KNOWN_DRAFT_VEHICLES[v.id]) assert.ok(['horse', 'ox', 'camel'].includes(v.drawnBy), `${v.id} missing drawnBy in pack`);
   }
   assert.deepEqual(counts, EXPECTED);
-  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 67);
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 68);
   // Older carts without the field are still recognised by id.
   assert.deepEqual(draftSpecOf({ id: 'wild-west:conestoga-wagon' }), { drawnBy: 'ox', build: 'heavy' });
   assert.deepEqual(draftSpecOf({ id: 'imperial-rome:chariot' }), { drawnBy: 'horse', build: 'light' });
@@ -60,6 +60,7 @@ test('every animal-drawn DLC vehicle is classified, and nothing motorised or han
   // Keyword fallback for unknown future packs.
   assert.equal(draftSpecOf({ id: 'x:cart', description: 'Cart drawn by two horses.' })?.drawnBy, 'horse');
   assert.equal(draftSpecOf({ id: 'x:wain', name: 'Ox Wain', description: 'Ox-drawn wain.' })?.drawnBy, 'ox');
+  assert.deepEqual(draftSpecOf({ id: 'x:caravan', description: 'Trade wagon drawn by a camel.' }), { drawnBy: 'camel', build: 'heavy' });
 });
 
 function run(d: { step: Function }, seconds: number, inp: any, onRoad = true, road = 1, v0 = 0) {
@@ -162,6 +163,14 @@ test('wide turning circle, no handbrake slides, standing teams do not turn', () 
   const stand = new DraftDynamics({ drawnBy: 'horse', build: 'coach' });
   stand.step(1 / 60, 0, input({ left: true }), true, 1);
   assert.equal(stand.yawRate, 0);
+});
+
+test('a camel wagon is slower than a horse wagon on the road, quicker than oxen, and best off it', () => {
+  const [horse, camel, ox] = (['horse', 'camel', 'ox'] as const).map(drawnBy => draftProfile({ drawnBy, build: 'heavy' }));
+  const top = (drawnBy: 'horse' | 'camel' | 'ox') => run(new DraftDynamics({ drawnBy, build: 'heavy' }), 40, input({ forward: true }));
+  assert.ok(top('ox') < top('camel') && top('camel') < top('horse'));
+  assert.ok(ox.cruise < camel.cruise && camel.cruise < horse.cruise);
+  assert.ok(draftSurfaceFactor(camel, false, 1) > draftSurfaceFactor(horse, false, 1));
 });
 
 test('slopes and rough ground slow animals more than cars', () => {

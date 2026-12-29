@@ -82,11 +82,12 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     cartFilename: 'cityzen-culture-age-of-pyramids.cart.png',
     accent: '#c99b3b',
     swatches: ['#e3d1a7', '#d9b048', '#2d9ca8', '#1e4e79'],
-    stats: ['24 3D Models', '6 Chariots & Carts', '2 Nile Vessels', 'Db Deben'],
+    stats: ['25 3D Models', '7 Chariots & Carts', '2 Nile Vessels', 'Db Deben'],
     highlights: [
       'Great Pyramid of Giza, Step Pyramid of Djoser, Great Sphinx & Sun Temple of Ra',
       'Nile irrigation canals and Sakia water wheels replace modern power grids and sewers',
       'Royal Solar Barques, Papyrus Freighters, Pharaoh Chariots & Medjay Patrols',
+      'Camels to ride from the horse farms, and a camel-drawn caravan wagon to drive',
     ],
     previewImage: 'dlc-previews/age-of-pyramids.jpg',
     emblem: 'egypt',

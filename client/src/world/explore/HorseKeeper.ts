@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { HorseFigure, standing } from './HorseFigure.js';
+import { HorseFigure, standing, type MountKind } from './HorseFigure.js';
+import { breedOf } from './Mounts.js';
 import type { SaddleStyle } from './PlayerWallet.js';
 
-/** A horse standing where someone on foot can get on it. `yaw` is a vehicle's heading: it points along (cos yaw, -sin yaw). */
-export interface StreetHorse { readonly id: string; readonly x: number; readonly z: number; readonly yaw: number; readonly coat: number }
+/** A horse, or a camel, standing where someone on foot can get on it. `yaw` is a vehicle's heading: it points along (cos yaw, -sin yaw). */
+export interface StreetHorse { readonly id: string; readonly x: number; readonly z: number; readonly yaw: number; readonly coat: number; readonly kind?: MountKind }
 
 /** The horses out in the town's pastures. */
 export interface Pastures {
@@ -20,7 +21,8 @@ export interface Pastures {
 /** A saddled horse, with the pasture place it came from (null for one that came with its rider). */
 export interface SaddledHorse { figure: HorseFigure; home: string | null }
 
-const LOOSE = 'loose';
+/** The id of the one the player last got off. */
+export const LOOSE = 'loose';
 /** Half a horse's length and width, in cells. */
 export const HORSE_HALF_LENGTH = 0.115;
 export const HORSE_HALF_WIDTH = 0.028;
@@ -39,7 +41,7 @@ export class HorseKeeper {
   /** The nearest horse to get on, measured to its side rather than its middle. */
   nearest(x: number, z: number, radius: number): StreetHorse | null {
     const loose = this.loose;
-    if (loose && offBody(loose, x, z) < radius) return { id: LOOSE, x: loose.x, z: loose.z, yaw: loose.yaw, coat: loose.figure.coat };
+    if (loose && offBody(loose, x, z) < radius) return { id: LOOSE, x: loose.x, z: loose.z, yaw: loose.yaw, coat: loose.figure.coat, kind: loose.figure.breed.kind };
     const near = this.pastures?.nearestHorse(x, z, radius + HORSE_HALF_LENGTH) ?? null;
     return near && offBody(near, x, z) < radius ? near : null;
   }
@@ -53,7 +55,7 @@ export class HorseKeeper {
       return loose;
     }
     const taken = this.pastures?.takeHorse(horse.id);
-    return taken ? { figure: new HorseFigure(taken.coat), home: taken.id, x: taken.x, z: taken.z, yaw: taken.yaw } : null;
+    return taken ? { figure: new HorseFigure(taken.coat, undefined, breedOf(taken.kind)), home: taken.id, x: taken.x, z: taken.z, yaw: taken.yaw } : null;
   }
 
   /** Leaves a horse standing on ground `y` high (world units), on `grass` or not; the last one left goes home. */
@@ -91,7 +93,9 @@ export class HorseKeeper {
     const { pose } = this;
     pose.time = horse.since;
     // Head down for a while, then up to look about.
-    const down = horse.grass && horse.since > SETTLES && Math.sin((horse.since - SETTLES) * 0.35) > -0.5;
+    // A camel stays on its knees until its rider is back.
+    pose.couch = horse.figure.breed.kneel ? 1 : 0;
+    const down = !pose.couch && horse.grass && horse.since > SETTLES && Math.sin((horse.since - SETTLES) * 0.35) > -0.5;
     pose.graze += ((down ? 1 : 0) - pose.graze) * (1 - Math.exp(-dt * 1.6));
     horse.figure.pose(pose);
   }

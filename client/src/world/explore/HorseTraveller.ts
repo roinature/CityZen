@@ -3,9 +3,9 @@ import { CELL_SIZE } from '@cityzen/shared';
 import type { ExploreWorld } from './ExploreWorld.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import { bikePlant, sampleBikeEntry, type BikeEntryFrame } from './BikeEntryMotion.js';
-import { DEFAULT_COAT, HORSE_SCALE, HorseFigure, standing } from './HorseFigure.js';
+import { DEFAULT_COAT, HORSE, HorseFigure, standing, type Breed } from './HorseFigure.js';
 import { HORSE_SPEED, gaitAt, gaitIndex, gaitName, hoofbeats, strideAt } from './HorseGait.js';
-import { HORSE_HALF_LENGTH, HORSE_HALF_WIDTH, type SaddledHorse, type StreetHorse } from './HorseKeeper.js';
+import { HORSE_HALF_LENGTH, HORSE_HALF_WIDTH, LOOSE, type SaddledHorse, type StreetHorse } from './HorseKeeper.js';
 import { riderRig } from '../KawasakiNinja.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { createContactShadow } from '../CarManager.js';
@@ -22,8 +22,8 @@ const MAX_PICK_DISTANCE = 4;
 const ACCEL = 0.34, SPUR = 0.42, EASE = 0.3, PULL_UP = 0.8;
 /** Radians a second it turns standing, and at a gallop. */
 const TURN_SLOW = 1.9, TURN_FAST = 0.85;
-/** Seconds of flat-out gallop in it, and to get its breath back. */
-const WIND = 14, RECOVER = 11;
+/** Seconds for it to get its breath back. */
+const RECOVER = 11;
 /** Upward spring of a jump and its fall, in world units: about 0.13 high, clear of a pasture fence. */
 const JUMP = 0.74, GRAVITY = 2.05;
 /** The slowest it will jump from, and how far ahead of its middle it looks for a fence, plus so many seconds. */
@@ -54,7 +54,8 @@ export class HorseTraveller implements Traveller {
   private readonly body = new THREE.Group();
   private readonly pose = standing();
   /** Getting on (up to 1 seated) or off (from 1 down): seconds so far, from which spot, turned how. */
-  private mounting: { elapsed: number; off: boolean; start: THREE.Vector3; yaw: number; side: number } | null = null;
+  private mounting: { elapsed: number; off: boolean; start: THREE.Vector3; yaw: number; side: number;
+    /** In the saddle; a camel still has to get up. */ up?: boolean } | null = null;
   private readonly frame: BikeEntryFrame = { position: new THREE.Vector3(), yaw: 0, seated: 1, duck: 0, swing: 0 };
   private y = 0; private vy = 0;
   private airborne = false;
@@ -104,6 +105,7 @@ export class HorseTraveller implements Traveller {
     this.world = world;
     this.y = this.footing(world, taken.x, taken.z, Infinity);
     this.saddle(taken, taken.x, taken.z, taken.yaw);
+    this.pose.couch = horse.id === LOOSE && this.breed.kneel ? 1 : 0;
     return true;
   }
 
@@ -156,6 +158,7 @@ export class HorseTraveller implements Traveller {
     this.horse = null;
   }
 
+  private get breed(): Breed { return this.horse?.figure.breed ?? HORSE; }
   get busy(): boolean { return !!this.mounting; }
   get jumping(): boolean { return this.airborne; }
 
@@ -180,12 +183,16 @@ export class HorseTraveller implements Traveller {
     this.world = world;
     dt = Math.max(0, Math.min(dt, 0.1));
     if (this.mounting) {
-      this.mounting.elapsed += dt;
+      const { mounting, pose, breed: { kneel } } = this;
       this.v = 0;
-      if (this.mounting.elapsed >= MOUNT_SECONDS) {
-        if (this.mounting.off) this.handoff = this.beside(world, this.mounting.side);
-        else this.mounting = null;
+      // A camel kneels before its rider gets on or off, and rises once they are up.
+      if (kneel) pose.couch = approach(pose.couch, mounting.up ? 0 : 1, dt / kneel);
+      if (!mounting.up && (!kneel || pose.couch === 1)) mounting.elapsed += dt;
+      if (mounting.elapsed >= MOUNT_SECONDS) {
+        if (mounting.off) this.handoff = this.beside(world, mounting.side);
+        else mounting.up = true;
       }
+      if (mounting.up && !pose.couch) this.mounting = null;
       this.show(dt);
       this.tellTraffic(world);
       return;
@@ -214,22 +221,23 @@ export class HorseTraveller implements Traveller {
   private stopping = false;
 
   private ride(dt: number, input: ExploreInput, world: ExploreWorld): void {
+    const { gallop, wind, nimble } = this.breed;
     const fast = this.v > HORSE_SPEED.canter * 1.05;
-    this.wind = THREE.MathUtils.clamp(this.wind + (fast ? -dt / WIND : dt / RECOVER), 0, 1);
+    this.wind = THREE.MathUtils.clamp(this.wind + (fast ? -dt / wind : dt / RECOVER), 0, 1);
     if (this.wind <= 0) this.blown = true;
     else if (this.wind > 0.35) this.blown = false;
     if (!this.airborne) {
       const reins = Number(input.forward) - Number(input.back);
       const rough = world.surfaceAt(this.x, this.z) === 'water' ? 0.35 : 1;
-      const top = (input.shift ? (this.blown ? HORSE_SPEED.canter : HORSE_SPEED.gallop) : HORSE_SPEED.trot) * rough;
+      const top = (input.shift ? (this.blown ? HORSE_SPEED.canter : gallop) : HORSE_SPEED.trot) * rough;
       if (reins > 0) this.v = this.v < 0 ? approach(this.v, 0, PULL_UP * dt)
-        : approach(this.v, top, (this.v > top ? EASE : input.shift ? SPUR : ACCEL) * dt);
+        : approach(this.v, top, (this.v > top ? EASE : (input.shift ? SPUR : ACCEL) * nimble) * dt);
       else if (reins < 0) this.v = this.v > 0.01 ? approach(this.v, 0, PULL_UP * dt) : this.stopping ? 0 : approach(this.v, -HORSE_SPEED.back, 0.2 * dt);
       else this.v = approach(this.v, 0, EASE * dt);
     }
     const pace = Math.min(1, Math.abs(this.v) / HORSE_SPEED.gallop);
     const rein = (Number(input.left) - Number(input.right)) * (this.airborne ? 0.25 : 1);
-    this.turning += (rein * THREE.MathUtils.lerp(TURN_SLOW, TURN_FAST, pace) - this.turning) * (1 - Math.exp(-dt * 6));
+    this.turning += (rein * THREE.MathUtils.lerp(TURN_SLOW, TURN_FAST, pace) * nimble - this.turning) * (1 - Math.exp(-dt * 6));
 
     if (!this.airborne && (input.action || this.fenceAhead(world, FENCE_LOOK + this.v * FENCE_SECONDS)) && this.v >= JUMP_FROM) this.leap();
     const steps = Math.max(1, Math.ceil(Math.abs(this.v * dt) / 0.02));
@@ -321,7 +329,7 @@ export class HorseTraveller implements Traveller {
 
   /** Poses the horse, and its rider to go with it. */
   private show(dt: number): void {
-    const { pose, horse, rider } = this;
+    const { pose, horse, rider, breed } = this;
     pose.time += dt;
     const turnedOnTheSpot = Math.abs(this.turning) * 0.07;
     const pace = Math.max(Math.abs(this.v), turnedOnTheSpot);
@@ -330,8 +338,8 @@ export class HorseTraveller implements Traveller {
     pose.speed = this.v || (moving ? 0.001 : 0);
     if (!this.airborne && moving) {
       const from = pose.phase;
-      pose.phase += Math.sign(this.v || 1) * pace * dt * CELL_SIZE / (strideAt(Math.max(pace, 0.08)) * HORSE_SCALE);
-      this.beats += hoofbeats(gaitAt(this.v), from, pose.phase);
+      pose.phase += Math.sign(this.v || 1) * pace * dt * CELL_SIZE / (strideAt(Math.max(pace, 0.08)) * breed.scale);
+      this.beats += hoofbeats(gaitAt(this.v, breed.shapes), from, pose.phase);
     }
     pose.bend += (THREE.MathUtils.clamp(this.turning / 1.4, -1, 1) - pose.bend) * (1 - Math.exp(-dt * 5));
     pose.air += ((this.airborne ? 1 : 0) - pose.air) * (1 - Math.exp(-dt * 13));
@@ -391,12 +399,13 @@ export class HorseTraveller implements Traveller {
   }
 
   gauge(): [string, string] {
-    return [String(Math.round(Math.abs(this.v) * DRIVING_METRES_PER_CELL * 3.6)), `km/h · ${this.airborne ? 'jump' : gaitName(this.v)}`];
+    const gait = gaitName(this.v);
+    return [String(Math.round(Math.abs(this.v) * DRIVING_METRES_PER_CELL * 3.6)), `km/h · ${this.airborne ? 'jump' : gait === 'trot' ? this.breed.trot : gait}`];
   }
 
   prompt(): string | null {
     if (this.mounting) return this.mounting.off ? 'Getting down…' : 'Getting on…';
-    if (this.blown) return 'Your horse is blown · let it trot';
+    if (this.blown) return `Your ${this.breed.kind} is blown · let it ${this.breed.trot}`;
     return null;
   }
 
@@ -410,7 +419,8 @@ export class HorseTraveller implements Traveller {
   shot(view: number, out: CameraShot): void {
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE, fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
     // The ground's height, without the jolts of the gait.
-    const y = this.y;
+    const { scale, seat } = this.breed;
+    const y = this.y + seat.y * scale - HORSE.seat.y * HORSE.scale;
     if (view === 1) {
       const eye = y + 0.27;
       out.position.set(cx - fx * 0.005, eye, cz - fz * 0.005);

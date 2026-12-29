@@ -30,7 +30,7 @@ async function build(file: string) {
   return { scene, root };
 }
 
-for (const [file, axles] of [['nile-water-cart', 1], ['imhotep-litter', 2], ['egyptian-chariot', 1], ['medjay-chariot', 1], ['stone-sledge', 2], ['papyrus-cart', 1]] as const) {
+for (const [file, axles] of [['nile-water-cart', 1], ['imhotep-litter', 2], ['egyptian-chariot', 1], ['medjay-chariot', 1], ['stone-sledge', 2], ['papyrus-cart', 1], ['camel-wagon', 2]] as const) {
   test(`${file} rolls its wheels and bends at the hitch`, async () => {
     const { scene, root } = await build(file);
     const size = (object: THREE.Object3D) => new THREE.Box3().setFromObject(object, true);

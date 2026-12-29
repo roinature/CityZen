@@ -1,0 +1,145 @@
+# CityZen Age of Pyramids DLC: the Desert Caravan Wagon, drawn by a camel.
+# Z up here, Y up in the GLB. Nose +X, ground at z=0.
+# This script models the wagon and the harness. scripts/build-egypt-carts.mjs adds the camel and merges
+# the parts by surface: `npm run dlc:egypt-carts -- camel-wagon`. The running gear is that of stone-sledge.pipe.
+
+# The camel of the pastures, standing and looking ahead. Only the harness is cut from it; the build makes that
+# follow the walk. The build writes the file, with the camel's head turned straight, and passes its path.
+CAMEL = "camel-straight.glb"
+CS = 2.26                  # its scale and place match CAMEL_SCALE and this vehicle's horseX in the build script
+CX = 1.42
+
+CEDAR = "#7a5130"
+CEDAR2 = "#6a4427"
+CEDAR3 = "#8a6039"
+DARK = "#4a2f1c"
+LEATHER = "#6b3a22"
+GOLD = "#d9b048"
+TURQ = "#2d9ca8"
+LAPIS = "#1e4e79"
+LINEN = "#f0e7d4"
+REED = "#cab068"
+MADDER = "#a8402c"
+CLAY = "#b9683e"
+
+def wood(p, c) = mat(p, "matte", color=c, metallic=0.0, roughness=0.88)
+def glaze(p, c) = mat(p, "glaze", color=c, metallic=0.05, roughness=0.38)
+def gilt(p) = mat(p, "gilt", color=GOLD, metallic=0.65, roughness=0.32)
+
+# --- Four heavy wheels, larger at the back ---
+WY = 0.785
+W = 0.13
+T = 0.042
+SP = 0.046
+HR = 0.095
+def place(p, x, r) = p | rot(90,0,0) | move(x,WY,r) | mirror(y)
+def felloe(r) = revolve([(r-W,-T),(r-0.03,-T),(r-0.03,T),(r-W,T),(r-W,-T)], segs=20) | smooth(35)
+def tyre(r) = revolve([(r-0.04,-T-0.007),(r,-T),(r,T),(r-0.04,T+0.007),(r-0.04,-T-0.007)], segs=20) | smooth(35)
+def spokes(r) = join([tube([(0.045*cos(radians(a)),0.045*sin(radians(a)),0),((r-W+0.02)*cos(radians(a)),(r-W+0.02)*sin(radians(a)),0)], [SP,SP*0.65], segs=4) for a in range(0,360,60)])
+_hub = revolve([(0,-0.04),(HR,-0.04),(HR,0.03),(HR-0.015,0.085),(0,0.085)], segs=10) | smooth(35)
+_cap = revolve([(0,0.035),(HR-0.012,0.035),(HR-0.024,0.075),(0.028,0.09),(0,0.09)], segs=10) | smooth(40)
+def caps(x, r) = join(_cap | rot(90,0,0) | move(x,-WY,r), _cap | rot(-90,0,0) | move(x,WY,r))
+BX = -1.47
+BR = 0.58
+FX = -0.46
+FR = 0.40
+felloe_back = place(felloe(BR),BX,BR) | wood(CEDAR3)
+tyre_back = place(tyre(BR),BX,BR) | wood(DARK)
+spokes_back = place(spokes(BR),BX,BR) | wood(CEDAR)
+hub_back = place(_hub,BX,BR) | wood(CEDAR2)
+cap_back = caps(BX,BR) | gilt()
+group("axle-1", ["felloe_back","tyre_back","spokes_back","hub_back","cap_back"], pivot=(BX,0,BR))   # rolls about its pivot
+felloe_front = place(felloe(FR),FX,FR) | wood(CEDAR3)
+tyre_front = place(tyre(FR),FX,FR) | wood(DARK)
+spokes_front = place(spokes(FR),FX,FR) | wood(CEDAR)
+hub_front = place(_hub,FX,FR) | wood(CEDAR2)
+cap_front = caps(FX,FR) | gilt()
+group("axle-2", ["felloe_front","tyre_front","spokes_front","hub_front","cap_front"], pivot=(FX,0,FR))   # rolls about its pivot
+
+# --- Bed: axles, three long beams, planks in three tones and low painted sides ---
+axles = join(box(0.12,1.40,0.12, at=(BX,0,BR)), box(0.12,1.40,0.12, at=(FX,0,FR)), box(0.16,1.0,0.14, at=(FX,0,0.51))) | wood(CEDAR2)
+beams = box(1.92, 0.13, 0.12, at=[(-1.03,y,0.60) for y in (-0.52,0,0.52)]) | wood(CEDAR2)
+def plank(i) = box(0.236, 1.30, 0.045, at=(-1.87+0.2425*i, 0, 0.68))
+planks_a = join([plank(i) for i in (0,3,6)]) | wood(CEDAR)
+planks_b = join([plank(i) for i in (1,4,7)]) | wood(CEDAR3)
+planks_c = join([plank(i) for i in (2,5)]) | wood("#74492a")
+sides = join(box(1.62, 0.035, 0.24, at=[(-1.18,-0.63,0.82),(-1.18,0.63,0.82)]), box(0.035, 1.26, 0.24, at=[(-1.98,0,0.82),(-0.38,0,0.82)])) | glaze(LAPIS)
+side_rails = join([tube([(-2.0,y,0.955),(-0.36,y,0.955)], 0.028, segs=6) for y in (-0.63,0.63)] + [tube([(x,-0.63,0.955),(x,0.63,0.955)], 0.028, segs=6) for x in (-1.98,-0.38)]) | wood(CEDAR3)
+# Suns along the painted sides.
+suns = join([cyl(0.06, 0.02, axis=y, segs=12, at=(x,s*0.652,0.82)) for x in (-1.75,-1.37,-0.99,-0.61) for s in (-1,1)]) | gilt()
+
+# --- The awning: striped cloth over arched bows, on six posts ---
+PX = [-1.94,-1.18,-0.42]
+posts = join([tube([(x,y,0.68),(x,y,1.56)], [0.034,0.026], segs=6) for x in PX for y in (-0.61,0.61)]) | wood(CEDAR3)
+ARC = [(0.68*cos(radians(a)), 0.36*sin(radians(a))) for a in range(0,181,20)]
+bows = join([tube([(x,0.94*p[0],1.55+0.9*p[1]) for p in ARC], 0.022, segs=5) for x in PX]) | wood(CEDAR2)
+_cloth = ARC + [(0.656*cos(radians(a)), 0.335*sin(radians(a))-0.004) for a in range(180,-1,-20)]
+STRIPE = 1.80/7
+def stripe(i) = extrude2d(_cloth, 0, STRIPE) | rot(90,0,90) | move(-2.08+STRIPE*i,0,1.56)
+awning_a = join([stripe(i) for i in (0,2,4,6)]) | wood(MADDER)
+awning_b = join([stripe(i) for i in (1,3,5)]) | wood(LINEN)
+# A scalloped edge hangs from both sides of it.
+def flap(i, s) = extrude2d([(-0.075,0.02),(0.075,0.02),(0.075,-0.07),(0.04,-0.125),(0,-0.145),(-0.04,-0.125),(-0.075,-0.07)], -0.008, 0.008) | rot(90,0,0) | move(-2.0+0.1636*i,s*0.675,1.55)
+fringe_a = join([flap(i, s) for i in range(0,11,2) for s in (-1,1)]) | wood(LINEN)
+fringe_b = join([flap(i, s) for i in range(1,11,2) for s in (-1,1)]) | wood(MADDER)
+
+# --- The load: rolled carpets, jars in a rack, sacks of spice and a chest ---
+def carpet(y, z, c) = cyl(0.115, 1.18, axis=x, segs=12, at=(-1.33,y,z)) | wood(c)
+carpet_a = carpet(-0.46, 0.82, "#8c2f2a")
+carpet_b = carpet(-0.22, 0.82, TURQ)
+carpet_c = carpet(-0.34, 1.02, "#c98a34")
+carpet_bands = join([cyl(0.119, 0.05, axis=x, segs=12, at=(-1.33+d,y,z)) for (y,z) in ((-0.46,0.82),(-0.22,0.82),(-0.34,1.02)) for d in (-0.5,-0.2,0.2,0.5)]) | wood(LINEN)
+_jar = revolve([(0,0),(0.05,0),(0.125,0.17),(0.13,0.29),(0.055,0.42),(0.05,0.48),(0.078,0.52),(0,0.51)], segs=12) | smooth(50)
+JARS = [(-1.80,0.42),(-1.52,0.42),(-1.24,0.42),(-1.66,0.14)]
+jars = join([_jar | move(p[0],p[1],0.70) for p in JARS]) | wood(CLAY)
+jar_bands = join([cyl(0.134, 0.04, segs=12, at=(p[0],p[1],0.965)) for p in JARS]) | glaze(TURQ)
+_sack = revolve([(0,0),(0.13,0),(0.165,0.11),(0.15,0.24),(0.125,0.28),(0,0.27)], segs=10) | smooth(55)
+SACKS = [(-0.93,0.40),(-0.60,0.40),(-1.32,0.10),(-0.95,0.08)]
+sacks = join([_sack | move(p[0],p[1],0.70) for p in SACKS]) | wood("#d9c08f")
+def heap(p, c) = revolve([(0,0),(0.118,0),(0.06,0.055),(0,0.085)], segs=10) | smooth(50) | move(p[0],p[1],0.965) | wood(c)
+spice_a = heap(SACKS[0], "#c8541f")
+spice_b = heap(SACKS[1], "#e0a526")
+spice_c = heap(SACKS[2], "#7d8f3a")
+spice_d = heap(SACKS[3], "#9c2f22")
+
+# --- The driver's bench at the front, with a footboard ---
+bench = box(0.26, 1.06, 0.045, at=(-0.20,0,1.03)) | wood(CEDAR)
+bench_legs = box(0.05, 0.05, 0.36, at=[(-0.20,-0.46,0.84),(-0.20,0.46,0.84)]) | wood(CEDAR2)
+cushion = box(0.24, 0.72, 0.06, at=(-0.20,0,1.08)) | bevel(top_rim, 0.02) | wood(TURQ)
+footboard = box(0.24, 1.0, 0.04, at=(0.0,0,0.68)) | wood(CEDAR3)
+
+# --- The hitch: a tongue under the front axle, and a crossbar that turns on its pin ---
+# The game bends the vehicle here: all of joint-horse turns about the pin, against the rest of the wagon.
+HINGE = 0.20
+tongue = box(0.86, 0.13, 0.06, at=(-0.18,0,0.507)) | wood(CEDAR2)
+pin = cyl(0.036, 0.20, segs=8, at=(HINGE,0,0.565)) | gilt()
+
+# --- Shafts, up from the hitch along both sides of the camel to its shoulders ---
+SH = spline([(HINGE-0.03,0.42,0.60),(0.42,0.42,0.74),(0.85,0.405,0.98),(1.35,0.375,1.12),(1.88,0.33,1.17)], 2)
+shafts = tube(SH, [0.038-0.013*i/(len(SH)-1) for i in range(len(SH))], segs=6) | smooth(60) | mirror(y) | wood(CEDAR3)
+shaft_tips = icosphere(0.045, 0, at=[(1.89,0.33,1.171),(1.89,-0.33,1.171)]) | gilt()
+crossbar = tube([(HINGE,-0.46,0.60),(HINGE,0.46,0.60)], 0.03, segs=6) | wood(CEDAR2)
+lashings = join([cyl(0.047, 0.07, axis=x, segs=8, at=(HINGE,y,0.605)) for y in (-0.42,0.42)]) | wood(REED)
+
+# --- Harness, cut from the camel's own skin so that it lies on it ---
+_camel = load(CAMEL) | scale(CS) | move(CX,0,0)
+_skin = _camel | offset(0.016)
+_skin2 = _camel | offset(0.027)
+def slab(t, h, x, z, a) = box(t, 1, h) | rot(0,a,0) | move(x,0,z)
+# The shaggy top of the hump stands out through the middle of the rug.
+rug = _skin * box(0.86, 1, 0.43, at=(1.16,0,1.425)) | smooth(40) | wood(MADDER)
+rug_stripes = join([_skin2 * box(0.07, 1, 0.43, at=(x,0,1.425)) for x in (0.82,1.50)]) | smooth(40) | wood(LINEN)
+rug_band = join([_skin2 * box(0.09, 1, 0.43, at=(x,0,1.425)) for x in (0.98,1.34)]) | smooth(40) | wood(LAPIS)
+girth = _skin2 * box(0.07, 1, 0.50, at=(1.34,0,1.0)) | smooth(40) | wood(LEATHER)
+collar = _skin2 * slab(0.09, 0.95, 1.80, 1.25, -14) | smooth(40) | gilt()
+collar_trim = _skin * slab(0.18, 0.95, 1.80, 1.25, -14) | smooth(40) | wood(LAPIS)
+noseband = _skin * slab(0.035, 0.34, 2.515, 1.60, 20) | smooth(40) | wood(LEATHER)
+browband = _skin * slab(0.035, 0.46, 2.29, 1.66, -14) | smooth(40) | wood(LEATHER)
+tugs = cyl(0.047, 0.07, axis=x, segs=8, at=[(1.34,0.376,1.118),(1.34,-0.376,1.118)]) | wood(LEATHER)
+tug_straps = join([tube([(1.34,s*0.376,1.14),(1.34,s*0.352,1.26),(1.34,s*0.30,1.42)], 0.017, segs=5) for s in (-1,1)]) | wood(LEATHER)
+REIN = [(2.50,0.075,1.56),(2.28,0.16,1.50),(1.85,0.31,1.45),(1.40,0.355,1.46),(0.80,0.33,1.44),(HINGE,0.045,1.36)]
+reins = tube(REIN, 0.011, segs=3) | mirror(y) | wood(LEATHER)
+# The reins meet in a ring over the hinge, so that they hold together however the wagon bends.
+rein_ring = cyl(0.062, 0.03, segs=10, at=(HINGE,0,1.36)) | gilt()
+rein_ends = tube([(HINGE,0.045,1.36),(-0.10,0.17,1.13)], 0.011, segs=3) | mirror(y) | wood(LEATHER)
+group("joint-horse", ["shafts","shaft_tips","crossbar","lashings","rug","rug_stripes","rug_band","girth","collar","collar_trim","noseband","browband","tugs","tug_straps","reins","rein_ring"], pivot=(HINGE,0,0))

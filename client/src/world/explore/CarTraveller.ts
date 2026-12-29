@@ -1998,7 +1998,7 @@ export class CarTraveller implements Traveller {
     }
     if (isDraftDynamics(this.dynamics)) {
       const d = this.dynamics;
-      const animal = d.draft.drawnBy === 'ox' ? 'oxen' : 'horses';
+      const animal = d.draft.drawnBy === 'ox' ? 'oxen' : d.draft.drawnBy === 'camel' ? 'camel' : 'horses';
       const gait = gaitLabel(d.gait);
       if (d.draft.gallop > d.draft.canter + 0.5) return `${animal} · ${gait} · stamina ${Math.round(d.stamina * 100)}%`;
       return `${animal} · ${gait}`;

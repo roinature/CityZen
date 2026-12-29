@@ -410,18 +410,19 @@ export class FarmModels {
     this.blocked = blocked;
   }
 
-  /** Every horse a rider could take, with its id and its place in the drawn batch. */
+  /** Every horse and camel a rider could take, with its id and its place in the drawn batch of its kind. */
   private *horses(): Generator<{ id: string; animal: Animal; index: number }> {
-    if (!this.grazingMeshes.has('horse')) return;
-    let index = 0;
+    const drawn = { horse: 0, camel: 0 };
     for (const [key, group] of this.animalGroups) for (const [i, animal] of group.animals.entries()) {
-      if (animal.model === 'horse') yield { id: `${key}#${i}`, animal, index: index++ };
+      const { model } = animal;
+      if ((model === 'horse' || model === 'camel') && this.grazingMeshes.has(model)) yield { id: `${key}#${i}`, animal, index: drawn[model]++ };
     }
   }
 
   private horse(id: string, animal: Animal, index: number): StreetHorse {
-    this.grazingMeshes.get('horse')!.mesh.getColorAt(index, tint);
-    return { id, x: animal.x, z: animal.z, yaw: animal.heading, coat: tint.getHex() };
+    const kind = animal.model === 'camel' ? 'camel' : 'horse';
+    this.grazingMeshes.get(kind)!.mesh.getColorAt(index, tint);
+    return { id, x: animal.x, z: animal.z, yaw: animal.heading, coat: tint.getHex(), kind };
   }
 
   /** The horse nearest a point, within `radius` cells of its middle. */

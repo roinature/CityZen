@@ -628,6 +628,16 @@
           "draftBuild": "heavy"
         },
         {
+          "id": "camel-wagon",
+          "name": "Desert Caravan Wagon",
+          "description": "Awning-shaded trade wagon drawn by a camel, laden with carpets, clay jars and sacks of spice.",
+          "file": "models/camel-wagon.glb",
+          "lengthMeters": 5,
+          "speedFactor": 0.46,
+          "drawnBy": "camel",
+          "draftBuild": "heavy"
+        },
+        {
           "id": "medjay-chariot",
           "name": "Medjay Patrol Chariot",
           "description": "Lapis-and-turquoise royal guard chariot patrolling the causeways.",

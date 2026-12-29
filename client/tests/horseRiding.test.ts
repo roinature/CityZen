@@ -20,6 +20,8 @@ registerHooks({
 };
 const { GAIT_NAMES, HORSE_SPEED, gaitAt, gaitName, hoofAt, hoofbeats, strideAt } = await import('../src/world/explore/HorseGait.ts');
 const { HORSE_SCALE, HorseFigure, horseWeights, standing } = await import('../src/world/explore/HorseFigure.ts');
+const { CAMEL, camelWeights } = await import('../src/world/explore/Mounts.ts');
+const { CAMEL_SHAPES } = await import('../src/world/explore/HorseGait.ts');
 const { HorseKeeper } = await import('../src/world/explore/HorseKeeper.ts');
 const { HorseTraveller, MOUNT_SECONDS } = await import('../src/world/explore/HorseTraveller.ts');
 const { PlayerFigure } = await import('../src/world/explore/PlayerFigure.ts');
@@ -28,11 +30,11 @@ const place = (): HoofPlace => ({ x: 0, y: 0, fold: 0, down: true });
 const still = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
 
 /** Open grass, with whatever stands in it. */
-function field(options: { wall?: number; fence?: number; water?: number } = {}) {
+function field(options: { wall?: number; fence?: number; water?: number; kind?: 'camel' } = {}) {
   const told: Array<Record<string, number> | null> = [];
   const keeper = new HorseKeeper();
   const away = new Set<string>();
-  const horse: StreetHorse = { id: 'farm#0', x: 10, z: 10, yaw: 0, coat: 0xdcd6cc };
+  const horse: StreetHorse = { id: 'farm#0', x: 10, z: 10, yaw: 0, coat: 0xdcd6cc, kind: options.kind };
   const pastures: Pastures = {
     nearestHorse: (x, z, r) => !away.has(horse.id) && Math.hypot(x - horse.x, z - horse.z) < r ? horse : null,
     takeHorse: id => away.has(id) ? null : (away.add(id), horse),
@@ -178,4 +180,56 @@ test('walls and deep water stop it', () => {
     assert.ok(rider.x > 10.5 && rider.x < 11, JSON.stringify(options) + rider.x);
     assert.equal(rider.v, 0);
   }
+});
+
+test('a camel is carried in full by its bones, and paces with both legs of a side together', () => {
+  for (let x = -0.5; x <= 0.55; x += 0.05) for (let y = 0; y <= 0.8; y += 0.05) for (const z of [-0.08, -0.02, 0, 0.02, 0.08]) {
+    const total = camelWeights(x, y, z).reduce((sum, [, w]) => { assert.ok(w > -1e-9, `${x} ${y} ${z}: ${w}`); return sum + w; }, 0);
+    assert.ok(Math.abs(total - 1) < 1e-6, `${x} ${y} ${z}: ${total}`);
+  }
+  const main = (x: number, y: number, z: number) => camelWeights(x, y, z).sort((a, b) => b[1] - a[1])[0][0];
+  assert.equal(main(0.04, 0.02, -0.06), 'LF3');
+  assert.equal(main(-0.41, 0.12, 0.07), 'RH2');
+  assert.equal(main(0.48, 0.7, 0), 'head');
+  assert.equal(main(-0.49, 0.36, 0), 'tail3');
+  const [hind, fore, otherHind] = gaitAt(HORSE_SPEED.trot, CAMEL_SHAPES).falls;
+  assert.ok(Math.abs(fore - hind) < 0.1 && Math.abs(otherHind - hind) > 0.4);
+});
+
+test('a kneeling camel folds its legs on the ground, not through it', () => {
+  const camel = new HorseFigure(0xffffff, undefined, CAMEL), at = new THREE.Vector3();
+  const seat = camel.seat(new THREE.Vector3()).y;
+  camel.pose({ ...standing(), couch: 1 });
+  camel.group.updateMatrixWorld(true);
+  assert.ok(camel.seat(at).y < seat * 0.65, 'its saddle comes down');
+  camel.group.traverse(bone => {
+    if (/-(L|R)(H|F)[23]$/.test(bone.name)) assert.ok(bone.getWorldPosition(at).y > 0.01 * CAMEL.scale, `${bone.name} at ${at.y}`);
+  });
+});
+
+test('a camel kneels for its rider, rises, and waits on its knees when they get down', () => {
+  const { rider, run, world, keeper } = mounted({ kind: 'camel' });
+  run(MOUNT_SECONDS + 0.2);
+  assert.ok(rider.busy, 'it kneels first');
+  run(CAMEL.kneel * 2);
+  assert.equal(rider.busy, false);
+  run(3, { forward: true });
+  assert.match(rider.gauge()[1], /pace/);
+  run(6, { forward: true, shift: true });
+  assert.ok(Math.abs(rider.v - CAMEL.gallop) < 0.02, `${rider.v}`);
+  run(12, { forward: true, shift: true });
+  assert.equal(rider.prompt(), null, 'a horse would be blown by now');
+  run(4);
+  rider.update(1 / 60, { ...still, use: true }, world);
+  run(CAMEL.kneel + MOUNT_SECONDS + 0.1);
+  assert.equal(rider.handoff?.kind, 'walk');
+  rider.release();
+  const waiting = keeper.nearest(rider.x, rider.z - 0.1, 0.14)!;
+  assert.equal(waiting.kind, 'camel');
+  // Already down: no waiting to get on again.
+  const again = new HorseTraveller();
+  assert.ok(again.mount(world, waiting));
+  again.enterCharacter({ character: new PlayerFigure(), position: new THREE.Vector3(rider.x, 0.01, rider.z - 0.15), yaw: 0 });
+  for (let i = 0; i < 60 * (MOUNT_SECONDS + CAMEL.kneel + 0.1); i++) again.update(1 / 60, still, world);
+  assert.equal(again.busy, false);
 });

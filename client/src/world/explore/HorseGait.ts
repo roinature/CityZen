@@ -12,7 +12,7 @@ export const HORSE_SPEED = { back: 0.1, walk: 0.2, trot: 0.42, canter: 0.75, gal
 export const GAIT_NAMES = ['walk', 'trot', 'canter', 'gallop'] as const;
 export type HorseGaitName = 'stand' | 'back' | typeof GAIT_NAMES[number];
 
-interface GaitShape {
+export interface GaitShape {
   /** When in the stride each leg comes down, by LEGS. */
   falls: readonly [number, number, number, number];
   /** Share of the stride a hoof is on the ground. */
@@ -21,6 +21,8 @@ interface GaitShape {
   lift: number;
   /** Rise and fall of the body twice a stride, once a stride, and its rocking once a stride (radians). */
   bob2: number; bob1: number; rock: number;
+  /** Rolling from side to side once a stride (radians). */
+  sway?: number;
 }
 
 const SHAPES: readonly GaitShape[] = [
@@ -32,6 +34,13 @@ const SHAPES: readonly GaitShape[] = [
   { falls: [0, 0.33, 0.33, 0.62], duty: 0.31, lift: 0.12, bob2: 0, bob1: 0.028, rock: 0.075 },
   // Four quick beats, then all four feet off the ground.
   { falls: [0, 0.42, 0.12, 0.56], duty: 0.2, lift: 0.16, bob2: 0, bob1: 0.03, rock: 0.055 },
+];
+/** A camel has no trot: it paces, both legs of a side together, and sways from one side to the other. */
+export const CAMEL_SHAPES: readonly GaitShape[] = [
+  { falls: [0, 0.18, 0.5, 0.68], duty: 0.62, lift: 0.045, bob2: 0.006, bob1: 0, rock: 0.012, sway: 0.03 },
+  { falls: [0, 0.06, 0.5, 0.56], duty: 0.46, lift: 0.07, bob2: 0.014, bob1: 0, rock: 0.015, sway: 0.055 },
+  { ...SHAPES[2], sway: 0.02 },
+  SHAPES[3],
 ];
 /** Speeds between which one gait gives way to the next. */
 const CHANGES = [[0.26, 0.32], [0.5, 0.6], [0.92, 1.06]] as const;
@@ -65,16 +74,17 @@ export function strideAt(speed: number): number {
   return STRIDES[STRIDES.length - 1][1];
 }
 
-export function gaitAt(speed: number): GaitShape {
+export function gaitAt(speed: number, shapes: readonly GaitShape[] = SHAPES): GaitShape {
   const index = gaitIndex(speed);
-  const i = Math.min(SHAPES.length - 2, Math.floor(index)), t = index - i;
-  const a = SHAPES[i], b = SHAPES[i + 1];
+  const i = Math.min(shapes.length - 2, Math.floor(index)), t = index - i;
+  const a = shapes[i], b = shapes[i + 1];
   // Footfalls go the short way round the stride from one gait to the next.
   const fall = (k: number) => a.falls[k] + (((b.falls[k] - a.falls[k]) % 1 + 1.5) % 1 - 0.5) * t;
   return {
     falls: [fall(0), fall(1), fall(2), fall(3)],
     duty: mix(a.duty, b.duty, t), lift: mix(a.lift, b.lift, t),
     bob2: mix(a.bob2, b.bob2, t), bob1: mix(a.bob1, b.bob1, t), rock: mix(a.rock, b.rock, t),
+    sway: mix(a.sway ?? 0, b.sway ?? 0, t),
   };
 }
 

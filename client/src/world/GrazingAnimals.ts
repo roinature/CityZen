@@ -7,6 +7,7 @@ const GRAZE_FRAME = WALK_FRAMES;
 // Normalize standing height because the local Shepherd and public Holstein have different proportions.
 export const COW_HEIGHT = 0.9 * EXPLORE_HUMAN_HEIGHT;
 export const HORSE_HEIGHT = 1.22 * EXPLORE_HUMAN_HEIGHT;
+export const CAMEL_HEIGHT = 1.28 * EXPLORE_HUMAN_HEIGHT;
 export const HEN_HEIGHT = 0.26 * EXPLORE_HUMAN_HEIGHT;
 /** The retriever's; the guardian dog stands taller. */
 export const DOG_HEIGHT = 0.42 * EXPLORE_HUMAN_HEIGHT;
@@ -68,8 +69,8 @@ const MODELS: Record<AnimalModelKind, ModelSpec> = {
   },
   camel: {
     title: 'Camel',
-    about: 'A camel that shares the horse farms of the Age of Pyramids pack with donkeys and horses.',
-    name: 'farm-camels', file: 'livestock/camel.glb', height: 1.28 * EXPLORE_HUMAN_HEIGHT, stride: 0.55,
+    about: 'A camel that shares the horse farms of the Age of Pyramids pack with donkeys and horses. An explorer can ride it, and it draws the caravan wagon.',
+    name: 'farm-camels', file: 'livestock/camel.glb', height: CAMEL_HEIGHT, stride: 0.55,
     coats: ['#ffffff', '#ffeeda', '#dcc6ac'],
   },
   hen: {

@@ -1,12 +1,14 @@
 /**
- * Animal-drawn road vehicles (horse carriages, chariots, wagons, ox carts) and how they move.
+ * Animal-drawn road vehicles (horse carriages, chariots, wagons, ox carts, camel wagons) and how they move.
  *
  * Speeds are in km/h here; the driving code converts with 1 cell/s = 36 km/h
  * (see DRIVING_METRES_PER_CELL in the client).
  */
 
 /** The animal that draws a vehicle. */
-export type DraftAnimal = 'horse' | 'ox';
+export type DraftAnimal = 'horse' | 'ox' | 'camel';
+const DRAFT_ANIMALS: readonly string[] = ['horse', 'ox', 'camel'] satisfies DraftAnimal[];
+const isDraftAnimal = (name: string | undefined): name is DraftAnimal => DRAFT_ANIMALS.includes(name ?? '');
 /** Build of an animal-drawn vehicle: light chariots and buggies, coaches and carriages, or heavy wagons and carts. */
 export type DraftBuild = 'light' | 'coach' | 'heavy';
 
@@ -28,7 +30,7 @@ export interface DraftVehicleLike {
  * Used when a pack (or an older packed cart) does not carry `drawnBy` itself.
  */
 export const KNOWN_DRAFT_VEHICLES: Readonly<Record<string, DraftSpec>> = {
-  // Age of Pyramids: horse-drawn carts and chariots.
+  // Age of Pyramids: horse-drawn carts and chariots, and the camel's wagon.
   'egyptian-chariot': { drawnBy: 'horse', build: 'light' },
   'stone-sledge': { drawnBy: 'horse', build: 'heavy' },
   'papyrus-cart': { drawnBy: 'horse', build: 'heavy' },
@@ -38,6 +40,7 @@ export const KNOWN_DRAFT_VEHICLES: Readonly<Record<string, DraftSpec>> = {
   'reed-basket-cart': { drawnBy: 'horse', build: 'heavy' },
   'nile-passenger-cart': { drawnBy: 'horse', build: 'heavy' },
   'hired-chariot': { drawnBy: 'horse', build: 'light' },
+  'camel-wagon': { drawnBy: 'camel', build: 'heavy' },
   // Ancient Greece.
   'olive-ox-cart': { drawnBy: 'ox', build: 'heavy' },
   'greek-chariot': { drawnBy: 'horse', build: 'light' },
@@ -102,6 +105,7 @@ export const KNOWN_DRAFT_VEHICLES: Readonly<Record<string, DraftSpec>> = {
 /** Human-drawn or carried vehicles: slow, but not animals. Never classified as drawn. */
 const HUMAN_POWERED = /hand-?cart|handcart|palanquin|rickshaw|jinrikisha|litter carried|pulled by hand|pushed/i;
 const OX_WORDS = /\box(en)?\b|ox-drawn|oxcart|bullock/i;
+const CAMEL_WORDS = /\bcamels?\b/i;
 const HORSE_WORDS = /horse|chariot|carriage|stagecoach|coach|buggy|wagon|cart|drawn by|pulled by/i;
 
 const bareId = (id: string) => id.includes(':') ? id.slice(id.indexOf(':') + 1) : id;
@@ -120,7 +124,7 @@ function defaultBuild(animal: DraftAnimal, text: string): DraftBuild {
 export function draftSpecOf(vehicle: DraftVehicleLike | null | undefined): DraftSpec | null {
   if (!vehicle) return null;
   const text = `${vehicle.id ?? ''} ${vehicle.name ?? ''} ${vehicle.description ?? ''}`;
-  if (vehicle.drawnBy === 'horse' || vehicle.drawnBy === 'ox') {
+  if (isDraftAnimal(vehicle.drawnBy)) {
     const build = vehicle.draftBuild === 'light' || vehicle.draftBuild === 'coach' || vehicle.draftBuild === 'heavy'
       ? vehicle.draftBuild
       : (vehicle.id && KNOWN_DRAFT_VEHICLES[bareId(vehicle.id)]?.build) || defaultBuild(vehicle.drawnBy, text);
@@ -133,6 +137,7 @@ export function draftSpecOf(vehicle: DraftVehicleLike | null | undefined): Draft
   }
   if (HUMAN_POWERED.test(text)) return null;
   if (OX_WORDS.test(text)) return { drawnBy: 'ox', build: defaultBuild('ox', text) };
+  if (/drawn by|pulled by|camel-drawn/i.test(text) && CAMEL_WORDS.test(text)) return { drawnBy: 'camel', build: defaultBuild('camel', text) };
   if (/drawn by|pulled by|horse-drawn|ox-drawn/i.test(text) && HORSE_WORDS.test(text)) {
     return { drawnBy: 'horse', build: defaultBuild('horse', text) };
   }
@@ -168,6 +173,10 @@ const PROFILES: Record<string, Omit<DraftProfile, keyof DraftSpec>> = {
   'horse:light': { walk: 6.5, trot: 15, canter: 24, gallop: 38, reverse: 3, accel: 6.5, brake: 9, coast: 1.6, turnRadius: 7, cruise: 15, strideHz: 2.6 },
   'horse:coach': { walk: 6, trot: 13.5, canter: 20, gallop: 26, reverse: 2.5, accel: 4.8, brake: 7.5, coast: 1.3, turnRadius: 10, cruise: 13, strideHz: 2.4 },
   'horse:heavy': { walk: 5.5, trot: 11, canter: 15, gallop: 15, reverse: 2.2, accel: 3.6, brake: 6.5, coast: 1.1, turnRadius: 11, cruise: 10, strideHz: 2.1 },
+  // A camel sets off slowly and never hurries, but it holds its pace.
+  'camel:light': { walk: 5.5, trot: 13, canter: 20, gallop: 28, reverse: 2.2, accel: 4.6, brake: 7, coast: 1.4, turnRadius: 8, cruise: 12, strideHz: 1.9 },
+  'camel:coach': { walk: 5.2, trot: 11.5, canter: 16, gallop: 16, reverse: 2, accel: 3.6, brake: 6.2, coast: 1.2, turnRadius: 11, cruise: 10.5, strideHz: 1.8 },
+  'camel:heavy': { walk: 5, trot: 10, canter: 12.5, gallop: 12.5, reverse: 1.8, accel: 2.9, brake: 5.6, coast: 1, turnRadius: 12, cruise: 8.5, strideHz: 1.7 },
   'ox:light': { walk: 4.5, trot: 4.5, canter: 4.5, gallop: 4.5, reverse: 1.6, accel: 2.2, brake: 4.5, coast: 0.9, turnRadius: 8, cruise: 4.2, strideHz: 1.1 },
   'ox:coach': { walk: 4.2, trot: 4.2, canter: 4.2, gallop: 4.2, reverse: 1.5, accel: 1.9, brake: 4, coast: 0.8, turnRadius: 10, cruise: 4, strideHz: 1.0 },
   'ox:heavy': { walk: 3.8, trot: 3.8, canter: 3.8, gallop: 3.8, reverse: 1.4, accel: 1.6, brake: 3.6, coast: 0.7, turnRadius: 11, cruise: 3.6, strideHz: 0.95 },
@@ -196,6 +205,8 @@ export function gaitLabel(gait: Gait): string {
 export function draftSurfaceFactor(profile: DraftProfile, onRoad: boolean, roadMultiplier: number): number {
   const dirt = onRoad && roadMultiplier <= 0.6;
   if (onRoad && !dirt) return 1;
+  // Sand and dirt are what a camel's broad feet are made for.
+  if (profile.drawnBy === 'camel') return onRoad ? 0.96 : 0.8;
   // Hooves and iron-shod wooden wheels cope with dirt better than they do with speed; oxen barely notice.
   if (!onRoad) return profile.drawnBy === 'ox' ? 0.7 : profile.build === 'heavy' ? 0.55 : 0.62;
   return profile.drawnBy === 'ox' ? 0.92 : 0.85;

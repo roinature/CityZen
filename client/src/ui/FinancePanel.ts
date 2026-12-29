@@ -1,5 +1,6 @@
 import type { CityState, CommuteLink, LaborStats, Loan, TaxRates } from '@cityzen/shared';
 import {
+  BuildingType,
   calculateTaxBreakdown,
   calculateExpenseBreakdown,
   calculateLaborStats,
@@ -26,6 +27,53 @@ import {
   TAX_COMFORT_RATE,
   TAX_LAFFER_THRESHOLD,
 } from '@cityzen/shared';
+import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS } from './modernToolbarIcons.js';
+import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
+
+/** The build menu's own pictures, so each line of the budget looks like what it pays for. */
+const ICONS = {
+  treasury: SECONDARY_ART_ICONS.finance,
+  cashflow: SECONDARY_ART_ICONS.history,
+  credit: MODERN_BUILDING_ICONS[BuildingType.GOV_COURTHOUSE],
+  charter: MODERN_SERVICE_ICONS.government,
+  residential: MODERN_BUILDING_ICONS[BuildingType.ZONE_RESIDENTIAL],
+  commercial: MODERN_BUILDING_ICONS[BuildingType.ZONE_COMMERCIAL],
+  industrial: MODERN_BUILDING_ICONS[BuildingType.ZONE_INDUSTRIAL],
+  agriculture: MODERN_BUILDING_ICONS[BuildingType.ZONE_AGRICULTURE],
+  tourism: MODERN_SERVICE_ICONS.tourism,
+  energy: MODERN_SERVICE_ICONS.energy,
+  aid: MODERN_BUILDING_ICONS[BuildingType.GOV_PARLIAMENT],
+  grant: MODERN_BUILDING_ICONS[BuildingType.GOV_MONUMENT],
+  contracts: MODERN_BUILDING_ICONS[BuildingType.UTILITY_POWER_LINE],
+  safety: MODERN_SERVICE_ICONS.police,
+  civic: MODERN_SERVICE_ICONS.health,
+  roads: MODERN_CATEGORY_ICONS.Roads,
+  services: MODERN_CATEGORY_ICONS.Services,
+  water: MODERN_SERVICE_ICONS.water,
+  airport: MODERN_BUILDING_ICONS[BuildingType.TRANS_AIRPORT],
+} as const;
+type IconName = keyof typeof ICONS;
+
+interface LedgerLine {
+  icon: IconName;
+  label: string;
+  /** Money per tick, always positive. */
+  amount: number;
+}
+
+interface PeopleLine {
+  label: string;
+  people: number;
+  /** Shown in place of the plain count. */
+  text?: string;
+  color: string;
+  warn?: boolean;
+}
+
+const LOCAL_COLOR = '#7fc98f';
+const VACANT_COLOR = '#66786d';
+const JOBLESS_COLOR = '#ef8a80';
+const COMMUTE_COLORS = ['#74b4e8', '#e9b872', '#b99ae6', '#6fd0c5'];
 
 export interface FinancePanelCallbacks {
   onTaxRateChange: (rate: number) => void;
@@ -80,7 +128,15 @@ export class FinancePanel {
   private sectorTagEls!: Record<SectorKey, HTMLSpanElement>;
   private perSectorMode = false;
 
-  private bodyEl!: HTMLDivElement;
+  private treasuryEl!: HTMLDivElement;
+  private netEl!: HTMLDivElement;
+  private debtEl!: HTMLDivElement;
+  private netNoteEl!: HTMLDivElement;
+  private revenueEl!: HTMLElement;
+  private expensesEl!: HTMLElement;
+  private jobsEl!: HTMLDivElement;
+  /** Pictures are kept between updates: a new <img> every tick would flicker. */
+  private readonly icons = new Map<string, HTMLImageElement>();
   private loansEl!: HTMLDivElement;
   private amountSlider!: HTMLInputElement;
   private amountLabel!: HTMLSpanElement;
@@ -88,7 +144,7 @@ export class FinancePanel {
   private quoteEl!: HTMLDivElement;
   private takeBtn!: HTMLButtonElement;
   private statusEl!: HTMLDivElement;
-  private creditEl!: HTMLSpanElement;
+  private creditEl!: HTMLDivElement;
 
   private callbacks: FinancePanelCallbacks | null;
   private state: CityState | null = null;
@@ -113,22 +169,17 @@ export class FinancePanel {
   private render(): void {
     const panel = document.createElement('div');
     panel.className = 'finance-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'City Finances');
 
-    // Header with Credit Rating badge + Per Tick / Per Year toggle
     const headerRow = document.createElement('div');
     headerRow.className = 'finance-header-row';
-    const titleWrap = document.createElement('div');
-    titleWrap.className = 'finance-title-wrap';
     const header = document.createElement('h2');
     header.textContent = 'City Finances';
-    this.ratingBadgeEl = document.createElement('span');
-    this.ratingBadgeEl.className = 'finance-rating-badge';
-    this.ratingBadgeEl.title = 'Municipal Credit Rating (affects loan interest rates)';
-    titleWrap.append(header, this.ratingBadgeEl);
 
     const cadenceWrap = document.createElement('div');
     cadenceWrap.className = 'finance-cadence-toggle';
-    for (const [mode, label] of [['tick', '/tick'], ['year', '/year']] as const) {
+    for (const [mode, label] of [['tick', 'Per tick'], ['year', 'Per year']] as const) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'finance-cadence-btn';
@@ -143,33 +194,93 @@ export class FinancePanel {
       cadenceWrap.appendChild(btn);
       this.cadenceBtns.push(btn);
     }
-    headerRow.append(titleWrap, cadenceWrap);
+    const closeX = document.createElement('button');
+    closeX.type = 'button';
+    closeX.className = 'finance-close';
+    closeX.textContent = '×';
+    closeX.setAttribute('aria-label', 'Close City Finances');
+    closeX.addEventListener('click', () => this.hide());
+    headerRow.append(header, cadenceWrap, closeX);
     panel.appendChild(headerRow);
     this.syncCadenceButtons();
 
-    // Next milestone progress card
-    this.milestoneEl = document.createElement('div');
-    this.milestoneEl.className = 'finance-milestone';
-    panel.appendChild(this.milestoneEl);
+    // Headline figures
+    const summary = document.createElement('div');
+    summary.className = 'finance-summary';
+    const treasury = this.createTile('treasury', 'Treasury');
+    this.treasuryEl = treasury.value;
+    this.debtEl = treasury.note;
+    const net = this.createTile('cashflow', 'Net cashflow');
+    this.netEl = net.value;
+    this.netNoteEl = net.note;
+    const credit = this.createTile('credit', 'Credit rating');
+    this.ratingBadgeEl = document.createElement('span');
+    this.ratingBadgeEl.title = 'Municipal Credit Rating (affects loan interest rates)';
+    credit.value.appendChild(this.ratingBadgeEl);
+    this.creditEl = credit.note;
+    const charter = this.createTile('charter', 'City charter');
+    this.milestoneEl = charter.body;
+    summary.append(treasury.tile, net.tile, credit.tile, charter.tile);
+    panel.appendChild(summary);
 
-    // Tax policy section
-    panel.appendChild(this.renderTaxControls());
+    // The budget and jobs on the left, the controls on the right
+    const columns = document.createElement('div');
+    columns.className = 'finance-columns';
+    this.revenueEl = document.createElement('section');
+    this.revenueEl.className = 'finance-card';
+    this.expensesEl = document.createElement('section');
+    this.expensesEl.className = 'finance-card';
+    this.jobsEl = document.createElement('div');
+    this.jobsEl.className = 'finance-jobs';
+    const ledger = document.createElement('div');
+    ledger.className = 'finance-ledger';
+    ledger.append(this.revenueEl, this.expensesEl, this.jobsEl);
+    const controls = document.createElement('div');
+    controls.className = 'finance-controls';
+    controls.append(this.renderTaxControls(), this.renderLoanSection());
+    columns.append(ledger, controls);
+    panel.appendChild(columns);
 
-    // Categorized cashflow ledger
-    this.bodyEl = document.createElement('div');
-    this.bodyEl.className = 'finance-body';
-    panel.appendChild(this.bodyEl);
-
-    // Loans
-    panel.appendChild(this.renderLoanSection());
-
+    // Only on small screens, where the header scrolls out of reach
     const closeBtn = document.createElement('button');
-    closeBtn.className = 'menu-btn';
+    closeBtn.type = 'button';
+    closeBtn.className = 'menu-btn finance-close-footer';
     closeBtn.textContent = 'Close';
     closeBtn.addEventListener('click', () => this.hide());
     panel.appendChild(closeBtn);
 
     this.overlay.appendChild(panel);
+  }
+
+  private createTile(icon: IconName, title: string) {
+    const tile = document.createElement('div');
+    tile.className = 'finance-tile';
+    const body = document.createElement('div');
+    body.className = 'finance-tile-body';
+    const label = document.createElement('div');
+    label.className = 'finance-tile-label';
+    label.textContent = title;
+    const value = document.createElement('div');
+    value.className = 'finance-tile-value';
+    const note = document.createElement('div');
+    note.className = 'finance-tile-note';
+    body.append(label, value, note);
+    tile.append(this.icon(icon, `tile-${icon}`), body);
+    return { tile, body, value, note };
+  }
+
+  /** The picture for one place in the panel, made once and moved on later updates. */
+  private icon(name: IconName, slot: string): HTMLImageElement {
+    let img = this.icons.get(slot);
+    if (!img) {
+      img = document.createElement('img');
+      img.className = 'finance-icon';
+      img.alt = '';
+      img.draggable = false;
+      img.src = ICONS[name] ?? '';
+      this.icons.set(slot, img);
+    }
+    return img;
   }
 
   private syncCadenceButtons(): void {
@@ -180,17 +291,16 @@ export class FinancePanel {
 
   private renderTaxControls(): HTMLDivElement {
     const controls = document.createElement('div');
-    controls.className = 'finance-tax-controls';
+    controls.className = 'finance-card finance-tax-controls';
 
     const topRow = document.createElement('div');
     topRow.className = 'finance-tax-header';
-    const title = document.createElement('span');
-    title.className = 'finance-section-title';
-    title.textContent = 'Tax Policy';
+    const title = document.createElement('h3');
+    title.textContent = 'Tax policy';
     this.modeToggleBtn = document.createElement('button');
     this.modeToggleBtn.type = 'button';
     this.modeToggleBtn.className = 'finance-mode-btn';
-    this.modeToggleBtn.textContent = 'Per Sector';
+    this.modeToggleBtn.textContent = 'Per sector';
     this.modeToggleBtn.addEventListener('click', () => {
       this.perSectorMode = !this.perSectorMode;
       this.syncTaxModeUI();
@@ -202,7 +312,7 @@ export class FinancePanel {
     this.unifiedBox = document.createElement('div');
     this.unifiedBox.innerHTML = `
       <label class="finance-row" for="tax-slider">
-        <span>All Sectors</span>
+        <span class="finance-label">All sectors</span>
         <span class="finance-tax-val-wrap">
           <span class="finance-tax-tag" id="finance-tax-tag"></span>
           <span class="finance-value" id="finance-tax-rate"></span>
@@ -242,7 +352,6 @@ export class FinancePanel {
       wrap.innerHTML = `
         <label class="finance-row" for="tax-slider-${s.key}">
           <span class="finance-sector-label">
-            <span class="finance-sector-dot" style="background:${s.color}"></span>
             ${s.label}
           </span>
           <span class="finance-tax-val-wrap">
@@ -254,6 +363,7 @@ export class FinancePanel {
           style="accent-color:${s.color}"
           min="${MIN_TAX_RATE}" max="${MAX_TAX_RATE}" step="${TAX_RATE_STEP}" />
       `;
+      wrap.querySelector('.finance-sector-label')!.prepend(this.icon(s.key, `tax-${s.key}`));
       const slider = wrap.querySelector<HTMLInputElement>(`#tax-slider-${s.key}`)!;
       const rateEl = wrap.querySelector<HTMLSpanElement>(`#finance-tax-rate-${s.key}`)!;
       const tagEl = wrap.querySelector<HTMLSpanElement>(`#finance-tax-tag-${s.key}`)!;
@@ -279,6 +389,7 @@ export class FinancePanel {
 
     const hint = document.createElement('p');
     hint.id = 'finance-tax-hint';
+    hint.className = 'finance-hint';
     hint.textContent = `Under ${TAX_COMFORT_RATE}% boosts demand; above ${TAX_LAFFER_THRESHOLD}% triggers tax evasion. One game day settles one year of the budget.`;
     controls.appendChild(hint);
 
@@ -295,15 +406,15 @@ export class FinancePanel {
   private syncTaxModeUI(): void {
     this.unifiedBox.style.display = this.perSectorMode ? 'none' : 'block';
     this.sectorBox.style.display = this.perSectorMode ? 'flex' : 'none';
-    this.modeToggleBtn.textContent = this.perSectorMode ? 'Unified' : 'Per Sector';
+    this.modeToggleBtn.textContent = this.perSectorMode ? 'Unified' : 'Per sector';
   }
 
   private renderLoanSection(): HTMLDivElement {
     const section = document.createElement('div');
-    section.className = 'finance-loans';
+    section.className = 'finance-card finance-loans';
 
     const title = document.createElement('h3');
-    title.textContent = 'Municipal Bonds & Loans';
+    title.textContent = 'Bonds & loans';
     section.appendChild(title);
 
     this.loansEl = document.createElement('div');
@@ -333,12 +444,6 @@ export class FinancePanel {
     this.amountSlider.setAttribute('aria-label', 'Loan amount');
     this.amountSlider.addEventListener('input', () => this.refreshQuote());
     form.appendChild(this.amountSlider);
-
-    const creditRow = document.createElement('div');
-    creditRow.className = 'finance-loan-credit';
-    this.creditEl = document.createElement('span');
-    creditRow.appendChild(this.creditEl);
-    form.appendChild(creditRow);
 
     const termRow = document.createElement('div');
     termRow.className = 'finance-loan-terms';
@@ -422,7 +527,7 @@ export class FinancePanel {
 
     // Scale revenue/expense figures by cadence (per tick, or per budget year)
     const mult = this.cadence === 'year' ? BUDGET_YEAR_TICKS : 1;
-    const unitLabel = this.cadence === 'year' ? '/year' : '/tick';
+    const unitLabel = this.cadence === 'year' ? 'per year' : 'per tick';
     // Contract income is reported net of shortfall penalties; show the two apart.
     const contractPenalties = res.utilityExports?.penalties ?? 0;
     const exportIncome = (res.utilityExports?.income ?? 0) + contractPenalties;
@@ -431,79 +536,45 @@ export class FinancePanel {
     const totalRevenue = taxes.total + exportIncome;
     const net = totalRevenue - totalOutflow;
 
-    this.bodyEl.innerHTML = '';
+    this.treasuryEl.textContent = money(res.money);
+    this.treasuryEl.classList.toggle('finance-negative', res.money < 0);
+    this.debtEl.textContent = debt > 0 ? `${money(debt)} owed on loans` : 'No debt';
+    this.netEl.textContent = signedMoney(net * mult);
+    this.netEl.classList.toggle('finance-positive', net >= 0);
+    this.netEl.classList.toggle('finance-negative', net < 0);
+    this.netNoteEl.textContent = unitLabel;
 
-    // Revenue section
-    this.bodyEl.appendChild(this.createSectionHeader(`Revenue (${unitLabel})`));
-    this.bodyEl.appendChild(this.createRow('Residential Tax', signedMoney(taxes.residents * mult), 'positive'));
-    this.bodyEl.appendChild(this.createRow('Commercial Tax', signedMoney(taxes.commercial * mult), 'positive'));
-    this.bodyEl.appendChild(this.createRow('Industrial Tax', signedMoney(taxes.industrial * mult), 'positive'));
+    const revenue: LedgerLine[] = [
+      { icon: 'residential', label: 'Residential tax', amount: taxes.residents },
+      { icon: 'commercial', label: 'Commercial tax', amount: taxes.commercial },
+      { icon: 'industrial', label: 'Industrial tax', amount: taxes.industrial },
+    ];
     if (state.buildings.some(b => b.farm)) {
-      this.bodyEl.appendChild(this.createRow('Agriculture Tax', signedMoney(taxes.agriculture * mult), 'positive'));
+      revenue.push({ icon: 'agriculture', label: 'Agriculture tax', amount: taxes.agriculture });
     }
-    if (taxes.tourists > 0) {
-      this.bodyEl.appendChild(this.createRow('Tourist Spending Tax', signedMoney(taxes.tourists * mult), 'positive'));
-    }
-    if (taxes.utilityBills > 0) {
-      this.bodyEl.appendChild(this.createRow('Utility Bills', signedMoney(taxes.utilityBills * mult), 'positive'));
-    }
-    if (taxes.aid > 0) {
-      this.bodyEl.appendChild(this.createRow('State & Federal Aid', signedMoney(taxes.aid * mult), 'positive'));
-    }
-    if (taxes.subsidy > 0) {
-      this.bodyEl.appendChild(this.createRow('Small-Town Grant', signedMoney(taxes.subsidy * mult), 'positive'));
-    }
-    if (exportIncome > 0) {
-      const buyers = [...new Set((res.utilityExports?.deals ?? []).filter(d => d.income > 0).map(d => d.cityName))];
-      this.bodyEl.appendChild(this.createRow(
-        `Supply Contracts (${buyers.join(', ')})`,
-        signedMoney(exportIncome * mult),
-        'positive',
-      ));
-    }
-    this.bodyEl.appendChild(this.createRow('Total Revenue', signedMoney(totalRevenue * mult), 'positive', true));
+    const buyers = [...new Set((res.utilityExports?.deals ?? []).filter(d => d.income > 0).map(d => d.cityName))];
+    const extraRevenue: LedgerLine[] = [
+      { icon: 'tourism', label: 'Tourist spending tax', amount: taxes.tourists },
+      { icon: 'energy', label: 'Utility bills', amount: taxes.utilityBills },
+      { icon: 'aid', label: 'State & federal aid', amount: taxes.aid },
+      { icon: 'grant', label: 'Small-town grant', amount: taxes.subsidy },
+      { icon: 'contracts', label: `Supply contracts (${buyers.join(', ')})`, amount: exportIncome },
+    ];
+    revenue.push(...extraRevenue.filter(line => line.amount > 0));
+    this.renderLedger(this.revenueEl, 'Revenue', revenue, totalRevenue, mult, 'positive');
 
-    // Expenses section
-    this.bodyEl.appendChild(this.createSectionHeader(`Expenses (${unitLabel})`));
-    if (expenses.utilities > 0) {
-      this.bodyEl.appendChild(this.createRow('Utilities (Power/Water/Sewage)', `-${money(expenses.utilities * mult)}`, 'negative'));
-    }
-    if (expenses.safety > 0) {
-      this.bodyEl.appendChild(this.createRow('Safety (Police/Fire)', `-${money(expenses.safety * mult)}`, 'negative'));
-    }
-    if (expenses.civic > 0) {
-      this.bodyEl.appendChild(this.createRow('Civic, Health & Education', `-${money(expenses.civic * mult)}`, 'negative'));
-    }
-    if (expenses.roads > 0) {
-      this.bodyEl.appendChild(this.createRow('Roads & Transit', `-${money(expenses.roads * mult)}`, 'negative'));
-    }
-    if (expenses.zones > 0) {
-      this.bodyEl.appendChild(this.createRow('General Services (Admin, Courts, Welfare)', `-${money(expenses.zones * mult)}`, 'negative'));
-    }
-    if (waterBought > 0) {
-      const sellers = (res.waterImports ?? []).map(i => i.cityName).join(', ');
-      this.bodyEl.appendChild(this.createRow(`Water Bought (${sellers})`, `-${money(waterBought * mult)}`, 'negative'));
-    }
-    if (contractPenalties > 0) {
-      this.bodyEl.appendChild(this.createRow('Contract Shortfall Penalties', `-${money(contractPenalties * mult)}`, 'negative'));
-    }
-    if (loanPayments > 0) {
-      this.bodyEl.appendChild(this.createRow('Loan Repayments', `-${money(loanPayments * mult)}`, 'negative'));
-    }
-    this.bodyEl.appendChild(this.createRow('Total Expenses', `-${money(totalOutflow * mult)}`, 'negative', true));
-
-    // Summary section
-    const sep = document.createElement('div');
-    sep.className = 'finance-separator';
-    this.bodyEl.appendChild(sep);
-
-    this.bodyEl.appendChild(
-      this.createRow(`Net Cashflow ${unitLabel}`, signedMoney(net * mult), net >= 0 ? 'positive' : 'negative', true),
-    );
-    this.bodyEl.appendChild(this.createRow('Treasury', money(res.money), res.money < 0 ? 'negative' : undefined, true));
-    if (debt > 0) {
-      this.bodyEl.appendChild(this.createRow('Owed on Loans', money(debt), 'negative'));
-    }
+    const sellers = (res.waterImports ?? []).map(i => i.cityName).join(', ');
+    const spending: LedgerLine[] = [
+      { icon: 'energy', label: 'Power, water & sewage', amount: expenses.utilities },
+      { icon: 'safety', label: 'Police & fire', amount: expenses.safety },
+      { icon: 'civic', label: 'Civic, health & education', amount: expenses.civic },
+      { icon: 'roads', label: 'Roads & transit', amount: expenses.roads },
+      { icon: 'services', label: 'Admin, courts & welfare', amount: expenses.zones },
+      { icon: 'water', label: `Water bought (${sellers})`, amount: waterBought },
+      { icon: 'contracts', label: 'Contract shortfall penalties', amount: contractPenalties },
+      { icon: 'credit', label: 'Loan repayments', amount: loanPayments },
+    ];
+    this.renderLedger(this.expensesEl, 'Expenses', spending.filter(line => line.amount > 0), totalOutflow, mult, 'negative');
 
     this.renderCommuting(labor, res.commuting ?? []);
 
@@ -511,89 +582,156 @@ export class FinancePanel {
     this.refreshQuote();
   }
 
+  /** One side of the budget: its total, then each line with its share of that total. */
+  private renderLedger(
+    card: HTMLElement, title: string, lines: LedgerLine[], total: number, mult: number, tone: 'positive' | 'negative',
+  ): void {
+    const show = (amount: number): string => tone === 'positive' ? signedMoney(amount * mult) : `−${money(amount * mult)}`;
+    const rows = lines.map(line => {
+      const row = this.createRow(line.label, show(line.amount));
+      row.classList.add('finance-ledger-row');
+      row.prepend(this.icon(line.icon, `${title}-${line.icon}`));
+      const track = document.createElement('div');
+      track.className = `finance-share finance-share-${tone}`;
+      const fill = document.createElement('div');
+      fill.style.width = `${total > 0 ? Math.max(0, Math.min(100, (line.amount / total) * 100)) : 0}%`;
+      track.appendChild(fill);
+      row.appendChild(track);
+      return row;
+    });
+    card.replaceChildren(this.createCardHeader(title, show(total), tone), ...rows);
+  }
+
   /** Where residents work, and where the people working here live. */
   private renderCommuting(labor: LaborStats, links: CommuteLink[]): void {
     const count = (value: number): string => Math.max(0, Math.round(value)).toLocaleString();
-    const row = (label: string, value: number, colorClass?: string, bold = false): void => {
-      this.bodyEl.appendChild(this.createRow(label, count(value), colorClass, bold));
-    };
-    const commuters = (label: string, people: number, byRail = 0, byAir = 0): void => {
-      if (people <= 0) return;
+    const commuters = (label: string, color: string, people: number, byRail = 0, byAir = 0): PeopleLine[] => {
+      if (people <= 0) return [];
       const ways = ([[byRail, 'by train'], [byAir, 'by plane']] as const).filter(([n]) => n > 0);
       const all = ways.find(([n]) => n >= people);
-      this.bodyEl.appendChild(this.createRow(all ? `${label} (${all[1]})` : label,
-        ways.length && !all ? `${count(people)} (${ways.map(([n, way]) => `${count(n)} ${way}`).join(', ')})` : count(people)));
+      return [{
+        label: all ? `${label} (${all[1]})` : label,
+        people,
+        color,
+        text: ways.length && !all
+          ? `${count(people)} (${ways.map(([n, way]) => `${count(n)} ${way}`).join(', ')})` : undefined,
+      }];
     };
+    const linkColor = (index: number): string => COMMUTE_COLORS[index % COMMUTE_COLORS.length];
     const { workers, jobs, employed, employedLocally, commutersIn, commutersOut, commutersElsewhere } = labor;
 
-    this.bodyEl.appendChild(this.createSectionHeader('Where Residents Work'));
-    row('Workers Living Here', workers, undefined, true);
-    row('Work in Town', employedLocally);
-    for (const link of links) commuters(`Commute to ${link.cityName}`, link.outgoing, link.outgoingByRail, link.outgoingByAir);
-    if (Math.round(commutersElsewhere) > 0) row('Commute Elsewhere', commutersElsewhere);
-    row('Out of Work', workers - employedLocally - commutersOut - commutersElsewhere,
-      labor.employmentRate < 0.87 ? 'negative' : undefined);
+    const residents: PeopleLine[] = [
+      { label: 'Work in town', people: employedLocally, color: LOCAL_COLOR },
+      ...links.flatMap((link, i) =>
+        commuters(`Commute to ${link.cityName}`, linkColor(i), link.outgoing, link.outgoingByRail, link.outgoingByAir)),
+    ];
+    if (Math.round(commutersElsewhere) > 0) {
+      residents.push({ label: 'Commute elsewhere', people: commutersElsewhere, color: '#a9b8c9' });
+    }
+    residents.push({
+      label: 'Out of work',
+      people: workers - employedLocally - commutersOut - commutersElsewhere,
+      color: JOBLESS_COLOR,
+      warn: labor.employmentRate < 0.87,
+    });
 
-    this.bodyEl.appendChild(this.createSectionHeader('Who Works Here'));
-    row('Jobs in Town', jobs, undefined, true);
-    row('Filled by Residents', employedLocally);
-    for (const link of links) commuters(`Commute from ${link.cityName}`, link.incoming, link.incomingByRail, link.incomingByAir);
-    row('Vacant', jobs - employed);
+    const staff: PeopleLine[] = [
+      { label: 'Filled by residents', people: employedLocally, color: LOCAL_COLOR },
+      ...links.flatMap((link, i) =>
+        commuters(`Commute from ${link.cityName}`, linkColor(i), link.incoming, link.incomingByRail, link.incomingByAir)),
+      { label: 'Vacant', people: jobs - employed, color: VACANT_COLOR },
+    ];
+
+    const cards = [
+      this.createPeopleCard('residential', 'Resident workers', count(workers), residents, count),
+      this.createPeopleCard('commercial', 'Jobs in town', count(jobs), staff, count),
+    ];
 
     if (links.some(link => link.touristsIn || link.touristsOut)) {
-      this.bodyEl.appendChild(this.createSectionHeader('Tourists by Plane'));
-      for (const link of links) {
-        if (link.touristsIn) row(`Visiting from ${link.cityName}`, link.touristsIn);
-        if (link.touristsOut) row(`Away in ${link.cityName}`, link.touristsOut);
-      }
+      const visitors = links.reduce((sum, link) => sum + (link.touristsIn ?? 0), 0);
+      const lines = links.flatMap((link, i): PeopleLine[] => [
+        ...(link.touristsIn ? [{ label: `Visiting from ${link.cityName}`, people: link.touristsIn, color: linkColor(i) }] : []),
+        ...(link.touristsOut ? [{ label: `Away in ${link.cityName}`, people: link.touristsOut, color: VACANT_COLOR }] : []),
+      ]);
+      cards.push(this.createPeopleCard('airport', 'Tourists by plane', `${count(visitors)} visiting`, lines, count));
     }
 
     if (commutersIn === 0 && commutersOut === 0) {
-      const hint = document.createElement('div');
-      hint.className = 'finance-loan-empty';
+      const hint = document.createElement('p');
+      hint.className = 'finance-hint finance-jobs-hint';
       hint.textContent = 'People commute to neighbouring towns whose roads meet at the border, by train to any town with a station on the same line, and by plane between any towns with airports.';
-      this.bodyEl.appendChild(hint);
+      cards.push(hint);
     }
+    this.jobsEl.replaceChildren(...cards);
+  }
+
+  /** A total with a bar split between the groups that make it up. */
+  private createPeopleCard(
+    icon: IconName, title: string, total: string, lines: PeopleLine[], count: (value: number) => string,
+  ): HTMLElement {
+    const card = document.createElement('section');
+    card.className = 'finance-card';
+    const header = this.createCardHeader(title, total);
+    header.prepend(this.icon(icon, `people-${icon}`));
+    const bar = document.createElement('div');
+    bar.className = 'finance-people-bar';
+    const rows = lines.map(line => {
+      if (Math.round(line.people) > 0) {
+        const part = document.createElement('div');
+        part.style.flexGrow = String(line.people);
+        part.style.background = line.color;
+        bar.appendChild(part);
+      }
+      const row = this.createRow(line.label, line.text ?? count(line.people), line.warn ? 'negative' : undefined);
+      const dot = document.createElement('span');
+      dot.className = 'finance-dot';
+      dot.style.background = line.color;
+      row.prepend(dot);
+      return row;
+    });
+    card.append(header, bar, ...rows);
+    return card;
   }
 
   private renderMilestoneCard(population: number, claimed: string[]): void {
-    const evalResult = evaluateMilestones(population, claimed);
-    const next = evalResult.nextMilestone;
+    const next = evaluateMilestones(population, claimed).nextMilestone;
     if (!next) {
       this.milestoneEl.innerHTML = `
-        <div class="finance-milestone-row">
-          <span class="finance-milestone-title">All municipal charters earned</span>
-          <span class="finance-milestone-grant">Metropolis</span>
-        </div>
+        <div class="finance-tile-label">City charter</div>
+        <div class="finance-tile-value">Metropolis</div>
+        <div class="finance-tile-note">All charters earned</div>
       `;
       return;
     }
 
     const pct = Math.max(0, Math.min(100, (population / next.population) * 100));
     this.milestoneEl.innerHTML = `
-      <div class="finance-milestone-row">
-        <span class="finance-milestone-title">Next: ${next.label} (${Math.floor(population).toLocaleString()} / ${next.population.toLocaleString()} pop)</span>
-        <span class="finance-milestone-grant">+${money(next.grant)}</span>
-      </div>
-      <div class="finance-milestone-track">
-        <div class="finance-milestone-fill" style="width:${pct.toFixed(1)}%"></div>
-      </div>
+      <div class="finance-tile-label">Next charter · <span class="finance-positive">+${money(next.grant)}</span></div>
+      <div class="finance-tile-value">${next.label.replace(/ Charter$/, '')}</div>
+      <div class="finance-loan-track"><div class="finance-loan-fill" style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="finance-tile-note">${Math.floor(population).toLocaleString()} / ${next.population.toLocaleString()} residents</div>
     `;
   }
 
-  private createSectionHeader(text: string): HTMLDivElement {
+  private createCardHeader(title: string, total: string, tone?: 'positive' | 'negative'): HTMLDivElement {
     const el = document.createElement('div');
-    el.className = 'finance-section-heading';
-    el.textContent = text;
+    el.className = 'finance-card-header';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const value = document.createElement('span');
+    value.className = tone ? `finance-card-total finance-${tone}` : 'finance-card-total';
+    value.textContent = total;
+    el.append(heading, value);
     return el;
   }
 
-  private createRow(label: string, value: string, colorClass?: string, bold = false): HTMLDivElement {
+  private createRow(label: string, value: string, colorClass?: string): HTMLDivElement {
     const row = document.createElement('div');
-    row.className = bold ? 'finance-row finance-row-total' : 'finance-row';
+    row.className = 'finance-row';
     const labelEl = document.createElement('span');
     labelEl.className = 'finance-label';
     labelEl.textContent = label;
+    labelEl.title = label;
     const valueEl = document.createElement('span');
     valueEl.className = 'finance-value';
     if (colorClass) valueEl.classList.add(`finance-${colorClass}`);
@@ -662,7 +800,8 @@ export class FinancePanel {
     }
     const amount = Number(this.amountSlider.value);
     this.amountLabel.textContent = money(amount);
-    this.creditEl.textContent = `Credit available: ${money(available)} (scales with pop & tax base)`;
+    this.creditEl.title = 'Grows with population and the tax base';
+    this.creditEl.textContent = `${money(available)} available to borrow`;
 
     for (const btn of this.termBtns) {
       const days = Number(btn.dataset.days);

@@ -381,12 +381,12 @@ export interface CultureVehicleSpec {
   /** Whether this DLC vehicle has working headlights/taillights at night (defaults to false for historical carts/chariots; set true for motorized vehicles). */
   hasLights?: boolean;
   /**
-   * Animal that draws this vehicle: 'horse' (carriages, chariots, buggies) or 'ox' (ox carts, heavy wagons).
+   * Animal that draws this vehicle: 'horse' (carriages, chariots, buggies), 'ox' (ox carts, heavy wagons) or 'camel'.
    * Animal-drawn vehicles drive with gaits, slow speeds and wide turns instead of car handling.
    * 'none' marks a motor vehicle, 'human' a hand cart, palanquin or rickshaw. When omitted, the known
    * pack vehicles are recognised by id (see KNOWN_DRAFT_VEHICLES).
    */
-  drawnBy?: 'horse' | 'ox' | 'human' | 'none';
+  drawnBy?: 'horse' | 'ox' | 'camel' | 'human' | 'none';
   /** Build of an animal-drawn vehicle: 'light' chariots/buggies can gallop, 'coach' carriages, 'heavy' wagons and carts. */
   draftBuild?: 'light' | 'coach' | 'heavy';
 }
@@ -790,7 +790,7 @@ export function validateCultureConfig(
   }
   for (const v of culture.vehicles ?? []) {
     if (!v.id || !v.file) errors.push(`Culture "${tag}": vehicle entry missing id or file`);
-    if (v.drawnBy !== undefined && !['horse', 'ox', 'human', 'none'].includes(v.drawnBy)) {
+    if (v.drawnBy !== undefined && !['horse', 'ox', 'camel', 'human', 'none'].includes(v.drawnBy)) {
       errors.push(`Culture "${tag}": vehicle "${v.id ?? '?'}" has invalid drawnBy "${v.drawnBy}"`);
     }
     if (v.draftBuild !== undefined && !['light', 'coach', 'heavy'].includes(v.draftBuild)) {
