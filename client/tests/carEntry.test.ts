@@ -132,6 +132,34 @@ test('motorcycle skeleton straddles the tank, folds feet back and lifts only the
   assert.ok(at('Bip01_R_Calf').distanceTo(nearKnee) < 1e-10);
 });
 
+test('the near foot stays where it stands while the far leg goes over: the ground, or a tall bike\'s peg', async () => {
+  const { sampleBikeEntry, bikePlant } = await import('../src/world/explore/BikeEntryMotion.ts');
+  const { riderRig } = await import('../src/world/KawasakiNinja.ts');
+  const pegs = {
+    feet: [new THREE.Vector3(-.05, .03, -.025), new THREE.Vector3(-.05, .03, .025)] as [THREE.Vector3, THREE.Vector3],
+    hands: [new THREE.Vector3(.04, .1, -.03), new THREE.Vector3(.04, .1, .03)] as [THREE.Vector3, THREE.Vector3], pegs: true,
+  };
+  for (const side of [-1, 1]) for (const saddle of [-.014, .018]) {
+    const root = skeleton(), rig = new CharacterCarPose(root);
+    const ankle = side > 0 ? 'Bip01_R_Foot' : 'Bip01_L_Foot';
+    const start = new THREE.Vector3(-.02, 0, side * .13), seat = new THREE.Vector3(-.033, saddle, 0);
+    const out = { ...frame(), swing: 0 };
+    const spots: THREE.Vector3[] = [];
+    for (const t of [.4, .5, .6]) {
+      sampleBikeEntry(t, start, seat, side, 0, out);
+      rig.reset(); root.position.copy(out.position); root.rotation.y = out.yaw; root.updateWorldMatrix(true, true);
+      rig.bikePose(out.seated, out.swing, side, 0, riderRig(pegs, out.position, out.yaw), undefined, bikePlant(out));
+      spots.push(root.getObjectByName(ankle)!.getWorldPosition(new THREE.Vector3()));
+    }
+    const height = saddle > 0 ? .036 : .011;
+    for (const spot of spots) {
+      assert.ok(spot.distanceTo(spots[0]) < .004, `saddle ${saddle}: slid ${spot.distanceTo(spots[0])}`);
+      assert.ok(Math.abs(spot.y - height) < .004, `saddle ${saddle}: foot at ${spot.y}`);
+    }
+    sampleBikeEntry(1, start, seat, side, 0, out);
+    assert.equal(bikePlant(out), undefined, 'riding, the feet are the pose\'s own');
+  }
+});
 
 test('a low sports seat reclines the back without moving the hip anchors or accumulating transforms', () => {
   const root = skeleton(), rig = new CharacterCarPose(root);

@@ -40,6 +40,7 @@
     "models:workers": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-workers.py",
     "models:explorer": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-explorer.py",
     "models:gestures": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-gestures.py",
+    "models:hurt": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-hurt.py",
     "models:trash-bin": "node scripts/build-trash-bin.mjs",
     "models:fire-station": "node scripts/build-fire-station.mjs",
     "models:industrial-low": "node scripts/build-industrial-low.mjs",

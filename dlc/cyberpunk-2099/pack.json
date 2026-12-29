@@ -1092,6 +1092,105 @@
       "disabledBuildings": [
         "energy_coal_plant"
       ],
+      "facts": [
+        {
+          "id": "cyber-microprocessor",
+          "title": "Real Precursor: The Microprocessor",
+          "yearLabel": "1971",
+          "category": "engineering",
+          "summary": "The Intel 4004 put a central processing unit on a commercial chip in 1971.",
+          "body": "The 4004 helped begin a long shift toward smaller and more widely available computers. The DLC’s 2099 city is fiction; this fact describes a real technological foundation.",
+          "sourceUrl": "https://www.computerhistory.org/siliconengine/microprocessor-integrates-cpu-function-onto-a-single-chip/",
+          "relatedBuildings": [
+            "energy_substation",
+            "edu_university"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "cyber-internet",
+          "title": "Real Precursor: Networked Computing",
+          "yearLabel": "1983",
+          "category": "engineering",
+          "summary": "The 1983 adoption of TCP/IP helped turn separate computer networks into the Internet.",
+          "body": "Common networking protocols let different systems exchange information. The DLC’s imagined connected city builds on that history, without claiming its 2099 technologies exist today.",
+          "sourceUrl": "https://www.computerhistory.org/timeline/networking-the-web/",
+          "relatedBuildings": [
+            "edu_university",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "cyber-arpanet",
+          "title": "Real Precursor: Two Computers Connected",
+          "yearLabel": "1969",
+          "category": "engineering",
+          "summary": "The ARPANET linked computers at UCLA and SRI in 1969.",
+          "body": "Its first connection was a small experiment, not a global network. It became one starting point for the systems that eventually supported the Internet and the DLC’s fictional connected metropolis.",
+          "sourceUrl": "https://www.computerhistory.org/tdih/November/21/",
+          "relatedBuildings": [
+            "edu_university",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "cyber-barcode",
+          "title": "Real Precursor: A Pack of Gum Became Data",
+          "yearLabel": "1974",
+          "category": "economy",
+          "summary": "The first supermarket UPC scan recorded a pack of chewing gum in Ohio.",
+          "body": "That small checkout event showed how a printed mark could connect a physical product to a computer record. The DLC’s automated commerce extends this real data trail into fiction.",
+          "sourceUrl": "https://www.smithsonianmag.com/innovation/history-bar-code-180956704/",
+          "relatedBuildings": [
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "cyber-gps",
+          "title": "Real Precursor: Navigation From Orbit",
+          "yearLabel": "1978",
+          "category": "engineering",
+          "summary": "The first NAVSTAR GPS satellite launched in 1978.",
+          "body": "Satellite radio signals eventually gave civilian and military users a way to determine position. The DLC’s autonomous traffic imagines a future built on such real navigation systems.",
+          "sourceUrl": "https://www.nasa.gov/general/global-positioning-system-history/",
+          "relatedBuildings": [
+            "trans_taxi_station",
+            "trans_bus_depot"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "cyber-web",
+          "title": "Real Precursor: The Web Went Live",
+          "yearLabel": "1991",
+          "category": "culture",
+          "summary": "Tim Berners-Lee’s first website went online at CERN in 1991.",
+          "body": "The Web connected documents through addresses, links, and shared protocols. It grew on top of the Internet; the DLC’s holographic interfaces are a speculative future, not a historical claim.",
+          "sourceUrl": "https://computerhistory.org/profile/tim-berners-lee/",
+          "relatedBuildings": [
+            "edu_library",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "cyber-network-security",
+          "title": "Real Precursor: A Worm Exposed Network Risk",
+          "yearLabel": "1988",
+          "category": "society",
+          "summary": "The 1988 Morris worm showed how one program could disrupt a networked world.",
+          "body": "It affected real computer systems and drew public attention to network security. The DLC’s imagined digital city would inherit that basic challenge: connected systems can also share failures.",
+          "sourceUrl": "https://www.computerhistory.org/timeline/networking-the-web/",
+          "relatedBuildings": [
+            "police_hq",
+            "edu_university"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "exclusiveOutfits": true,
       "shopOverrides": {
         "clothes": {

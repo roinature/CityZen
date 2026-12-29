@@ -19,6 +19,8 @@ export interface HistoricalFact {
   summary: string;
   /** Deeper educational note shown in the Chronicle panel. */
   body: string;
+  /** Public source for the historical claim; shown as a link in the Chronicle. */
+  sourceUrl?: string;
   category?: HistoricalFactCategory;
   /** Building types whose placement or inspection surfaces/unlocks this fact. */
   relatedBuildings?: BuildingType[];

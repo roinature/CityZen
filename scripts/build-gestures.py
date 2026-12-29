@@ -26,8 +26,11 @@ GESTURES = [('wave', 'm_wave_01', 6, 80), ('threaten', 'm_gestic_talk_angry_01',
 UPPER = ('Spine1', 'Spine2', 'Neck', 'Head', 'Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Finger')
 
 
-def keep_upper_body(path):
-    """Rewrites a GLB with only the upper body's turns: the exporter keys every bone, which would hold the legs still."""
+def keep_channels(path, wanted):
+    """
+    Rewrites a GLB of clips with only the turns of each clip's `wanted` bones, by the start of their names:
+    the exporter keys every bone, which would hold the legs still. None keeps every turn, and the hips' travel.
+    """
     data = path.read_bytes()
     size = struct.unpack('<I', data[12:16])[0]
     gltf, blob = json.loads(data[20:20 + size]), data[28 + size:]
@@ -52,7 +55,10 @@ def keep_upper_body(path):
         channels, samplers = [], []
         for channel in animation['channels']:
             bone = gltf['nodes'][channel['target']['node']]['name'].split()[-1]
-            if channel['target']['path'] != 'rotation' or not bone.startswith(UPPER):
+            path_, bones = channel['target']['path'], wanted[animation['name']]
+            if path_ != 'rotation' and not (bones is None and path_ == 'translation' and bone == 'Pelvis'):
+                continue
+            if bones is not None and not bone.startswith(bones):
                 continue
             sampler = animation['samplers'][channel['sampler']]
             channels.append({**channel, 'sampler': len(samplers)})
@@ -88,8 +94,9 @@ def main():
         filepath=str(OUT), export_format='GLB', export_yup=True, export_animations=True,
         export_animation_mode='NLA_TRACKS', export_frame_range=False, export_force_sampling=False,
         export_optimize_animation_size=True)
-    keep_upper_body(OUT)
+    keep_channels(OUT, {name: UPPER for name, *_ in GESTURES})
     print(f'{OUT.name}: {OUT.stat().st_size} bytes')
 
 
-main()
+if __name__ == '__main__':
+    main()

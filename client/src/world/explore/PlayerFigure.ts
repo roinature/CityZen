@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BikeRig, BikeTrickPose } from './CharacterCarPose.js';
+import type { BikeRig, BikeTrickPose, BikePlant } from './CharacterCarPose.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { PersonAvatar, type CarActionClip, type GestureKind } from './PersonAvatar.js';
 import type { CarLegPose } from './CharacterCarPose.js';
@@ -126,6 +126,11 @@ export class PlayerFigure {
       this.fallback.rotation.set(0, 0, -fall * (Math.PI / 2));
       this.fallback.position.set(fall * EXPLORE_HUMAN_HEIGHT * 0.9, 0, 0);
     }
+    if (kind === 'death') {
+      const fall = THREE.MathUtils.smoothstep(progress, 0.1, 0.5);
+      this.fallback.rotation.set(0, 0, fall * (Math.PI / 2));
+      this.fallback.position.set(0, 0.012 * fall, 0);
+    }
     return this.avatar.carActionPose(kind, progress);
   }
 
@@ -201,7 +206,7 @@ export class PlayerFigure {
     this.avatar.triggerMelee(kind, combo);
   }
 
-  /** Waves or threatens with the upper body, over whatever the legs are doing. */
+  /** Waves, threatens or flinches with the upper body, over whatever the legs are doing. */
   gesture(kind: GestureKind): void {
     this.avatar.gesture(kind);
   }
@@ -216,7 +221,7 @@ export class PlayerFigure {
     return this.group.visible && this.avatar.muzzle(out);
   }
 
-  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose): void {
+  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose, plant?: BikePlant): void {
     this.resetFallback();
     this.hips.forEach((hip, i) => {
       hip.rotation.z = amount * .8;
@@ -226,7 +231,7 @@ export class PlayerFigure {
     this.torso.rotation.z = -amount * (.55 - (tricks?.wheelie ?? 0) * .35 + (tricks?.stoppie ?? 0) * .15);
     for (const arm of this.arms) arm.rotation.z = amount * .75;
     for (const elbow of this.elbows) elbow.rotation.z = amount * .5;
-    this.avatar.bikePose(amount, swing, side, steer, rig, tricks);
+    this.avatar.bikePose(amount, swing, side, steer, rig, tricks, plant);
   }
 
   /** True once the retargeted swimming animation clip is ready on the avatar. */

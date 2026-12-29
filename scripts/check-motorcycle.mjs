@@ -36,7 +36,7 @@ try {
   const result = await page.evaluate(async () => {
     const q = window.qa, T = q.T;
     const target = { mesh:q.bike, x:30,z:30,yaw:0,v:0,leaving:-1 };
-    q.world = { groundY:()=>.02, surfaceAt:()=> 'road', roadSpeedAt:()=>1.5, obstacles:{hits:()=>false},
+    q.world = { groundY:()=>.02, surfaceAt:()=> 'road', roadSpeedAt:()=>1.5, obstacles: { hits: () => false, walkableTopAt: () => -Infinity },
       traffic:{takeControl:()=>true,isControlled:()=>true,syncControlled(){},setPlayer(){},getCars:()=>[],parkControlled(){}} };
     q.input = { forward:false, back:false,left:false,right:false,action:false,shift:false,use:false };
     q.traveller = new q.CarTraveller(false); q.traveller.board(q.world,target);

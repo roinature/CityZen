@@ -1030,6 +1030,118 @@
           ]
         }
       ],
+      "facts": [
+        {
+          "id": "deco-paris-1925",
+          "title": "The Art Deco Name",
+          "yearLabel": "1925",
+          "category": "culture",
+          "summary": "The 1925 Paris exposition helped spread the decorative style later called Art Deco.",
+          "body": "The style joined geometric ornament, modern materials, and luxury craftsmanship. In the United States it appeared in skyscrapers, interiors, consumer goods, and graphic design.",
+          "sourceUrl": "https://blog.library.si.edu/blog/2016/08/08/art-deco-unveiled-smithsonian-libraries/",
+          "relatedBuildings": [
+            "tour_landmark",
+            "art_gallery"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "deco-zoning-setbacks",
+          "title": "Why Skyscrapers Stepped Back",
+          "yearLabel": "1916–1920s",
+          "category": "engineering",
+          "summary": "New York’s 1916 zoning rules encouraged the tiered towers associated with the 1920s skyline.",
+          "body": "The city limited how high a building wall could rise at the street before setting back. This helped preserve light and air at street level and gave many towers their stepped profiles.",
+          "sourceUrl": "https://www.nyc.gov/assets/planning/download/pdf/about/publications/zoning-handbook/zoning-handbook-01.pdf",
+          "relatedBuildings": [
+            "tour_landmark",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "deco-jazz-age",
+          "title": "Jazz and the Roaring Twenties",
+          "yearLabel": "1920s",
+          "category": "culture",
+          "summary": "Jazz became a defining sound of the decade as recordings and touring musicians carried it far beyond New Orleans.",
+          "body": "African American musicians shaped the music’s development. Prohibition era speakeasies and records helped make jazz a national cultural phenomenon, while artists such as Louis Armstrong expanded its scope for improvisation.",
+          "sourceUrl": "https://music.si.edu/story/jazz/",
+          "relatedBuildings": [
+            "art_theater",
+            "art_concert_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "deco-secret-spire",
+          "title": "The Skyscraper Spire Kept Secret",
+          "yearLabel": "1929–1930",
+          "category": "engineering",
+          "summary": "The Chrysler Building’s spire was assembled inside the tower before it was raised into view.",
+          "body": "In a fierce New York height contest, the concealed spire gave the Chrysler Building an edge over its rival at 40 Wall Street. Its gleaming crown became one of Art Deco’s most recognizable skyline features.",
+          "sourceUrl": "https://s-media.nyc.gov/agencies/lpc/lp/0996.pdf",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "deco-radio-room",
+          "title": "The City Tuned In Together",
+          "yearLabel": "1920s",
+          "category": "culture",
+          "summary": "Radio turned music, news, and live events into shared experiences across distant homes.",
+          "body": "Broadcast networks grew rapidly in the decade: NBC formed in 1926 and CBS in 1927. A single performance or announcement could reach listeners far beyond the theater or newspaper stand.",
+          "sourceUrl": "https://www.smithsonianmag.com/history/radio-activity-the-100th-anniversary-of-public-broadcasting-6555594/",
+          "relatedBuildings": [
+            "art_concert_hall",
+            "zone_residential"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "deco-talkies",
+          "title": "When the Cinema Found Its Voice",
+          "yearLabel": "1927",
+          "category": "culture",
+          "summary": "The Jazz Singer brought synchronized spoken dialogue into a feature film.",
+          "body": "The Vitaphone system synchronized records with the projected image. It did not make every film instantly audible, but it helped push the movie business toward sound.",
+          "sourceUrl": "https://www.loc.gov/programs/national-film-preservation-board/film-registry/descriptions-and-essays/",
+          "relatedBuildings": [
+            "art_theater"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "deco-speakeasies",
+          "title": "Jazz Behind a Closed Door",
+          "yearLabel": "1920s",
+          "category": "society",
+          "summary": "Prohibition helped make speakeasies an unlikely stage for the decade’s jazz culture.",
+          "body": "Bans on alcohol did not erase nightlife. Hidden clubs became places where audiences encountered jazz, while illegal trade and uneven enforcement were part of the same story.",
+          "sourceUrl": "https://music.si.edu/story/jazz/",
+          "relatedBuildings": [
+            "art_theater",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "deco-suffrage",
+          "title": "A New Vote, Unequal Access",
+          "yearLabel": "1920",
+          "category": "politics",
+          "summary": "The Nineteenth Amendment barred denial of the vote on account of sex in the United States.",
+          "body": "Ratified after decades of organizing, the amendment expanded political rights. Discriminatory state laws and practices still prevented many women from voting, especially women of color.",
+          "sourceUrl": "https://www.archives.gov/milestone-documents/19th-amendment",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "gov_parliament"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "dairy-cow",

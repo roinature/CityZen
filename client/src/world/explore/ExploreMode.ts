@@ -1148,11 +1148,16 @@ export class ExploreMode {
   private updatePursuit(dt: number, grounded: boolean): void {
     const me = this.traveller!;
     const world = this.world;
+    // First, so that nobody shoots at them for the stars they had.
+    if (me instanceof WalkTraveller && me.deathDone) {
+      this.wakeInHospital();
+      me.revive();
+    }
     const stars = this.wanted.stars;
     this.tripTime += dt;
     this.trafficImpactCooldown = Math.max(0, this.trafficImpactCooldown - dt);
     const walker = me instanceof WalkTraveller ? me : null;
-    let trafficWasted = false;
+    let trafficWasted = false, killer: { x: number; z: number } | undefined;
     if (this.trafficImpactSpeed > 0) {
       trafficWasted = this.pursuit.damage(Math.min(45, 10 + this.trafficImpactSpeed * 18));
       const dir = this.trafficImpactDir;
@@ -1160,6 +1165,7 @@ export class ExploreMode {
       this.trafficImpactDir = null;
       this.trafficImpactCooldown = 2.6;
       this.flashHurt();
+      if (trafficWasted && dir) killer = { x: me.x - dir.x, z: me.z - dir.z };
       if (!trafficWasted && walker && dir) walker.hitByCar(dir.x, dir.z);
     }
     const feet = walker ? walker.height : world.groundY(me.x, me.z);
@@ -1200,7 +1206,7 @@ export class ExploreMode {
     }
     const tick = this.pursuit.update(dt, {
       x: me.x, z: me.z, speed: me.v, stars,
-      reachable: grounded && !walker?.indoors && feet - world.groundY(me.x, me.z) < EXPLORE_HUMAN_HEIGHT,
+      reachable: grounded && !walker?.indoors && !walker?.isDying && feet - world.groundY(me.x, me.z) < EXPLORE_HUMAN_HEIGHT,
       exposure: me.kind === 'drive' ? 0.4 : 1,
     }, pursuitWorld);
     const chest = new THREE.Vector3(me.x * CELL_SIZE, feet + EXPLORE_HUMAN_HEIGHT * 0.7, me.z * CELL_SIZE);
@@ -1218,19 +1224,29 @@ export class ExploreMode {
           .add(end.clone().sub(muzzle).normalize().multiplyScalar(1.5));
       }
       this.gunfire.shotFrom(muzzle, end, shot.hit);
-      if (shot.hit) this.flashHurt();
+      if (!shot.hit) continue;
+      this.flashHurt();
+      killer = shot.officer;
+      walker?.flinch();
     }
     if (trafficWasted || tick.wasted) {
-      const paid = this.wallet?.bill(HOSPITAL_BILL) ?? 0;
       me.handoff = null;
-      this.wanted.clear();
-      this.pursuit.recover();
-      const taken = this.sendTo([BuildingType.HEALTH_HOSPITAL, BuildingType.HEALTH_CLINIC]);
-      this.onNotice?.(`Wasted · ${formatCash(paid)} hospital bill${taken ? ' · discharged from the hospital' : ''}`);
+      // On foot they go down first, and wake up in hospital after.
+      if (!walker?.die(killer)) this.wakeInHospital();
     } else if (tick.arrested && stars) {
       this.bust(stars);
     }
     this.showHealth();
+  }
+
+  /** Health ran out: patched up at the nearest hospital, for a bill, and the police call it off. */
+  private wakeInHospital(): void {
+    const paid = this.wallet?.bill(HOSPITAL_BILL) ?? 0;
+    this.traveller!.handoff = null;
+    this.wanted.clear();
+    this.pursuit.recover();
+    const taken = this.sendTo([BuildingType.HEALTH_HOSPITAL, BuildingType.HEALTH_CLINIC]);
+    this.onNotice?.(`Wasted · ${formatCash(paid)} hospital bill${taken ? ' · discharged from the hospital' : ''}`);
   }
 
   private flashHurt(): void {
@@ -2637,6 +2653,8 @@ export class ExploreMode {
     } else {
       this.lastIndoorTransition = -1;
     }
+    // Dying fades to black; waking in hospital then clears like any door.
+    if (walker?.isDying) this.doorFade = Math.max(this.doorFade, walker.deathFade);
     if (this.doorFade > 0) {
       this.doorFade = Math.max(0, this.doorFade - dt * 2.6);
       this.doorFadeEl.style.opacity = this.doorFade > 0.005 ? this.doorFade.toFixed(3) : '0';

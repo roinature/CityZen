@@ -15,6 +15,12 @@ export interface BikeRig {
   cruiser?: boolean;
 }
 
+/**
+ * Getting on or off: how firmly the near foot is held (0 to 1), to the spot `at` on the ground in the
+ * rider's frame, or to the rig's peg as `peg` goes to 1.
+ */
+export interface BikePlant { at: THREE.Vector3; weight: number; peg: number }
+
 /** Trick & handling posture weights for a bicycle or motorcycle rider. */
 export interface BikeTrickPose {
   /** Standing up on the pedals (sprint boost / pumping). */
@@ -47,6 +53,8 @@ export class CharacterCarPose {
   private world = new THREE.Quaternion();
   private parent = new THREE.Quaternion();
   readonly hipHeight: number;
+  /** Where each ankle is as the figure stands, in the root's frame. */
+  private ankles = new Map<string, THREE.Vector3>();
 
   constructor(private root: THREE.Object3D) {
     root.traverse(node => {
@@ -55,6 +63,10 @@ export class CharacterCarPose {
     root.updateWorldMatrix(true, true);
     const pelvis = this.bones.get('Bip01Pelvis');
     this.hipHeight = pelvis ? root.worldToLocal(pelvis.getWorldPosition(new THREE.Vector3())).y : .077;
+    for (const name of ['Bip01LFoot', 'Bip01RFoot']) {
+      const foot = this.bones.get(name);
+      if (foot) this.ankles.set(name, root.worldToLocal(foot.getWorldPosition(new THREE.Vector3())));
+    }
     this.standing = [...this.bones.values()].map(bone => ({ bone, rotation: bone.quaternion.clone(), position: bone.position.clone(), scale: bone.scale.clone() }));
   }
 
@@ -231,7 +243,7 @@ export class CharacterCarPose {
    * as they go round and the hands on the grips; without one (a motorcycle) the feet fold back onto the
    * pegs. `swing` lifts the leg on the far side from `side` over the frame while getting on or off.
    */
-  bikePose(amount: number, swing: number, side: number, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose): void {
+  bikePose(amount: number, swing: number, side: number, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose, plant?: BikePlant): void {
     amount = THREE.MathUtils.clamp(amount, 0, 1);
     this.root.updateWorldMatrix(true, true);
     if (rig && !rig.pegs) {
@@ -294,6 +306,13 @@ export class CharacterCarPose {
         this.aim(prefix + 'Thigh', prefix + 'Calf', .7, -.65 + lift * 1.5, spread * (.45 + lift), amount);
         this.aim(prefix + 'Calf', prefix + 'Foot', -.55, -1, spread * .08, amount);
         this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.1, 0, amount);
+      }
+      const ankle = this.ankles.get(prefix + 'Foot');
+      if (plant && ankle && spread === side) {
+        const hold = this.point.copy(plant.at).add(ankle);
+        if (rig) hold.lerp(this.direction.copy(rig.feet[i]).add(ANKLE_OVER_PEDAL), plant.peg);
+        this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', hold, 1, 0, spread * .1, plant.weight);
+        this.aim(prefix + 'Foot', prefix + 'Toe0', 1, -.55 + plant.peg * .4, 0, plant.weight);
       }
       if (rig) {
         // Elbows bend down and out; flare wider in stoppie/stand/air, tuck tight in aero tuck, relax in wheelie.

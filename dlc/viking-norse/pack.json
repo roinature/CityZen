@@ -856,6 +856,120 @@
           ]
         }
       ],
+      "facts": [
+        {
+          "id": "viking-ships",
+          "title": "Longships and Cargo Vessels",
+          "yearLabel": "9th–11th centuries",
+          "category": "engineering",
+          "summary": "Viking shipbuilders made different vessels for fast raiding and for carrying trade goods.",
+          "body": "Longships were narrow and quick but had limited cargo room. Broader trading vessels could carry substantial loads over open water, connecting coastal communities to distant markets.",
+          "sourceUrl": "https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/expeditions-and-raids/how-did-the-vikings-travel-around-in-the-world/",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_dock"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "viking-hedeby",
+          "title": "Hedeby and Viking Trade",
+          "yearLabel": "9th–11th centuries",
+          "category": "economy",
+          "summary": "Hedeby was a major Viking Age trading center linking sea routes and inland markets.",
+          "body": "Merchants and craft workers gathered at ports where ships could approach trading areas. Exchange joined Scandinavian settlements to networks stretching across Europe.",
+          "sourceUrl": "https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/expeditions-and-raids/trade-in-the-viking-period/",
+          "relatedBuildings": [
+            "zone_commercial",
+            "trans_harbor"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "viking-silver-slavery",
+          "title": "Silver Trade and Enslavement",
+          "yearLabel": "9th–11th centuries",
+          "category": "economy",
+          "summary": "Viking trade networks carried Islamic silver into Scandinavia, often through the violent trade in enslaved people.",
+          "body": "Scandinavians sailed eastern river routes connected to wider Silk Roads exchange. Finds of weights and dirhams reveal commerce, while the British Museum documents the human cost of captives traded for silver.",
+          "sourceUrl": "https://www.britishmuseum.org/sites/default/files/2024-09/Silk_Roads_Exhibition_activity_cards_KS3.pdf",
+          "relatedBuildings": [
+            "zone_commercial",
+            "tour_museum"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "viking-althing",
+          "title": "A Nation Met Outdoors",
+          "yearLabel": "c. 930",
+          "category": "politics",
+          "summary": "Iceland’s Althing gathered at Þingvellir from around 930 to make law and settle disputes.",
+          "body": "This general assembly became the political center of the early Icelandic Commonwealth. It shows that Viking Age politics included negotiation and law as well as kings and warfare.",
+          "sourceUrl": "https://www.thingvellir.is/media/2ssfuakj/tingvellir_umsokn.pdf",
+          "relatedBuildings": [
+            "gov_parliament",
+            "gov_courthouse"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "viking-jelling",
+          "title": "A King Carved His Claim in Stone",
+          "yearLabel": "c. 970",
+          "category": "politics",
+          "summary": "Harald Bluetooth’s Jelling Stone names Denmark and proclaims the Danes’ conversion to Christianity.",
+          "body": "The carved memorial honors Harald’s parents and advertises royal authority. It captures a changing religious and political world in a single monument.",
+          "sourceUrl": "https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-monuments-at-jelling/the-jelling-stone/",
+          "relatedBuildings": [
+            "gov_monument",
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "viking-ring-forts",
+          "title": "Fortresses Drawn as Perfect Circles",
+          "yearLabel": "c. 970–980",
+          "category": "military",
+          "summary": "Harald Bluetooth’s Danish ring fortresses used strikingly regular circular plans.",
+          "body": "Built during his reign, the fortresses were visible expressions of royal power. Their geometry and shared design make them stand apart from the image of scattered, improvised Viking camps.",
+          "sourceUrl": "https://en.natmus.dk/viking-age-ring-fortresses/",
+          "relatedBuildings": [
+            "police_hq",
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "viking-textiles",
+          "title": "Sails Began at the Loom",
+          "yearLabel": "Viking Age",
+          "category": "daily-life",
+          "summary": "Wool spinning, sewing, and weaving took enormous labor in Viking households.",
+          "body": "Women often managed household work and textile production, though their lives were varied. Cloth was essential for clothing and for the wider seafaring economy.",
+          "sourceUrl": "https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-people/women/",
+          "relatedBuildings": [
+            "zone_residential",
+            "zone_industrial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "viking-freed-runestone",
+          "title": "A Freed Person Raised a Runestone",
+          "yearLabel": "Viking Age",
+          "category": "society",
+          "summary": "Not every runestone was commissioned by a ruler: one Danish stone records an emancipated person.",
+          "body": "Runestones usually named both the person remembered and the person who raised the stone. The Hørning stone shows how inscriptions can reveal lives beyond kings and warriors.",
+          "sourceUrl": "https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/power-and-aristocracy/rune-stones/",
+          "relatedBuildings": [
+            "gov_monument",
+            "tour_museum"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "sheep",

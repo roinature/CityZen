@@ -61,8 +61,8 @@ const BADGE_FORWARD = 0.078;
 const BADGE_HEIGHT = 0.77;
 const BADGE_LEFT = 0.05;
 
-/** Seconds an officer takes to go down. */
-const FALL_SECONDS = 0.45;
+/** Seconds an officer takes to go down: the length of the clip. */
+const FALL_SECONDS = 2.4;
 
 interface Drawn { root: THREE.Group; figure: PlayerFigure; aim: number; fall: number; stride: number }
 
@@ -98,9 +98,7 @@ export class PoliceOfficers {
         if (d.fall >= 1) continue;
         // Over backwards, to lie where they stood.
         d.fall = Math.min(1, d.fall + dt / FALL_SECONDS);
-        d.figure.walk(dt, 0, null);
-        d.figure.group.rotation.z = Math.PI / 2 * d.fall * d.fall;
-        d.figure.group.position.y = 0.012 * d.fall;
+        d.figure.carActionPose('death', d.fall);
         continue;
       }
       d.stride += o.moved * 21;

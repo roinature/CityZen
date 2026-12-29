@@ -1126,6 +1126,120 @@
           }
         ]
       },
+      "facts": [
+        {
+          "id": "ww2-radar",
+          "title": "Radar in the Battle of Britain",
+          "yearLabel": "1940",
+          "category": "military",
+          "summary": "Early warning radar and coordinated fighter control helped Britain defend its airspace in 1940.",
+          "body": "German attacks targeted radar stations and RAF airfields. Britain’s defense combined radar reports with command and control, aircraft production, and the work of pilots and ground crews.",
+          "sourceUrl": "https://www.iwm.org.uk/sites/default/files/press-release/Battle_of_Britain_and_Blitz_Factsheet.pdf",
+          "relatedBuildings": [
+            "trans_small_airport",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ww2-rationing",
+          "title": "Food Rationing and Victory Gardens",
+          "yearLabel": "1940–1945",
+          "category": "daily-life",
+          "summary": "Britain introduced food rationing in January 1940 and encouraged households to grow produce.",
+          "body": "Ration books helped distribute scarce food, while the Dig for Victory campaign promoted home and community gardens to support the wartime food supply.",
+          "sourceUrl": "https://www.iwm.org.uk/sites/default/files/files/2025-01/Artists%20%26%20War%20Teacher%20Notes%20-%20Second%20World%20War.pdf",
+          "relatedBuildings": [
+            "park",
+            "zone_agriculture"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ww2-womens-work",
+          "title": "Women Sustained the Home Front",
+          "yearLabel": "1939–1945",
+          "category": "society",
+          "summary": "Women worked in factories, farming, transport, and the armed services during the war.",
+          "body": "Wartime labor demand broadened women’s roles, though equal pay remained contested. British compulsory conscription of single women began in late 1941.",
+          "sourceUrl": "https://www.iwm.org.uk/sites/default/files/press-release/eve_in_overalls_press_release.pdf",
+          "relatedBuildings": [
+            "zone_industrial",
+            "trans_bus_depot"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ww2-evacuation",
+          "title": "Children Left With Name Tags",
+          "yearLabel": "1939",
+          "category": "society",
+          "summary": "Britain’s Operation Pied Piper moved children and other vulnerable people away from cities.",
+          "body": "The first evacuation began just before war was declared. Families often did not know where children would stay, and the journeys became one of the home front’s defining experiences.",
+          "sourceUrl": "https://history.blog.gov.uk/2019/08/30/child-evacuees-in-the-second-world-war-operation-pied-piper-at-80/",
+          "relatedBuildings": [
+            "trans_train_station",
+            "zone_residential"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ww2-bletchley",
+          "title": "A Country House Read Secret Messages",
+          "yearLabel": "1940–1945",
+          "category": "military",
+          "summary": "Codebreakers at Bletchley Park began reading German Enigma traffic in January 1940.",
+          "body": "The work grew into a large intelligence operation involving thousands of women and men. It drew on mathematics, languages, machines, and methods shared by earlier Polish codebreakers.",
+          "sourceUrl": "https://bletchleypark.org.uk/wp-content/uploads/2023/10/Bletchley-Park-and-AI.pdf",
+          "relatedBuildings": [
+            "edu_university",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ww2-convoys",
+          "title": "The Ocean Was a Supply Line",
+          "yearLabel": "1939–1945",
+          "category": "economy",
+          "summary": "Merchant ships crossed the Atlantic in guarded convoys to keep Britain supplied.",
+          "body": "German submarines threatened food, fuel, and equipment shipments. Escorts and aircraft protected the convoys, but the struggle cost many civilian and military lives at sea.",
+          "sourceUrl": "https://www.history.navy.mil/content/history/nhhc/browse-by-topic/wars-conflicts-and-operations/world-war-ii/1942/atlantic.html",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_port"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ww2-blackout",
+          "title": "A Dark Street Could Be Dangerous",
+          "yearLabel": "1939–1945",
+          "category": "daily-life",
+          "summary": "Blackout rules hid city lights from bombers but made ordinary travel hazardous.",
+          "body": "Households covered windows and street lighting was restricted. The National Archives records a sharp rise in road accidents when familiar roads disappeared into darkness.",
+          "sourceUrl": "https://www.nationalarchives.gov.uk/education/teaching-resources/home-front-second-world-war/",
+          "relatedBuildings": [
+            "road_street",
+            "zone_residential"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ww2-st-pauls-watch",
+          "title": "Volunteers Watched Over St Paul’s",
+          "yearLabel": "29 December 1940",
+          "category": "society",
+          "summary": "Volunteer fire watchers helped protect St Paul’s Cathedral during a devastating London raid.",
+          "body": "Incendiaries and fires overwhelmed parts of the city that night. Fire watchers and emergency services were part of a wider civilian defense network under bombardment.",
+          "sourceUrl": "https://www.iwm.org.uk/sites/default/files/press-release/Battle_of_Britain_and_Blitz_Factsheet.pdf",
+          "relatedBuildings": [
+            "fire_station",
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "dairy-cow",

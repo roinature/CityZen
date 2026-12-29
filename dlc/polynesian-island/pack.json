@@ -848,6 +848,119 @@
           ]
         }
       ],
+      "facts": [
+        {
+          "id": "polynesia-wayfinding",
+          "title": "Wayfinding Across the Pacific",
+          "yearLabel": "before 1350 AD",
+          "category": "engineering",
+          "summary": "Pacific navigators read stars, swells, winds, and birds to guide voyaging canoes between islands.",
+          "body": "Traditional wayfinding combined several environmental signs rather than relying on a single instrument. Double-hulled sailing canoes could carry crews and supplies across long ocean passages.",
+          "sourceUrl": "https://hokulea.com/ka-hookele-ana-navigation/",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_dock"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "polynesia-marae",
+          "title": "Marae as Sacred and Social Spaces",
+          "yearLabel": "pre-European Polynesia",
+          "category": "culture",
+          "summary": "Marae were ceremonial and social spaces across Polynesia.",
+          "body": "At Taputapuātea on Raʻiātea, a marae became a center of ritual life and political alliances spanning distant island communities. Its position beside the lagoon tied sacred space to voyaging networks.",
+          "sourceUrl": "https://whc.unesco.org/en/list/1529",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "gov_monument"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "polynesia-rapanui",
+          "title": "Rapa Nui Moai and Ahu",
+          "yearLabel": "11th–16th centuries",
+          "category": "culture",
+          "summary": "On Rapa Nui, sculptors raised ancestral moai on ceremonial platforms called ahu.",
+          "body": "The statues and platforms are specific to Rapa Nui, one part of the diverse Polynesian world represented by this DLC. They were carved from volcanic stone and formed a distinctive ancestral landscape.",
+          "sourceUrl": "https://whc.unesco.org/en/list/715",
+          "relatedBuildings": [
+            "tour_landmark",
+            "gov_monument"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "polynesia-aotearoa",
+          "title": "The Last Great Ocean Crossing",
+          "yearLabel": "c. 1250–1300",
+          "category": "engineering",
+          "summary": "Voyagers from East Polynesia reached Aotearoa New Zealand in deliberate ocean journeys.",
+          "body": "The first arrivals brought knowledge of stars, winds, and currents to the largest landmass settled by Polynesians. Their descendants developed the distinct cultures known today as Māori.",
+          "sourceUrl": "https://teara.govt.nz/en/history/page-1",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_dock"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "polynesia-kumara",
+          "title": "A Crop Crossed the Ocean",
+          "yearLabel": "13th century",
+          "category": "economy",
+          "summary": "The first Polynesian settlers of Aotearoa carried kūmara, or sweet potato, with them.",
+          "body": "Moving useful plants was part of settlement planning, not an accident of landfall. Kūmara and yams grew in the warmer North Island and became part of local food production.",
+          "sourceUrl": "https://teara.govt.nz/en/history/page-1",
+          "relatedBuildings": [
+            "zone_agriculture"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "polynesia-tapa",
+          "title": "Cloth Made From Bark",
+          "yearLabel": "long Polynesian tradition",
+          "category": "culture",
+          "summary": "Across Polynesia, makers turned paper mulberry bark into patterned tapa cloth.",
+          "body": "Bark cloth was more than clothing: it could mark status, ceremony, and exchange. Different islands developed their own designs and uses, and the craft continues today.",
+          "sourceUrl": "https://www.metmuseum.org/art/collection/search/318080",
+          "relatedBuildings": [
+            "zone_industrial",
+            "art_gallery"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "polynesia-reef-signs",
+          "title": "The Sea Became a Map",
+          "yearLabel": "traditional voyaging",
+          "category": "engineering",
+          "summary": "A wayfinder could read a swell, a returning seabird, or floating debris as clues to land.",
+          "body": "Stars helped set direction on long passages, while ocean patterns and animals offered local signs. The skill lay in combining observations that changed with weather and distance.",
+          "sourceUrl": "https://hokulea.com/ka-hookele-ana-navigation/",
+          "relatedBuildings": [
+            "waterfront_dock",
+            "edu_elementary"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "polynesia-harbor-settlements",
+          "title": "Harbors Became First Homes",
+          "yearLabel": "late 13th century",
+          "category": "daily-life",
+          "summary": "Early Māori communities often settled near harbors and river mouths.",
+          "body": "Coastal sites offered access to fishing and shellfish grounds as well as routes for travel and exchange. Island and coast geography shaped where new settlements could thrive.",
+          "sourceUrl": "https://teara.govt.nz/en/maori/page-2",
+          "relatedBuildings": [
+            "zone_residential",
+            "trans_harbor"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "pig"

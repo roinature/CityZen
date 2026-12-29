@@ -34,7 +34,7 @@ import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from '../Ve
 import { articulatedRigOf, stepArticulatedTrailer, syncArticulatedRig, trailerWorldPose, updateTrailerPitch, type ArticulatedRig } from '../ArticulatedTrailer.js';
 import { CAR_DOOR_CLOSE_DURATION, CAR_DOOR_WAIT, CAR_DRIVER_FLEE_DURATION, CAR_ENTRY_DURATION, CAR_EXIT_DURATION, CAR_PULLOUT_DURATION, sampleCarEntry, sampleDoorClose, sampleDriverPullOut, type CarEntryFrame, type DoorCloseFrame, type DriverPullOutFrame } from './CarEntryMotion.js';
 
-import { BIKE_ENTRY_DURATION, sampleBikeEntry } from './BikeEntryMotion.js';
+import { BIKE_ENTRY_DURATION, bikePlant, sampleBikeEntry } from './BikeEntryMotion.js';
 import { StuntRide } from './StuntRide.js';
 import { BoatSpray } from './BoatSpray.js';
 import type { Wreck } from './SwimTraveller.js';
@@ -388,6 +388,8 @@ export class CarTraveller implements Traveller {
     doorway?: readonly [number, number]; detached: boolean; worldPos: THREE.Vector3; worldDir: THREE.Vector3; worldYaw: number;
   } | null = null;
   private exitStart = new THREE.Vector3();
+  /** The stand-in figure's stride on the way up to a bike. */
+  private bikeSteps = 0;
   private entryFrame: CarEntryFrame & { swing: number } = { position: new THREE.Vector3(), yaw: 0, seated: 1, duck: 0, swing: 0 };
   private pullFrame: DriverPullOutFrame = {
     playerPos: new THREE.Vector3(), playerYaw: 0, playerLean: 0, playerGrab: 0, grabTarget: new THREE.Vector3(),
@@ -1791,14 +1793,21 @@ export class CarTraveller implements Traveller {
         this.entryFrame.yaw = 0;
         this.entryFrame.seated = 1; this.entryFrame.swing = 0;
       }
+      const stepped = Math.hypot(this.entryFrame.position.x - driver.group.position.x, this.entryFrame.position.z - driver.group.position.z);
       driver.group.position.copy(this.entryFrame.position);
       driver.group.rotation.y = this.entryFrame.yaw;
+      if ((entry || this.exiting !== null) && this.entryFrame.seated === 0) {
+        // Up to the bike, or away from it, on their own two feet.
+        if (dt > 0) driver.walk(dt, stepped, null, Math.sin((this.bikeSteps += stepped * 26)) * .4);
+        return;
+      }
       // A bicycle's pedals and bars, or motorcycle's pegs and clip-ons, in the rider's frame.
       const rig = (mesh.userData.bikeRig as (() => BikeRig | null) | undefined)?.();
       const activePose = this.lastBikeTrick?.pose ?? this.lastMotoStep?.pose;
       driver.bikePose(this.entryFrame.seated, this.entryFrame.swing, this.driverSide, this.dynamics.steer,
         rig ? riderRig(rig, this.entryFrame.position, this.entryFrame.yaw) : undefined,
-        !entry && this.exiting === null ? activePose : undefined);
+        !entry && this.exiting === null ? activePose : undefined,
+        entry || this.exiting !== null ? bikePlant(this.entryFrame) : undefined);
       if (entry && entry.elapsed >= BIKE_ENTRY_DURATION) this.entering = null;
       return;
     }

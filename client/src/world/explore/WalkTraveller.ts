@@ -56,6 +56,10 @@ const RADIUS = 0.05 * BODY_SCALE;
 /** How far in from the edge of a bridge deck its parapets and railings reach, in cells. */
 const PARAPET = 0.12;
 const EYE = 0.18 * BODY_SCALE;
+/** Shot dead: seconds to go down (the clip's length), to lie there, and of those to fade to black. */
+const DEATH_SECONDS = 2.4;
+const DEATH_HOLD = 1.1;
+const DEATH_FADE = 0.8;
 /** Crouch blend speed (1/s, ~0.2 s), walk speed multiplier, and camera/eye drop. */
 const CROUCH_RATE = 5;
 const CROUCH_WALK_SCALE = 0.55;
@@ -237,6 +241,8 @@ export class WalkTraveller implements Traveller {
   private guardHold = 0;
   private guardWeight = 0;
   private meleeHit: { kind: 'fists' | 'bat'; timer: number; power: number } | null = null;
+  /** Going down for good: the seconds since. */
+  private dying: { elapsed: number } | null = null;
   /** Who was waved at or threatened, to turn to while standing, and the seconds left of it. */
   private facing: { x: number; z: number; left: number } | null = null;
   private carHit: { elapsed: number; duration: number; recovery: number; yaw: number; startX: number; startZ: number } | null = null;
@@ -336,6 +342,7 @@ export class WalkTraveller implements Traveller {
     this.v = this.vy = 0;
     this.airborne = false;
     this.ledgeDive = null;
+    this.revive();
     this.land();
     this.face(resume ? resume.yaw : this.arrivalYaw(world, facing));
     // Arrive with the camera already over whatever stands behind, not easing up out of the ground.
@@ -708,6 +715,10 @@ export class WalkTraveller implements Traveller {
     this.world = world;
     this.indoorDt = dt;
     if (this.bayDrive && (!this.outside || !this.interior.hasFireBay)) this.bayDrive = null;
+    if (this.dying) {
+      this.updateDying(dt, input, world);
+      return;
+    }
     if (this.carHit) {
       this.updateCarHit(dt, world);
       return;
@@ -1121,7 +1132,7 @@ export class WalkTraveller implements Traveller {
 
   /** Knocks the walker down along the striking vehicle's travel direction. */
   hitByCar(dirX: number, dirZ: number): void {
-    if (this.carHit || this.outside || this.flying || this.parachuteState) return;
+    if (this.dying || this.carHit || this.outside || this.flying || this.parachuteState) return;
     if (this.boarding) this.cancelDoorInteraction();
     const len = Math.hypot(dirX, dirZ);
     const nx = len > 1e-6 ? dirX / len : Math.cos(this.yaw);
@@ -1139,6 +1150,67 @@ export class WalkTraveller implements Traveller {
     this.shotDue = false;
     this.meleeHit = null;
     this.character.carActionPose('car-hit', 0);
+    this.pose();
+  }
+
+  /** A bullet hit home: a flinch, over whatever they are doing. */
+  flinch(): void {
+    if (!this.dying && !this.carHit) this.character.gesture?.('hit');
+  }
+
+  /**
+   * Health ran out: down they go, backwards, away from (fromX, fromZ) if given.
+   * False where there is no ground to fall on, or they are down already.
+   */
+  die(from?: { x: number; z: number }): boolean {
+    if (this.dying || this.outside || this.flying || this.parachuteState || this.ledgeDive) return false;
+    if (this.boarding) this.cancelDoorInteraction();
+    if (from && Math.hypot(from.x - this.x, from.z - this.z) > 1e-6) this.yaw = Math.atan2(-(from.z - this.z), from.x - this.x);
+    this.dying = { elapsed: 0 };
+    this.carHit = this.facing = this.meleeHit = null;
+    this.v = 0;
+    this.jet = this.crouching = this.shotDue = false;
+    this.aim = this.aimHold = this.guardHold = this.guardWeight = 0;
+    this.character.setCombatGuard?.(0);
+    return true;
+  }
+
+  get isDying(): boolean { return !!this.dying; }
+  /** They have lain there long enough: time to wake up in hospital. */
+  get deathDone(): boolean { return !!this.dying && this.dying.elapsed >= DEATH_SECONDS + DEATH_HOLD; }
+  /** How far the view has faded to black, 0 to 1. */
+  get deathFade(): number {
+    return this.dying ? THREE.MathUtils.smoothstep(this.dying.elapsed, DEATH_SECONDS + DEATH_HOLD - DEATH_FADE, DEATH_SECONDS + DEATH_HOLD) : 0;
+  }
+
+  /** Back on their feet. */
+  revive(): void {
+    if (!this.dying) return;
+    this.dying = null;
+    this.crouch = 0;
+    this.character.carActionPose(null);
+  }
+
+  private updateDying(dt: number, input: ExploreInput, world: ExploreWorld): void {
+    const dying = this.dying!;
+    dying.elapsed += Math.max(0, dt);
+    this.heading -= input.lookX * LOOK_RATE;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
+    // Shot in mid-jump, they still come down.
+    this.ground = Math.max(world.groundY(this.x, this.z), world.obstacles.walkableTopAt(this.x, this.z, this.y + STEP_UP));
+    if (this.y > this.ground) {
+      this.vy -= GRAVITY * dt;
+      this.y = Math.max(this.ground, this.y + this.vy * dt);
+    }
+    if (this.y <= this.ground) {
+      this.y = this.ground;
+      this.vy = 0;
+      this.airborne = false;
+    }
+    const progress = Math.min(1, dying.elapsed / DEATH_SECONDS);
+    // The eyes go down with the body, for the view through them.
+    this.crouch = THREE.MathUtils.smoothstep(progress, 0.1, 0.6);
+    this.character.carActionPose('death', progress);
     this.pose();
   }
 
@@ -1179,7 +1251,7 @@ export class WalkTraveller implements Traveller {
     onImpact?: (speed: number, dirX?: number, dirZ?: number) => void,
     passiveImpact?: (speed: number, dirX?: number, dirZ?: number) => void,
   ): PlayerCar | null {
-    if (this.carHit || this.outside || this.airborne || this.flying || this.y - world.groundY(this.x, this.z) >= EXPLORE_HUMAN_HEIGHT) return null;
+    if (this.dying || this.carHit || this.outside || this.airborne || this.flying || this.y - world.groundY(this.x, this.z) >= EXPLORE_HUMAN_HEIGHT) return null;
     const yieldToPlayer = !onImpact && world.surfaceAt(this.x, this.z) === 'road';
     const boarding = !onImpact ? this.boarding?.target.mesh : undefined;
     const impactHandler = onImpact ?? passiveImpact;

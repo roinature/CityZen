@@ -878,6 +878,119 @@
           ]
         }
       ],
+      "facts": [
+        {
+          "id": "medieval-castle-power",
+          "title": "Castles as Seats of Power",
+          "yearLabel": "11th–13th centuries",
+          "category": "politics",
+          "summary": "Medieval castles were fortified residences and visible centers of lordly authority.",
+          "body": "After 1066, Norman rulers built earthwork castles in England; many later gained stone keeps and stronger defenses. Castles also housed households and administration, not only garrisons.",
+          "sourceUrl": "https://www.english-heritage.org.uk/learn/histories/medieval-castles/",
+          "relatedBuildings": [
+            "tour_landmark",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "medieval-market-charter",
+          "title": "Markets and Town Charters",
+          "yearLabel": "12th century onward",
+          "category": "economy",
+          "summary": "Chartered markets and fairs drew merchants into medieval settlements.",
+          "body": "At Binham, a royal charter established a weekly market and annual fair in the early 12th century. Market crosses could mark gathering places for trade, proclamations, and preaching.",
+          "sourceUrl": "https://www.english-heritage.org.uk/visit/places/binham-market-cross/history/",
+          "relatedBuildings": [
+            "zone_commercial",
+            "gov_monument"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "medieval-castle-cathedral",
+          "title": "Castle and Cathedral at Old Sarum",
+          "yearLabel": "c. 1100–1226",
+          "category": "society",
+          "summary": "Old Sarum combined a royal castle and cathedral in one fortified settlement.",
+          "body": "Its castle served secular government while the cathedral supported religious life and literate clerks. The cathedral moved to nearby Salisbury in 1226, showing how medieval civic centers could shift.",
+          "sourceUrl": "https://www.english-heritage.org.uk/visit/places/old-sarum/history/",
+          "relatedBuildings": [
+            "tour_landmark",
+            "edu_library"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "medieval-gothic-light",
+          "title": "Stone Arches Reached for Light",
+          "yearLabel": "c. 1200",
+          "category": "engineering",
+          "summary": "Pointed arches and tall lancet windows helped give early Gothic churches their soaring interiors.",
+          "body": "By around 1200, builders in England had developed a recognizable Gothic style. Cathedrals and abbeys turned stone engineering into spaces designed to inspire awe.",
+          "sourceUrl": "https://www.english-heritage.org.uk/learn/story-of-england/medieval/architecture/",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "medieval-magna-carta",
+          "title": "A King Was Forced to Seal a Charter",
+          "yearLabel": "1215",
+          "category": "politics",
+          "summary": "Rebel barons compelled King John to accept Magna Carta at Runnymede.",
+          "body": "The charter sought to restrain royal abuses and put the king under law. It was written chiefly for baronial interests, not as equal rights for everyone in medieval England.",
+          "sourceUrl": "https://www.parliament.uk/magnacarta/",
+          "relatedBuildings": [
+            "gov_courthouse",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "medieval-hansa",
+          "title": "A League of Merchant Cities",
+          "yearLabel": "13th century onward",
+          "category": "economy",
+          "summary": "Lübeck became a major center of the Hanseatic League’s Baltic and North Sea trade.",
+          "body": "From the 1230s, merchant cities cooperated to dominate northern European commerce. Ports, storehouses, markets, and ships made these urban alliances powerful.",
+          "sourceUrl": "https://whc.unesco.org/en/list/272",
+          "relatedBuildings": [
+            "trans_harbor",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "medieval-abbey-latrines",
+          "title": "The Abbey Had a Two-Storey Latrine",
+          "yearLabel": "12th–13th centuries",
+          "category": "daily-life",
+          "summary": "Roche Abbey’s planned complex included a two-storey latrine block and an infirmary.",
+          "body": "Medieval religious houses were working communities with dormitories, dining rooms, sanitation, and care for the sick. Their architecture reveals practical daily systems behind the great church.",
+          "sourceUrl": "https://www.english-heritage.org.uk/visit/places/roche-abbey/history/description/",
+          "relatedBuildings": [
+            "health_hospital",
+            "water_tower"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "medieval-parliament",
+          "title": "Townspeople Enter Parliament",
+          "yearLabel": "1295",
+          "category": "politics",
+          "summary": "Edward I’s 1295 Parliament included representatives from counties, cities, and towns.",
+          "body": "Knights and burgesses joined nobles and churchmen in discussions that centered heavily on taxation. This was a stage in a long, uneven development of representative government.",
+          "sourceUrl": "https://www.parliament.uk/about/living-heritage/evolutionofparliament/originsofparliament/birthofparliament/keydates/1215to1399/",
+          "relatedBuildings": [
+            "gov_parliament",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "brown-cow",

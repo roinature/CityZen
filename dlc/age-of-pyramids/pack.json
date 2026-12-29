@@ -876,6 +876,118 @@
           "terrain": "icons/egyptian-terrain.webp"
         }
       },
+      "facts": [
+        {
+          "id": "egypt-giza-kings",
+          "title": "Pyramids of the Fourth Dynasty",
+          "yearLabel": "c. 2600–2500 BC",
+          "category": "politics",
+          "summary": "The three great Giza pyramids were built as royal tombs for Khufu, Khafre, and Menkaure.",
+          "body": "The Giza monuments belonged to successive rulers of Egypt’s Fourth Dynasty. Their scale reflects the Old Kingdom state’s ability to organize labor, stone supply, and royal funerary complexes.",
+          "sourceUrl": "https://www.metmuseum.org/ru/press-releases/landmark-exhibition-of-egyptian-art-opens-at-metropolitan-museum-on-september-16-1999-exhibitions",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "egypt-nile-seasons",
+          "title": "The Nile Shaped the Farming Year",
+          "yearLabel": "Old Kingdom",
+          "category": "economy",
+          "summary": "The annual Nile flood deposited fertile silt and set the rhythm of planting and harvest.",
+          "body": "After the floodwaters receded, farmers sowed crops on the renewed floodplain. Canals and basin irrigation helped manage water, while low or excessive floods threatened harvests. The Egyptian calendar named seasons of inundation, emergence, and harvest.",
+          "sourceUrl": "https://www.metmuseum.org/es/essays/telling-time-in-ancient-egypt",
+          "relatedBuildings": [
+            "zone_agriculture",
+            "utility_water_pipe"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "egypt-workers-settlement",
+          "title": "The People Behind the Pyramids",
+          "yearLabel": "Old Kingdom",
+          "category": "society",
+          "summary": "Archaeology at Giza has uncovered a community of workers associated with pyramid construction.",
+          "body": "Workmen’s settlements and cemeteries near Giza show that pyramid building depended on organized communities, food supply, and skilled labor as well as royal authority.",
+          "sourceUrl": "https://www.metmuseum.org/de/press-releases/landmark-exhibition-of-egyptian-art-opens-at-metropolitan-museum-on-september-16-1999-exhibitions",
+          "relatedBuildings": [
+            "zone_residential",
+            "zone_industrial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "egypt-first-pyramid",
+          "title": "Before Smooth Pyramids, There Were Steps",
+          "yearLabel": "c. 2630 BC",
+          "category": "engineering",
+          "summary": "Djoser’s Step Pyramid at Saqqara rose in stacked stages, changing Egyptian monumental building forever.",
+          "body": "Its funerary complex was among Egypt’s earliest large stone constructions. The stepped design came before the smooth-sided pyramids at Giza, and later tradition credited Djoser’s adviser Imhotep with its design.",
+          "sourceUrl": "https://www.metmuseum.org/essays/egypt-in-the-old-kingdom-ca-2649-2150-b-c",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "egypt-snefru-experiments",
+          "title": "One Pharaoh, Three Pyramid Experiments",
+          "yearLabel": "c. 2575–2551 BC",
+          "category": "engineering",
+          "summary": "King Snefru built major pyramids at Meidum and Dahshur as builders moved toward the true pyramid form.",
+          "body": "The Old Kingdom’s famous smooth-sided silhouette did not appear all at once. Snefru’s projects show royal builders experimenting at a scale that helped prepare the way for Khufu’s Great Pyramid.",
+          "sourceUrl": "https://www.metmuseum.org/essays/egypt-in-the-old-kingdom-ca-2649-2150-b-c",
+          "relatedBuildings": [
+            "tour_landmark",
+            "zone_industrial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "egypt-stone-causeway",
+          "title": "A Road for the King’s Afterlife",
+          "yearLabel": "Old Kingdom",
+          "category": "culture",
+          "summary": "A royal pyramid complex linked the desert tomb to a valley temple by a ceremonial causeway.",
+          "body": "The pyramid stood at the western end, with its temple beside it; the valley temple lay nearer cultivated land. The connecting causeway made the monument a planned landscape, not a lone stone triangle.",
+          "sourceUrl": "https://www.metmuseum.org/essays/egypt-in-the-old-kingdom-ca-2649-2150-b-c",
+          "relatedBuildings": [
+            "road_avenue",
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "egypt-papyrus-scrolls",
+          "title": "A Plant Became a Library",
+          "yearLabel": "from c. 2900 BC",
+          "category": "culture",
+          "summary": "The earliest known papyrus roll dates to about 2900 BC, centuries before the Giza pyramids.",
+          "body": "Egyptians turned the papyrus plant into writing sheets. Scribes could record accounts and texts on a portable surface instead of carving every message into stone.",
+          "sourceUrl": "https://www.metmuseum.org/ja/essays/papyrus-making-in-egypt",
+          "relatedBuildings": [
+            "edu_library",
+            "edu_elementary"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "egypt-ink-accounts",
+          "title": "The Scribes Behind the Stone",
+          "yearLabel": "Old Kingdom",
+          "category": "daily-life",
+          "summary": "Scribes used ink and writing palettes to keep the accounts on which a building state depended.",
+          "body": "Monumental hieroglyphs required draftspeople and carvers, while cursive hieratic let scribes write more quickly. Granary models even show officials at work recording stores of food.",
+          "sourceUrl": "https://www.metmuseum.org/ja/perspectives/showing-signs-hieroglyphs-and-palettes-in-stela-of-irtisen",
+          "relatedBuildings": [
+            "edu_library",
+            "zone_agriculture"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "brown-cow",

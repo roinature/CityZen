@@ -63,6 +63,24 @@ sources): upper-body turns only, blended over whatever the legs do in `PersonAva
 `client/tests/crowdReactions.test.ts` covers the behaviour, and
 `scripts/check-crowd-reactions.mjs` presses the keys in a running client.
 
+### Getting hurt
+
+`hurt.glb` (`npm run models:hurt`) holds `death` and `hit`, retargeted from the Quaternius
+library as the jump is. A bullet that hits makes the player flinch from the upper body
+(`WalkTraveller.flinch`). When health runs out on foot they fall away from whoever did it,
+the view fades to black, and only then do they wake in hospital (`die`, `deathDone`,
+`ExploreMode.wakeInHospital`); in a vehicle or in the air they still go straight there.
+Police officers go down with the same clip. `scripts/check-player-hurt.mjs` has an officer
+shoot the player in a running client.
+
+### Getting on and off a motorbike
+
+No recorded clip in the free libraries does this, so it is posed in code
+(`BikeEntryMotion.sampleBikeEntry`, `CharacterCarPose.bikePose`). The rider walks up,
+stands on the near foot while the far leg swings over the saddle, and sits. `bikePlant` holds that
+foot to one spot: the ground where the saddle is below the hips, or the near peg, which they step
+up onto first, on a taller bike. Getting off is the same in reverse.
+
 ## Explore asset
 
 `npm run models:explorer` (Blender) bakes `client/public/models/explorer/explorer.glb`,

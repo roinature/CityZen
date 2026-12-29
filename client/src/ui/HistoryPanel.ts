@@ -158,6 +158,12 @@ function ensureStyles(): void {
   color: rgba(243, 237, 224, 0.85);
   margin: 6px 0 0;
 }
+.history-card a {
+  display: inline-block;
+  margin-top: 8px;
+  color: #f8d994;
+  font-size: 12px;
+}
 .history-obj-list {
   list-style: none;
   margin: 8px 0 0;
@@ -666,6 +672,21 @@ export class HistoryPanel {
           <p class="history-card-text"><strong>${escapeHtml(fact.summary)}</strong></p>
           <p class="history-card-text">${escapeHtml(fact.body)}</p>
         `;
+        if (fact.sourceUrl) {
+          try {
+            const source = new URL(fact.sourceUrl);
+            if (source.protocol === 'https:' || source.protocol === 'http:') {
+              const link = document.createElement('a');
+              link.href = source.href;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.textContent = 'Read source';
+              card.appendChild(link);
+            }
+          } catch {
+            // Ignore malformed links in community carts.
+          }
+        }
       } else {
         card.innerHTML = `
           <div class="history-card-top">

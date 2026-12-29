@@ -971,6 +971,106 @@
           ]
         }
       ],
+      "facts": [
+        {
+          "id": "abyssal-hydrolab",
+          "title": "Real Precursor: Undersea Research Habitats",
+          "yearLabel": "c. 1970–1985",
+          "category": "engineering",
+          "summary": "NOAA’s Hydrolab let scientists live on the seabed for days or weeks to study marine life.",
+          "body": "This is a real precursor to the DLC’s fictional 2085 reef colony. Hydrolab hosted hundreds of scientists before Aquarius took over undersea research work.",
+          "sourceUrl": "https://www.noaa.gov/heritage/stories/how-noaas-first-undersea-lab-helped-scientists-study-corals",
+          "relatedBuildings": [
+            "zone_residential",
+            "health_research_center"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "abyssal-alvin",
+          "title": "Real Precursor: Alvin Submersible",
+          "yearLabel": "1964 onward",
+          "category": "engineering",
+          "summary": "The research submersible Alvin began carrying scientists into the deep ocean in 1964.",
+          "body": "Its dives helped researchers observe seafloor processes and hydrothermal ecosystems. The DLC’s future submersibles are imagined extensions of this real exploration history.",
+          "sourceUrl": "https://oceanexplorer.noaa.gov/history/timeline-the-age-or-electronics-2-1946-1970/",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_dock"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "abyssal-trieste",
+          "title": "Real Precursor: A Dive to the Deepest Trench",
+          "yearLabel": "1960",
+          "category": "engineering",
+          "summary": "Trieste carried Jacques Piccard and Don Walsh to Challenger Deep in 1960.",
+          "body": "The bathyscaphe reached the floor of the Mariana Trench under enormous pressure. The fictional 2085 colony imagines a future built far beyond this real milestone in deep-ocean travel.",
+          "sourceUrl": "https://oceanexplorer.noaa.gov/history/quotes-soundings/",
+          "relatedBuildings": [
+            "trans_harbor",
+            "tour_museum"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "abyssal-vents",
+          "title": "Real Discovery: Life Without Sunlight",
+          "yearLabel": "1977",
+          "category": "society",
+          "summary": "Explorers found thriving communities at deep-sea hydrothermal vents in 1977.",
+          "body": "Scientists expected a sparse seafloor but saw abundant animals around warm vents. The discovery transformed ideas about where life can flourish, inspiring the DLC’s imagined ocean ecology.",
+          "sourceUrl": "https://www.whoi.edu/feature/history-hydrothermal-vents/discovery/1977.html",
+          "relatedBuildings": [
+            "health_research_center",
+            "tour_museum"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "abyssal-living-light",
+          "title": "Real Science: Creatures Make Their Own Light",
+          "yearLabel": "observed today",
+          "category": "society",
+          "summary": "Bioluminescence is common in the dark ocean; many midwater animals produce light.",
+          "body": "Living light can help animals find food, communicate, or evade predators. The DLC’s glowing gardens are fiction, but their visual inspiration comes from real marine biology.",
+          "sourceUrl": "https://oceanexplorer.noaa.gov/ocean-fact/bioluminescence/",
+          "relatedBuildings": [
+            "park",
+            "tour_museum"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "abyssal-aquarius",
+          "title": "Real Precursor: An Undersea Front Door",
+          "yearLabel": "1990s onward",
+          "category": "engineering",
+          "summary": "Aquarius lets scientists live below the surface and enter through a submerged moon pool.",
+          "body": "Air pressure keeps water from flooding the habitat’s opening. Crews use saturation diving to work around reefs for days, a real forerunner of the DLC’s imagined inhabited domes.",
+          "sourceUrl": "https://sanctuaries.noaa.gov/missions/2010aquarius/meet_aquarius.html",
+          "relatedBuildings": [
+            "zone_residential",
+            "health_research_center"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "abyssal-sonar-map",
+          "title": "Real Precursor: Mapping the Invisible Floor",
+          "yearLabel": "1960s onward",
+          "category": "engineering",
+          "summary": "Multibeam sonar made it possible to map wide swaths of the seafloor from a moving ship.",
+          "body": "The technique measures depths to both sides of a vessel as well as beneath it. Before a future seabed city could be imagined, researchers had to learn the shape of the terrain below.",
+          "sourceUrl": "https://oceanexplorer.noaa.gov/history/timeline-the-age-or-electronics-2-1946-1970/",
+          "relatedBuildings": [
+            "trans_harbor",
+            "edu_university"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "exclusiveOutfits": true,
       "shopOverrides": {
         "clothes": {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rigVehicleWheels, type WheelModel } from './VehicleWheels.js';
 import { PlayerFigure } from './explore/PlayerFigure.js';
-import { sampleBikeEntry, BIKE_ENTRY_DURATION } from './explore/BikeEntryMotion.js';
+import { bikePlant, sampleBikeEntry, BIKE_ENTRY_DURATION } from './explore/BikeEntryMotion.js';
 import { CAR_SCALE } from './CarScale.js';
 import type { BikeRig } from './explore/CharacterCarPose.js';
 
@@ -202,7 +202,7 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
         frame.position.z += departureSide * (departure - BIKE_ENTRY_DURATION) * .09;
         frame.yaw = -departureSide * Math.PI / 2;
         rider.walk(dt, dt * .09, null);
-      } else rider.bikePose(frame.seated, frame.swing, departureSide, 0, rigFor(bike, crank, frame.position, frame.yaw));
+      } else rider.bikePose(frame.seated, frame.swing, departureSide, 0, rigFor(bike, crank, frame.position, frame.yaw), undefined, bikePlant(frame));
       rider.group.rotation.y = frame.yaw;
       rider.group.position.copy(frame.position).divideScalar(bike.scale);
       if (departure > BIKE_ENTRY_DURATION + 1.5) { rider.dispose(); released = true; }

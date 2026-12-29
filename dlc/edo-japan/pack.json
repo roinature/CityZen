@@ -869,6 +869,119 @@
           ]
         }
       ],
+      "facts": [
+        {
+          "id": "edo-tokugawa",
+          "title": "The Tokugawa Shogunate",
+          "yearLabel": "1603–1868",
+          "category": "politics",
+          "summary": "The Tokugawa family ruled from Edo for more than 250 years after Japan’s long era of civil war.",
+          "body": "The shogunate brought prolonged peace and economic growth, while maintaining a formal social order. Edo, today’s Tokyo, became the political center of this period.",
+          "sourceUrl": "https://www.metmuseum.org/ja/exhibitions/samurai-splendor",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "edo-daimyo-residences",
+          "title": "Daimyo Residences in Edo",
+          "yearLabel": "17th–19th centuries",
+          "category": "politics",
+          "summary": "Regional lords maintained residences in Edo under the shogunate’s alternate attendance system.",
+          "body": "Sankin kōtai required daimyo to spend designated time in Edo and maintain residences there. Their movement and households helped sustain the city’s roads, services, and economy.",
+          "sourceUrl": "https://www.metmuseum.org/zh/essays/shoguns-and-art",
+          "relatedBuildings": [
+            "zone_residential",
+            "road_avenue"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "edo-ukiyoe",
+          "title": "Townspeople and Woodblock Prints",
+          "yearLabel": "17th–19th centuries",
+          "category": "culture",
+          "summary": "Edo’s merchants and artisans helped create a thriving market for theater and woodblock prints.",
+          "body": "Urban chōnin gained economic influence even within a strict class hierarchy. Prints of actors, courtesans, and later landscapes circulated among city residents and visitors.",
+          "sourceUrl": "https://www.metmuseum.org/essays/art-of-the-pleasure-quarters-and-the-ukiyo-e-style",
+          "relatedBuildings": [
+            "art_theater",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "edo-great-fire",
+          "title": "The Fire That Reshaped Edo",
+          "yearLabel": "1657",
+          "category": "society",
+          "summary": "A devastating fire in 1657 forced Edo to rebuild and helped define the city that followed.",
+          "body": "Dense wooden districts made fire a constant urban threat. After the disaster, Edo revived and its distinctive theater and print culture grew in the rebuilt city.",
+          "sourceUrl": "https://www.metmuseum.org/essays/art-of-the-edo-period-1615-1868",
+          "relatedBuildings": [
+            "fire_station",
+            "zone_residential"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "edo-kabuki-women",
+          "title": "Kabuki Began With Women Performers",
+          "yearLabel": "early 17th century",
+          "category": "culture",
+          "summary": "The earliest Kabuki troupes included women playing both male and female roles.",
+          "body": "The all-male classical theater familiar today emerged only later in the 17th century. Edo’s stage history changed dramatically across the period.",
+          "sourceUrl": "https://www.metmuseum.org/art/collection/search/749778",
+          "relatedBuildings": [
+            "art_theater"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "edo-tokaido",
+          "title": "Ten Days on the Tōkaidō",
+          "yearLabel": "Edo period",
+          "category": "economy",
+          "summary": "The highway from Edo to Kyoto stretched about 290 miles and could take ten days to two weeks.",
+          "body": "Travelers passed a chain of post stations, inns, shops, and changing landscapes. Hiroshige later made the route famous in printed views of its stations.",
+          "sourceUrl": "https://www.metmuseum.org/art/collection/search/37248",
+          "relatedBuildings": [
+            "road_avenue",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "edo-water-bridge",
+          "title": "Water Crossed Above the River",
+          "yearLabel": "Edo period",
+          "category": "engineering",
+          "summary": "Edo’s Kanda water supply included pipes carried across the Kanda River.",
+          "body": "Images and records from the Ochanomizu area show the waterway and the elevated conduit. Supplying a growing capital required an infrastructure network as deliberate as its roads.",
+          "sourceUrl": "https://www.ndl.go.jp/en/landmarks/sights/ochanomizu",
+          "relatedBuildings": [
+            "water_tower",
+            "water_pump_station"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "edo-print-blocks",
+          "title": "A Picture Made in Many Passes",
+          "yearLabel": "18th–19th centuries",
+          "category": "engineering",
+          "summary": "Full-color ukiyo-e prints required separate carved blocks aligned with great precision.",
+          "body": "A carver cut the design into wood, then printers used multiple blocks for different colors. Registration marks kept each impression in place, making vivid images reproducible for a large audience.",
+          "sourceUrl": "https://www.metmuseum.org/ja/essays/woodblock-prints-in-the-ukiyo-e-style",
+          "relatedBuildings": [
+            "art_gallery",
+            "zone_industrial"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "brown-cow"

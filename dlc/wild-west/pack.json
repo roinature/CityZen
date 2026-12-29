@@ -929,6 +929,120 @@
           ]
         }
       ],
+      "facts": [
+        {
+          "id": "west-railroad",
+          "title": "The Transcontinental Railroad",
+          "yearLabel": "1869",
+          "category": "engineering",
+          "summary": "The first transcontinental railroad joined eastern and western rail networks in 1869.",
+          "body": "Its completion shortened journeys and expanded markets for goods and farm produce. Railroad construction and settlement also damaged Indigenous lands and resources.",
+          "sourceUrl": "https://www.nps.gov/subjects/islandofthebluedolphins/timeline-1800s.htm",
+          "relatedBuildings": [
+            "rail_track",
+            "trans_train_station"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "west-homestead",
+          "title": "Homestead Act Settlement",
+          "yearLabel": "1862 onward",
+          "category": "politics",
+          "summary": "The Homestead Act offered eligible settlers claims to public land, often 160 acres, if they met residence and cultivation rules.",
+          "body": "The law encouraged migration and farm settlement, but the land was not empty: federal expansion and land policy accelerated the dispossession of Native peoples.",
+          "sourceUrl": "https://www.nps.gov/articles/the-war-and-westward-expansion.htm",
+          "relatedBuildings": [
+            "zone_residential",
+            "zone_agriculture"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "west-mining-land",
+          "title": "Mining Claims and Indigenous Land",
+          "yearLabel": "1872 onward",
+          "category": "society",
+          "summary": "Gold and mineral booms brought new towns while mining laws intensified pressure on Indigenous lands.",
+          "body": "The General Mining Act of 1872 made mineral claims easier to pursue. Alongside railroads and homesteading, it threatened Native peoples’ access to lands and resources.",
+          "sourceUrl": "https://www.nps.gov/subjects/islandofthebluedolphins/timeline-1800s.htm",
+          "relatedBuildings": [
+            "zone_industrial",
+            "tour_museum"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "west-chinese-rail-workers",
+          "title": "The Workers Behind the Golden Spike",
+          "yearLabel": "1865–1869",
+          "category": "society",
+          "summary": "Chinese laborers were central to building the Central Pacific section of the transcontinental railroad.",
+          "body": "They graded routes, laid track, cooked, and helped cross difficult terrain. National Park Service research notes that they were paid less on average than European and European American workers.",
+          "sourceUrl": "https://home.nps.gov/articles/archeology-of-chinese-laborers-connected-country.htm",
+          "relatedBuildings": [
+            "rail_track",
+            "rail_depot"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "west-black-cowpokes",
+          "title": "The Cowboys the Movies Missed",
+          "yearLabel": "1860s–1880s",
+          "category": "society",
+          "summary": "Black cowboys and cowgirls drove cattle to rail depots and worked western ranches.",
+          "body": "After emancipation, some African Americans found paid work in cattle country despite discrimination. Their skill and labor belong in the history of western trails, not at the edge of it.",
+          "sourceUrl": "https://home.nps.gov/articles/000/engaging-with-cowpoke-history.htm",
+          "relatedBuildings": [
+            "zone_agriculture",
+            "trans_train_station"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "west-bodie-bonanza",
+          "title": "A Mine Turned Bodie Into a Boomtown",
+          "yearLabel": "1876 onward",
+          "category": "economy",
+          "summary": "A major gold and silver discovery in 1876 transformed Bodie, California.",
+          "body": "The settlement had been small; the bonanza drew a wave of people and businesses. Its later decline left buildings that still show how quickly a mining town could rise and fade.",
+          "sourceUrl": "https://www.nps.gov/places/bodie-historic-district.htm",
+          "relatedBuildings": [
+            "zone_industrial",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "west-women-homesteaders",
+          "title": "Women Claimed the Land Too",
+          "yearLabel": "1862 onward",
+          "category": "society",
+          "summary": "Single, widowed, divorced, or deserted women could claim homesteads in their own names.",
+          "body": "Thousands used the Homestead Act, while many more worked on family claims. Their stories complicate the image of the frontier as a place built only by men.",
+          "sourceUrl": "https://www.nps.gov/home/learn/historyculture/women-homesteaders.htm",
+          "relatedBuildings": [
+            "zone_residential",
+            "zone_agriculture"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "west-pony-express",
+          "title": "The Pony Express Lasted Only 19 Months",
+          "yearLabel": "1860–1861",
+          "category": "engineering",
+          "summary": "The famous horse relay carried mail for less than two years before the telegraph overtook it.",
+          "body": "Riders changed horses at frequent stations to speed news across the continent. The 1861 transcontinental telegraph made this dramatic service obsolete.",
+          "sourceUrl": "https://www.nps.gov/articles/000/pony-express-trail-timeline.htm",
+          "relatedBuildings": [
+            "road_avenue",
+            "trans_train_station"
+          ],
+          "unlockOnStart": true
+        }
+      ],
       "farmAnimals": {
         "cattle": [
           "brown-cow",

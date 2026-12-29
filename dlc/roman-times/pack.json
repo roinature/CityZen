@@ -1115,6 +1115,34 @@
             "trans_harbor",
             "waterfront_dock"
           ]
+        },
+        {
+          "id": "rome-concrete-vaults",
+          "title": "Concrete Let Rome Build the Impossible",
+          "yearLabel": "3rd century BC onward",
+          "category": "engineering",
+          "summary": "Roman builders used volcanic-ash mortar and concrete to create great arches, vaults, and domes.",
+          "body": "Concrete could be shaped into spaces that would have been difficult with cut stone alone. Its use spread from public buildings to apartment blocks and helped give Roman cities their monumental scale.",
+          "sourceUrl": "https://www.metmuseum.org/zh/-/media/files/learn/for-educators/publications-for-educators/roman.pdf",
+          "relatedBuildings": [
+            "tour_landmark",
+            "zone_residential"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "rome-imperial-post",
+          "title": "The Imperial Post Was Not for Everyone",
+          "yearLabel": "1st–2nd centuries AD",
+          "category": "politics",
+          "summary": "Rome’s cursus publicus moved officials and messages through a network of roads, inns, and relay stations.",
+          "body": "Cities helped maintain the system, but private travelers needed special permission to use it. The roads served armies and merchants too, making communication one of the empire’s great urban tools.",
+          "sourceUrl": "https://www.english-heritage.org.uk/learn/story-of-england/romans/networks/",
+          "relatedBuildings": [
+            "road_avenue",
+            "gov_city_hall"
+          ],
+          "unlockOnStart": true
         }
       ],
       "missions": [

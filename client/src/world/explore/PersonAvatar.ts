@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
-import { CharacterCarPose, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
+import { CharacterCarPose, type BikePlant, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import { createScubaKit, disposeScubaKit, SCUBA_MOUNT_SPECS, type ScubaKit, type ScubaMountSlot } from './ScubaGear.js';
 import { createAccessory, disposeWearable } from './WearableAccessories.js';
@@ -43,15 +43,16 @@ const GUN_STRIDES = {
   runBack: 1.26,
 } as const;
 
-/** Clips of gestures.glb: upper body only, so they play over standing and walking alike. */
-export type GestureKind = 'wave' | 'threaten';
-const GESTURES: readonly GestureKind[] = ['wave', 'threaten'];
-/** Seconds a gesture takes to blend in and out. */
-const GESTURE_FADE = 0.22;
+/** Clips of gestures.glb and hurt.glb: upper body only, so they play over standing and walking alike. */
+export type GestureKind = 'wave' | 'threaten' | 'hit';
+/** Seconds each gesture takes to blend in, and out. */
+const GESTURES: Readonly<Record<GestureKind, readonly [number, number]>> = { wave: [0.22, 0.22], threaten: [0.22, 0.22], hit: [0.05, 0.16] };
+const DEATH = 'death';
 /** Most of the upper body's pose a gesture takes: a weight has to stay finite. */
 const GESTURE_SHARE = 0.985;
 
-export type CarActionClip = 'car-enter' | 'car-exit' | 'car-hit';
+/** Clips that take the whole body over: with a car, or going down for good. */
+export type CarActionClip = 'car-enter' | 'car-exit' | 'car-hit' | 'death';
 
 interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
 interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
@@ -83,7 +84,7 @@ function loadExplorer(): Promise<Explorer> {
     const loader = new GLTFLoader();
     const optionalClip = (file: string) =>
       loader.loadAsync(`${base}models/explorer/${file}`).catch(() => ({ animations: [] as THREE.AnimationClip[] }));
-    const [{ scene, animations }, swimGltf, carEnterGltf, carExitGltf, carHitGltf, gunLocomotionGltf, gesturesGltf] = await Promise.all([
+    const [{ scene, animations }, swimGltf, carEnterGltf, carExitGltf, carHitGltf, gunLocomotionGltf, gesturesGltf, hurtGltf] = await Promise.all([
       loader.loadAsync(`${base}models/explorer/explorer.glb`),
       optionalClip('swim.glb'),
       optionalClip('car-enter.glb'),
@@ -91,6 +92,7 @@ function loadExplorer(): Promise<Explorer> {
       optionalClip('car-hit.glb'),
       optionalClip('gun-locomotion.glb'),
       optionalClip('gestures.glb'),
+      optionalClip('hurt.glb'),
     ]);
     const clips = [
       ...animations,
@@ -100,6 +102,7 @@ function loadExplorer(): Promise<Explorer> {
       ...carHitGltf.animations,
       ...gunLocomotionGltf.animations,
       ...gesturesGltf.animations,
+      ...hurtGltf.animations,
     ];
     return { scene, clips, unit: EXPLORE_HUMAN_HEIGHT / (scene.userData.height as number) };
   }).catch(error => { pending = undefined; throw error; });
@@ -134,6 +137,7 @@ export class PersonAvatar {
   private carEnter?: THREE.AnimationAction;
   private carExit?: THREE.AnimationAction;
   private carHit?: THREE.AnimationAction;
+  private death?: THREE.AnimationAction;
   private gunActions: Partial<Record<GunClipKey, THREE.AnimationAction>> = {};
   private gestures: Partial<Record<GestureKind, THREE.AnimationAction>> = {};
   /** The gesture being made, and the seconds into it. */
@@ -205,7 +209,9 @@ export class PersonAvatar {
   /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
   private swimming: { stroke: number; moving: number } | null = null;
   private skydiving: { mode: 'freefall' | 'canopy' | 'dive'; bank: number; track: number; time: number } | null = null;
-  private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig; tricks?: BikeTrickPose } | null = null;
+  private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig; tricks?: BikeTrickPose; plant?: BikePlant } | null = null;
+  /** The whole-body clip the last pose came from. */
+  private lastClip: CarActionClip | null = null;
   private actionClip: { kind: CarActionClip; progress: number } | null = null;
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
@@ -278,11 +284,12 @@ export class PersonAvatar {
     this.carEnter = optionalAction(CAR_ENTER, true);
     this.carExit = optionalAction(CAR_EXIT, true);
     this.carHit = optionalAction(CAR_HIT, true);
+    this.death = optionalAction(DEATH, true);
     for (const [key, clipName] of Object.entries(GUN_CLIPS) as [GunClipKey, string][]) {
       const action = optionalAction(clipName);
       if (action) this.gunActions[key] = action;
     }
-    for (const kind of GESTURES) this.gestures[kind] = optionalAction(kind);
+    for (const kind of Object.keys(GESTURES) as GestureKind[]) this.gestures[kind] = optionalAction(kind);
 
     figure.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -349,7 +356,7 @@ export class PersonAvatar {
     if (this.gesturing) {
       this.gesturing.time += dt;
       const clip = this.gestures[this.gesturing.kind]?.getClip();
-      if (!clip || this.gesturing.time >= clip.duration || rise !== null || this.melee || this.guard > 0.01) this.gesturing = null;
+      if (!clip || this.gesturing.time >= clip.duration || (this.gesturing.kind !== 'hit' && (rise !== null || this.melee || this.guard > 0.01))) this.gesturing = null;
     }
     if (rise !== null) {
       // The gait waits where it was, to carry on from there after landing.
@@ -412,9 +419,11 @@ export class PersonAvatar {
     this.melee = { kind, combo, elapsed: 0, duration };
   }
 
-  /** Waves or threatens; ignored until the clips have loaded, and while both hands are busy with a gun. */
+  /** Waves, threatens or flinches; ignored until the clips have loaded, and a wave or a threat with a gun in hand. */
   gesture(kind: GestureKind): void {
-    if (!this.gestures[kind] || this.gesturing || this.look?.gun) return;
+    if (!this.gestures[kind]) return;
+    // A flinch breaks off a wave, and comes with a gun in hand too.
+    if (kind !== 'hit' && (this.gesturing || this.look?.gun)) return;
     this.gesturing = { kind, time: 0 };
   }
 
@@ -1130,8 +1139,12 @@ export class PersonAvatar {
     if (this.figure) this.pose();
   }
 
+  private actionFor(kind: CarActionClip): THREE.AnimationAction | undefined {
+    return kind === 'car-enter' ? this.carEnter : kind === 'car-exit' ? this.carExit : kind === 'death' ? this.death : this.carHit;
+  }
+
   /**
-   * Plays a retargeted car interaction clip (`car-enter`, `car-exit`, or `car-hit`)
+   * Plays a whole-body clip (`car-enter`, `car-exit`, `car-hit` or `death`)
    * at normalized progress `0..1`. Returns `true` when the clip is loaded and active,
    * or `false` so callers can fall back to procedural posing.
    */
@@ -1140,7 +1153,7 @@ export class PersonAvatar {
       this.actionClip = null;
       return false;
     }
-    const action = kind === 'car-enter' ? this.carEnter : kind === 'car-exit' ? this.carExit : this.carHit;
+    const action = this.actionFor(kind);
     if (!action) {
       this.actionClip = null;
       return false;
@@ -1188,9 +1201,9 @@ export class PersonAvatar {
     this.carRig?.driverReactPose(react, stumble, side);
   }
 
-  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose): void {
+  bikePose(amount: number, swing = 0, side = 1, steer = 0, rig?: BikeRig, tricks?: BikeTrickPose, plant?: BikePlant): void {
     this.actionClip = null;
-    this.seated = { amount, duck: 0, steer, bike: true, swing, side, rig, tricks };
+    this.seated = { amount, duck: 0, steer, bike: true, swing, side, rig, tricks, plant };
     if (this.figure) this.pose();
   }
 
@@ -1246,9 +1259,12 @@ export class PersonAvatar {
   }
 
   private pose(): void {
+    const lastClip = this.lastClip;
+    this.lastClip = null;
     this.carEnter?.setEffectiveWeight(0);
     this.carExit?.setEffectiveWeight(0);
     this.carHit?.setEffectiveWeight(0);
+    this.death?.setEffectiveWeight(0);
     this.zeroGunActions();
     for (const action of Object.values(this.gestures)) action?.setEffectiveWeight(0);
     if (this.gun) {
@@ -1256,12 +1272,15 @@ export class PersonAvatar {
       this.gun.quaternion.copy(this.gunRest);
     }
     if (this.actionClip) {
-      const action = this.actionClip.kind === 'car-enter' ? this.carEnter
-        : this.actionClip.kind === 'car-exit' ? this.carExit : this.carHit;
+      const action = this.actionFor(this.actionClip.kind);
       if (action) {
         this.figure!.position.set(0, 0, 0);
         this.figure!.rotation.set(0, Math.PI / 2, 0);
-        this.carRig?.reset();
+        // The mixer writes only what has changed since its last update: reset under someone lying
+        // still, their bones would be left standing. Hands reach for doors over the other clips.
+        const { kind } = this.actionClip;
+        if (kind !== lastClip || (kind !== 'car-hit' && kind !== 'death')) this.carRig?.reset();
+        this.lastClip = kind;
         for (const { action: g } of this.gaits) g.setEffectiveWeight(0);
         this.idle!.setEffectiveWeight(0);
         this.jump!.setEffectiveWeight(0);
@@ -1325,7 +1344,7 @@ export class PersonAvatar {
       this.idle!.setEffectiveWeight(1);
       this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
       this.mixer!.update(0);
-      if (this.seated.bike) this.carRig?.bikePose(this.seated.amount, this.seated.swing ?? 0, this.seated.side ?? 1, this.seated.steer, this.seated.rig, this.seated.tricks);
+      if (this.seated.bike) this.carRig?.bikePose(this.seated.amount, this.seated.swing ?? 0, this.seated.side ?? 1, this.seated.steer, this.seated.rig, this.seated.tricks, this.seated.plant);
       else this.carRig?.apply(this.seated.amount, this.seated.duck, this.seated.steer, this.seated.recline, this.seated.entry);
       return;
     }
@@ -1374,7 +1393,8 @@ export class PersonAvatar {
     const gesture = this.gesturing && this.gestures[this.gesturing.kind];
     if (this.gesturing && gesture) {
       const { time } = this.gesturing, { duration } = gesture.getClip();
-      const fade = Math.min(1, time / GESTURE_FADE, Math.max(0, duration - time) / GESTURE_FADE);
+      const [fadeIn, fadeOut] = GESTURES[this.gesturing.kind];
+      const fade = Math.min(1, time / fadeIn, Math.max(0, duration - time) / fadeOut);
       const share = GESTURE_SHARE * fade * fade * (3 - 2 * fade);
       gesture.time = Math.min(time, duration);
       // The other clips' weights add up to 1, and the mixer blends by share of the total.
