@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Generates the 26 low-poly GLB models for the Cyberpunk 2099 culture DLC.
-// Usage: node scripts/build-cyberpunk-models.mjs
+// Generates 23 of the 26 low-poly GLB models for the Cyberpunk 2099 culture DLC.
+// Usage: node scripts/build-cyberpunk-models.mjs (the stealth yacht: node scripts/build-cyberpunk-yacht.mjs;
+// the Capsule Stack Hab: npm run dlc:cyberpunk-capsule; the Hydrofoil Ferry: npm run dlc:cyberpunk-ferry)
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -190,43 +191,7 @@ function addHoloTree(g, x, y, z, scale = 1.0, leaf = MAT.holoLeaf, trim = MAT.cy
 // RESIDENTIAL (4)
 // ---------------------------------------------------------------------------
 
-/** 1. Capsule Stack: stacked modular sleeping-capsule block with neon cyan pod windows. */
-function buildCapsuleStack() {
-  const g = new THREE.Group();
-  g.name = 'capsule-stack';
-  addBox(g, 19.0, 0.25, 19.0, MAT.pavement, 0, 0, 0);
-  addBox(g, 17.6, 1.6, 12.6, MAT.obsidian, 0, 0.25, -1.6);
-  addBox(g, 17.8, 0.18, 12.8, MAT.cyan, 0, 1.85, -1.6);
-  const rows = 5;
-  for (let r = 0; r < rows; r++) {
-    const y = 2.05 + r * 2.3;
-    const body = r % 2 === 0 ? MAT.slate : MAT.gunmetal;
-    addBox(g, 17.0, 2.1, 12.0, body, 0, y, -1.6);
-    // Capsule pods protruding on the front face
-    for (let c = 0; c < 6; c++) {
-      const px = -7.0 + c * 2.8;
-      const pod = addCyl(g, 0.95, 0.95, 1.5, MAT.graphite, px, y + 0.3, 4.6, 12);
-      pod.rotation.x = Math.PI / 2;
-      const win = addCyl(g, 0.7, 0.7, 0.12, (r + c) % 4 === 0 ? MAT.magenta : MAT.cyan, px, y + 0.3, 5.4, 12);
-      win.rotation.x = Math.PI / 2;
-    }
-    // Side neon strips
-    for (const s of [-1, 1]) addBox(g, 0.12, 0.3, 11.0, r % 2 ? MAT.magenta : MAT.cyanSoft, s * 8.55, y + 1.6, -1.6);
-  }
-  const top = 2.05 + rows * 2.3;
-  addBox(g, 17.4, 0.6, 12.4, MAT.obsidian, 0, top, -1.6);
-  addBox(g, 17.6, 0.16, 0.3, MAT.magenta, 0, top + 0.6, 4.5);
-  addBox(g, 17.6, 0.16, 0.3, MAT.magenta, 0, top + 0.6, -7.7);
-  // Rooftop AC units and antenna
-  addBox(g, 3.0, 1.2, 2.2, MAT.gunmetal, -5.0, top + 0.6, -3.0);
-  addBox(g, 2.2, 1.0, 2.2, MAT.gunmetal, 4.5, top + 0.6, -3.5);
-  addCyl(g, 0.08, 0.1, 4.0, MAT.steel, 6.8, top + 0.6, 2.5, 6);
-  addSphere(g, 0.22, MAT.redNeon, 6.8, top + 4.7, 2.5, 8, 6);
-  // Entrance with holo sign
-  addBox(g, 3.2, 2.2, 0.4, MAT.glass, 0, 0.25, 4.75);
-  addBox(g, 4.0, 0.5, 0.3, MAT.cyan, 0, 2.6, 4.95);
-  return g;
-}
+// 1. Capsule Stack Hab is modelled with Bob: see build-cyberpunk-capsule-stack.mjs.
 
 /** 2. Neon Arcology Block: massive terraced megastructure with magenta and cyan light bands. */
 function buildNeonArcologyBlock() {
@@ -932,78 +897,9 @@ function buildPlasmaFireRig() {
 // MARITIME VESSELS (2 — bow +X, waterline Y = 0)
 // ---------------------------------------------------------------------------
 
-/** 24. Hydrofoil Ferry: passenger hydrofoil with foils below the waterline and cyan window band. */
-function buildHydrofoilFerry() {
-  const g = new THREE.Group();
-  g.name = 'hydrofoil-ferry';
-  // Hull (bottom below waterline)
-  // Lower hull below the waterline, main hull straddling Y = 0, tapered bow toward +X
-  const lower = addCyl(g, 1.75, 1.35, 12.6, MAT.gunmetal, -1.0, 0, 0, 4);
-  lower.rotation.z = -Math.PI / 2;
-  lower.rotation.x = Math.PI / 4;
-  lower.scale.set(1.0, 1.0, 0.62);
-  lower.position.y = -0.55;
-  addBox(g, 13.0, 1.2, 3.6, MAT.white, -1.0, -0.6, 0);
-  const bow = addCone(g, 1.8, 4.2, MAT.white, 0, 0, 0, 4);
-  bow.rotation.z = -Math.PI / 2;
-  bow.rotation.x = Math.PI / 4;
-  bow.scale.set(1.0, 1.0, 0.5);
-  bow.position.set(7.6, 0.0, 0);
-  addBox(g, 13.4, 0.16, 3.7, MAT.cyan, -1.0, 0.1, 0);
-  for (const s of [-1, 1]) addBox(g, 12.6, 0.5, 0.06, MAT.navy, -1.0, -0.5, s * 1.81);
-  // Passenger deck
-  addBox(g, 11.0, 2.0, 3.4, MAT.slate, -1.2, 0.6, 0);
-  for (const s of [-1, 1]) addBox(g, 10.2, 1.0, 0.06, MAT.cyanSoft, -1.2, 1.1, s * 1.71);
-  addBox(g, 11.2, 0.2, 3.6, MAT.obsidian, -1.2, 2.6, 0);
-  // Bridge
-  addBox(g, 3.0, 1.6, 2.8, MAT.gunmetal, 2.4, 2.8, 0);
-  addBox(g, 3.02, 0.7, 2.82, MAT.cyanSoft, 2.4, 3.4, 0);
-  addBox(g, 3.2, 0.2, 3.0, MAT.obsidian, 2.4, 4.4, 0);
-  addCyl(g, 0.06, 0.08, 1.6, MAT.steel, 2.0, 4.6, 0, 6);
-  addSphere(g, 0.16, MAT.redNeon, 2.0, 6.25, 0, 8, 6);
-  for (const s of [-1, 1]) addBox(g, 9.0, 0.08, 0.06, MAT.magenta, -1.4, 2.62, s * 1.7);
-  // Foils and struts below the waterline
-  for (const fx of [-5.0, 4.0]) {
-    for (const s of [-1, 1]) addBox(g, 0.2, 1.6, 0.14, MAT.chrome, fx, -2.4, s * 1.3);
-    addBox(g, 0.8, 0.1, 4.6, MAT.chrome, fx, -2.5, 0);
-  }
-  return g;
-}
+// 24. Hydrofoil Ferry is modelled with Bob: see build-cyberpunk-ferry.mjs.
 
-/** 25. Stealth Yacht: angular faceted luxury yacht with magenta neon waterline strip. */
-function buildStealthYacht() {
-  const g = new THREE.Group();
-  g.name = 'stealth-yacht';
-  addBox(g, 8.0, 1.1, 2.8, MAT.obsidian, -0.6, -0.8, 0);
-  const bow = addCone(g, 1.45, 3.8, MAT.obsidian, 0, 0, 0, 4);
-  bow.rotation.z = -Math.PI / 2;
-  bow.rotation.x = Math.PI / 4;
-  bow.scale.set(1.0, 1.0, 0.42);
-  bow.position.set(5.2, -0.25, 0);
-  // Faceted deck chamfer
-  const chamfer = addCyl(g, 1.3, 1.3, 7.6, MAT.graphite, -0.8, 0, 0, 4);
-  chamfer.rotation.z = -Math.PI / 2;
-  chamfer.rotation.x = Math.PI / 4;
-  chamfer.scale.set(1.0, 1.0, 0.25);
-  chamfer.position.y = 0.42;
-  for (const s of [-1, 1]) addBox(g, 8.4, 0.08, 0.05, MAT.magenta, -0.4, -0.05, s * 1.41);
-  // Deck and faceted cabin
-  addBox(g, 8.2, 0.16, 2.7, MAT.gunmetal, -0.6, 0.3, 0);
-  const cabin = addBox(g, 4.6, 1.2, 2.2, MAT.slate, -1.0, 0.46, 0);
-  cabin.rotation.z = 0;
-  for (const s of [-1, 1]) addBox(g, 3.8, 0.5, 0.05, MAT.cyanSoft, -1.0, 0.9, s * 1.11);
-  const screen = addBox(g, 1.2, 0.9, 2.0, MAT.glass, 1.6, 0.5, 0);
-  screen.rotation.z = -0.6;
-  // Upper deck and radar arch
-  addBox(g, 2.6, 0.7, 1.6, MAT.graphite, -1.6, 1.66, 0);
-  addBox(g, 2.62, 0.3, 1.62, MAT.violet, -1.6, 1.86, 0);
-  for (const s of [-1, 1]) addBox(g, 0.14, 1.2, 0.14, MAT.chrome, -3.0, 1.66, s * 0.7);
-  addBox(g, 0.16, 0.14, 1.54, MAT.chrome, -3.0, 2.86, 0);
-  addSphere(g, 0.12, MAT.redNeon, -3.0, 3.06, 0, 8, 6);
-  // Foredeck glow line
-  addBox(g, 2.4, 0.04, 0.08, MAT.cyan, 2.8, 0.46, 0);
-  return g;
-}
+// 25. Stealth Yacht is modelled with Bob: see build-cyberpunk-yacht.mjs.
 
 // ---------------------------------------------------------------------------
 // STREET FURNITURE (1)
@@ -1042,7 +938,6 @@ async function exportGlb(group, filename) {
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   // Residential (4)
-  await exportGlb(buildCapsuleStack(), 'capsule-stack.glb');
   await exportGlb(buildNeonArcologyBlock(), 'neon-arcology-block.glb');
   await exportGlb(buildSkybridgeHabTower(), 'skybridge-hab-tower.glb');
   await exportGlb(buildPenthouseSpire(), 'penthouse-spire.glb');
@@ -1068,8 +963,6 @@ async function main() {
   await exportGlb(buildEnforcerCruiser(), 'enforcer-cruiser.glb');
   await exportGlb(buildPlasmaFireRig(), 'plasma-fire-rig.glb');
   // Maritime Vessels (2)
-  await exportGlb(buildHydrofoilFerry(), 'hydrofoil-ferry.glb');
-  await exportGlb(buildStealthYacht(), 'stealth-yacht.glb');
   // Street Furniture (1)
   await exportGlb(buildNeonHoloLamp(), 'neon-holo-lamp.glb');
 }

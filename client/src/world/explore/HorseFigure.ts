@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { HORSE_HEIGHT, loadAnimalModel, type AnimalModel } from '../GrazingAnimals.js';
 import { gaitAt, hoofAt, strideAt, type HoofPlace } from './HorseGait.js';
+import { SADDLE_STYLES, type SaddleStyle } from './PlayerWallet.js';
 
 /**
- * The farm horse with a skeleton, a saddle and a bridle, for riding. The model comes with baked walking
+ * The farm horse with a skeleton, a face, a saddle and a bridle, for riding. The model comes with baked walking
  * poses only, so it is given bones here, by where its joints lie, and its gaits are posed from HorseGait.
  * Distances inside are the model's own units: it faces +X, stands on y = 0, and its left side is -Z.
  */
@@ -154,17 +155,47 @@ function cutTack(geometry: THREE.BufferGeometry): Tack {
   };
 }
 
-interface Parts { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; tack: Tack }
+/** A piece of horse-tack.glb, in the model's own units. */
+interface Piece { geometry: THREE.BufferGeometry; material: THREE.Material }
+/** The face and saddles modelled with Bob: scripts/build-horse-tack.mjs. */
+export interface Fittings { face: Piece[]; saddles: Record<SaddleStyle, Piece[]> }
+
+export function readFittings(scene: THREE.Object3D): Fittings {
+  const fittings: Fittings = { face: [], saddles: { farm: [], english: [], western: [], royal: [] } };
+  scene.updateMatrixWorld(true);
+  scene.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const piece = { geometry: node.geometry.clone().applyMatrix4(node.matrixWorld), material: node.material as THREE.Material };
+    const style = SADDLE_STYLES.find(name => node.name.startsWith(`saddle_${name}_`));
+    if (style) fittings.saddles[style].push(piece);
+    else if (node.name.startsWith('face_')) fittings.face.push(piece);
+  });
+  return fittings;
+}
+
+/** Without them the horse still has the saddle cut here, and no face. */
+async function loadFittings(): Promise<Fittings | null> {
+  try {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    return readFittings((await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/horse-tack/horse-tack.glb`)).scene);
+  } catch (error) {
+    console.warn('Could not load the horse tack.', error);
+    return null;
+  }
+}
+
+interface Parts { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; tack: Tack; fittings: Fittings | null }
 let parts: Promise<Parts | null> | null = null;
 
 /** The model, fitted with bones and tack once and shared by every horse. */
 export function loadHorse(): Promise<Parts | null> {
-  return parts ??= loadAnimalModel('horse').then(model => model && fitHorse(model));
+  return parts ??= Promise.all([loadAnimalModel('horse'), loadFittings()])
+    .then(([model, fittings]) => model && fitHorse(model, fittings));
 }
 
-export function fitHorse(model: AnimalModel): Parts {
+export function fitHorse(model: AnimalModel, fittings: Fittings | null = null): Parts {
   const geometry = skin(model.geometry);
-  return { geometry, material: model.material, tack: cutTack(geometry) };
+  return { geometry, material: model.material, tack: cutTack(geometry), fittings };
 }
 
 export interface HorsePose {
@@ -199,6 +230,8 @@ export class HorseFigure {
   private readonly point = new THREE.Vector3();
   private readonly end = new THREE.Vector3();
   private disposed = false;
+  private style: SaddleStyle = 'farm';
+  private readonly saddles = new Map<SaddleStyle, THREE.Mesh[]>();
 
   constructor(readonly coat: number = DEFAULT_COAT, fitted?: Parts) {
     this.group.name = 'ridden-horse';
@@ -216,7 +249,13 @@ export class HorseFigure {
     else void loadHorse().then(loaded => { if (loaded && !this.disposed) this.dress(loaded); });
   }
 
-  private dress({ geometry, material, tack }: Parts): void {
+  /** Puts another of the saddle shop's saddles on. */
+  setSaddle(style: SaddleStyle): void {
+    this.style = style;
+    for (const [name, meshes] of this.saddles) for (const mesh of meshes) mesh.visible = name === style;
+  }
+
+  private dress({ geometry, material, tack, fittings }: Parts): void {
     const own = <T extends THREE.Material | THREE.BufferGeometry | THREE.Skeleton>(thing: T): T => {
       this.owned.push(thing);
       return thing;
@@ -240,9 +279,20 @@ export class HorseFigure {
       piece.position.set(-x, -y, -z);
       piece.castShadow = true;
       this.bones[bone].add(piece);
+      return piece;
     };
-    for (const shape of tack.body) fasten(shape, leather, 'body');
-    fasten(tack.blanket, wool, 'body');
+    const [cutSaddle, ...straps] = tack.body;
+    for (const shape of straps) fasten(shape, leather, 'body');
+    if (fittings) {
+      for (const style of SADDLE_STYLES) {
+        this.saddles.set(style, fittings.saddles[style].map(piece => fasten(piece.geometry, piece.material, 'body')));
+      }
+      for (const piece of fittings.face) fasten(piece.geometry, piece.material, 'head');
+      this.setSaddle(this.style);
+    } else {
+      fasten(cutSaddle, leather, 'body');
+      fasten(tack.blanket, wool, 'body');
+    }
     for (const shape of tack.metal) fasten(shape, steel, 'body');
     for (const shape of tack.head) fasten(shape, leather, 'head');
     const rein = own(new THREE.CylinderGeometry(0.003, 0.003, 1, 4).translate(0, 0.5, 0));

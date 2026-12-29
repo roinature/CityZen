@@ -1,4 +1,5 @@
-// What the WW2 Times buildings modelled with Bob share: see build-ww2-terrace.mjs and build-ww2-cabinet-hall.mjs.
+// What the buildings modelled with Bob share: see build-ww2-terrace.mjs, build-ww2-cabinet-hall.mjs and
+// build-cyberpunk-capsule-stack.mjs.
 // A .pipe file beside each GLB models it. This joins the parts of each surface into one mesh with the colours in its
 // vertices, to keep the draw calls few, drops the faces nothing can see, and lays tiling pictures, drawn here, over
 // the surfaces that have one.
@@ -194,13 +195,14 @@ function withPictures(glb, pictures) {
 
 /**
  * Builds `<file>.glb` from `<file>.pipe`. `surfaces` maps Bob's material names to what they are made of:
- * `tile` is how much wall one picture covers, `draw` draws it. The meshes are named `<prefix>-<surface>`.
+ * `tile` is how much wall one picture covers, `draw` draws it, `emissive` and `emissiveIntensity` make it glow.
+ * The meshes are named `<prefix>-<surface>`. `models` is the folder of the pipe and the GLB.
  */
-export async function buildFromPipe({ file, name, prefix, surfaces }) {
+export async function buildFromPipe({ file, name, prefix, surfaces, models = MODELS }) {
   const work = await mkdtemp(path.join(os.tmpdir(), `${name}-`));
   try {
     const raw = path.join(work, `${file}.glb`);
-    execFileSync('bob', ['eval', '-q', '--scene', '--out', raw, path.join(MODELS, `${file}.pipe`)], { stdio: ['inherit', 'inherit', 'ignore'] });
+    execFileSync('bob', ['eval', '-q', '--scene', '--out', raw, path.join(models, `${file}.pipe`)], { stdio: ['inherit', 'inherit', 'ignore'] });
     const bytes = await readFile(raw);
     const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
     scene.updateMatrixWorld(true);
@@ -229,19 +231,19 @@ export async function buildFromPipe({ file, name, prefix, surfaces }) {
     group.name = name;
     const pictures = [];
     let triangles = 0;
-    for (const [surface, { roughness, metalness, tile, draw }] of Object.entries(surfaces)) {
+    for (const [surface, { roughness, metalness, tile, draw, ...glow }] of Object.entries(surfaces)) {
       let geometry = mergeGeometries(visible.filter((piece, i) => piece && names[i] === surface));
       const count = geometry.attributes.position.count / 3;
       triangles += count;
       console.log(`  ${surface}: ${count}`);
       if (tile) { layPicture(geometry, tile); pictures.push([surface, draw()]); }
       geometry = mergeVertices(geometry, 1e-5);
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: surface, vertexColors: true, roughness, metalness }));
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: surface, vertexColors: true, roughness, metalness, ...glow }));
       mesh.name = `${prefix}-${surface}`;
       group.add(mesh);
     }
     const glb = withPictures(Buffer.from(await new GLTFExporter().parseAsync(group, { binary: true })), pictures);
-    await writeFile(path.join(MODELS, `${file}.glb`), glb);
+    await writeFile(path.join(models, `${file}.glb`), glb);
     const { min, max } = new THREE.Box3().setFromObject(group, true);
     console.log(`${file}: ${group.children.length} meshes, ${triangles} triangles, ${glb.length} bytes, ${[min, max].map(v => v.toArray().map(n => n.toFixed(3)).join(' ')).join(' to ')}`);
   } finally {

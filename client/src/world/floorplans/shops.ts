@@ -21,6 +21,7 @@ const ACCENTS: Record<ShopKind, PlanAccent> = {
   tattoo: { dado: 0x8a5fd0, dadoShade: 0x7a54b8, door: 0x3d2a5c },
   cars: { dado: 0xe0a23a, dadoShade: 0xc78f33, door: 0x5b4530 },
   guns: { dado: 0x70787f, dadoShade: 0x636a70, door: 0x2d3236 },
+  saddles: { dado: 0xa9713d, dadoShade: 0x956435, door: 0x4a2f18 },
 };
 
 const BLACK = 0x1d1e21, WHITE = 0xeef0f0, GLASS = 0x9fc6d4, CHROME_DARK = 0x9aa3a8;
@@ -160,7 +161,23 @@ function guns(): PlanProp[] {
   return props;
 }
 
-const DRESSING: Record<ShopKind, () => PlanProp[]> = { clothes, barber, laundry, tattoo, cars, guns };
+/** Saddles over wooden stands along both walls, and bridles hung above them. */
+function saddles(): PlanProp[] {
+  const props: PlanProp[] = [];
+  for (const s of [-1, 1]) {
+    for (const [i, leather] of [0x6b3d20, 0x211915, 0xb4763a].entries()) {
+      const x = s * 0.5, z = -0.2 + i * 0.17;
+      props.push(block(x, z, 0.05, 0.04, 0.07, WOOD));
+      props.push(block(x, z, 0.1, 0.085, 0.012, (i + s) % 2 ? 0x8c3129 : 0x2f6f6a, 0.07, false));
+      props.push(block(x, z, 0.085, 0.07, 0.025, leather, 0.082, false));
+      for (const dx of [-0.033, 0.033]) props.push(block(x + dx, z, 0.016, 0.065, 0.018, leather, 0.107, false));
+      props.push(block(s * 0.596, z, 0.006, 0.05, 0.09, leather, 0.17, false));
+    }
+  }
+  return props;
+}
+
+const DRESSING: Record<ShopKind, () => PlanProp[]> = { clothes, barber, laundry, tattoo, cars, guns, saddles };
 const WARES: Record<ShopKind, readonly number[]> = {
   clothes: [0x24365e, 0xc9b48d, 0xb3312c, 0x55613a, 0xeeeae0],
   barber: [0xeeeae0, 0x3b4a5a, 0xd9534f, 0x2f6fb0],
@@ -168,6 +185,7 @@ const WARES: Record<ShopKind, readonly number[]> = {
   tattoo: [0x1d1e21, 0x8a5fd0, 0xb3312c, 0x3c8d5a],
   cars: [0xe0a23a, 0x2d2f33, 0xc9d2d6, 0x2f6fb0],
   guns: [0x2a2c2f, 0x55613a, 0x6d5646, 0x3a3f44],
+  saddles: [0x6b3d20, 0xb4763a, 0x8c3129, 0x3d200f],
 };
 
 const plans = new Map<string, FloorPlan>();

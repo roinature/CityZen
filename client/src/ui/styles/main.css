@@ -8662,3 +8662,9 @@ body:not(.in-city) .back-to-street {
   white-space: nowrap;
 }
 .town-label-era[hidden] { display: none; }
+
+/* Narrow screens: the weather pill and Alerts take the top line, and the city's bar sits under them. */
+@media (max-width: 860px) {
+  body.in-city #ui-root > .city-hud { top: calc(var(--ui-top) + 46px); }
+  body.in-city .message-history { top: max(14px, var(--ui-top)); }
+}

@@ -1,0 +1,118 @@
+# Hydrofoil Ferry, for the Cyberpunk 2099 pack. Build: npm run dlc:cyberpunk-ferry
+# A passenger hydrofoil: faceted planing hull, streamlined saloon with a cyan window band, raised wheelhouse, two foils.
+# Bow +x (as in the game), z up, waterline z=0. The game scales and seats the boat by its bounds, so they stay those of
+# the model before it: x -7.7..9.7, y -2.3..2.3 (the foils), z -2.55 (the foils)..6.41 (the beacon).
+# A material name is a surface of scripts/build-cyberpunk-ferry.mjs, which joins the parts of a surface into one mesh.
+WHITE = "#e4e9ef"
+SLATE = "#2a303b"
+DARK = "#14171d"
+GUNMETAL = "#3b424e"
+NAVY = "#16233d"
+CHROME = "#c9d2dc"
+STEEL = "#7d8794"
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def rod(a, b, r=0.03) = tube([a, b], r, segs=3)
+
+# ---- hull: stations from stern to bow, (x, half breadth at keel, chine, strake, deck, keel height) ----
+ST = [(-7.55, 0.45, 1.38, 1.66, 1.70, -1.00),
+      (-6.20, 0.55, 1.52, 1.78, 1.82, -1.30),
+      ( 1.00, 0.55, 1.55, 1.80, 1.84, -1.34),
+      ( 4.60, 0.42, 1.38, 1.72, 1.80, -1.28),
+      ( 6.60, 0.22, 0.90, 1.28, 1.42, -1.05),
+      ( 8.20, 0.08, 0.40, 0.66, 0.78, -0.65),
+      ( 9.40, 0.01, 0.04, 0.08, 0.10, -0.15)]
+# The stern is a raked transom and the stem rakes forward: x shifts with height.
+def sx(s, z) = s[0] + (-0.15 if s[0] < -7 else 0.30 if s[0] > 9 else 0.22 if s[0] > 8 else 0) * clamp((z + 0.5)/1.1, 0, 1)
+def ring(s, w0, z0, w1, z1) = [(sx(s, z0), -w0, z0), (sx(s, z1), -w1, z1), (sx(s, z1), w1, z1), (sx(s, z0), w0, z0)]
+def chine(s) = -0.55 if s[0] < 5 else -0.55 + (s[0] - 5)*0.10
+
+bottom = loft([ring(s, s[1], s[5], s[2], chine(s)) for s in ST]) | flat() | mat("paint", color=GUNMETAL)
+boot = loft([ring(s, s[2], chine(s), s[3], 0.10) for s in ST]) | flat() | mat("paint", color=NAVY)
+strake = loft([ring(s, s[3] + 0.05, 0.10, s[3] + 0.05, 0.26) for s in ST]) | flat() | mat("glow_cyan", color="#19e6ff", emissive="#19e6ff", emission=1)
+topsides = loft([ring(s, s[3], 0.26, s[4], 0.62) for s in ST]) | flat() | mat("paint", color=WHITE)
+deck = loft([ring(s, max(s[4] - 0.10, 0.02), 0.60, max(s[4] - 0.10, 0.02), 0.66) for s in ST]) | flat() | mat("paint", color=SLATE)
+# The point of the bow, to the full length.
+stem = loft([[(9.35, -0.07, -0.20), (9.62, 0, 0.62), (9.35, 0.07, -0.20)], [(9.70, 0, 0.66)]]) | flat() | mat("metal", color=CHROME)
+
+# Intake slots along the boot, and the waterjets in the transom.
+intakes = [B(x, x + 0.9, s*1.66 - 0.06, s*1.66 + 0.06, -0.30, -0.12) for x in (-5.6, -4.3, -3.0) for s in (-1, 1)] | mat("paint", color=DARK)
+nozzles = [cyl(0.30, 0.36, axis="x", at=(-7.50, s*0.75, -0.50), segs=8) for s in (-1, 1)] | mat("metal", color=STEEL)
+jets = [cyl(0.19, 0.06, axis="x", at=(-7.67, s*0.75, -0.50), segs=8) for s in (-1, 1)] | mat("glow_cyan", color="#19e6ff", emissive="#19e6ff", emission=1)
+
+# ---- saloon: one plan outline, drawn in by its rake and tumblehome at each height ----
+def plan(aft, fore, w) = [(aft, -w + 0.25), (aft + 0.30, -w), (fore - 2.2, -w), (fore - 0.8, -w*0.78), (fore, -w*0.30),
+  (fore, w*0.30), (fore - 0.8, w*0.78), (fore - 2.2, w), (aft + 0.30, w), (aft, w - 0.25)]
+def SL(z) = plan(-6.85 + (z - 0.62)*0.22, 6.10 - (z - 0.62)*0.80, 1.68 - (z - 0.62)*0.08)
+def tier(z0, z1, grow=0) = loft([(z, [(p[0], p[1]*(1 + grow)) for p in SL(z)]) for z in (z0, z1)], segs=0) | flat()
+sill = tier(0.64, 1.14) | mat("paint", color=SLATE)
+windows = tier(1.14, 2.08, -0.012) | mat("glow_window", color="#0a2a38", emissive="#12b8d8", emission=0.8)
+header = tier(2.08, 2.60) | mat("paint", color=WHITE)
+roof = loft([(2.60, plan(-6.55, 4.62, 1.80)), (2.72, plan(-6.55, 4.62, 1.80)), (2.86, plan(-6.20, 4.00, 1.45))], segs=0) | flat() | mat("paint", color=DARK)
+# Magenta runs along the roof edge.
+eaves = [rod((-6.2, s*1.815, 2.66), (2.3, s*1.815, 2.66), 0.055) for s in (-1, 1)] | mat("glow_magenta", color="#ff2bd6", emissive="#ff2bd6", emission=1)
+
+# Window pillars, following the tumblehome.
+def pillar(x, s, t=0.05) = tube([(x + 0.10, s*1.65, 1.12), (x - 0.14, s*1.573, 2.10)], t, segs=4)
+pillars = [pillar(x, s) for x in (-5.3, -4.1, -2.9, -1.7, -0.5, 0.7, 1.9, 3.1) for s in (-1, 1)] | mat("paint", color=DARK)
+# Front pillars over the nose.
+def nose(i, z) = (SL(z)[i][0] + 0.02, SL(z)[i][1], z)
+screens = [rod(nose(i, 1.12), nose(i, 2.10), 0.05) for i in (3, 4, 5, 6)] | mat("paint", color=DARK)
+# Boarding doors aft, with lit porthole strips and a chrome grab rail.
+doors = [B(-6.0, -5.25, s*1.69 - 0.05, s*1.69 + 0.05, 0.66, 2.20) for s in (-1, 1)] | mat("paint", color=GUNMETAL)
+doorlights = [B(-5.82, -5.43, s*1.745 - 0.015, s*1.745 + 0.015, 1.35, 1.95) for s in (-1, 1)] | mat("glow_window", color="#0a2a38", emissive="#12b8d8", emission=0.8)
+grabs = [rod((x, s*1.77, 0.90), (x, s*1.77, 1.90), 0.03) for x in (-6.12, -5.13) for s in (-1, 1)] | mat("metal", color=CHROME)
+
+# The stern bulkhead: an aft door between two windows, and pillars at the corners.
+def AX(z) = -6.85 + (z - 0.62)*0.22
+def aftrod(y, t) = rod((AX(1.12) - 0.02, y, 1.12), (AX(2.10) - 0.02, y, 2.10), t)
+aft_door = loft([(z, [(AX(z) - 0.05, -0.42), (AX(z) + 0.02, -0.42), (AX(z) + 0.02, 0.42), (AX(z) - 0.05, 0.42)]) for z in (1.12, 2.10)], segs=0) | flat() | mat("paint", color=GUNMETAL)
+aft_pillars = [aftrod(y, 0.05) for y in (-1.33, -0.90, 0.90, 1.33)] | mat("paint", color=DARK)
+
+# ---- wheelhouse ----
+def WH(aft, fore, w) = [(aft, -w), (fore - 0.55, -w), (fore, -w*0.55), (fore, w*0.55), (fore - 0.55, w), (aft, w)]
+def house(levels) = loft([(z, WH(a, f, w)) for (z, a, f, w) in levels], segs=0) | flat()
+base = house([(2.72, 0.55, 4.45, 1.42), (3.42, 0.80, 4.05, 1.34)]) | mat("paint", color=GUNMETAL)
+bridge_glass = house([(3.42, 0.82, 4.02, 1.31), (4.14, 0.98, 3.62, 1.22)]) | mat("glow_window", color="#0a2a38", emissive="#12b8d8", emission=0.8)
+canopy = house([(4.14, 0.70, 4.02, 1.50), (4.30, 0.70, 4.02, 1.50), (4.56, 1.05, 3.40, 1.15)]) | mat("paint", color=DARK)
+def mullion(a, b) = rod(a, b, 0.045)
+mullions = [mullion((x, s*1.33, 3.42), (x + 0.04, s*1.235, 4.15)) for x in (1.05, 1.95, 2.85) for s in (-1, 1)] | add([mullion((4.04, s*0.72, 3.42), (3.63, s*0.67, 4.15)) for s in (-1, 1)]) | add(mullion((4.05, 0, 3.42), (3.64, 0, 4.15))) | mat("paint", color=DARK)
+brow = rod((4.04, -0.82, 4.20), (4.04, 0.82, 4.20), 0.04) | mat("glow_cyan", color="#19e6ff", emissive="#19e6ff", emission=1)
+
+# ---- mast, radar and beacon ----
+mast = tube([(1.75, 0, 4.50), (2.00, 0, 6.28)], [0.11, 0.05], segs=6) | add(rod((1.86, -0.75, 5.30), (1.86, 0.75, 5.30), 0.04)) | add(rod((1.75, 0, 5.05), (2.55, 0, 4.50), 0.035)) | mat("metal", color=STEEL)
+radar = B(1.98, 2.16, -0.55, 0.55, 5.62, 5.72) | add(B(1.82, 2.06, -0.07, 0.07, 5.55, 5.63)) | mat("metal", color=CHROME)
+beacon = icosphere(0.16, 1, at=(2.00, 0, 6.251)) | flat() | mat("glow_red", color="#ff3048", emissive="#ff3048", emission=1.5)
+yard_lamps = [B(1.80, 1.92, s*0.75 - 0.06, s*0.75 + 0.06, 5.28, 5.42) for s in (-1, 1)] | mat("glow_cyan", color="#19e6ff", emissive="#19e6ff", emission=1)
+dome = revolve([(0, 4.52), (0.34, 4.52), (0.34, 4.66), (0.22, 4.84), (0, 4.92)], segs=8) | move(2.85, 0, 0) | flat() | mat("paint", color=WHITE)
+
+# ---- roof gear: two raked fins, an intake and vents ----
+def fin(y) = extrude2d([(-5.90, 2.78), (-4.45, 2.78), (-5.35, 4.10), (-6.05, 4.10)], z0=-0.07, z1=0.07) | rot(90, 0, 0) | move(0, y, 0)
+fins = join(fin(-1.05), fin(1.05)) | mat("paint", color=WHITE)
+fin_lights = [rod((-6.04, s*1.05, 4.13), (-5.36, s*1.05, 4.13), 0.05) for s in (-1, 1)] | mat("glow_magenta", color="#ff2bd6", emissive="#ff2bd6", emission=1)
+wing = B(-5.90, -5.45, -1.05, 1.05, 3.62, 3.74) | mat("paint", color=GUNMETAL)
+intake = loft([(2.82, WH(-3.6, -1.4, 0.85)), (3.28, WH(-3.4, -1.9, 0.65))], segs=0) | flat() | mat("paint", color=GUNMETAL)
+grille = [B(x, x + 0.14, -0.60, 0.60, 3.27, 3.31) for x in (-3.20, -2.90, -2.60, -2.30)] | mat("paint", color=DARK)
+vents = [B(x, x + 0.7, -0.45, 0.45, 2.84, 2.98) for x in (-0.9, -4.9)] | mat("paint", color=SLATE)
+
+# ---- guard rails on the foredeck and the sun deck ----
+def rails(pts, h) = [rod((p[0], s*p[1], p[2] + h), (q[0], s*q[1], q[2] + h), 0.028) for (p, q) in zip(pts[:-1], pts[1:]) for s in (-1, 1)] + [rod((p[0], s*p[1], p[2]), (p[0], s*p[1], p[2] + h), 0.028) for p in pts for s in (-1, 1)]
+FORE = [(4.9, 1.66, 0.62), (6.6, 1.33, 0.62), (8.2, 0.70, 0.62), (9.45, 0.08, 0.62)]
+AFT = [(-7.62, 1.60, 0.62), (-7.05, 1.68, 0.62)]
+railing = join(rails(FORE, 0.55)) | add(rails(AFT, 0.55)) | add(rod((-7.62, -1.60, 1.17), (-7.62, 1.60, 1.17), 0.028)) | mat("metal", color=CHROME)
+hatch = B(6.5, 7.4, -0.40, 0.40, 0.64, 0.76) | bevel(vertical, 0.18) | mat("paint", color=GUNMETAL)
+bollards = [cyl(0.09, 0.26, z0=0.64, at=(x, s*y, 0), segs=6) for (x, y) in [(7.85, 0.55), (-7.30, 1.35)] for s in (-1, 1)] | mat("metal", color=STEEL)
+# Running lights: red to port (+y), cyan to starboard.
+port = B(2.95, 3.25, 1.34, 1.47, 2.92, 3.08) | mat("glow_red", color="#ff3048", emissive="#ff3048", emission=1.5)
+starboard = B(2.95, 3.25, -1.47, -1.34, 2.92, 3.08) | mat("glow_cyan", color="#19e6ff", emissive="#19e6ff", emission=1)
+
+# ---- foils: a swept blade under a pair of raked struts, fore and aft ----
+def blade(x) = extrude2d([(x + 0.55, 0), (x - 0.05, 2.30), (x - 0.45, 2.30), (x - 0.30, 0), (x - 0.45, -2.30), (x - 0.05, -2.30)], z0=-2.55, z1=-2.43) | mat("metal", color=CHROME)
+foil_fore = blade(4.0)
+foil_aft = blade(-5.0)
+def strut(x, y) = loft([(-2.47, [(x - 0.22, y - 0.05), (x + 0.20, y - 0.05), (x + 0.20, y + 0.05), (x - 0.22, y + 0.05)]),
+  (-0.75, [(x - 0.30, y - 0.08), (x + 0.55, y - 0.08), (x + 0.55, y + 0.08), (x - 0.30, y + 0.08)])], segs=0) | flat()
+struts = join([strut(x, s*1.30) for x in (-5.0, 4.0) for s in (-1, 1)]) | mat("metal", color=STEEL)
+tips = [B(x - 0.47, x - 0.03, s*2.25 - 0.05, s*2.25 + 0.05, -2.55, -2.10) for x in (-5.0, 4.0) for s in (-1, 1)] | mat("metal", color=STEEL)
+pods = [tube([(x - 0.55, s*1.30, -2.45), (x - 0.25, s*1.30, -2.43), (x + 0.45, s*1.30, -2.43), (x + 0.75, s*1.30, -2.45)], [0.05, 0.12, 0.12, 0.02], segs=6) for x in (-5.0, 4.0) for s in (-1, 1)] | mat("metal", color=GUNMETAL)
+pod_lamps = [B(x - 0.42, x - 0.08, s*2.27 - 0.02, s*2.27 + 0.02, -2.24, -2.16) for x in (-5.0, 4.0) for s in (-1, 1)] | mat("glow_cyan", color="#19e6ff", emissive="#19e6ff", emission=1)

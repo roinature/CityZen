@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../world/HumanScale.js';
 import { PersonAvatar } from '../world/explore/PersonAvatar.js';
+import { HorseFigure, standing } from '../world/explore/HorseFigure.js';
 import { createGun, disposeGun, onGunModel } from '../world/explore/PlayerAppearance.js';
 import type { BuiltinCarModelId, CarModelId, GunShape } from '../world/explore/PlayerWallet.js';
 import { createDLCVehicleMesh, getDLCVehicleSpecById, loadDLCVehicleModel } from '../world/DLCVehicleModels.js';
-import { TURN_STEP, type ShopPreviewModel } from './ShopPreviewModel.js';
+import { TURN_STEP, type PreviewSubject, type ShopPreviewModel } from './ShopPreviewModel.js';
 
 const H = EXPLORE_HUMAN_HEIGHT;
 
@@ -74,7 +75,8 @@ export class ShopPreview {
   private vehicle?: THREE.Group;
   private vehicleKey = '';
   private vehicleTicket = 0;
-  private subject: 'character' | 'gun' | 'vehicle' = 'character';
+  private horse?: HorseFigure;
+  private subject: PreviewSubject = 'character';
   private focusX = 0;
   private framing: Framing = { bottom: -H * 0.1, top: H * 1.1, width: H * 0.84 };
   private owned: { geometry: THREE.BufferGeometry; material: THREE.Material }[] = [];
@@ -157,6 +159,8 @@ export class ShopPreview {
     this.gun = undefined;
     this.gunShape = null;
     this.releaseVehicle();
+    this.horse?.dispose();
+    this.horse = undefined;
     for (const { geometry, material } of this.owned) { geometry.dispose(); material.dispose(); }
     this.owned = [];
     this.scene?.clear();
@@ -180,6 +184,7 @@ export class ShopPreview {
     if (this.character) this.character.visible = subject === 'character';
     if (this.gun) this.gun.visible = subject === 'gun';
     if (this.vehicle) this.vehicle.visible = subject === 'vehicle';
+    if (this.horse) this.horse.group.visible = subject === 'horse';
     if (subject === 'character') {
       this.avatar?.setLook(this.model.previewLook());
       this.frameCharacter(this.model.focus());
@@ -187,6 +192,8 @@ export class ShopPreview {
       this.showGun(this.model.previewGunShape());
     } else if (subject === 'vehicle' && item.shop === 'cars') {
       void this.showVehicle(item.car, item.paint);
+    } else if (subject === 'horse' && item.shop === 'saddles') {
+      this.showHorse().setSaddle(item.saddle);
     }
     this.resize();
   }
@@ -202,6 +209,20 @@ export class ShopPreview {
       case 'hands': this.framing = { bottom: H * 0.3, top: H * 0.66, width: H * 0.58 }; break;
       default: this.framing = { bottom: -H * 0.1, top: H * 1.1, width: H * 0.84 };
     }
+  }
+
+  /** A horse standing side on, to try the saddle on. */
+  private showHorse(): HorseFigure {
+    if (!this.horse) {
+      this.horse = new HorseFigure();
+      this.horse.pose(standing());
+      this.turntable!.add(this.horse.group);
+    }
+    this.horse.group.visible = true;
+    this.setPedestal(H * 0.95);
+    this.focusX = 0;
+    this.framing = { bottom: -H * 0.1, top: H * 1.4, width: H * 1.9 };
+    return this.horse;
   }
 
   private showGun(shape: GunShape): void {

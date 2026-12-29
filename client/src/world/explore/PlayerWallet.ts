@@ -16,9 +16,13 @@ import {
   type CultureShopSignStyle,
 } from '@cityzen/shared';
 
-export type ShopKind = 'clothes' | 'cars' | 'tattoo' | 'barber' | 'laundry' | 'guns';
+export type ShopKind = 'clothes' | 'cars' | 'tattoo' | 'barber' | 'laundry' | 'guns' | 'saddles';
 
-export const SHOP_KINDS: readonly ShopKind[] = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns'];
+export const SHOP_KINDS: readonly ShopKind[] = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns', 'saddles'];
+
+/** The saddles a horse can wear; each is modelled in horse-tack.glb. */
+export const SADDLE_STYLES = ['farm', 'english', 'western', 'royal'] as const;
+export type SaddleStyle = typeof SADDLE_STYLES[number];
 
 export interface ShopInfo {
   /** Name over the door and in the gallery's heading. */
@@ -54,15 +58,17 @@ export const SHOPS: Record<ShopKind, ShopInfo> = {
   tattoo: { name: 'Tattoo parlour', icon: '✒', color: '#8a5fd0', tagline: 'Ink that stays', hours: [12, 24], keeper: 'tattoo artist' },
   cars: { name: 'Car dealership', icon: '🚗', color: '#e0a23a', tagline: 'Your own set of wheels for Drive mode', hours: [9, 19], keeper: 'salesperson' },
   guns: { name: 'Gun shop', icon: '🔫', color: '#70787f', tagline: 'Carried in hand · Q or right mouse to fire', hours: null, keeper: 'gunsmith' },
+  saddles: { name: 'Saddle shop', icon: '🐎', color: '#a9713d', tagline: 'Saddles for the horse you ride', hours: [8, 19], keeper: 'saddler' },
 };
 
 const DEFAULT_SHOP_SHARES: Record<ShopKind, number> = {
   clothes: 0.26,
   barber: 0.18,
-  laundry: 0.18,
-  tattoo: 0.14,
-  cars: 0.14,
-  guns: 0.1,
+  laundry: 0.16,
+  tattoo: 0.12,
+  cars: 0.12,
+  guns: 0.08,
+  saddles: 0.08,
 };
 
 /** Whether a shop of this kind is open at `hour` (0..24) of the day. */
@@ -257,6 +263,7 @@ export type ShopItem = ItemBase & (
   | { shop: 'guns'; ammoPack: true; mark?: string; cultureId?: string }
   | { shop: 'guns'; laserUpgrade: true; mark?: string; cultureId?: string }
   | { shop: 'guns'; consumable: UsableItemId; quantity: number; mark?: string; cultureId?: string }
+  | { shop: 'saddles'; saddle: SaddleStyle; swatch: readonly number[]; cultureId?: string }
 );
 
 export type ClothesShopItem = Extract<ShopItem, { shop: 'clothes' }>;
@@ -326,6 +333,12 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'buy-bandage', shop: 'guns', name: 'Field bandages (×2)', price: 75, note: 'Two quick patches · +25 health each', consumable: 'item-bandage', quantity: 2 },
   { id: 'buy-energy', shop: 'guns', name: 'Energy drinks (×2)', price: 60, note: '+15 health & 15s sprint boost each', consumable: 'item-energy', quantity: 2 },
   { id: 'buy-armor', shop: 'guns', name: 'Kevlar vest', price: 350, note: '+50 ballistic armor · halves incoming bullet damage', consumable: 'item-armor', quantity: 1 },
+
+  // Saddles: bought once; the one in use goes on whichever horse you ride.
+  { id: 'saddle-farm', shop: 'saddles', name: 'Farm saddle', price: 0, note: 'Plain brown leather on a red wool blanket', saddle: 'farm', swatch: [0x6b3d20, 0x8c3129] },
+  { id: 'saddle-english', shop: 'saddles', name: 'English saddle', price: 650, note: 'Small black seat on a white quilted cloth', saddle: 'english', swatch: [0x211915, 0xeceae3] },
+  { id: 'saddle-western', shop: 'saddles', name: 'Western saddle', price: 1200, note: 'Tooled tan leather, a horn and a striped blanket', saddle: 'western', swatch: [0xb4763a, 0x2f6f6a, 0xd8662f] },
+  { id: 'saddle-royal', shop: 'saddles', name: 'Royal saddle', price: 3800, note: 'Crimson velvet, gold trim and a parade cloth', saddle: 'royal', swatch: [0x8d1226, 0x20316b, 0xd9ab3c] },
 ];
 
 const ITEMS = new Map(SHOP_ITEMS.map(item => [item.id, item]));
@@ -652,6 +665,7 @@ interface Saved {
   /** Per-culture active vehicle id so switching eras drives an era-appropriate vehicle. */
   carByCulture: Record<string, string>;
   gun: string | null;
+  saddle: string;
   clean: number;
   paid: number;
   ammo: Partial<Record<GunShape, AmmoCount>>;
@@ -670,7 +684,7 @@ const starterItems = (): Partial<Record<UsableItemId, number>> => {
 
 const fresh = (): Saved => ({
   cash: STARTING_CASH, owned: ['outfit-original', 'car-civic'], outfit: 'outfit-original', outfitByCulture: {}, hair: 'hair-trim',
-  car: 'car-civic', carByCulture: {}, gun: null, clean: 1, paid: 0, ammo: {}, items: starterItems(),
+  car: 'car-civic', carByCulture: {}, gun: null, saddle: 'saddle-farm', clean: 1, paid: 0, ammo: {}, items: starterItems(),
 });
 
 export class PlayerWallet {
@@ -729,6 +743,7 @@ export class PlayerWallet {
       }
       const gunPick = pick(value.gun, 'guns', true);
       data.gun = gunPick && isGunWeaponItem(shopItem(gunPick)) ? gunPick : null;
+      data.saddle = pick(value.saddle, 'saddles', true) ?? data.saddle;
       if (typeof value.clean === 'number' && value.clean >= 0 && value.clean <= 1) data.clean = value.clean;
       if (typeof value.paid === 'number' && value.paid >= 0 && value.paid < PAY_SECONDS) data.paid = value.paid;
       if (value.ammo && typeof value.ammo === 'object') {
@@ -788,7 +803,14 @@ export class PlayerWallet {
     const item = shopItem(id);
     if (item?.shop === 'clothes' && (item.default || item.price === 0)) return true;
     if (item?.shop === 'cars' && (item.default || item.price === 0)) return true;
+    if (item?.shop === 'saddles' && item.price === 0) return true;
     return false;
+  }
+
+  /** The saddle that goes on the horse you ride. */
+  saddle(): SaddleStyle {
+    const item = shopItem(this.data.saddle);
+    return item?.shop === 'saddles' ? item.saddle : 'farm';
   }
 
   /** The vehicle item id currently active for the active culture. */
@@ -827,7 +849,7 @@ export class PlayerWallet {
   using(id: string): boolean {
     const d = this.data;
     const item = shopItem(id);
-    return id === this.activeOutfitId() || id === d.hair || id === this.activeCarId() || id === d.gun
+    return id === this.activeOutfitId() || id === d.hair || id === this.activeCarId() || id === d.gun || id === d.saddle
       || (item?.shop === 'tattoo' && this.owns(id))
       || (item?.shop === 'guns' && 'laserUpgrade' in item && this.owns(id));
   }
@@ -859,6 +881,7 @@ export class PlayerWallet {
     const keeps = item.shop === 'clothes'
       || item.shop === 'cars'
       || item.shop === 'tattoo'
+      || item.shop === 'saddles'
       || (item.shop === 'guns' && ('gun' in item || 'laserUpgrade' in item));
     if (!this.available(item)) {
       if (item.shop === 'laundry') return { ok: false, error: 'Your clothes are clean' };
@@ -885,6 +908,7 @@ export class PlayerWallet {
         break;
       case 'barber': d.hair = id; break;
       case 'laundry': d.clean = 1; break;
+      case 'saddles': d.saddle = id; break;
       case 'cars':
         if (activeClothingCultureId === DEFAULT_CULTURE_ID) {
           d.car = id;

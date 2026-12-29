@@ -139,7 +139,7 @@ export const CULTURE_FARM_ANIMALS = ['dairy-cow', 'brown-cow', 'sheep', 'pig', '
 export type CultureFarmAnimal = typeof CULTURE_FARM_ANIMALS[number];
 
 /** Shop categories available in Explore mode. */
-export const CULTURE_SHOP_KINDS = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns'] as const;
+export const CULTURE_SHOP_KINDS = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns', 'saddles'] as const;
 export type CultureShopKind = typeof CULTURE_SHOP_KINDS[number];
 
 /** Visual frame & typography styles for street shop signs over shop doors. */

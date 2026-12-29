@@ -14,7 +14,7 @@ const WHEEL_PER_PIXEL = 0.004;
 export const TURN_STEP = Math.PI / 8;
 
 /** What the turntable shows for a shop. */
-export type PreviewSubject = 'character' | 'gun' | 'vehicle';
+export type PreviewSubject = 'character' | 'gun' | 'vehicle' | 'horse';
 
 export interface ShopRow {
   id: string;
@@ -40,7 +40,7 @@ export interface ShopAction {
 const TATTOO_MARKS: Record<string, string> = { anchor: '⚓', star: '★', bands: '☰', tear: '💧', rose: '🌹' };
 
 const LIST_LABELS: Record<ShopKind, string> = {
-  clothes: 'Outfits', barber: 'Cuts and colours', laundry: 'Services', tattoo: 'Tattoos', cars: 'Vehicles', guns: 'Guns',
+  clothes: 'Outfits', barber: 'Cuts and colours', laundry: 'Services', tattoo: 'Tattoos', cars: 'Vehicles', guns: 'Guns', saddles: 'Saddles',
 };
 
 /**
@@ -108,6 +108,7 @@ export class ShopPreviewModel {
       case 'tattoo': return 'Inked';
       case 'barber': return 'Current';
       case 'laundry': return '';
+      case 'saddles': return 'In use';
     }
   }
 
@@ -141,6 +142,7 @@ export class ShopPreviewModel {
           else mark = '🔫';
           break;
         case 'laundry': mark = '🧺'; break;
+        case 'saddles': swatch = [...item.swatch]; break;
       }
       return { id: item.id, name: item.name, pill, current, owned, swatch, mark };
     });
@@ -172,7 +174,7 @@ export class ShopPreviewModel {
   }
 
   get subject(): PreviewSubject {
-    return this.shop === 'guns' ? 'gun' : this.shop === 'cars' ? 'vehicle' : 'character';
+    return this.shop === 'guns' ? 'gun' : this.shop === 'cars' ? 'vehicle' : this.shop === 'saddles' ? 'horse' : 'character';
   }
 
   /**
@@ -219,7 +221,7 @@ export class ShopPreviewModel {
     let label: string;
     switch (item.shop) {
       case 'clothes': label = using ? 'Wearing' : owned ? 'Wear' : 'Buy'; break;
-      case 'cars': label = using ? 'In use' : owned ? 'Use' : 'Buy'; break;
+      case 'cars': case 'saddles': label = using ? 'In use' : owned ? 'Use' : 'Buy'; break;
       case 'guns':
         if ('ammoPack' in item || 'consumable' in item) label = `Buy — ${formatCash(item.price)}`;
         else if ('laserUpgrade' in item) label = owned ? 'Fitted' : `Buy — ${formatCash(item.price)}`;
@@ -238,7 +240,7 @@ export class ShopPreviewModel {
       return { label, disabled: true, reason };
     }
     // Owned things are used for free, as the wallet charges.
-    const keeps = item.shop === 'clothes' || item.shop === 'cars' || item.shop === 'tattoo'
+    const keeps = item.shop === 'clothes' || item.shop === 'cars' || item.shop === 'tattoo' || item.shop === 'saddles'
       || (item.shop === 'guns' && ('gun' in item || 'laserUpgrade' in item));
     const short = keeps && owned ? 0 : item.price - wallet.cash;
     if (short > 0) return { label: `${formatCash(short)} short`, disabled: true, reason: `You are ${formatCash(short)} short` };
@@ -275,6 +277,7 @@ export class ShopPreviewModel {
       case 'tattoo': message = `${item.name} tattoo done${paid}`; break;
       case 'barber': message = `${item.name} done${paid}`; break;
       case 'laundry': message = `Fresh and clean${paid}`; break;
+      case 'saddles': message = `${item.name} is ready for your next ride${paid}`; break;
     }
     return { ok: true, message };
   }

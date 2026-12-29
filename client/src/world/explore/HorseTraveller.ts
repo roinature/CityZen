@@ -109,6 +109,7 @@ export class HorseTraveller implements Traveller {
 
   private saddle(horse: SaddledHorse, x: number, z: number, yaw: number): void {
     this.horse = horse;
+    horse.figure.setSaddle(this.world?.wallet?.saddle() ?? 'farm');
     horse.figure.group.position.set(0, 0, 0);
     horse.figure.group.rotation.set(0, 0, 0);
     this.body.add(horse.figure.group);

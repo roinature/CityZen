@@ -10,6 +10,7 @@ const SHOP_WORDS: Record<ShopKind, string> = {
   tattoo: 'tattoo parlor studio ink',
   cars: 'car auto dealer dealership vehicle',
   guns: 'gun weapon armory armoury',
+  saddles: 'saddle saddlery saddler tack horse riding',
 };
 
 function shopWords(kind: ShopKind): string[] {

@@ -66,6 +66,7 @@ const KEEPER_LOOKS: Record<ShopKind, PlayerLook> = {
   tattoo: { outfit: { jacket: 0x1c1b1d, shirt: 0x26282b, trousers: 0x202226 }, hair: { shade: 0x2f6fe0 }, tattoos: ['star', 'bands', 'rose'], clean: 1, gun: null },
   cars: { outfit: { jacket: 0x24365e, shirt: 0xbcd3ea, trousers: 0x24365e }, hair: { crop: 0.3 }, tattoos: [], clean: 1, gun: null },
   guns: { outfit: { jacket: 0x55613a, shirt: 0x26282b, trousers: 0x3b3a33 }, hair: { crop: 0.8 }, tattoos: ['anchor'], clean: 1, gun: null },
+  saddles: { outfit: { jacket: 0x6b3d20, shirt: 0xd9cfb8, trousers: 0x3b3a33 }, hair: { shade: 0x5a3a22 }, tattoos: [], clean: 1, gun: null },
 };
 /** How near (in cells) the customer must come for the shopkeeper to turn to them, and to be served. */
 const KEEPER_NOTICE = 1.2;
