@@ -410,7 +410,7 @@ export function spawnEnemyCamp(
     hp: maxHp,
     maxHp,
     level,
-    spawnCooldownTicks: 28,
+    spawnCooldownTicks: 75,
     active: true,
   };
   w.enemyCamps.push(camp);
@@ -502,7 +502,7 @@ export function declareWar(
     city.buildings.find(b => b.type === BuildingType.MIL_GRANARY) ??
     city.buildings[0];
   const sc = stronghold ? getBuildingCenter(stronghold) : { x: gridW * 0.5, z: gridH * 0.5 };
-  const strongholdMaxHp = 900 + (w.researchedTechs.includes('fortified_masonry') ? 350 : 0);
+  const strongholdMaxHp = 1800 + (w.researchedTechs.includes('fortified_masonry') ? 600 : 0);
 
   // Spawn target enemy camps around the perimeter
   const corners: Array<[number, number]> = [
@@ -627,7 +627,7 @@ export function ensureRivalCity(
     alerted: false,
     triggerArmySize: Math.max(1, Math.round(opts?.triggerArmySize ?? city.eraRules?.warfare?.rivalTriggerArmySize ?? 4)),
     facilities,
-    nextAttackTicks: Math.max(10, Math.round(opts?.prepTicks ?? city.eraRules?.warfare?.rivalPrepTicks ?? 35)),
+    nextAttackTicks: Math.max(10, Math.round(opts?.prepTicks ?? city.eraRules?.warfare?.rivalPrepTicks ?? 90)),
     wavesSent: 0,
   };
   w.rivalCity = rivalCity;
@@ -680,7 +680,7 @@ export function launchRivalAttackWave(city: CityState): ActiveRaid | null {
 
   // Ensure activeWar tracks the player's main building HP so attackers can besiege it
   if (!w.activeWar || w.activeWar.status !== 'active') {
-    const strongholdMaxHp = 900 + (w.researchedTechs.includes('fortified_masonry') ? 350 : 0);
+    const strongholdMaxHp = 1800 + (w.researchedTechs.includes('fortified_masonry') ? 600 : 0);
     w.activeWar = {
       id: nextWarId('war'),
       title: `War with ${rival.name}`,
@@ -702,13 +702,14 @@ export function launchRivalAttackWave(city: CityState): ActiveRaid | null {
   rival.wavesSent++;
   const comp: UnitType[] = [];
   if (hasBarracks) {
-    comp.push('militia', 'footman');
-    if (rival.wavesSent >= 2) comp.push('scout_rider');
-    if (rival.wavesSent >= 3) comp.push('battering_ram');
+    comp.push('militia');
+    if (rival.wavesSent >= 2) comp.push('footman');
+    if (rival.wavesSent >= 3) comp.push('scout_rider');
+    if (rival.wavesSent >= 4) comp.push('battering_ram');
   }
   if (hasArchery) {
     comp.push('bowman');
-    if (rival.wavesSent >= 2) comp.push('bowman');
+    if (rival.wavesSent >= 3) comp.push('bowman');
   }
   if (comp.length === 0) {
     comp.push('militia', 'militia');
@@ -732,7 +733,7 @@ export function launchRivalAttackWave(city: CityState): ActiveRaid | null {
     startedAtTick: city.tick,
   };
   w.activeRaids.push(raid);
-  rival.nextAttackTicks = Math.max(32, 55 - rival.wavesSent * 4);
+  rival.nextAttackTicks = Math.max(85, 130 - rival.wavesSent * 6);
   return raid;
 }
 
@@ -1083,10 +1084,10 @@ export function simulateWarfareTick(city: CityState): {
       w.rivalCity.nextAttackTicks--;
       if (w.rivalCity.nextAttackTicks <= 0) {
         const currentEnemies = w.units.filter(u => u.faction === 'enemy').length;
-        if (currentEnemies < 20) {
+        if (currentEnemies < 12) {
           raidSpawned = launchRivalAttackWave(city) ?? undefined;
         } else {
-          w.rivalCity.nextAttackTicks = 20;
+          w.rivalCity.nextAttackTicks = 45;
         }
       }
     }
@@ -1098,14 +1099,14 @@ export function simulateWarfareTick(city: CityState): {
     camp.spawnCooldownTicks--;
     if (camp.spawnCooldownTicks <= 0) {
       const currentEnemies = w.units.filter(u => u.faction === 'enemy').length;
-      if (currentEnemies < 18) {
+      if (currentEnemies < 10) {
         raidSpawned = spawnRaidWave(city, {
           title: `${camp.name} Raid`,
-          strength: 2 + camp.level * 2,
+          strength: 2 + camp.level,
           fromCampId: camp.id,
         });
       }
-      camp.spawnCooldownTicks = Math.max(24, 42 - camp.level * 5);
+      camp.spawnCooldownTicks = Math.max(65, 100 - camp.level * 8);
     }
   }
 
@@ -1173,7 +1174,9 @@ export function stepWarfareRealTime(
     const dist = Math.hypot(dx, dz);
     if (dist < 0.15) return true;
     u.heading = Math.atan2(dx, dz);
-    const step = Math.min(dist, u.speed * clampedDt);
+    const maxSpeed = UNIT_DEFS[u.type].speed * (1 + u.veterancy * 0.05);
+    const effSpeed = Math.min(u.speed, maxSpeed);
+    const step = Math.min(dist, effSpeed * clampedDt);
     const nx = u.x + (dx / dist) * step;
     const nz = u.z + (dz / dist) * step;
 
@@ -1638,7 +1641,7 @@ export function stepWarfareRealTime(
       );
       if (target) {
         target.hp -= Math.max(6, Math.round(14 - target.defense * 0.4));
-        fac.attackCooldown = 1.6;
+        fac.attackCooldown = 3.2;
         events.push({
           kind: 'arrow',
           fromX: tx,
