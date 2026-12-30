@@ -109,7 +109,7 @@ try {
   const admin = await page.evaluate(() => window.qa.halls.administration('chat-qa'));
   assert.equal(admin.staff.length, 1);
   assert.deepEqual(admin.mayor.notes, ['Check power again next turn']);
-  assert.match(await chat.locator('.city-chat-people').innerText(), /· Mayor, .+ · Treasurer, you/);
+  assert.match((await chat.locator('.city-chat-people').innerText()).replace(/\s+/g, ' '), /· Mayor, .+ · Treasurer, you/);
   assert.match(asked[0].user, /GROUP CHAT \(latest last\)\n- Player: hello\?\n- Player: Grow the town and keep it clean/);
 
   // A message that names the new member is answered by them, within their department.

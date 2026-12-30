@@ -3040,6 +3040,135 @@ body:not(.in-city) .weather-control {
   .finance-close-footer { display: block; width: 100%; margin-top: 12px; }
 }
 
+/* Finance joins the illustrated civic panels. Keep live numbers inside steady furniture. */
+.finance-game {
+  display: grid;
+  grid-template-rows: auto 108px 22px minmax(0, 1fr) auto;
+  gap: 14px;
+  width: min(1180px, 100%);
+  height: min(900px, 100%);
+  padding: 24px;
+  overflow: hidden;
+  border: 1px solid #65775a;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at top left, #354536 0, transparent 55%), #172820;
+  color: #f4efda;
+  box-shadow: 0 24px 90px #0009, inset 0 1px #d9e6ba26;
+}
+.finance-game .finance-header-row { gap: 14px; margin: 0; }
+.finance-game .finance-header-row > .finance-icon { width: 70px; height: 70px; border-radius: 0; filter: drop-shadow(0 5px 7px #0004); }
+.finance-heading { flex: 1; min-width: 0; }
+.finance-eyebrow { color: #c4b77e; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .14em; }
+.finance-game .finance-heading h2 { margin: 3px 0 4px; color: #fff4d5; font-size: 29px; letter-spacing: -.03em; }
+.finance-heading p { margin: 0; color: #b6c4b3; font-size: 12px; }
+.finance-game .finance-cadence-toggle { flex-shrink: 0; padding: 4px; border: 1px solid #71805b66; background: #0f211a; }
+.finance-game .finance-cadence-btn { min-width: 72px; padding: 8px 10px; color: #aebf9e; font-size: 11px; }
+.finance-game .finance-cadence-btn.active { background: #53643b; color: #f5e4ab; }
+.finance-game .finance-close { align-self: flex-start; flex-shrink: 0; width: 32px; height: 32px; border: 1px solid #71836a66; border-radius: 50%; background: #ffffff08; color: #dedcc8; }
+.finance-game .finance-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.finance-game .finance-tile { height: 108px; gap: 10px; padding: 13px; border: 1px solid #81967155; border-radius: 12px; background: #ffffff05; }
+.finance-game .finance-tile:first-child { border-color: #d2d7ac; background: #ddd9b7; color: #35472f; box-shadow: 0 4px 0 #0a171a55; }
+.finance-game .finance-tile:first-child :is(.finance-tile-label, .finance-tile-note) { color: #657551; }
+.finance-game .finance-tile .finance-icon { width: 48px; height: 48px; filter: drop-shadow(0 3px 3px #0003); }
+.finance-game .finance-tile-value { overflow: hidden; margin: 4px 0; color: #f2df9f; font-size: 23px; line-height: 29px; white-space: nowrap; text-overflow: ellipsis; }
+.finance-game .finance-tile:first-child .finance-tile-value { color: #35472f; }
+.finance-game :is(.finance-tile-label, .finance-tile-note) { overflow: hidden; color: #a9bb98; font-size: 10px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+.finance-game .finance-tile .finance-loan-track { margin: 3px 0; }
+.finance-body-heading { display: flex; align-items: center; gap: 10px; min-width: 0; color: #c9cfb2; font-size: 11px; }
+.finance-body-heading > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finance-body-heading > span[role="status"] { flex-shrink: 0; margin-left: auto; color: #99ae88; font-size: 10px; }
+.finance-body-heading > span[role="status"]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #a5b872; }
+.finance-body-heading .is-updating::before { opacity: .5; }
+.finance-game .finance-columns { min-height: 0; grid-template-columns: minmax(0, 1.35fr) minmax(340px, .85fr); gap: 18px; overflow: hidden; }
+.finance-game .finance-ledger { min-height: 0; grid-template-rows: minmax(0, 1fr) 220px; gap: 12px; overflow: hidden; }
+.finance-game .finance-card { min-height: 0; padding: 13px; border: 1px solid #718b5e44; border-radius: 12px; background: #10221977; scrollbar-width: thin; scrollbar-color: #617858 transparent; overflow-anchor: none; }
+.finance-game .finance-ledger > .finance-card { overflow: auto; scrollbar-gutter: stable; }
+.finance-game .finance-card h3 { color: #e4e6cc; font-size: 13px; }
+.finance-game .finance-card-header { position: sticky; top: -13px; z-index: 1; min-height: 36px; margin: -2px 0 6px; padding: 7px 0; border-bottom: 1px solid #81926833; background: #192c21; }
+.finance-game .finance-card-total { max-width: 56%; overflow: hidden; font-size: 16px; white-space: nowrap; text-overflow: ellipsis; }
+.finance-game .finance-ledger-row { height: 52px; padding: 7px 0; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 7px; }
+.finance-game .finance-ledger-row .finance-icon { width: 30px; height: 30px; }
+.finance-game .finance-label { font-size: 11px; }
+.finance-game .finance-value { flex-shrink: 0; font-size: 11px; }
+.finance-game .finance-positive { color: #b4cf8c; }
+.finance-game .finance-negative { color: #f0ad8b; }
+.finance-game .finance-tile:first-child .finance-negative { color: #97462d; }
+.finance-game .finance-share-positive > div { background: #a9bf76; }
+.finance-game .finance-share-negative > div { background: #d2a075; }
+.finance-game .finance-jobs { min-height: 0; grid-template-rows: none; grid-auto-rows: 200px; overflow: auto; scrollbar-width: thin; scrollbar-gutter: stable; overflow-anchor: none; }
+.finance-game .finance-jobs .finance-card { overflow: auto; }
+.finance-game .finance-people-card .finance-row { min-height: 30px; }
+.finance-game .finance-jobs-hint { align-self: start; margin: 0; padding: 0 4px; }
+.finance-game .finance-people-bar { margin: 10px 0; }
+.finance-game .finance-hint { color: #9eb094; font-size: 10px; line-height: 1.6; }
+.finance-game .finance-controls { min-height: 0; gap: 14px; overflow: auto; padding-right: 4px; scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: #617858 transparent; overflow-anchor: none; }
+.finance-game .finance-controls > * { flex: none; }
+.finance-game .finance-tax-controls { background: #b5c38908; }
+.finance-game .finance-tax-header { min-height: 30px; margin-bottom: 8px; }
+.finance-game .finance-mode-btn { min-width: 76px; padding: 6px 9px; border-color: #8a9e6355; background: #ffffff08; color: #dacc97; font-size: 10px; }
+.finance-tax-workbench { height: 178px; }
+.finance-tax-unified { padding-top: 23px; }
+.finance-tax-aside { max-width: 230px; margin: 20px auto 0; color: #8ea27d; font-family: Georgia, serif; font-size: 15px; font-style: italic; line-height: 1.5; text-align: center; }
+.finance-game .finance-sector-grid { gap: 8px; }
+.finance-game .finance-sector-row { height: 51px; }
+.finance-game .finance-sector-label { gap: 8px; font-size: 11px; }
+.finance-game .finance-sector-label .finance-icon { width: 25px; height: 25px; }
+.finance-game .finance-tax-tag { min-width: 60px; padding: 3px 6px; text-align: center; font-size: 9px; }
+.finance-game .finance-tax-val-wrap .finance-value { min-width: 30px; text-align: right; }
+.finance-game .finance-loan-slider { appearance: none; height: 7px; min-width: 0; margin: 7px 0; border: 1px solid #8b9b6844; border-radius: 10px; background: linear-gradient(to right, #a7bd71 var(--range-fill, 0%), #0e1d17 var(--range-fill, 0%)); }
+.finance-game .finance-loan-slider::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 2px solid #efe3b0; border-radius: 50%; background: #b8c785; box-shadow: 0 2px 3px #0005; }
+.finance-game .finance-loan-slider::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid #efe3b0; border-radius: 50%; background: #b8c785; }
+.finance-game .finance-loans > .finance-hint { margin: 4px 0 8px; }
+.finance-game .finance-loan-list { height: 96px; overflow: auto; margin: 8px 0 14px; scrollbar-width: thin; scrollbar-gutter: stable; overflow-anchor: none; }
+.finance-game .finance-loan-item { flex-shrink: 0; min-height: 80px; padding: 10px; border: 1px solid #71805b44; background: #ffffff04; }
+.finance-game .finance-loan-main { font-size: 11px; }
+.finance-game .finance-loan-detail { color: #9fb18f; font-size: 10px; line-height: 1.5; }
+.finance-game .finance-loan-empty { padding: 24px 12px; color: #9aae8b; font-family: Georgia, serif; font-size: 15px; font-style: italic; line-height: 1.5; text-align: center; }
+.finance-game .finance-loan-repay { padding: 7px; border-color: #8a9e6355; color: #dacc97; font-size: 10px; }
+.finance-game .finance-term-btn { min-height: 50px; border-color: #71805b66; background: #ffffff04; }
+.finance-game .finance-term-btn.active { border-color: #d3bd73; background: linear-gradient(#65774777, #40572e55); }
+.finance-game .finance-term-days { color: #dfdfbb; font-size: 12px; }
+.finance-game .finance-term-rate { color: #a6b991; font-size: 10px; }
+.finance-game .finance-loan-quote { height: 92px; overflow: auto; padding: 4px 0; scrollbar-width: thin; }
+.finance-game .finance-loan-quote .finance-row { min-height: 27px; }
+.finance-game .finance-loan-quote .finance-value { max-width: 72%; white-space: normal; text-align: right; }
+.finance-game .finance-loan-take { min-height: 38px; border: 1px solid #f6d791; border-radius: 8px; background: linear-gradient(#e9c77a, #cba052); color: #352d1b; font-size: 12px; font-weight: 700; box-shadow: 0 3px 0 #81652e; }
+.finance-game .finance-loan-take:hover:not(:disabled) { background: #f3d78e; }
+.finance-game .finance-loan-status { display: block; height: 42px; overflow: auto; color: #b4c89a; font-size: 11px; line-height: 16px; scrollbar-width: thin; }
+.finance-game .finance-loan-status.error { color: #f4b990; }
+.finance-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-top: 14px; border-top: 1px solid #81926840; }
+.finance-footer p { margin: 0; color: #99ad89; font-size: 10px; line-height: 1.6; }
+.finance-game .finance-close-footer { display: block; width: auto; min-width: 125px; margin: 0; padding: 10px 14px; border: 1px solid #6a7e5d88; border-radius: 8px; background: #ffffff08; color: #dbdfc9; font-size: 12px; }
+.finance-game [hidden] { display: none !important; }
+.finance-game :is(button, input):focus-visible { outline: 2px solid #f4d68e; outline-offset: 3px; }
+@media (max-width: 980px) {
+  .finance-game { display: flex; flex-direction: column; height: 100%; overflow: auto; }
+  .finance-game > * { flex-shrink: 0; }
+  .finance-game .finance-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finance-game .finance-columns { display: flex; flex-direction: column; overflow: visible; }
+  .finance-game .finance-ledger { grid-template-rows: 320px 220px; overflow: visible; }
+  .finance-game .finance-controls { overflow: visible; padding: 0; }
+  .finance-footer { position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 14px 24px; background: #172820; box-shadow: 0 -8px 16px #172820cc; }
+}
+@media (max-width: 600px) {
+  .finance-game { padding: 16px; border-radius: 18px; }
+  .finance-game .finance-header-row { flex-wrap: wrap; gap: 10px; }
+  .finance-game .finance-header-row > .finance-icon { width: 48px; height: 48px; }
+  .finance-game .finance-heading h2 { font-size: 24px; }
+  .finance-heading p { font-size: 10px; }
+  .finance-eyebrow { font-size: 8px; letter-spacing: .08em; }
+  .finance-game .finance-cadence-toggle { order: 1; margin-left: 58px; }
+  .finance-game .finance-tile { gap: 8px; height: 100px; padding: 10px; }
+  .finance-game .finance-tile .finance-icon { width: 32px; height: 32px; }
+  .finance-game .finance-tile-value { font-size: 19px; line-height: 24px; }
+  .finance-game .finance-tile-label, .finance-game .finance-tile-note { font-size: 9px; }
+  .finance-game .finance-ledger { grid-template-columns: minmax(0, 1fr); grid-template-rows: 320px 320px 420px; }
+  .finance-game .finance-jobs { grid-template-columns: minmax(0, 1fr); }
+  .finance-body-heading { font-size: 10px; }
+  .finance-body-heading > span[role="status"] { font-size: 9px; }
+  .finance-footer { bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px; }
+}
+
 /* Keep dialogs within the usable viewport and scroll long panels internally. */
 :is(.lobby-overlay, .worldmap-overlay, .menu-overlay, .finance-overlay, .maslow-overlay, .share-overlay) {
   padding: var(--ui-top) var(--ui-right) var(--ui-bottom) var(--ui-left);
@@ -8645,6 +8774,87 @@ textarea.ai-input {
     width: auto;
     height: min(440px, calc(100dvh - 200px));
   }
+}
+
+/* Town hall chat: the same warm game furniture, with a steady conversation viewport. */
+.city-chat-game {
+  width: min(410px, calc(100vw - 100px));
+  height: min(680px, calc(100dvh - 190px));
+  border: 1px solid #65775a;
+  border-radius: 19px;
+  background: radial-gradient(ellipse at top left, #354536 0, transparent 60%), #172820;
+  color: #f4efda;
+  box-shadow: 0 16px 50px #0006, inset 0 1px #d9e6ba26;
+}
+.city-chat-game > * { flex-shrink: 0; }
+.city-chat-game header { align-items: center; height: 78px; gap: 10px; padding: 12px 14px; border-color: #81926844; }
+.city-chat-crest { width: 48px; height: 48px; object-fit: contain; filter: drop-shadow(0 4px 5px #0004); }
+.city-chat-heading { flex: 1; min-width: 0; }
+.city-chat-heading > span { color: #c4b77e; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+.city-chat-game h2 { overflow: hidden; margin-top: 3px; color: #fff1ce; font-size: 19px; letter-spacing: -.025em; white-space: nowrap; text-overflow: ellipsis; }
+.city-chat-game header button { flex-shrink: 0; width: 28px; height: 28px; min-width: 0; padding: 0; border: 1px solid #71836a66; border-radius: 50%; background: #ffffff08; color: #dedcc8; }
+.city-chat-game header .city-chat-mayor { width: 34px; height: 34px; border-radius: 9px; }
+.city-chat-mayor img { width: 29px; height: 29px; object-fit: contain; }
+.city-chat-game .city-chat-close { font-size: 22px; line-height: 1; }
+.city-chat-game .city-chat-people { height: 44px; margin: 0; padding: 8px 14px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; border-bottom: 1px solid #81926833; color: #a5b398; font-size: 10px; line-height: 26px; white-space: nowrap; }
+.city-chat-people > span { display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px 1px 1px; border: 1px solid #71805b55; border-radius: 20px; background: #0e21194d; line-height: 22px; vertical-align: top; }
+.city-chat-people img { width: 21px; height: 21px; object-fit: contain; border-radius: 50%; }
+.city-chat-game .city-chat-agenda { padding: 0; border-color: #81926833; }
+.city-chat-game .city-chat-agenda summary { height: 34px; padding: 9px 14px; color: #dacb92; font-size: 11px; line-height: 16px; }
+.city-chat-game .city-chat-agenda ul { height: 96px; overflow: auto; margin: 0 14px 10px; padding: 8px 8px 8px 20px; border-radius: 7px; background: #0e21194d; color: #b3c3a3; font-size: 11px; line-height: 1.6; scrollbar-width: thin; overflow-anchor: none; }
+.city-chat-agenda li { margin-bottom: 5px; }
+.city-chat-stream { position: relative; display: flex; flex: 1; min-height: 0; }
+.city-chat-game .city-chat-messages { position: relative; flex: 1; padding: 14px 12px; gap: 12px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #617858 transparent; overflow-anchor: none; }
+.city-chat-game .city-chat-messages > li { flex-shrink: 0; }
+.city-chat-game .city-chat-bubble { max-width: 93%; padding: 10px 12px 7px; border: 1px solid #6d85524d; border-radius: 5px 13px 13px; background: #32462f99; color: #e2e7cf; font-size: 12px; line-height: 1.6; box-shadow: 0 3px 0 #08180e33; }
+.city-chat-game .city-chat-bubble > strong { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; font-size: 11px; }
+.city-chat-bubble > strong img { width: 26px; height: 26px; object-fit: contain; border-radius: 7px; }
+.city-chat-game .city-chat-bubble strong small { color: #a9ba98; font-size: 9px; }
+.city-chat-game .city-chat-bubble time { margin-top: 5px; color: #97aa87; font-size: 9px; line-height: 1.3; }
+.city-chat-game .city-chat-mine { border-color: #e5d6a0; border-radius: 13px 5px 13px 13px; background: #d7d3ac; color: #34462e; }
+.city-chat-game .city-chat-mine time { color: #697854; }
+.city-chat-game .city-chat-steps { padding: 8px 0 0 17px; margin-top: 10px; border-top-color: #bcc38a33; color: #b7c6a7; font-size: 11px; line-height: 1.6; }
+.city-chat-steps > li { margin-bottom: 6px; }
+.city-chat-game .city-chat-steps .city-chat-failed { color: #f4b990; }
+.city-chat-game .city-chat-actions { gap: 7px; margin-top: 12px; }
+.city-chat-game .city-chat-actions button { min-height: 32px; padding: 6px 12px; border: 1px solid #8b9a6280; border-radius: 7px; background: #10251c55; color: #d5dfc2; font-size: 11px; }
+.city-chat-game .city-chat-actions [data-settle="yes"] { border-color: #f6d791; background: linear-gradient(#e9c77a, #cba052); color: #352d1b; font-weight: 700; box-shadow: 0 2px 0 #81652e; }
+.city-chat-game button:disabled { opacity: .55; cursor: default; }
+.city-chat-game .city-chat-place { border-color: #98ac6c80; background: #10251c55; color: #e1d399; font-size: 10px; }
+.city-chat-game .city-chat-place:hover { border-color: #dacb92; background: #77894a44; }
+.city-chat-game .city-chat-notice { max-width: 96%; padding: 7px 12px; border: 1px solid #71805b33; border-radius: 8px; background: #0c1c1655; color: #a9b99b; font-size: 10px; line-height: 1.6; }
+.city-chat-game .city-chat-welcome { width: 100%; max-width: 100%; padding: 20px 12px; border: 0; background: none; text-align: center; }
+.city-chat-welcome > img { display: block; width: 88px; height: 88px; margin: 0 auto 15px; object-fit: contain; border-radius: 14px; box-shadow: 0 7px 18px #0003; }
+.city-chat-welcome > strong { display: block; color: #e3d6a2; font-family: Georgia, serif; font-size: 19px; font-weight: 400; font-style: italic; }
+.city-chat-welcome > p { max-width: 280px; margin: 9px auto 0; color: #9fb18e; font-size: 11px; line-height: 1.7; }
+.city-chat-status { display: flex; flex-direction: column; justify-content: center; height: 58px; padding: 7px 14px; border-top: 1px solid #81926833; background: #0e201955; }
+.city-chat-game .city-chat-status p { max-height: 44px; overflow: auto; margin: 0; padding: 0; color: #a9bb98; font-size: 10px; line-height: 15px; scrollbar-width: thin; overflow-wrap: anywhere; }
+.city-chat-game .city-chat-status .city-chat-failed { color: #f4b990; }
+.city-chat-game .city-chat-link { color: #e1cf8f; }
+.city-chat-game .city-chat-typing { font-style: normal; }
+.city-chat-typing::before { content: "•••"; display: inline-block; margin-right: 6px; color: #e1cf8f; letter-spacing: 2px; animation: city-chat-thinking 1.2s ease-in-out infinite; }
+.city-chat-latest { position: absolute; right: 18px; bottom: 10px; padding: 7px 12px; border: 1px solid #d7c381; border-radius: 18px; background: #30482b; color: #f3e0a8; box-shadow: 0 4px 12px #0005; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.city-chat-game form { display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 10px 12px 12px; border-color: #81926833; }
+.city-chat-compose { display: flex; gap: 8px; align-items: stretch; }
+.city-chat-game textarea { height: 54px; min-height: 54px; max-height: 54px; padding: 9px 10px; border: 1px solid #768a6266; border-radius: 9px; background: #102219; color: #e6e8d3; font-family: inherit; font-size: 12px; line-height: 18px; field-sizing: fixed; scrollbar-width: thin; }
+.city-chat-game textarea::placeholder { color: #849a78; }
+.city-chat-game .city-chat-compose > button { width: 65px; border: 1px solid #f6d791; border-radius: 9px; background: linear-gradient(#e9c77a, #cba052); color: #352d1b; font-size: 12px; font-weight: 700; box-shadow: 0 2px 0 #81652e; }
+.city-chat-compose button > span { margin-left: 3px; }
+.city-chat-game form > small { color: #819775; font-size: 9px; }
+.city-chat-game :is(button, textarea, summary, ol):focus-visible { outline: 2px solid #f4d68e; outline-offset: -2px; }
+@keyframes city-chat-thinking { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (max-width: 700px) {
+  .city-chat-game { left: 8px; right: 8px; width: auto; height: min(660px, calc(100dvh - 150px)); }
+  .city-chat-game h2 { font-size: 18px; }
+}
+@media (max-height: 600px) {
+  .city-chat-game { bottom: max(8px, var(--ui-bottom)); height: calc(100dvh - 30px); }
+  .city-chat-game header { height: 62px; padding-block: 8px; }
+  .city-chat-game .city-chat-people { height: 36px; padding-block: 4px; }
+  .city-chat-status { height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .city-chat-typing::before { animation: none; }
 }
 
 /* Compact HUD Weather Control (City view & Street view) */

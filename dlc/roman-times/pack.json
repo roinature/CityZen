@@ -159,6 +159,11 @@
         "fire_training"
       ],
       "toolbar": {
+        "tools": {
+          "pointer": "icons/tool-pointer.webp",
+          "bulldoze": "icons/tool-bulldoze.webp",
+          "terrain": "icons/tool-terrain.webp"
+        },
         "categories": {
           "Walls": {
             "label": "City Wall (Murus)",
@@ -283,6 +288,20 @@
               "edu_university",
               "edu_library"
             ]
+          },
+          {
+            "id": "warfare",
+            "label": "Legions & Defenses",
+            "icon": "icons/barracks.webp",
+            "types": [
+              "mil_mine",
+              "mil_granary",
+              "mil_barracks",
+              "mil_archery_range",
+              "mil_stables",
+              "mil_blacksmith",
+              "mil_watchtower"
+            ]
           }
         ],
         "layers": {
@@ -291,6 +310,27 @@
         }
       },
       "buildingOverrides": {
+        "mil_mine": {
+          "icon": "icons/iron-mine.webp"
+        },
+        "mil_granary": {
+          "icon": "icons/granary-storehouse.webp"
+        },
+        "mil_barracks": {
+          "icon": "icons/barracks.webp"
+        },
+        "mil_archery_range": {
+          "icon": "icons/archery-range.webp"
+        },
+        "mil_stables": {
+          "icon": "icons/stables.webp"
+        },
+        "mil_blacksmith": {
+          "icon": "icons/blacksmith-forge.webp"
+        },
+        "mil_watchtower": {
+          "icon": "icons/watchtower.webp"
+        },
         "city_wall": {
           "icon": "icons/city-wall.webp",
           "label": "City Wall (Murus)",
