@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type CultureFarmAnimal, type CultureFarmAnimals, type Grid, type HeightField, type PlacedBuilding, type Position } from '@cityzen/shared';
+import { BuildingType, CELL_SIZE, FARM_USES, getFarmEntrance, type CropSeason, type CultureFarmAnimal, type CultureFarmAnimals, type CultureFarmBarn, type Grid, type HeightField, type PlacedBuilding, type Position } from '@cityzen/shared';
 
 import { CAR_SCALE } from './CarScale.js';
 import type { Massing } from './CityBuildings.js';
@@ -87,25 +87,37 @@ const eraAnimal = (animal: CultureFarmAnimal): AnimalModelKind => animal === 'da
 const names = ['farm-ground', 'farm-structures', 'farm-silos', 'farm-silo-roofs', 'farm-glass', 'farm-barns', 'farm-animals', ...ANIMAL_MESH_NAMES];
 
 /** The barn of a cattle or horse farm, in the model's metres: its hall, and how far its roofs reach past the hall's middle. */
-const BARN = { length: 23.9, depth: 12.52, eave: 6.3, rise: 6.05, gableEnd: 13.68, back: 6.56, leanTo: 10.76 };
+const BARN = { length: 23.9, depth: 12.52, gableEnd: 13.68, back: 6.56, leanTo: 10.76 };
 /** Tiles to a metre of barn: it fills the strip between the farm's front edge and the pasture fence. */
 const BARN_SCALE = 1.3 / (BARN.back + BARN.leanTo);
 
-type BarnModel = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
-let barnModel: Promise<BarnModel | null> | undefined;
+type BarnKind = 'barn' | CultureFarmBarn;
+type FarmColors = Record<'cattle' | 'horse', string>;
+/** Every barn stands on the same plot. They differ in height, and in the colours of the shed that stands in for them. */
+const BARNS: Record<BarnKind, { eave: number; rise: number; walls: FarmColors; roof: FarmColors }> = {
+  barn: { eave: 6.3, rise: 6.05, walls: { cattle: '#a04336', horse: '#90674b' }, roof: { cattle: '#623a33', horse: '#564038' } },
+  'stone-stable': { eave: 4.4, rise: 0.83, walls: { cattle: '#d3bf98', horse: '#d3bf98' }, roof: { cattle: '#bda47b', horse: '#bda47b' } },
+};
 
-function loadBarn(): Promise<BarnModel | null> {
-  return barnModel ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/barn/barn.glb`);
+type BarnModel = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
+const barnModels = new Map<BarnKind, Promise<BarnModel | null>>();
+
+function loadBarn(kind: BarnKind): Promise<BarnModel | null> {
+  const existing = barnModels.get(kind);
+  if (existing) return existing;
+  const pending = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${kind}/${kind}.glb`);
     const mesh = scene.children[0];
     if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) {
-      throw new Error('The barn model holds no mesh');
+      throw new Error(`The ${kind} model holds no mesh`);
     }
     return { geometry: mesh.geometry, material: mesh.material };
   }).catch(error => {
-    console.warn('Could not load the barn model.', error);
+    console.warn(`Could not load the ${kind} model.`, error);
     return null;
   });
+  barnModels.set(kind, pending);
+  return pending;
 }
 const transform = new THREE.Object3D();
 const tint = new THREE.Color();
@@ -368,9 +380,9 @@ export class FarmModels {
   private grazingMeshes = new Map<AnimalModelKind, GrazingAnimals>();
   private grazingModels = new Map<AnimalModelKind, AnimalModel>();
   private requestedModels = new Set<AnimalModelKind>();
-  private barn?: BarnModel;
+  private readonly barns = new Map<BarnKind, BarnModel>();
   private barnMesh?: THREE.InstancedMesh;
-  private barnRequested = false;
+  private readonly requestedBarns = new Set<BarnKind>();
   private built?: Parameters<FarmModels['rebuild']>;
   private elapsed = 0;
   private lastAnimalUpdate = 0;
@@ -550,7 +562,7 @@ export class FarmModels {
 
   rebuild(
     buildings: readonly PlacedBuilding[], grid: Grid | undefined, ground?: HeightField | null, season: CropSeason = 'spring',
-    eraAnimals?: CultureFarmAnimals,
+    eraAnimals?: CultureFarmAnimals, barnKind: BarnKind = 'barn',
   ): void {
     const farms = buildings.filter(b => b.type === BuildingType.ZONE_AGRICULTURE && b.farm);
     const byId = new Map(grid && farms.length ? buildings.map(b => [b.id, b]) : []);
@@ -561,14 +573,14 @@ export class FarmModels {
     const key = JSON.stringify(sites.map(({ b, farm, entrance }) => [
       b.id, b.position, farm, b.developmentLevel, entrance, farm.use === 'crops' ? season : null,
       farm.use === 'cattle' || farm.use === 'horse' ? eraAnimals?.[farm.use] : null,
-    ]));
+    ]).concat([[barnKind]]));
     if (key === this.key && ground === this.ground) return;
     const previousGroups = this.animalGroups;
     const previousDogs = this.dogs;
     this.clear();
     this.key = key;
     this.ground = ground;
-    this.built = [buildings, grid, ground, season, eraAnimals];
+    this.built = [buildings, grid, ground, season, eraAnimals, barnKind];
     if (!farms.length) return;
 
     const vertices: number[] = [];
@@ -578,6 +590,7 @@ export class FarmModels {
     const silos: Box[] = [];
     const siloRoofs: Box[] = [];
     const barns: Array<{ x: number; y: number; z: number }> = [];
+    const barnModel = this.barns.get(barnKind);
     const heightAt = (x: number, z: number) => (ground?.heightAt(x, z) ?? 0) / CELL_SIZE;
     const surface = (x: number, z: number, w: number, d: number, color: string, lift = 0.004) => {
       tint.set(color);
@@ -733,9 +746,10 @@ export class FarmModels {
         // The barn stands in front of the pasture, its gates near the farm's corner and its lean-to facing the animals.
         const bx = x + 0.3 + BARN.gableEnd * BARN_SCALE;
         const bz = z + 0.2 + BARN.back * BARN_SCALE;
+        const look = BARNS[barnKind];
         const by = shed(
-          bx, bz, BARN.length * BARN_SCALE, BARN.depth * BARN_SCALE, BARN.eave * BARN_SCALE,
-          horse ? '#90674b' : '#a04336', horse ? '#564038' : '#623a33', false, BARN.rise * BARN_SCALE, !this.barn,
+          bx, bz, BARN.length * BARN_SCALE, BARN.depth * BARN_SCALE, look.eave * BARN_SCALE,
+          look.walls[use], look.roof[use], false, look.rise * BARN_SCALE, !barnModel,
         );
         barns.push({ x: bx, y: by, z: bz });
         surface(x + 0.21, z + 1.55, w - 0.42, d - 1.80, '#829951', 0.013);
@@ -781,8 +795,8 @@ export class FarmModels {
       this.parent.add(boxBatch('farm-silos', silos, 1, new THREE.CylinderGeometry(0.5, 0.5, 1, 10)));
       this.parent.add(boxBatch('farm-silo-roofs', siloRoofs, 1, new THREE.ConeGeometry(0.5, 1, 10)));
     }
-    if (barns.length && this.barn) {
-      const mesh = new THREE.InstancedMesh(this.barn.geometry, this.barn.material.clone(), barns.length);
+    if (barns.length && barnModel) {
+      const mesh = new THREE.InstancedMesh(barnModel.geometry, barnModel.material.clone(), barns.length);
       mesh.name = 'farm-barns';
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -799,11 +813,11 @@ export class FarmModels {
     }
     this.rebuildAnimalMeshes();
     if (typeof window === 'undefined') return;
-    if (barns.length && !this.barnRequested) {
-      this.barnRequested = true;
-      void loadBarn().then(model => {
+    if (barns.length && !this.requestedBarns.has(barnKind)) {
+      this.requestedBarns.add(barnKind);
+      void loadBarn(barnKind).then(model => {
         if (!model) return;
-        this.barn = model;
+        this.barns.set(barnKind, model);
         // Draw the farms again, with the model in place of the stand-in sheds.
         this.key = '';
         if (this.built) this.rebuild(...this.built);

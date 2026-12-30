@@ -279,6 +279,7 @@ function makePack(s) {
     townNames:s.towns,streetNames:{roots:s.streets,xSuffixes:['Road','Way'],zSuffixes:['Lane','Walk']},
     citizenColors:{tops:[light,stone,roof,green],bottoms:[dark,stone,light]},
     farmAnimals:old?{cattle:['sheep','brown-cow','sheep'],horse:['camel','horse','donkey']}:{cattle:['dairy-cow','brown-cow','sheep'],horse:['horse','camel','donkey']},
+    farmBarn:'stone-stable',
     ...(old?{waterworksModels:{pump:'models/well.glb',tower:'models/well.glb'}}:{}),
     ...(s.id==='islamic-golden-age'?{exclusiveBoats:true,boats:[{id:'abbasid-river-barge',name:'River Cargo Barge',file:'models/river-barge.glb',roles:['cargo','ferry','sailboat']}]}:{}),
     buildings:s.buildings.map(([type,label,form,description])=>({id:`${s.id}-${form}`,name:label,description,file:`models/${form}.glb`,kind:'building',buildingType:type})),

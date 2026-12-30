@@ -67,6 +67,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['canal-ward/canal-ward', 'Canal Ward · W043', 'Buildings', 'A white and olive canal neighborhood used as a medium-density residential variant.'],
   ['crimson-relay/crimson-relay', 'Crimson Relay · W045', 'Buildings', 'A white and crimson landmark above a glazed podium, used as a medium-density residential variant.'],
   ['brick-block/brick-block', 'Brick corner block', 'Buildings', 'Four storeys of red brick over a row of shop windows with green awnings, meeting the street corner at a chamfered door. Stacked from the PolyPixel street kit and used as a medium-density residential variant.'],
+  ['stone-stable/stone-stable', 'Stone stable', 'Buildings', 'A flat-roofed limestone stable with arched stalls under a reed awning, an upper room and stairs to the roof. It stands on the cattle and horse farms of the Israelite and Islamic packs.'],
   ['chevrolet-pickup/pickup', 'Chevrolet pickup', 'Vehicles', 'A classic pickup truck from the city traffic fleet, with an open cargo bed and vintage bodywork.'],
   ['tractor/tractor', 'Farm tractor', 'Vehicles', 'Parked in the yard of every working crop farm: walk up to it in Explore and drive it away.'],
   ['daf-xf/daf-xf-2013', 'DAF XF 2013', 'Vehicles', 'A full-size tractor-trailer from the everyday city traffic fleet, with an orange DAF XF cab and matching box trailer.'],

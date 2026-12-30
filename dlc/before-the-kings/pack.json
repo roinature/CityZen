@@ -162,6 +162,7 @@
           "donkey"
         ]
       },
+      "farmBarn": "stone-stable",
       "waterworksModels": {
         "pump": "models/well.glb",
         "tower": "models/well.glb"

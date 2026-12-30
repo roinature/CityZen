@@ -2,7 +2,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-import { CULTURE_FARM_ANIMALS, validateCultureConfig } from '@cityzen/shared';
+import { CULTURE_FARM_ANIMALS, CULTURE_FARM_BARNS, validateCultureConfig } from '@cityzen/shared';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -52,6 +52,22 @@ test('the historical packs name the animals of their era', async () => {
   }
   assert.deepEqual(herds['polynesian-island'].cattle, ['pig']);
   assert.equal(herds['cyberpunk-2099'], undefined);
+});
+
+test('the Israelite and Islamic packs keep their herds in a stone stable that the game ships', async () => {
+  for (const pack of ['before-the-kings', 'early-israel-1933-1950', 'hasmonean-crossroads', 'islamic-golden-age', 'kingdom-of-israel', 'second-temple-days']) {
+    const { cultures: [culture] } = JSON.parse(await readFile(new URL(`dlc/${pack}/pack.json`, ROOT), 'utf8'));
+    assert.equal(culture.farmBarn, 'stone-stable', pack);
+  }
+  for (const kind of CULTURE_FARM_BARNS) {
+    const gltf = await readGltf(new URL(`client/public/models/${kind}/${kind}.glb`, ROOT));
+    assert.equal(gltf.meshes.length, 1, kind);
+    const { min, max } = gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION];
+    assert.ok(Math.abs(min[1]) < 0.01, `${kind} stands on the ground`);
+    assert.ok(min[0] > -13.69 && max[0] < 13.69 && min[2] > -6.57 && max[2] < 10.77, `${kind} keeps to the barn's plot`);
+  }
+  const errors = validateCultureConfig({ id: 'x', name: 'X', farmBarn: 'igloo' } as any);
+  assert.equal(errors.filter(error => error.includes('farmBarn')).length, 1);
 });
 
 test('a pack naming an unknown animal or farm is rejected', () => {

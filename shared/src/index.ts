@@ -32,7 +32,7 @@ export type {
 export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export {
   DEFAULT_CULTURE_ID,
-  CULTURE_FARM_ANIMALS,
+  CULTURE_FARM_ANIMALS, CULTURE_FARM_BARNS,
   CULTURE_SHOP_KINDS,
   CULTURE_SHOP_SIGN_STYLES,
   CULTURE_WEAPON_SHAPES,
@@ -62,7 +62,7 @@ export type {
   CultureToolbarGroup,
   CultureModelSpec,
   CultureZoneKind,
-  CultureFarmAnimal,
+  CultureFarmAnimal, CultureFarmBarn,
   CultureFarmAnimals,
   CultureShopKind,
   CultureShopSignStyle,

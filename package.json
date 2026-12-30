@@ -67,6 +67,7 @@
     "models:street-sign": "node scripts/build-street-sign.mjs",
     "models:chickens": "node scripts/build-chickens.mjs",
     "models:barn": "node scripts/build-barn.mjs",
+    "models:stone-stable": "node scripts/build-stone-stable.mjs",
     "models:tractor": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-tractor.py",
     "models:dogs": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-dog.py",
     "models:livestock": "/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python scripts/build-livestock.py",

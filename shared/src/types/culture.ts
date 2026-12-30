@@ -147,6 +147,10 @@ export interface CultureToolbar {
 export const CULTURE_FARM_ANIMALS = ['dairy-cow', 'brown-cow', 'sheep', 'pig', 'horse', 'donkey', 'camel'] as const;
 export type CultureFarmAnimal = typeof CULTURE_FARM_ANIMALS[number];
 
+/** Buildings an era can put on its cattle and horse farms in place of the red barn; the game ships their models. */
+export const CULTURE_FARM_BARNS = ['stone-stable'] as const;
+export type CultureFarmBarn = typeof CULTURE_FARM_BARNS[number];
+
 /** Shop categories available in Explore mode. */
 export const CULTURE_SHOP_KINDS = ['clothes', 'barber', 'laundry', 'tattoo', 'cars', 'guns', 'saddles'] as const;
 export type CultureShopKind = typeof CULTURE_SHOP_KINDS[number];
@@ -533,6 +537,8 @@ export interface CultureConfig {
   boats?: CultureBoatSpec[];
   /** Animals on this era's pastures, in place of the usual dairy cows and horses. */
   farmAnimals?: CultureFarmAnimals;
+  /** The building on this era's cattle and horse farms, in place of the red barn. */
+  farmBarn?: CultureFarmBarn;
   /** Optional default street naming theme for cities founded in this culture (e.g. "roman"). */
   streetTheme?: import('../logic/streetNames.js').StreetTheme;
   /** Optional random town name suggestions when founding a city in this culture. */
@@ -831,6 +837,9 @@ export function validateCultureConfig(
     for (const animal of herd) {
       if (!CULTURE_FARM_ANIMALS.includes(animal)) errors.push(`Culture "${tag}": farmAnimals.${use} references unknown animal "${animal}"`);
     }
+  }
+  if (culture.farmBarn !== undefined && !CULTURE_FARM_BARNS.includes(culture.farmBarn)) {
+    errors.push(`Culture "${tag}": farmBarn references unknown building "${culture.farmBarn}"`);
   }
   for (const ad of culture.billboardAds ?? []) {
     const file = typeof ad === 'string' ? ad : ad?.file;

@@ -190,3 +190,23 @@ test('an era keeps its own animals on its pastures, in turn, and changes them wh
   models.rebuild([cattle, horses], undefined, undefined, 'spring', { cattle: ['pig'] });
   assert.deepEqual(herds().map(herd => [...new Set(herd)]), [['pig'], ['horse']], 'a farm the era leaves out keeps its usual animals');
 });
+
+test('an era puts its own stable on the plot of the red barn', () => {
+  const models = new FarmModels(new THREE.Group());
+  const farm: PlacedBuilding = {
+    id: 'stable', type: BuildingType.ZONE_AGRICULTURE, position: { x: 12, z: 15 },
+    developmentLevel: 1, farm: { use: 'horse', w: 4, d: 6 }, placedAt: 0, placedBy: 'mayor',
+  };
+  models.rebuild([farm], undefined);
+  const [barn] = structuredClone(models.obstacles);
+  models.rebuild([farm], undefined, undefined, 'spring', undefined, 'stone-stable');
+  const [stable] = structuredClone(models.obstacles);
+  assert.ok(stable.top < barn.top, 'its flat roof is lower');
+  assert.deepEqual({ ...stable, top: 0 }, { ...barn, top: 0 });
+  // As when its model arrives.
+  (models as any).key = '';
+  models.rebuild(...(models as any).built as Parameters<typeof models.rebuild>);
+  assert.equal(models.obstacles[0].top, stable.top, 'a redraw keeps the stable');
+  models.rebuild([farm], undefined);
+  assert.equal(models.obstacles[0].top, barn.top, 'leaving the era brings the barn back');
+});
