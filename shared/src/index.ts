@@ -87,6 +87,12 @@ export type {
   CultureConfig,
   CityEra,
 } from './types/culture.js';
+export {
+  CLIMATE_GROUND_KEYS, CLIMATE_PRESETS, CLIMATE_SEASONS, TEMPERATE_CLIMATE, WEATHER_KINDS, resolveClimate, validateClimate,
+} from './types/climate.js';
+export type {
+  Climate, ClimateGround, ClimatePreset, ClimateSeason, CultureClimateConfig, WeatherKind, WeatherOdds,
+} from './types/climate.js';
 export { applyCultureToCity, isBuildingAllowedInEra } from './types/culture.js';
 export {
   KNOWN_DRAFT_VEHICLES, draftSpecOf, draftProfile, gaitForSpeed, gaitLabel, draftSurfaceFactor, draftSlopeFactor,

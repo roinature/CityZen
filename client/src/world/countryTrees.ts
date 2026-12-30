@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, terrainCell, type Grid, type SiteId, type TilePosition } from '@cityzen/shared';
+import { landClimate } from './landClimate.js';
 import type { GroundTile } from './regionGround.js';
 
 export const LEAF_COLORS = [0x689351, 0x4f824b, 0x86a95b, 0x728f53];
@@ -170,7 +171,10 @@ export function siteSeed(siteId: string): number {
 export function woodCover(siteId: string, x: number, z: number, steep: boolean): number {
   const seed = siteSeed(siteId);
   const wood = landNoise(seed, x, z, WOOD_SCALE) * 0.68 + landNoise(seed + 1, x, z, CLEARING_SCALE) * 0.32;
-  const from = (steep ? 0.38 : 0.46) + (ARID.has(siteId) ? 0.22 : 0);
+  const { woodland } = landClimate();
+  if (!woodland) return 0;
+  // A dry site in a dry climate is only as dry as the drier of the two.
+  const from = (steep ? 0.38 : 0.46) + Math.max(ARID.has(siteId) ? 0.22 : 0, (1 - woodland) * 0.3);
   return Math.min(1, Math.max(0, (wood - from) * 7));
 }
 
@@ -190,6 +194,7 @@ export function scatterTrees(
   const seed = siteSeed(siteId);
   const trees: CountryTree[] = [];
   const steps = Math.floor(n / TREE_SPACING);
+  const lone = LONE_TREES * landClimate().woodland;
   for (const tile of tiles) {
     const tx = home.tx + tile.dx;
     const tz = home.tz + tile.dz;
@@ -217,7 +222,7 @@ export function scatterTrees(
         const cell = landAt(lx, lz);
         if (cell.water) continue;
         const cover = woodCover(siteId, tx * n + lx, tz * n + lz, cell.steep);
-        if (chance >= Math.max(LONE_TREES, cover * 0.94)) continue;
+        if (chance >= Math.max(lone, cover * 0.94)) continue;
         if (landAt(lx - CLEARANCE, lz).water || landAt(lx + CLEARANCE, lz).water
           || landAt(lx, lz - CLEARANCE).water || landAt(lx, lz + CLEARANCE).water) continue;
         const x = (tile.dx * n + lx) * CELL_SIZE;

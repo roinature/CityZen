@@ -13,6 +13,7 @@ A Year & Culture DLC cart for CityZen set in **2560 BC**.
   - **Road & Service Traffic (`exclusiveVehicles: true`)**: *Pharaoh's Solar Chariot*, *Pyramid Limestone Wagon*, *Nile Grain & Papyrus Cart*, *Desert Caravan Wagon* (drawn by a camel), *Medjay Patrol Chariot*, *Nile Water-Bearer Cart*, *Healer's Canopy Cart*.
   - **Nile Vessels (`exclusiveBoats: true`)**: *Royal Solar Barque* & *Nile Limestone & Reed Freighter*.
 - **Camels**: they graze on horse farms with the donkeys and horses. In Explore, walk up to one and press E: it kneels for you to get on, paces instead of trotting, and tires far more slowly than a horse.
+- **Desert Climate** (`"climate": "desert"`): sand and rock instead of meadow, date-palm groves and dry scrub, mostly clear skies with sandstorms, rare rain and no snow. The climate is saved with the towns founded in this era, so it stays if the DLC is removed.
 - **Desert Limestone Skyline**: Low flat-roofed mudbrick/limestone skyline (`maxBuildingHeight: 1.25`, `pitchedRoofs: false`) so the Great Pyramids and gilded obelisks dominate the horizon.
 
 ## Toolbar icons

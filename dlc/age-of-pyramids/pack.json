@@ -43,6 +43,7 @@
         ]
       },
       "baseStyle": "mediterranean",
+      "climate": "desert",
       "palette": {
         "asphalt": "#c2a575",
         "dirt": "#cfa974",

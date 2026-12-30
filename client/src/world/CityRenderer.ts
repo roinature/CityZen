@@ -22,6 +22,7 @@ import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './D
 import { StreetFurniture } from './StreetFurniture.js';
 import type { StreetBikes } from './BikeRacks.js';
 import type { Pastures } from './explore/HorseKeeper.js';
+import { landClimateKey } from './landClimate.js';
 import { WildGrass } from './WildGrass.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
 import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from './ServiceCoverageOverlay.js';
@@ -838,7 +839,7 @@ export class CityRenderer {
     this.furniture.setCitizenColors(townCulture.citizenColors);
     const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');
     const commonPrefix = `${state.grid.length}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
-    let layoutKey = `${state.grid.length}`;
+    let layoutKey = `${state.grid.length}:${landClimateKey()}`;
     let furnitureKey = commonPrefix;
     let key = commonPrefix;
     for (const b of state.buildings) {

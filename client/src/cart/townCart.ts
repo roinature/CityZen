@@ -1,7 +1,7 @@
 import { strFromU8, strToU8 } from 'fflate';
 import {
   BRIDGE_PAINTS, BRIDGE_STYLES, BuildingType, TERRAIN_SAMPLE_METRES, DEFAULT_GRID_SIZE, INITIAL_RESOURCES, MAX_CITY_NAME_LENGTH, ZoneDensity,
-  createEmptyGrid, getSite, isFarmUse, isHeading, isTileInRegion,
+  createEmptyGrid, getSite, isFarmUse, isHeading, isTileInRegion, resolveClimate,
   type CityState, type PlacedBuilding, type ResourceState, type SerializedPerson,
 } from '@cityzen/shared';
 import { CART_LAUNCHER_URL, CartError, encodeCart, gunzip, gzip, readCartFile } from './cartFile.js';
@@ -248,6 +248,7 @@ function checkTown(raw: unknown): TownRecord {
     }
     if (Object.keys(eraRules).length) checked.eraRules = eraRules;
   }
+  if (isObject(city.climate)) checked.climate = resolveClimate(city.climate);
   if (Array.isArray(city.disabledBuildings)) {
     const validTypes = new Set<string>(Object.values(BuildingType));
     const disabled = city.disabledBuildings.filter((t): t is BuildingType => typeof t === 'string' && validTypes.has(t));

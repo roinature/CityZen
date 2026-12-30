@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { TRUE_TERRAIN_SCALE, buildHeightField, createEmptyGrid, loadSiteRegion, setSiteRegionLoader, terrainCell } from '@cityzen/shared';
-import { scatterTrees, unbuilt } from '../src/world/countryTrees.ts';
 import { REGION_GROUND_LIFT, type GroundTile } from '../src/world/regionGround.ts';
 
 registerHooks({
@@ -13,6 +12,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
+const { scatterTrees, unbuilt } = await import('../src/world/countryTrees.ts');
 const { LAND_MAP_SIZE, landPixels } = await import('../src/world/LandMap.ts');
 
 setSiteRegionLoader(async id => new Uint8Array(await readFile(new URL(`../public/terrain/${id}.bin`, import.meta.url))));

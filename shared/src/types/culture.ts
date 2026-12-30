@@ -1,3 +1,4 @@
+import { validateClimate, type ClimatePreset, type CultureClimateConfig } from './climate.js';
 import { BuildingType } from './building.js';
 import type {
   HistoricalFact,
@@ -572,6 +573,8 @@ export interface CultureConfig {
   benchModelUrl?: string;
   /** Optional environment atmosphere hook (default: 'surface'). */
   environment?: CultureEnvironmentMode | CultureEnvironmentConfig;
+  /** The climate of regions founded in this era: a preset's name, or a preset with changes (default: 'temperate'). */
+  climate?: ClimatePreset | CultureClimateConfig;
   /** Historical facts / codex lessons bundled with this era, correlated to buildings & missions. */
   facts?: HistoricalFact[];
   /** Era-scoped missions teaching historical urbanism and guiding the player through the era. */
@@ -754,6 +757,9 @@ export function validateCultureConfig(
     } else {
       errors.push(`Culture "${tag}": environment must be "surface", "underwater", or a CultureEnvironmentConfig object`);
     }
+  }
+  if (culture.climate !== undefined) {
+    errors.push(...validateClimate(culture.climate).map(error => `Culture "${tag}": ${error}`));
   }
 
   const fileSet = files ? new Set(files.map(f => f.replace(/^\/+/, ''))) : null;

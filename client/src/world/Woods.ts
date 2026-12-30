@@ -3,6 +3,7 @@ import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, type SiteId } from '@cityzen/sha
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { plantGeometry } from './DetailLevels.js';
 import { FLORA, loadFlora } from './Flora.js';
+import { landClimate } from './landClimate.js';
 import { SIMPLE_TREE_HEIGHT, disposeTreeMeshes, treeMeshes, type CountryTree } from './countryTrees.js';
 
 /**
@@ -18,6 +19,8 @@ interface TreeKind {
   pine: boolean;
   /** How much lighter its leaves are drawn than its own textures, which are made for single trees close up. */
   gain: number;
+  /** How tall it stands beside the other trees; 1 when not given. */
+  height?: number;
 }
 
 const LEAFY: TreeKind[] = [
@@ -34,18 +37,38 @@ const MEDITERRANEAN: TreeKind[] = [
   { plant: 'pine', pine: true, gain: 0.85 },
   { plant: 'italian-cypress', pine: true, gain: 1.55 },
 ];
+// Lit more than the green land's trees: beside pale sand they would look black.
+/** Date palms, with low scrub between them. */
+const OASIS: TreeKind[] = [
+  { plant: 'canary-island-date-palm', pine: false, gain: 2.7, height: 1.15 },
+  { plant: 'canary-island-date-palm', pine: false, gain: 2.7, height: 0.9 },
+  { plant: 'mediterranean-olive', pine: false, gain: 2.4, height: 0.6 },
+  { plant: 'rosemary', pine: false, gain: 3, height: 0.22 },
+  { plant: 'oleander', pine: false, gain: 2.6, height: 0.35 },
+];
+/** Tall cacti, which grow wild only in the Americas. */
+const CACTI: TreeKind[] = [
+  { plant: 'saguaro', pine: false, gain: 1, height: 1 },
+  { plant: 'saguaro', pine: false, gain: 1, height: 0.7 },
+  { plant: 'rosemary', pine: false, gain: 3, height: 0.22 },
+  { plant: 'mediterranean-olive', pine: false, gain: 2.4, height: 0.5 },
+];
 const MEDITERRANEAN_COUNTRIES: ReadonlySet<string> = new Set([
   'Israel', 'Spain', 'Greece', 'Italy', 'Turkey', 'Morocco', 'Egypt', 'United Arab Emirates',
 ]);
 
 function kindsFor(siteId?: SiteId): TreeKind[] {
-  return MEDITERRANEAN_COUNTRIES.has(siteId ? (getSite(siteId)?.country ?? '') : '') ? MEDITERRANEAN : LEAFY;
+  const site = siteId ? getSite(siteId) : undefined;
+  if (landClimate().preset === 'desert') return site?.continent.endsWith('America') ? CACTI : OASIS;
+  return MEDITERRANEAN_COUNTRIES.has(site?.country ?? '') ? MEDITERRANEAN : LEAFY;
 }
 
 interface WoodPart {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   foliage: boolean;
+  /** Light enough to draw as it is from any distance, and spoiled by being simplified. */
+  whole?: boolean;
 }
 
 /** A species one unit tall, standing on the origin. */
@@ -152,6 +175,38 @@ function pineParts(): WoodPart[] {
   ];
 }
 
+/** A saguaro, which the models lack: a ribbed column with arms that reach out and turn up. */
+function saguaroParts(): WoodPart[] {
+  const material = new THREE.MeshStandardMaterial({ color: 0x9bb87c, roughness: 0.95 });
+  /** A ribbed tube along a curve, closed by a dome. */
+  const limb = (points: THREE.Vector3[], radius: number): WoodPart => {
+    const rings = 22, around = 14;
+    const curve = new THREE.CatmullRomCurve3(points);
+    const geometry = new THREE.TubeGeometry(curve, rings, radius, around);
+    const position = geometry.getAttribute('position');
+    const middle = new THREE.Vector3();
+    const point = new THREE.Vector3();
+    for (let ring = 0; ring <= rings; ring++) {
+      const t = ring / rings;
+      curve.getPointAt(t, middle);
+      const dome = t > 0.88 ? Math.sqrt(Math.max(0, 1 - ((t - 0.88) / 0.12) ** 2)) : 1;
+      for (let i = 0; i <= around; i++) {
+        const at = ring * (around + 1) + i;
+        point.fromBufferAttribute(position, at).sub(middle).multiplyScalar(dome * (i % 2 ? 0.86 : 1)).add(middle);
+        position.setXYZ(at, point.x, point.y, point.z);
+      }
+    }
+    geometry.computeVertexNormals();
+    return { geometry, material, foliage: false, whole: true };
+  };
+  const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  return [
+    limb([at(0, 0, 0), at(0, 0.5, 0), at(0.01, 1, 0)], 0.055),
+    limb([at(0.03, 0.4, 0), at(0.15, 0.42, 0.01), at(0.19, 0.55, 0.02), at(0.19, 0.8, 0.02)], 0.038),
+    limb([at(-0.03, 0.52, 0), at(-0.13, 0.54, -0.02), at(-0.165, 0.64, -0.03), at(-0.165, 0.84, -0.03)], 0.034),
+  ];
+}
+
 /** Foliage that takes the light as one rounded crown: each leaf lit by its own face leaves half of them black. */
 function crownMaterial(source: THREE.Material): THREE.Material {
   const material = source.clone() as THREE.MeshStandardMaterial;
@@ -187,17 +242,19 @@ function roundNormals(geometry: THREE.BufferGeometry): void {
 
 async function loadParts(plant: string): Promise<WoodPart[]> {
   if (plant === 'pine') return pineParts();
+  if (plant === 'saguaro') return saguaroParts();
   const flora = FLORA.find(entry => entry.id === plant);
   if (!flora) throw new Error(`No Flora plant is called ${plant}`);
   return (await loadFlora(flora)).parts.map(part => ({ ...part, geometry: part.geometry.clone() }));
 }
 
-const models = new Map<string, Promise<WoodModel>>();
+const models = new Map<string, Promise<Omit<WoodModel, 'kind'>>>();
 
 /** A species, fetched once and shared by every wood. */
-function loadModel(kind: TreeKind): Promise<WoodModel> {
+async function loadModel(kind: TreeKind): Promise<WoodModel> {
   let pending = models.get(kind.plant);
   if (!pending) {
+    // Kinds may share a plant at different sizes, so what is kept is the plant's and not the kind's.
     pending = loadParts(kind.plant).then(source => {
       const parts = source.map(part => part.foliage ? { ...part, material: crownMaterial(part.material) } : part);
       const bounds = new THREE.Box3();
@@ -225,15 +282,15 @@ function loadModel(kind: TreeKind): Promise<WoodModel> {
         + (foliage ? (geometry.index?.count ?? geometry.getAttribute('position').count) / 3 : 0), 0);
       const extent = Math.max(size.x, size.y, size.z) / size.y;
       const levels = [0, 1, 2].map(level => parts.flatMap(part => {
-        const geometry = plantGeometry(part.geometry, part.foliage, leaves, extent, level);
+        const geometry = plantGeometry(part.geometry, part.foliage, leaves, extent, part.whole ? 0 : level);
         return geometry ? [{ ...part, geometry }] : [];
       }));
-      return { kind, levels, radius };
+      return { levels, radius };
     });
     pending.catch(() => models.delete(kind.plant));
     models.set(kind.plant, pending);
   }
-  return pending;
+  return { kind, ...await pending };
 }
 
 /** Heights of the camera, in radians above level, the pictures are taken from. */
@@ -570,7 +627,7 @@ export class Woods {
       at.forEach(({ tree, ox, oz }, i) => {
         place.position.set(tree.x + ox, tree.y, tree.z + oz);
         place.rotation.y = tree.angle;
-        place.scale.setScalar(heightOf(tree));
+        place.scale.setScalar(heightOf(tree) * (model.kind.height ?? 1));
         place.updateMatrix();
         tint(tree, color).multiplyScalar(model.kind.gain);
         meshes.forEach(({ mesh }, p) => {
@@ -630,7 +687,7 @@ export class Woods {
     trees.forEach((tree, i) => {
       const among = tree.pine && pines.length ? pines : leafy;
       const kind = plot.kinds[i] = among[Math.min(among.length - 1, Math.floor((tree.roll ?? 0) * among.length))];
-      places.set([tree.x, tree.y, tree.z, heightOf(tree)], i * 4);
+      places.set([tree.x, tree.y, tree.z, heightOf(tree) * (this.species[kind].kind.height ?? 1)], i * 4);
       looks.set([kind, tree.shade ?? 0.5, warmth(tree)], i * 3);
       box.expandByPoint(point.set(tree.x, tree.y, tree.z));
     });

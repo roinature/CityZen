@@ -64,6 +64,9 @@ const GOLD_HEMI_SKY = new THREE.Color(0xf6b896);
 const OVERCAST_BG_DAY = new THREE.Color(0x96a4b5);
 const STORM_BG_DAY = new THREE.Color(0x536073);
 const OVERCAST_BG_NIGHT = new THREE.Color(0x0d1324);
+/** The sky and the haze in a sandstorm. */
+const DUST_DAY = new THREE.Color(0xcfa56c);
+const DUST_NIGHT = new THREE.Color(0x1d1712);
 const LIGHTNING_COLOR = new THREE.Color(0xdbe8ff);
 
 /** How far the light sits from the middle of the plot, inside the shadow camera's reach. */
@@ -92,6 +95,8 @@ const SKY_FRAGMENT = /* glsl */ `
   uniform float uCloudDarkness;
   uniform float uSkyDesat;
   uniform float uLightning;
+  uniform float uDust;
+  uniform vec3 uDustColor;
   varying vec3 vWorldDir;
   ${SKY_GLSL}
   void main() {
@@ -108,6 +113,9 @@ const SKY_FRAGMENT = /* glsl */ `
       ),
       1.0
     );
+    // Thickest along the ground, where the sky meets the haze.
+    float dust = uDust * mix(0.95, 0.55, smoothstep(0.0, 0.8, normalize(vWorldDir).y));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uDustColor, dust);
   }`;
 
 function createSkyDome(sunDir: THREE.Vector3): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
@@ -122,6 +130,8 @@ function createSkyDome(sunDir: THREE.Vector3): { mesh: THREE.Mesh; material: THR
       uCloudDarkness: { value: 0.12 },
       uSkyDesat: { value: 0.0 },
       uLightning: { value: 0.0 },
+      uDust: { value: 0.0 },
+      uDustColor: { value: new THREE.Color() },
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -215,6 +225,7 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
     ambientTintB: 1.0,
     skyDesaturation: 0.0,
     lightningFlash: 0.0,
+    dust: 0.0,
   };
 
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -265,6 +276,9 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
     background.lerpColors(DAY.background, GOLD_BACKGROUND, golden * 0.6 * (1 - weatherState.cloudDarkness * 0.6)).lerp(NIGHT.background, t);
     weatherBgScratch.lerpColors(OVERCAST_BG_DAY, STORM_BG_DAY, weatherState.cloudDarkness).lerp(OVERCAST_BG_NIGHT, t);
     background.lerp(weatherBgScratch, weatherState.skyDesaturation * 0.85);
+    const dustColor = sky.material.uniforms.uDustColor.value.lerpColors(DUST_DAY, DUST_NIGHT, t);
+    background.lerp(dustColor, weatherState.dust * 0.95);
+    sky.material.uniforms.uDust.value = weatherState.dust;
     if (flash > 0.001) background.lerp(LIGHTNING_COLOR, Math.min(0.65, flash * 0.5));
 
     sky.material.uniforms.uNight.value = t;
@@ -339,6 +353,7 @@ export function setupLighting(scene: THREE.Scene, renderer?: THREE.WebGLRenderer
       weatherState.ambientTintB = weather.ambientTintB;
       weatherState.skyDesaturation = weather.skyDesaturation;
       weatherState.lightningFlash = weather.lightningFlash;
+      weatherState.dust = weather.dust;
     },
 
     update(deltaTime: number): void {

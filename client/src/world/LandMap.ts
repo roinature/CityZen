@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   DEFAULT_GRID_SIZE, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
 } from '@cityzen/shared';
+import { landGround } from './landClimate.js';
 import { landNoise, siteSeed, woodCover } from './countryTrees.js';
 
 const N = DEFAULT_GRID_SIZE;
@@ -13,13 +14,6 @@ const PAD = 2;
 const WIDE = N + 2 * PAD;
 
 type RGB = readonly [number, number, number];
-const MEADOW: RGB = [126, 150, 92];
-const LUSH: RGB = [100, 134, 78];
-const DRY: RGB = [152, 158, 106];
-const FOREST_FLOOR: RGB = [70, 88, 52];
-const ROCK: RGB = [134, 124, 102];
-const SAND: RGB = [204, 188, 146];
-const SEA: RGB = [68, 127, 153];
 
 const ease = (from: number, to: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
@@ -27,8 +21,8 @@ const ease = (from: number, to: number, value: number) => {
 };
 
 /**
- * One tile's ground seen from above, as sRGB pixels from its north-west corner:
- * meadow in several greens, the dark floor of the woods (where Woods grows
+ * One tile's ground seen from above, as sRGB pixels from its north-west corner, in
+ * the colours of the land's climate: meadow in several greens, the dark floor of the woods (where Woods grows
  * trees), bare rock on steep slopes and a beach along the sea. `grid`'s own
  * terrain, levelled by roads, decides what is water or steep, as in
  * drawSiteMap. A tile whose region hasn't loaded yet is drawn flat.
@@ -70,6 +64,7 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
   };
 
   const seed = siteSeed(siteId);
+  const ground = landGround();
   const pixels = new Uint8Array(LAND_MAP_SIZE * LAND_MAP_SIZE * 4);
   let r = 0, g = 0, b = 0;
   const blend = (to: RGB, amount: number) => {
@@ -84,15 +79,15 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
       const ax = x0 + x, az = z0 + z;
       const broad = landNoise(seed + 3, ax, az, 21);
       const fine = landNoise(seed + 4, ax, az, 2.3);
-      [r, g, b] = MEADOW;
-      blend(LUSH, ease(0.4, 0.8, broad));
-      blend(DRY, ease(0.55, 0.15, broad) * 0.6);
+      [r, g, b] = ground.meadow;
+      blend(ground.lush, ease(0.4, 0.8, broad));
+      blend(ground.dry, ease(0.55, 0.15, broad) * 0.6);
       const slope = between(steep, x, z);
-      blend(FOREST_FLOOR, woodCover(siteId, ax, az, slope > 0.5) * 0.8);
-      blend(ROCK, ease(0.35, 0.95, slope * (0.65 + fine * 0.6)) * 0.6);
+      blend(ground.forestFloor, woodCover(siteId, ax, az, slope > 0.5) * 0.8);
+      blend(ground.rock, ease(0.35, 0.95, slope * (0.65 + fine * 0.6)) * 0.6);
       const sea = between(water, x, z);
-      blend(SAND, ease(0.12, 0.4, sea + (fine - 0.5) * 0.16));
-      blend(SEA, ease(0.46, 0.6, sea));
+      blend(ground.sand, ease(0.12, 0.4, sea + (fine - 0.5) * 0.16));
+      blend(ground.sea, ease(0.46, 0.6, sea));
       const shade = 1 + (1 - sea) * (between(light, x, z) + (fine - 0.5) * 0.12);
       const at = (pz * LAND_MAP_SIZE + px) * 4;
       pixels[at] = Math.min(255, r * shade);

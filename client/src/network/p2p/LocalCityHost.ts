@@ -23,6 +23,7 @@ import {
   EARTH_SITES,
   applySiteTerrain,
   applyCultureToCity,
+  resolveClimate,
   createInitialHistoryProgress,
   getActiveScenario,
   normalizeCultureId,
@@ -322,10 +323,14 @@ export class LocalCityHost {
    */
   setCulture(culture: CultureConfig, cityId?: string): void {
     this.culture = culture;
+    this.fillClimates(culture);
     if (cityId) {
       const room = this.rooms.get(cityId);
       if (room) {
         applyCultureToCity(room.state, culture);
+        // The town that founded the region brings its climate; one founded later keeps the region's.
+        if (this.regionFounder(room) === room) room.state.climate = resolveClimate(culture.climate);
+        this.settleRegionClimate(room);
         if ((culture.streetNames || culture.streetTheme) && !room.state.streetNaming) {
           room.state.streetNaming = {
             theme: culture.streetTheme ?? 'heritage',
@@ -682,6 +687,46 @@ export class LocalCityHost {
   }
 
   /** Claim a new Earth site locally and make this device its authoritative owner. */
+  /** The first of the player's towns in a town's region: the one whose climate the region has. */
+  private regionFounder(room: OwnedPeerCityRoom): OwnedPeerCityRoom {
+    const { siteId } = room.state;
+    if (!siteId) return room;
+    let founder = room;
+    for (const other of this.rooms.values()) {
+      if (other.state.siteId !== siteId) continue;
+      if ((this.createdAtByCity.get(other.id) ?? 0) < (this.createdAtByCity.get(founder.id) ?? 0)) founder = other;
+    }
+    return founder;
+  }
+
+  /** Give every town in a town's region its founder's climate, so the land doesn't change at a border. */
+  private settleRegionClimate(room: OwnedPeerCityRoom): void {
+    const { climate } = this.regionFounder(room).state;
+    if (!climate) return;
+    room.state.climate = structuredClone(climate);
+    if (!room.state.siteId) return;
+    for (const other of this.rooms.values()) {
+      if (other.state.siteId === room.state.siteId) other.state.climate = structuredClone(climate);
+    }
+  }
+
+  /** Towns saved before climates existed take their era's, once its DLC is there to say what it is. */
+  private fillClimates(culture: CultureConfig): void {
+    const id = normalizeCultureId(culture.id);
+    // An older copy of a DLC may only not say yet: leave its towns open rather than settle on temperate.
+    if (!culture.climate && id !== DEFAULT_CULTURE_ID) return;
+    for (const room of this.rooms.values()) {
+      if (room.state.climate) continue;
+      const founder = this.regionFounder(room);
+      if (!founder.state.climate) {
+        if (normalizeCultureId(founder.state.cultureId) !== id) continue;
+        founder.state.climate = resolveClimate(culture.climate);
+      }
+      this.settleRegionClimate(room);
+      this.markDirty();
+    }
+  }
+
   claimSite(siteId: string, cityName: string, playerId: string, playerName: string, culture?: CultureConfig, scenarioId?: string): CommandResult {
     const site = getSite(siteId);
     if (!site) return { success: false, error: 'Choose an Earth site' };
@@ -769,6 +814,7 @@ export class LocalCityHost {
     const cityId = newId();
     const parentEra: CultureConfig | undefined = from.state.cultureId ? { id: from.state.cultureId, name: from.state.cultureId, startYear: from.state.startYear, rules: from.state.eraRules, disabledBuildings: from.state.disabledBuildings } : undefined;
     const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, entrance, tracks }, parentEra);
+    room.state.climate = structuredClone(from.state.climate);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
@@ -823,6 +869,7 @@ export class LocalCityHost {
     const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
     const cityId = newId();
     const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, remoteHub });
+    room.state.climate = structuredClone(from.state.climate);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
@@ -916,6 +963,7 @@ export class LocalCityHost {
         // Counts as founded now, so that it can't take land from a friend who is away.
         this.createdAtByCity.set(cityId, Date.now());
       }
+      this.settleRegionClimate(this.rooms.get(cityId)!);
       this.population.admitPersons(cityId, record.residents.map(([, ...person]) => [newId(), ...person]), true);
       if (existing) this.sink.onCityEvent(cityId, S2C.CITY_STATE, { city: existing.state, players: existing.getPlayerList() });
       result.imported.push(cityId);
@@ -940,6 +988,7 @@ export class LocalCityHost {
     }
     room.state.siteId = site.id;
     delete room.state.tile;
+    this.settleRegionClimate(room);
     this.rebuildWorldCities();
     this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
     void this.flushSave();
@@ -1244,6 +1293,7 @@ export class LocalCityHost {
     if (!existing) {
       room.state.clock = { ...this.world.clock };
       const era = explicitCulture ?? this.culture;
+      room.state.climate = resolveClimate(era?.climate);
       if (era) {
         applyCultureToCity(room.state, era);
         if ((era.streetNames || era.streetTheme) && !room.state.streetNaming) {

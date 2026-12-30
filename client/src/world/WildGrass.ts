@@ -3,6 +3,7 @@ import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, hasSiteRegion, type Grid, type H
 import { InstanceDetail } from './DetailLevels.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import { HUMAN_HEIGHT } from './HumanScale.js';
+import { landClimateKey, landGround } from './landClimate.js';
 import { LAND_MAP_SIZE, landPixels } from './LandMap.js';
 
 /*
@@ -115,9 +116,12 @@ let painted: { key: string; pixels: Uint8Array } | undefined;
 /** The colours Terrain paints the town's ground (LandMap), kept from one rebuild to the next. */
 function groundColor(land: GrassLand): GroundColor {
   const site = getSite(land.siteId);
-  if (!site) return (_x, _z, color) => !!color.copy(PLAIN);
+  if (!site) {
+    const [r, g] = landGround().meadow;
+    return (_x, _z, color) => g > r && !!color.copy(PLAIN);
+  }
   // The site's own terrain, not the grid's: the same picture whatever is built, and only open land is asked about.
-  const key = `${site.id}@${land.tile?.tx ?? 0},${land.tile?.tz ?? 0}:${hasSiteRegion(site.id)}`;
+  const key = `${site.id}@${land.tile?.tx ?? 0},${land.tile?.tz ?? 0}:${hasSiteRegion(site.id)}:${landClimateKey()}`;
   if (painted?.key !== key) painted = { key, pixels: landPixels(site.id, undefined, land.tile) };
   const { pixels } = painted;
   const perCell = LAND_MAP_SIZE / DEFAULT_GRID_SIZE;

@@ -37,6 +37,7 @@ import { REGION_GROUND_LIFT, regionApron, type GroundTile } from './regionGround
 import { setDistantTownCutouts } from './distantTownGround.js';
 import { scatterTrees, unbuilt, type CountryTree } from './countryTrees.js';
 import { applyGroundShader } from './GroundShader.js';
+import { landClimateKey } from './landClimate.js';
 import { landTexture } from './LandMap.js';
 import { terrainScale } from './terrainScale.js';
 import { tileField } from './tileFields.js';
@@ -157,6 +158,8 @@ export class RegionView {
   private siteId: SiteId | null = null;
   private home: TilePosition | null = null;
   private woods = new Woods();
+  /** The climate the tiles and woods were drawn in. */
+  private climate = landClimateKey();
   /** Each tile's trees before any were felled, and what the ones drawn were last cleared for. */
   private groves = new Map<string, { trees: CountryTree[]; scale: number; cleared: string }>();
   private clearTimer = 0;
@@ -201,6 +204,12 @@ export class RegionView {
     }
     const home = tileOf(city);
     const key = `${city.id}:${tileKey(site.id, home)}`;
+    if (this.climate !== landClimateKey()) {
+      this.climate = landClimateKey();
+      for (const grown of this.groves.keys()) this.woods.removePlot(grown);
+      this.groves.clear();
+      if (this.siteId === site.id) this.repaintGrounds(site.id);
+    }
     if (key !== this.activeKey) {
       if (this.siteId !== site.id) {
         this.clear();

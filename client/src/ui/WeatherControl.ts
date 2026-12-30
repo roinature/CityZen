@@ -3,7 +3,7 @@ import { WEATHER_INFO, WEATHER_KINDS, type WeatherKind } from '../scene/WeatherS
 /**
  * Compact HUD pill for viewing and changing the current weather in both
  * City view and Street (Explore) view. Clicking opens a small popover with
- * Auto (seasonal) and all 7 weather modes.
+ * Auto (seasonal) and every weather mode.
  */
 export class WeatherControl {
   private readonly wrap: HTMLDivElement;

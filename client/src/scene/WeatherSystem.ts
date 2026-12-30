@@ -1,25 +1,8 @@
 import * as THREE from 'three';
-import type { CropSeason } from '@cityzen/shared';
+import { TEMPERATE_CLIMATE, WEATHER_KINDS, type Climate, type CropSeason, type WeatherKind } from '@cityzen/shared';
 import { VolumetricClouds } from './VolumetricClouds.js';
 
-export type WeatherKind =
-  | 'clear'
-  | 'partly-cloudy'
-  | 'overcast'
-  | 'rain'
-  | 'storm'
-  | 'fog'
-  | 'snow';
-
-export const WEATHER_KINDS: readonly WeatherKind[] = [
-  'clear',
-  'partly-cloudy',
-  'overcast',
-  'rain',
-  'storm',
-  'fog',
-  'snow',
-];
+export { WEATHER_KINDS, type WeatherKind };
 
 export interface WeatherMeta {
   kind: WeatherKind;
@@ -35,6 +18,7 @@ export const WEATHER_INFO: Record<WeatherKind, WeatherMeta> = {
   'storm': { kind: 'storm', icon: '⛈️', label: 'Storm' },
   'fog': { kind: 'fog', icon: '🌫️', label: 'Fog' },
   'snow': { kind: 'snow', icon: '❄️', label: 'Snow' },
+  'sandstorm': { kind: 'sandstorm', icon: '🏜️', label: 'Sandstorm' },
 };
 
 export interface WeatherParams {
@@ -42,6 +26,7 @@ export interface WeatherParams {
   cloudDarkness: number;
   rainIntensity: number;
   snowIntensity: number;
+  dustIntensity: number;
   fogDensity: number;
   sunMultiplier: number;
   ambientTint: [number, number, number];
@@ -56,6 +41,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     cloudDarkness: 0.04,
     rainIntensity: 0,
     snowIntensity: 0,
+    dustIntensity: 0,
     fogDensity: 0,
     sunMultiplier: 1.0,
     ambientTint: [1.0, 1.0, 1.0],
@@ -68,6 +54,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     cloudDarkness: 0.14,
     rainIntensity: 0,
     snowIntensity: 0,
+    dustIntensity: 0,
     fogDensity: 0.08,
     sunMultiplier: 0.88,
     ambientTint: [0.97, 0.98, 1.0],
@@ -80,6 +67,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     cloudDarkness: 0.46,
     rainIntensity: 0,
     snowIntensity: 0,
+    dustIntensity: 0,
     fogDensity: 0.24,
     sunMultiplier: 0.48,
     ambientTint: [0.84, 0.88, 0.95],
@@ -92,6 +80,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     cloudDarkness: 0.66,
     rainIntensity: 0.78,
     snowIntensity: 0,
+    dustIntensity: 0,
     fogDensity: 0.44,
     sunMultiplier: 0.34,
     ambientTint: [0.74, 0.81, 0.92],
@@ -104,6 +93,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     cloudDarkness: 0.84,
     rainIntensity: 1.0,
     snowIntensity: 0,
+    dustIntensity: 0,
     fogDensity: 0.56,
     sunMultiplier: 0.22,
     ambientTint: [0.64, 0.71, 0.84],
@@ -116,6 +106,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     cloudDarkness: 0.28,
     rainIntensity: 0,
     snowIntensity: 0,
+    dustIntensity: 0,
     fogDensity: 0.92,
     sunMultiplier: 0.44,
     ambientTint: [0.88, 0.91, 0.95],
@@ -128,6 +119,7 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     cloudDarkness: 0.26,
     rainIntensity: 0,
     snowIntensity: 0.92,
+    dustIntensity: 0,
     fogDensity: 0.48,
     sunMultiplier: 0.58,
     ambientTint: [0.90, 0.94, 1.0],
@@ -135,62 +127,37 @@ export const WEATHER_PRESETS: Record<WeatherKind, Readonly<WeatherParams>> = {
     lightningFlash: 0,
     windSpeed: 1.1,
   },
+  'sandstorm': {
+    cloudCover: 0.22,
+    cloudDarkness: 0.12,
+    rainIntensity: 0,
+    snowIntensity: 0,
+    dustIntensity: 1.0,
+    fogDensity: 0.82,
+    sunMultiplier: 0.55,
+    ambientTint: [1.06, 0.86, 0.60],
+    skyDesaturation: 0.80,
+    lightningFlash: 0,
+    windSpeed: 3.0,
+  },
 };
 
-/**
- * Seasonal weather probability weights.
- * Snow only occurs naturally in winter; summer skews clear/partly-cloudy;
- * spring and autumn bring more rain, overcast, and fog.
- */
-export const SEASON_WEATHER_WEIGHTS: Record<CropSeason, Readonly<Record<WeatherKind, number>>> = {
-  spring: {
-    'clear': 0.22,
-    'partly-cloudy': 0.30,
-    'overcast': 0.16,
-    'rain': 0.20,
-    'storm': 0.07,
-    'fog': 0.05,
-    'snow': 0.0,
-  },
-  summer: {
-    'clear': 0.42,
-    'partly-cloudy': 0.34,
-    'overcast': 0.08,
-    'rain': 0.07,
-    'storm': 0.07,
-    'fog': 0.02,
-    'snow': 0.0,
-  },
-  autumn: {
-    'clear': 0.16,
-    'partly-cloudy': 0.24,
-    'overcast': 0.22,
-    'rain': 0.18,
-    'storm': 0.08,
-    'fog': 0.12,
-    'snow': 0.0,
-  },
-  winter: {
-    'clear': 0.15,
-    'partly-cloudy': 0.20,
-    'overcast': 0.22,
-    'rain': 0.06,
-    'storm': 0.02,
-    'fog': 0.10,
-    'snow': 0.25,
-  },
-};
+/** The seasons' weather in a temperate climate: snow comes only in winter, and never a sandstorm. */
+export const SEASON_WEATHER_WEIGHTS = TEMPERATE_CLIMATE.weather;
 
 export function pickSeasonalWeather(
   season: CropSeason,
   rng: () => number = Math.random,
+  climate: Climate = TEMPERATE_CLIMATE,
 ): WeatherKind {
-  const weights = SEASON_WEATHER_WEIGHTS[season];
+  const weights = climate.weather[season];
   let total = 0;
-  for (const k of WEATHER_KINDS) total += weights[k];
+  for (const k of WEATHER_KINDS) total += weights[k] ?? 0;
   let roll = rng() * total;
   for (const k of WEATHER_KINDS) {
-    roll -= weights[k];
+    const weight = weights[k] ?? 0;
+    if (!weight) continue;
+    roll -= weight;
     if (roll <= 0) return k;
   }
   return 'partly-cloudy';
@@ -202,6 +169,7 @@ function cloneParams(p: Readonly<WeatherParams>): WeatherParams {
     cloudDarkness: p.cloudDarkness,
     rainIntensity: p.rainIntensity,
     snowIntensity: p.snowIntensity,
+    dustIntensity: p.dustIntensity,
     fogDensity: p.fogDensity,
     sunMultiplier: p.sunMultiplier,
     ambientTint: [p.ambientTint[0], p.ambientTint[1], p.ambientTint[2]],
@@ -257,6 +225,8 @@ export interface WeatherLightingSnapshot {
   ambientTintB: number;
   skyDesaturation: number;
   lightningFlash: number;
+  /** 0 .. 1 sand in the air, which colours the sky and the haze. */
+  dust: number;
 }
 
 const RAIN_VERTEX = /* glsl */ `
@@ -476,6 +446,13 @@ function createRainMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } 
   return { mesh, material };
 }
 
+/** Blown sand: the snow's grains, finer, browner and carried nearly level by the wind. */
+function createDustMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
+  const dust = createSnowMesh();
+  dust.mesh.name = 'weather-dust';
+  return dust;
+}
+
 function createSnowMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
   const geo = createBatchedQuadGeometry(1100, 7717);
   const material = new THREE.ShaderMaterial({
@@ -516,6 +493,7 @@ function createSnowMesh(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } 
  *  - 1 draw call for raymarched volumetric clouds (baked 3D noise, GPU-drifted)
  *  - 1 Mesh draw call for GPU camera-anchored rain streaks (hidden when dry or indoors)
  *  - 1 Mesh draw call for GPU camera-anchored snow flakes (hidden when dry or indoors)
+ *  - 1 Mesh draw call for GPU camera-anchored blown sand (hidden outside sandstorms or indoors)
  *  - 0 shadow casting from clouds or precipitation
  *  - 0 per-frame allocations (all Vector3/Color scratch objects pre-allocated)
  */
@@ -524,6 +502,8 @@ export class WeatherSystem {
   private readonly clouds: VolumetricClouds;
   private readonly rain: { mesh: THREE.Mesh; material: THREE.ShaderMaterial };
   private readonly snow: { mesh: THREE.Mesh; material: THREE.ShaderMaterial };
+  private readonly dust: { mesh: THREE.Mesh; material: THREE.ShaderMaterial };
+  private climate: Climate = TEMPERATE_CLIMATE;
 
   private autoMode = true;
   private targetKind: WeatherKind;
@@ -546,6 +526,8 @@ export class WeatherSystem {
   private readonly scratchRainNight = new THREE.Color(0x526480);
   private readonly scratchSnowDay = new THREE.Color(0xf4f8ff);
   private readonly scratchSnowNight = new THREE.Color(0x7c8eb0);
+  private readonly scratchDustDay = new THREE.Color(0xd9b47a);
+  private readonly scratchDustNight = new THREE.Color(0x4f4230);
   private readonly lightingSnapshot: WeatherLightingSnapshot = {
     cloudCover: 0.5,
     cloudDarkness: 0.14,
@@ -555,6 +537,7 @@ export class WeatherSystem {
     ambientTintB: 1.0,
     skyDesaturation: 0.12,
     lightningFlash: 0,
+    dust: 0,
   };
 
   constructor(
@@ -571,7 +554,8 @@ export class WeatherSystem {
     this.clouds = new VolumetricClouds();
     this.rain = createRainMesh();
     this.snow = createSnowMesh();
-    this.group.add(this.clouds.mesh, this.rain.mesh, this.snow.mesh);
+    this.dust = createDustMesh();
+    this.group.add(this.clouds.mesh, this.rain.mesh, this.snow.mesh, this.dust.mesh);
     if (scene) scene.add(this.group);
   }
 
@@ -581,6 +565,15 @@ export class WeatherSystem {
 
   private nextLightningInterval(): number {
     return LIGHTNING_MIN_INTERVAL_SEC + this.rng() * (LIGHTNING_MAX_INTERVAL_SEC - LIGHTNING_MIN_INTERVAL_SEC);
+  }
+
+  /** The climate whose weather comes by itself. Weather that it never has gives way at once in Auto mode. */
+  setClimate(climate: Climate, season: CropSeason): void {
+    this.climate = climate;
+    if (!this.autoMode || climate.weather[season][this.targetKind]) return;
+    this.targetKind = pickSeasonalWeather(season, this.rng, climate);
+    this.autoTimer = this.nextAutoHold();
+    this.onChange?.(this.targetKind, true);
   }
 
   /** Whether weather evolves automatically by season. */
@@ -622,6 +615,7 @@ export class WeatherSystem {
       this.params.cloudDarkness = preset.cloudDarkness;
       this.params.rainIntensity = preset.rainIntensity;
       this.params.snowIntensity = preset.snowIntensity;
+      this.params.dustIntensity = preset.dustIntensity;
       this.params.fogDensity = preset.fogDensity;
       this.params.sunMultiplier = preset.sunMultiplier;
       this.params.ambientTint[0] = preset.ambientTint[0];
@@ -650,8 +644,8 @@ export class WeatherSystem {
   }
 
   /** Accessors for visual mesh inspection & tests. */
-  getMeshes(): { clouds: THREE.Mesh; rain: THREE.Mesh; snow: THREE.Mesh } {
-    return { clouds: this.clouds.mesh, rain: this.rain.mesh, snow: this.snow.mesh };
+  getMeshes(): { clouds: THREE.Mesh; rain: THREE.Mesh; snow: THREE.Mesh; dust: THREE.Mesh } {
+    return { clouds: this.clouds.mesh, rain: this.rain.mesh, snow: this.snow.mesh, dust: this.dust.mesh };
   }
 
   /** Reusable zero-allocation lighting snapshot for LightingSetup.setWeather(). */
@@ -666,6 +660,7 @@ export class WeatherSystem {
     s.ambientTintB = p.ambientTint[2];
     s.skyDesaturation = p.skyDesaturation;
     s.lightningFlash = p.lightningFlash;
+    s.dust = p.dustIntensity;
     return s;
   }
 
@@ -684,7 +679,7 @@ export class WeatherSystem {
     if (this.autoMode) {
       this.autoTimer -= dt;
       if (this.autoTimer <= 0) {
-        const next = pickSeasonalWeather(ctx.season, this.rng);
+        const next = pickSeasonalWeather(ctx.season, this.rng, this.climate);
         this.autoTimer = this.nextAutoHold();
         if (next !== this.targetKind) {
           this.targetKind = next;
@@ -701,6 +696,7 @@ export class WeatherSystem {
     p.cloudDarkness += (preset.cloudDarkness - p.cloudDarkness) * alpha;
     p.rainIntensity += (preset.rainIntensity - p.rainIntensity) * alpha;
     p.snowIntensity += (preset.snowIntensity - p.snowIntensity) * alpha;
+    p.dustIntensity += (preset.dustIntensity - p.dustIntensity) * alpha;
     p.fogDensity += (preset.fogDensity - p.fogDensity) * alpha;
     p.sunMultiplier += (preset.sunMultiplier - p.sunMultiplier) * alpha;
     p.ambientTint[0] += (preset.ambientTint[0] - p.ambientTint[0]) * alpha;
@@ -807,6 +803,33 @@ export class WeatherSystem {
         .copy(this.scratchSnowDay)
         .lerp(this.scratchSnowNight, ctx.night * 0.55);
     }
+
+    // 8. Update GPU blown sand uniforms (1 draw call, hidden outside sandstorms or indoors)
+    const dustActive = !ctx.indoors && p.dustIntensity > 0.005;
+    this.dust.mesh.visible = dustActive;
+    if (dustActive) {
+      const u = this.dust.material.uniforms;
+      u.uTime.value = this.elapsed;
+      (u.uAnchor.value as THREE.Vector3).set(
+        this.scratchAnchor.x,
+        this.scratchAnchor.y + THREE.MathUtils.lerp(10, 2.5, k),
+        this.scratchAnchor.z,
+      );
+      (u.uBoxSize.value as THREE.Vector3).set(
+        THREE.MathUtils.lerp(76, 22, k),
+        THREE.MathUtils.lerp(26, 9, k),
+        THREE.MathUtils.lerp(76, 22, k),
+      );
+      // The wind is held steady: grains are placed by time × wind, so a change would throw them about.
+      (u.uWind.value as THREE.Vector2).set(26, 9);
+      u.uFallSpeed.value = 0.9;
+      u.uFlakeSize.value = THREE.MathUtils.lerp(0.07, 0.022, k);
+      u.uIntensity.value = p.dustIntensity;
+      u.uOpacity.value = 0.6;
+      (u.uColor.value as THREE.Color)
+        .copy(this.scratchDustDay)
+        .lerp(this.scratchDustNight, ctx.night * 0.75);
+    }
   }
 
   dispose(): void {
@@ -816,5 +839,7 @@ export class WeatherSystem {
     this.rain.material.dispose();
     this.snow.mesh.geometry.dispose();
     this.snow.material.dispose();
+    this.dust.mesh.geometry.dispose();
+    this.dust.material.dispose();
   }
 }

@@ -14,6 +14,11 @@ import * as THREE from 'three';
  * One world unit is one grid cell, so the scales below are per cell.
  */
 
+/** Show the grain of grass on every ground, or for bare land only a trace of it. */
+export function setGroundGrassy(grassy: boolean): void {
+  grassAmount.value = grassy ? 1.5 : 0.3;
+}
+
 export interface GroundShaderOptions {
   /** Tone-variation frequency; smaller is broader patches. */
   toneScale?: number;
@@ -37,6 +42,8 @@ export interface GroundShaderOptions {
 
 /** Cells that one copy of the grass covers. */
 const GRASS_CELLS = 1.7;
+/** How strongly the grass shows, shared by every ground: sand has only a little of its grain. */
+const grassAmount = { value: 1.5 };
 let grassTexture: THREE.DataTexture | undefined;
 
 /**
@@ -89,6 +96,7 @@ function createGroundUniforms(options: GroundShaderOptions) {
     uGroundReliefScale: { value: options.reliefScale ?? 0.18 },
     uGroundReliefStrength: { value: options.reliefStrength ?? 0.12 },
     uGroundGrass: { value: grassDetail() },
+    uGroundGrassAmount: grassAmount,
     uGroundSeed: { value: options.seed?.clone() ?? new THREE.Vector2(8.3, 2.1) },
   };
 }
@@ -105,6 +113,7 @@ uniform float uGroundReliefScale;
 uniform float uGroundReliefStrength;
 uniform vec2 uGroundSeed;
 uniform sampler2D uGroundGrass;
+uniform float uGroundGrassAmount;
 
 // Ashima 2D simplex noise.
 vec3 groundPermute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
@@ -159,7 +168,7 @@ export function applyGroundShader(
   options: GroundShaderOptions = {},
 ): GroundUniforms {
   const uniforms = createGroundUniforms(options);
-  material.customProgramCacheKey = () => `cityzen-ground-v2-${material.type}`;
+  material.customProgramCacheKey = () => `cityzen-ground-v3-${material.type}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -190,7 +199,7 @@ export function applyGroundShader(
         // distance. Not on the sea, the one ground more blue than green.
         float groundGrass = texture2D(uGroundGrass, groundXZ / ${GRASS_CELLS.toFixed(2)}).r * 0.6
           + texture2D(uGroundGrass, groundXZ.yx / ${(GRASS_CELLS * 4.3).toFixed(2)}).r * 0.4 - 0.5;
-        diffuseColor.rgb *= 1.0 + groundGrass * 1.5 * step(diffuseColor.b, diffuseColor.g);`)
+        diffuseColor.rgb *= 1.0 + groundGrass * uGroundGrassAmount * step(diffuseColor.b, diffuseColor.g);`)
       // Absent from Lambert, where this replace does nothing.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, uGroundWetRoughness, groundWet);`)

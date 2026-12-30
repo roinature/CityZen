@@ -8,7 +8,8 @@ import { onDistantTownCutouts } from './distantTownGround.js';
 import { tileField } from './tileFields.js';
 import { randomTree, seededRandom, treeMeshes, type CountryTree } from './countryTrees.js';
 import { loadCountryside } from './Countryside.js';
-import { applyGroundShader } from './GroundShader.js';
+import { applyGroundShader, setGroundGrassy } from './GroundShader.js';
+import { landClimate, landClimateKey, landTint } from './landClimate.js';
 import { terrainScale } from './terrainScale.js';
 import * as THREE from 'three';
 import { DEFAULT_GRID_SIZE, CELL_SIZE } from '@cityzen/shared';
@@ -274,7 +275,7 @@ export function createTerrain(scene: THREE.Scene) {
     const ready = !site || isHomeTile(tile) || hasSiteRegion(site.id);
     const scale = terrainScale();
     // Edges match the neighbouring tiles once the region has loaded, so the ground is built again then.
-    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${site ? hasSiteRegion(site.id) : false}:${scale}`;
+    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${site ? hasSiteRegion(site.id) : false}:${scale}:${landClimateKey()}`;
     if (key === heightKey) return;
     heightKey = key;
     applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }), raisedRegion(site?.id, tile, scale));
@@ -303,6 +304,7 @@ export function createTerrain(scene: THREE.Scene) {
     siteTexture = site ? landTexture(site.id, grid, tile) : undefined;
     mesh.material.map = siteTexture ?? grass;
     mesh.material.needsUpdate = true;
+    tintLand();
     updateHeightField(siteId, tile);
     // Every town wants the terrain around it: a tile beyond home to be drawn at all, and any tile to meet its neighbours' ground.
     if (site && !hasSiteRegion(site.id)) {
@@ -313,18 +315,30 @@ export function createTerrain(scene: THREE.Scene) {
         : 'Terrain for this tile could not load; showing it flat.', error));
     }
   }
+  /** Bring the ground that isn't painted from the site's map to its climate: it is drawn in a meadow's green. */
+  function tintLand() {
+    const { preset } = landClimate();
+    landTint(outerMaterial.color);
+    if (siteTexture) mesh.material.color.set(0xffffff);
+    else landTint(mesh.material.color);
+    const hills = surroundings.getObjectByName('countryside-hills');
+    if (hills instanceof THREE.Mesh) landTint((hills.material as THREE.MeshStandardMaterial).color);
+    setGroundGrassy(preset === 'temperate');
+    setTreesVisible(treesVisible);
+  }
   let treesVisible = true;
   /** Show or hide the trees of the decorative countryside, whichever version of it is loaded. */
   function setTreesVisible(visible: boolean) {
     treesVisible = visible;
     for (const name of ['countryside-trees', 'countryside-model-trees']) {
       const trees = surroundings.getObjectByName(name);
-      if (trees) trees.visible = visible;
+      // The decorative trees are green broadleaves, which only a green land has.
+      if (trees) trees.visible = visible && landClimate().woodland >= 0.5;
     }
   }
   const countrysideReady = loadCountryside(size).then(({ group, grass: modelGrass }) => {
     surroundings.add(group);
-    setTreesVisible(treesVisible);
+    tintLand();
     // Keep the procedural scenery as a loading/failure fallback only.
     const fallbackTrees = surroundings.getObjectByName('countryside-trees');
     if (fallbackTrees) {

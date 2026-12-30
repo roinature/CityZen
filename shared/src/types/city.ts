@@ -36,6 +36,8 @@ export interface CityState {
   eraRules?: import('./culture.js').CultureEraRules;
   /** Buildings the active era does not have, which nothing that builds by itself may place. */
   disabledBuildings?: import('./building.js').BuildingType[];
+  /** The climate its region was founded with, kept so the land looks the same without the DLC. */
+  climate?: import('./climate.js').Climate;
   /** Persisted DLC historical missions, unlocked facts, active scenario, and story events progress. */
   historyProgress?: import('./history.js').CityHistoryProgress;
 }

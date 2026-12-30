@@ -56,6 +56,7 @@ import {
   DEFAULT_CULTURE_ID,
   getEffectiveSize,
   hasCultureHistory,
+  resolveClimate,
   resolveCultureEnvironment,
   isBuildingAllowedInCulture,
   stepCityHistory,
@@ -66,6 +67,7 @@ import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
 import { WeatherSystem, type WeatherUpdateContext } from './scene/WeatherSystem.js';
+import { landClimate, setLandClimate } from './world/landClimate.js';
 import { UnderwaterEnvironment } from './world/UnderwaterEnvironment.js';
 import { WeatherControl } from './ui/WeatherControl.js';
 import { DayCycle, formatHour } from './scene/DayCycle.js';
@@ -1759,6 +1761,7 @@ connect({
       else frame();
     }
     normalizeGridSlots(city.grid, city.buildings);
+    showClimate(city);
     setTerrainEdits(city.terrainEdits);
     setSite(city.siteId, city.grid, city.tile);
     const arrived = cityState?.id !== city.id;
@@ -2895,6 +2898,27 @@ function syncTownEra(culture: CultureConfig, chosenId = optionsPanel.getOptions(
   if (culture.id === chosenId) gameClient?.setCulture?.(culture, targetCityId);
 }
 
+/**
+ * Give the land a town's climate: the one it was founded with or, for a town from before climates
+ * were saved, its era's. Returns whether the land has to be drawn again.
+ */
+function showClimate(city: CityState): boolean {
+  // Resolved again because the town may be another player's.
+  const climate = resolveClimate(city.climate ?? resolveTownCulture(city.cultureId).climate);
+  weatherSystem.setClimate(climate, getCropSeason(city.clock.gameDay));
+  return setLandClimate(climate);
+}
+
+/** Bring the land on screen up to date after its town, or its town's DLC, has changed. */
+function refreshClimate(): void {
+  if (!cityState) return;
+  const own = gameClient?.getTownState?.(cityState.id);
+  if (own?.climate) cityState.climate = own.climate;
+  if (!showClimate(cityState)) return;
+  setSite(cityState.siteId, cityState.grid, cityState.tile);
+  cityRenderer.syncState(cityState);
+}
+
 function applyOptions(options: GameOptions, reason?: { cultureChanged?: boolean }): void {
   // Grid visibility (also kept in step with explore mode every frame).
   gridHelper.visible = gridShown(options);
@@ -2909,6 +2933,7 @@ function applyOptions(options: GameOptions, reason?: { cultureChanged?: boolean 
     ? cityState.id
     : undefined;
   syncTownEra(activeCulture, options.cultureId, targetCityId);
+  refreshClimate();
   resourceBar.setCulture(activeCulture);
   syncBuildMenus(activeCulture);
 
@@ -3294,6 +3319,7 @@ if (import.meta.env.DEV) {
 // With every cart in, the active era is the real one, even if the saved one's cart is gone.
 cartsReady = Promise.allSettled(cartsMounted).then(() => {
   syncTownEra(getActiveCulture(), getActiveCulture().id);
+  refreshClimate();
 });
 onActiveCultureChanged(active => {
   resourceBar.setCulture(active);
@@ -3522,7 +3548,7 @@ function gameLoop(now = performance.now()): void {
   const cultureUnderwater = resolveCultureEnvironment(activeCulture).mode === 'underwater';
   weatherCtx.indoors = weatherIndoors || underwater.active || cultureUnderwater;
   weatherSystem.update(deltaTime, weatherCtx, dayCycle.sunDir);
-  setGroundMoisture(0.25 + weatherSystem.getParams().rainIntensity * 0.65);
+  setGroundMoisture(landClimate().moisture + weatherSystem.getParams().rainIntensity * 0.65);
   setRoadWetness(weatherSystem.getParams().rainIntensity);
   const surfaceAt = exploreMode.getPosition();
   surfacePilot.update(deltaTime, (cityRenderer.getOperatingCity() ?? cityState)?.id ?? null,

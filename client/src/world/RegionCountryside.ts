@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, type SiteId, type TilePosition } from '@cityzen/shared';
 import { regionApron, type Apron, type GroundTile } from './regionGround.js';
+import { landClimateKey } from './landClimate.js';
 import { LAND_MAP_SIZE, landPixels } from './LandMap.js';
 import { applyGroundShader } from './GroundShader.js';
 import { cutOutTiles, distantTownCutouts } from './distantTownGround.js';
@@ -18,6 +19,7 @@ export class RegionCountryside {
   private maps = new Map<string, Uint8Array>();
   private apron: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private siteId: SiteId | null = null;
+  private climate = '';
   /** The countryside as built, before the distant towns' tiles are cut out of it, and how it was built. */
   private whole: THREE.BufferGeometry | null = null;
   private built: { siteId: SiteId; home: TilePosition; tiles: readonly GroundTile[] } | null = null;
@@ -41,8 +43,9 @@ export class RegionCountryside {
    * `tiles`: every raised tile of the region, offset from `home`.
    */
   show(siteId: SiteId, home: TilePosition, tiles: readonly GroundTile[]): Apron {
-    if (siteId !== this.siteId) this.maps.clear();
+    if (siteId !== this.siteId || this.climate !== landClimateKey()) this.maps.clear();
     this.siteId = siteId;
+    this.climate = landClimateKey();
     const apron = regionApron(tiles);
     this.apron.geometry.dispose();
     this.whole?.dispose();

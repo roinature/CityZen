@@ -74,9 +74,9 @@ describe('WeatherSystem', () => {
   });
 
   it('weights seasonal weather properly (snow only in winter, sunnier in summer)', () => {
-    assert.equal(SEASON_WEATHER_WEIGHTS.spring.snow, 0);
-    assert.equal(SEASON_WEATHER_WEIGHTS.summer.snow, 0);
-    assert.equal(SEASON_WEATHER_WEIGHTS.autumn.snow, 0);
+    assert.equal(SEASON_WEATHER_WEIGHTS.spring.snow ?? 0, 0);
+    assert.equal(SEASON_WEATHER_WEIGHTS.summer.snow ?? 0, 0);
+    assert.equal(SEASON_WEATHER_WEIGHTS.autumn.snow ?? 0, 0);
     assert.ok(SEASON_WEATHER_WEIGHTS.winter.snow > 0.15);
     assert.ok(SEASON_WEATHER_WEIGHTS.summer.clear > SEASON_WEATHER_WEIGHTS.winter.clear);
 
