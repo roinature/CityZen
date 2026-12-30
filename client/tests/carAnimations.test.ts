@@ -54,14 +54,12 @@ function flatWorld() {
   };
 }
 
-test('car-enter.glb, car-exit.glb, and car-hit.glb have valid normalized Bip01 tracks', async () => {
+test('car-hit.glb has valid normalized Bip01 tracks', async () => {
   const explorer = await loadGlb('explorer.glb');
   const boneNames = new Set<string>();
   explorer.scene.traverse(obj => { if (obj.name) boneNames.add(obj.name); });
 
   for (const [file, clipName] of [
-    ['car-enter.glb', 'car-enter'],
-    ['car-exit.glb', 'car-exit'],
     ['car-hit.glb', 'car-hit'],
   ] as const) {
     const gltf = await loadGlb(file);
@@ -109,41 +107,6 @@ test('car-hit.glb starts immediately at impact, launches along +Z, and stays abo
   assert.ok(pEnd.z - p0.z > 1.4, `expected >1.4m +Z knock displacement, got ${(pEnd.z - p0.z).toFixed(3)}m`);
   assert.ok(p0.y > 0.75, `expected standing pelvis at t=0, got ${p0.y.toFixed(3)}m`);
   assert.ok(pEnd.y >= 0.04 && pEnd.y < 0.45, `expected body lying on road at end, got ${pEnd.y.toFixed(3)}m`);
-});
-
-test('car-enter.glb and car-exit.glb transition between standing and seated without horizontal drift', async () => {
-  const [explorer, enterGltf, exitGltf] = await Promise.all([
-    loadGlb('explorer.glb'),
-    loadGlb('car-enter.glb'),
-    loadGlb('car-exit.glb'),
-  ]);
-  const pelvis = explorer.scene.getObjectByName('Bip01_Pelvis')!;
-
-  for (const [clip, expectDrop] of [
-    [enterGltf.animations[0], true],
-    [exitGltf.animations[0], false],
-  ] as const) {
-    const mixer = new THREE.AnimationMixer(explorer.scene);
-    const action = mixer.clipAction(clip).play();
-
-    action.time = 0;
-    mixer.update(0);
-    explorer.scene.updateMatrixWorld(true);
-    const pStart = pelvis.getWorldPosition(new THREE.Vector3());
-
-    action.time = clip.duration;
-    mixer.update(0);
-    explorer.scene.updateMatrixWorld(true);
-    const pEnd = pelvis.getWorldPosition(new THREE.Vector3());
-
-    assert.ok(Math.hypot(pEnd.x - pStart.x, pEnd.z - pStart.z) < 0.02, `${clip.name} should not drift horizontally`);
-    if (expectDrop) {
-      assert.ok(pEnd.y < pStart.y - 0.05, `car-enter pelvis should drop from standing to seated (${pStart.y.toFixed(3)} -> ${pEnd.y.toFixed(3)})`);
-    } else {
-      assert.ok(pEnd.y > pStart.y + 0.05, `car-exit pelvis should rise from seated to standing (${pStart.y.toFixed(3)} -> ${pEnd.y.toFixed(3)})`);
-    }
-    mixer.stopAllAction();
-  }
 });
 
 test('WalkTraveller car-hit state orients to impact, suppresses re-hits, and recovers at landing spot', () => {

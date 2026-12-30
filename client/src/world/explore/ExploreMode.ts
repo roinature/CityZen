@@ -125,7 +125,7 @@ interface ModeInfo {
   controls: Control[];
   exit: string;
   /** Extra touch buttons beside the arrows: [label, control]. */
-  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire' | 'dive' | 'greet']>;
+  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire' | 'dive' | 'greet' | 'stroke']>;
 }
 
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string;
@@ -183,8 +183,8 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   swim: {
     label: 'Swim', key: '', pick: '', none: 'No water there', internal: true,
-    controls: [['W / ↑', 'Swim'], ['Shift', 'Sprint'], ['S / ↓', 'Back'], ['A D', 'Turn'], ['C', 'Dive'], ['Space', 'Surface / swim up'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Stop swimming', touch: [['Dive', 'dive'], ['Surface', 'action'], ['Sprint', 'shift']],
+    controls: [['W / ↑', 'Swim'], ['Shift', 'Sprint'], ['S / ↓', 'Backstroke'], ['A D', 'Turn'], ['X', 'Change stroke'], ['C', 'Dive'], ['Space', 'Surface / swim up'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
+    exit: 'Stop swimming', touch: [['Dive', 'dive'], ['Surface', 'action'], ['Sprint', 'shift'], ['Stroke', 'stroke']],
   },
 };
 
@@ -1319,7 +1319,7 @@ export class ExploreMode {
     this.gunfire.onShot = listener;
   }
 
-  private touchButton(label: string, key: keyof Held | 'use' | 'door', cls: string): HTMLButtonElement {
+  private touchButton(label: string, key: keyof Held | 'use' | 'door' | 'stroke', cls: string): HTMLButtonElement {
     const b = document.createElement('button');
     b.className = `drive-touch-button ${cls}`;
     b.textContent = label;
@@ -1329,6 +1329,7 @@ export class ExploreMode {
       if (key === 'use') this.usePending ||= on;
       else if (key === 'door') this.doorPending ||= on;
       else if (key === 'greet') this.greetPending ||= on;
+      else if (key === 'stroke') { if (on) this.changeStroke(); }
       else this.touch[key] = on;
       if (on) b.setPointerCapture(e.pointerId);
     };
@@ -2070,6 +2071,11 @@ export class ExploreMode {
     if (town && !first) this.onTownChange?.(town);
   }
 
+  /** X in the water: the next surface stroke. */
+  private changeStroke(): void {
+    if (this.traveller instanceof SwimTraveller) this.onNotice?.(this.traveller.cycleStroke());
+  }
+
   cycleCamera(): void {
     if (!this.traveller) return;
     this.setView((this.view + 1) % this.traveller.views.length);
@@ -2170,6 +2176,7 @@ export class ExploreMode {
         break;
       case 'KeyX':
         if (down && !e.repeat && this.traveller instanceof WalkTraveller) this.toggleAutoAim();
+        else if (down && !e.repeat) this.changeStroke();
         break;
       case 'KeyL':
         if (down && !e.repeat && this.traveller instanceof WalkTraveller) this.toggleLaser();

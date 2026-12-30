@@ -1,10 +1,7 @@
 import { registerHooks } from 'node:module';
-import fs from 'node:fs';
-import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -24,155 +21,104 @@ registerHooks({
 
 const { SwimTraveller } = await import('../src/world/explore/SwimTraveller.ts');
 
-const SWIM_GLB = path.resolve(import.meta.dirname, '../public/models/explorer/swim.glb');
+const { SWIM_STYLES, blendStrokes, strokePose } = await import('../src/world/explore/SwimStrokes.ts');
+type Style = typeof SWIM_STYLES[number];
+
 const IDLE_INPUT = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
+const sea = (deep = false) => ({
+  size: 20, isWater: (x: number) => x < 10, surfaceAt: (x: number) => (x < 10 ? 'water' : 'ground'),
+  groundY: () => (deep ? -3 : 0.02), traffic: { setPlayer() {} },
+}) as any;
+const only = (style: Style) => Object.fromEntries(SWIM_STYLES.map(s => [s, s === style ? 1 : 0])) as Record<Style, number>;
+/** Every number of a pose, the limbs' ways at unit length. */
+const numbers = (pose: ReturnType<typeof strokePose>) => [
+  pose.pitch, pose.roll, pose.heave, pose.spine, pose.chest, pose.neck, pose.headTurn,
+  ...[...pose.arms, ...pose.legs].flatMap(l => [l.upper, l.lower, l.foot]).flatMap(way => way.map(v => v / Math.hypot(...way))),
+];
 
-async function loadSwimGlb() {
-  const buf = fs.readFileSync(SWIM_GLB);
-  const loader = new GLTFLoader();
-  return new Promise<{ animations: THREE.AnimationClip[] }>((resolve, reject) => {
-    loader.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '', resolve, reject);
+test('every stroke is finite, loops without a seam and never jerks', () => {
+  for (const style of SWIM_STYLES) {
+    let previous = numbers(strokePose(style, 0));
+    numbers(strokePose(style, 1)).forEach((v, i) => assert.ok(Math.abs(v - previous[i]) < 1e-9, `${style} seam at ${i}`));
+    for (let k = 1; k <= 240; k++) {
+      const next = numbers(strokePose(style, k / 240));
+      next.forEach((v, i) => {
+        assert.ok(Number.isFinite(v), `${style} at ${k}`);
+        assert.ok(Math.abs(v - previous[i]) < .12, `${style} jerks at ${k / 240}, value ${i}: ${Math.abs(v - previous[i])}`);
+      });
+      previous = next;
+    }
+  }
+});
+
+test('the strokes are told apart: arms in turn or together, on the front or the back', () => {
+  const armsTogether = (style: Style) => [0, .2, .4, .6, .8].every(t => {
+    const [l, r] = strokePose(style, t).arms;
+    return l.upper.every((v, i) => Math.abs(v - r.upper[i]) < 1e-9);
   });
-}
+  for (const style of ['breast', 'butterfly', 'dolphin'] as const) assert.ok(armsTogether(style), style);
+  for (const style of ['crawl', 'back'] as const) assert.ok(!armsTogether(style), style);
+  assert.ok(strokePose('back', 0).pitch < -1.2, 'backstroke lies face up');
+  for (const style of ['breast', 'crawl', 'butterfly', 'dolphin'] as const) assert.ok(strokePose(style, 0).pitch > 1.2, `${style} lies face down`);
+  assert.ok(Math.max(...[...Array(20).keys()].map(i => strokePose('crawl', i / 20).headTurn)) > .8, 'crawl breathes to the side');
+});
 
-test('swim.glb exists, is lightweight, and contains a valid Bip01 swim clip', async () => {
-  assert.ok(fs.existsSync(SWIM_GLB), 'swim.glb must exist');
-  const stat = fs.statSync(SWIM_GLB);
-  assert.ok(stat.size > 1024 && stat.size < 150 * 1024, `expected compact swim.glb (<150 KB), got ${stat.size} bytes`);
-
-  const gltf = await loadSwimGlb();
-  const clip = THREE.AnimationClip.findByName(gltf.animations, 'swim');
-  assert.ok(clip, 'swim.glb must contain a clip named "swim"');
-  assert.ok(clip.duration > 1, `expected non-zero duration > 1s, got ${clip.duration}`);
-  assert.ok(clip.tracks.length >= 20, `expected >= 20 bone tracks, got ${clip.tracks.length}`);
-
-  const trackNames = new Set(clip.tracks.map(t => t.name));
-  for (const required of [
-    'Bip01_Pelvis.position',
-    'Bip01_Pelvis.quaternion',
-    'Bip01_Spine.quaternion',
-    'Bip01_Head.quaternion',
-    'Bip01_L_UpperArm.quaternion',
-    'Bip01_R_UpperArm.quaternion',
-    'Bip01_L_Thigh.quaternion',
-    'Bip01_R_Thigh.quaternion',
-  ]) {
-    assert.ok(trackNames.has(required), `missing required track ${required}`);
+test('no limb loses its way while one stroke turns into another', () => {
+  for (const from of SWIM_STYLES) for (const to of SWIM_STYLES) for (let mix = 0; mix <= 10; mix++) for (let t = 0; t < 24; t++) {
+    const weights = only(from);
+    weights[from] = 1 - mix / 10; weights[to] += mix / 10;
+    if (from === to) weights[from] = 1;
+    const pose = blendStrokes(weights, t / 24);
+    for (const l of [...pose.arms, ...pose.legs]) for (const way of [l.upper, l.lower]) {
+      assert.ok(Math.hypot(...way) > .02, `${from} to ${to} at ${mix / 10}, ${t / 24}`);
+    }
   }
 });
 
-test('swim.glb tracks have finite normalized values and loop seamlessly without root drift', async () => {
-  const gltf = await loadSwimGlb();
-  const clip = THREE.AnimationClip.findByName(gltf.animations, 'swim')!;
+test('the stroke follows what the swimmer does', () => {
+  const run = (swim: any, input: object, world: any, seconds = 1) => {
+    for (let i = 0; i < seconds * 60; i++) swim.update(1 / 60, { ...IDLE_INPUT, ...input }, world);
+    return swim.swimStyle as Style;
+  };
+  const world = sea(true), swim = new SwimTraveller(null);
+  swim.place(world, 3.5, 5.5, true);
+  assert.equal(run(swim, {}, world), 'tread');
+  assert.equal(run(swim, { forward: true }, world), 'breast');
+  assert.equal(run(swim, { forward: true, shift: true }, world), 'crawl');
+  const tilt = (swim as any).tilt as THREE.Group;
+  assert.equal(run(swim, { back: true }, world, 3), 'back');
+  assert.ok(tilt.rotation.z > 1.2, 'on the back');
+  const x = swim.x, stroke = (swim as any).stroke;
+  run(swim, { back: true }, world);
+  assert.ok(swim.x < x, 'backstroke goes head first, away from where it faced');
+  assert.ok((swim as any).stroke > stroke, 'and its arms do not run backwards');
 
-  for (const track of clip.tracks) {
-    assert.ok(track.times.length > 2, `track ${track.name} should have multiple keyframes`);
-    for (let i = 0; i < track.values.length; i++) {
-      assert.ok(Number.isFinite(track.values[i]), `non-finite value in ${track.name}[${i}]`);
-    }
+  swim.cycleStroke();
+  assert.equal(run(swim, { forward: true }, world), 'crawl', 'X picks a stroke whatever the pace');
+  swim.cycleStroke();
+  assert.equal(run(swim, { forward: true }, world), 'butterfly');
+  swim.cycleStroke(); swim.cycleStroke();
+  assert.equal(run(swim, { forward: true }, world), 'breast', 'and comes round to going by pace');
 
-    if (track.name.endsWith('.quaternion')) {
-      const n = track.times.length;
-      const qFirst = new THREE.Quaternion(track.values[0], track.values[1], track.values[2], track.values[3]);
-      const k = (n - 1) * 4;
-      const qLast = new THREE.Quaternion(track.values[k], track.values[k + 1], track.values[k + 2], track.values[k + 3]);
-      assert.ok(Math.abs(qFirst.length() - 1) < 1e-3, `first quaternion not unit length on ${track.name}`);
-      assert.ok(Math.abs(qLast.length() - 1) < 1e-3, `last quaternion not unit length on ${track.name}`);
-      assert.ok(Math.abs(qFirst.dot(qLast)) > 0.999, `loop seam mismatch on ${track.name}: dot=${Math.abs(qFirst.dot(qLast))}`);
-    }
-  }
-
-  const posTrack = clip.tracks.find(t => t.name === 'Bip01_Pelvis.position')!;
-  const n = posTrack.times.length;
-  const first = new THREE.Vector3(posTrack.values[0], posTrack.values[1], posTrack.values[2]);
-  const last = new THREE.Vector3(posTrack.values[(n - 1) * 3], posTrack.values[(n - 1) * 3 + 1], posTrack.values[(n - 1) * 3 + 2]);
-  assert.ok(first.distanceTo(last) < 0.05, `pelvis position should loop cleanly, delta=${first.distanceTo(last)}`);
+  assert.equal(run(swim, { dive: true, forward: true }, world, 2), 'breast');
+  assert.ok(swim.isSubmerged);
+  assert.equal(run(swim, { forward: true, shift: true }, world), 'dolphin');
+  swim.setScubaEquipped(true);
+  assert.equal(run(swim, { forward: true }, world), 'fins');
+  assert.equal(run(swim, {}, world, 2), 'tread', 'hovering');
+  swim.dispose();
 });
 
-test('SwimTraveller transitions cleanly from treading to swimming to climbing out and avoids double-pitching when swim clip is active', () => {
-  const world = {
-    size: 20,
-    isWater: (x: number) => x < 10,
-    surfaceAt: (x: number) => (x < 10 ? 'water' : 'ground'),
-    groundY: () => 0.02,
-    traffic: { setPlayer() {} },
-  } as any;
-
-  const swimmer = new SwimTraveller(null);
+test('SwimTraveller goes from treading to swimming to climbing out, and hands the character on once', () => {
+  const world = sea(), swimmer = new SwimTraveller(null);
   assert.ok(swimmer.place(world, 8.5, 5.5, true), 'swimmer should place in open water');
-
-  // Treading water (idle input)
   for (let i = 0; i < 10; i++) swimmer.update(1 / 30, IDLE_INPUT, world);
   assert.ok(Math.abs(swimmer.v) < 1e-4, 'treading speed should stay near zero');
-
-  // Simulate active prone swim clip on character and swim forward
-  const char = (swimmer as any).character;
-  Object.defineProperty(char, 'hasSwimClip', { get: () => true, configurable: true });
-  for (let i = 0; i < 30; i++) swimmer.update(1 / 30, { ...IDLE_INPUT, forward: true }, world);
-
-  const tilt = (swimmer as any).tilt as THREE.Group;
-  assert.ok(swimmer.v > 0.04, 'swimmer should accelerate forward');
-  assert.equal(tilt.rotation.z, 0, 'SwimTraveller must not double-pitch when prone swim clip is active');
-  assert.equal(tilt.rotation.x, 0, 'SwimTraveller must not double-roll when prone swim clip is active');
-
-  // Continue swimming to reach the bank at x = 10 and hand off to walking
-  for (let i = 0; i < 900 && !swimmer.handoff; i++) {
-    swimmer.update(1 / 30, { ...IDLE_INPUT, forward: true, shift: true }, world);
-  }
-  assert.ok(swimmer.handoff, 'reaching a standable bank should trigger a walk handoff');
-  assert.equal(swimmer.handoff!.kind, 'walk');
-
-  // Cleanly take character for walking transition
+  for (let i = 0; i < 900 && !swimmer.handoff; i++) swimmer.update(1 / 30, { ...IDLE_INPUT, forward: true, shift: true }, world);
+  assert.equal(swimmer.handoff?.kind, 'walk', 'reaching a standable bank should trigger a walk handoff');
   const handed = swimmer.takeCharacter();
   assert.ok(handed, 'takeCharacter should return the PlayerFigure');
   assert.equal(swimmer.takeCharacter(), null, 'second takeCharacter should return null');
   handed!.dispose();
   swimmer.dispose();
-});
-
-test('swim clip carries a clear breaststroke head and neck breath on every stroke', async () => {
-  const gltf = await loadSwimGlb();
-  const clip = THREE.AnimationClip.findByName(gltf.animations, 'swim')!;
-  const rangeDeg = (name: string) => {
-    const track = clip.tracks.find(t => t.name === name)!;
-    assert.ok(track, `missing ${name}`);
-    const q0 = new THREE.Quaternion().fromArray(track.values, 0);
-    let max = 0;
-    for (let i = 0; i < track.times.length; i++) {
-      const q = new THREE.Quaternion().fromArray(track.values, i * 4);
-      max = Math.max(max, THREE.MathUtils.radToDeg(q0.angleTo(q)));
-    }
-    return max;
-  };
-  const neck = rangeDeg('Bip01_Neck.quaternion');
-  const head = rangeDeg('Bip01_Head.quaternion');
-  // The Mixamo source only turns the neck ~6° and the head ~9°, which reads as a fixed head.
-  assert.ok(neck > 12, `neck should nod through the breath, range ${neck.toFixed(1)}°`);
-  assert.ok(head > 14, `head should lift and tuck through the breath, range ${head.toFixed(1)}°`);
-
-  // Both strokes in the loop: face down on the glide/reach, lifted on the pull.
-  const explorerBuf = fs.readFileSync(path.resolve(import.meta.dirname, '../public/models/explorer/explorer.glb'));
-  const explorer = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) => {
-    new GLTFLoader().parse(explorerBuf.buffer.slice(explorerBuf.byteOffset, explorerBuf.byteOffset + explorerBuf.byteLength), '', resolve, reject);
-  });
-  const scene = explorer.scene;
-  scene.updateMatrixWorld(true);
-  const headBone = scene.getObjectByName('Bip01_Head')!;
-  const nose = scene.getObjectByName('Bip01_MNose')!;
-  const faceLocal = nose.getWorldPosition(new THREE.Vector3()).sub(headBone.getWorldPosition(new THREE.Vector3()))
-    .applyQuaternion(headBone.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
-  const mixer = new THREE.AnimationMixer(scene);
-  const action = mixer.clipAction(clip).play();
-  const facePitch = (fraction: number) => {
-    action.time = fraction * clip.duration;
-    mixer.update(0);
-    scene.updateMatrixWorld(true);
-    const face = faceLocal.clone().applyQuaternion(headBone.getWorldQuaternion(new THREE.Quaternion()));
-    return THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(face.y, -1, 1)));
-  };
-  for (const stroke of [0, 0.5]) {
-    const glide = facePitch(stroke + 0.125);
-    const pull = facePitch(stroke + 0.36);
-    assert.ok(pull - glide > 25, `stroke at ${stroke}: head should lift from the glide (${glide.toFixed(1)}°) to the pull (${pull.toFixed(1)}°)`);
-  }
 });

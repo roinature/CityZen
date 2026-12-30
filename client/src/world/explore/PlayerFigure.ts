@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BikeRig, BikeTrickPose, BikePlant } from './CharacterCarPose.js';
+import type { SwimPoseFrame, Way } from './SwimStrokes.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { PersonAvatar, type CarActionClip, type GestureKind } from './PersonAvatar.js';
 import type { CarLegPose } from './CharacterCarPose.js';
@@ -62,8 +63,6 @@ export class PlayerFigure {
   }
 
   get hipHeight(): number { return this.avatar.hipHeight ?? .09 * BODY_SCALE; }
-  get hasCarEnterClip(): boolean { return this.avatar.hasCarEnterClip; }
-  get hasCarExitClip(): boolean { return this.avatar.hasCarExitClip; }
   get hasCarHitClip(): boolean { return this.avatar.hasCarHitClip; }
   get hasGunLocomotionClips(): boolean { return this.avatar.hasGunLocomotionClips; }
 
@@ -234,24 +233,22 @@ export class PlayerFigure {
     this.avatar.bikePose(amount, swing, side, steer, rig, tricks, plant);
   }
 
-  /** True once the retargeted swimming animation clip is ready on the avatar. */
-  get hasSwimClip(): boolean { return this.avatar.hasSwimClip; }
-
   /** Equips or stows the 3D scuba kit while swimming when owned by the player. */
   setSwimScuba(active: boolean): void {
     this.avatar.setSwimScuba(active);
   }
 
-  /** In the water: `stroke` is the arm cycle in radians, `moving` 0 treading → 1 swimming. */
-  swim(stroke: number, moving: number): void {
+  /** In the water, in the pose of a stroke. */
+  swim(pose: SwimPoseFrame): void {
     this.resetFallback();
-    const arm = (t: number) => Math.PI * moving * (t / (Math.PI * 2) % 1) * 2 + (1 - moving) * (.6 + .3 * Math.sin(stroke));
-    this.arms[0].rotation.z = arm(stroke);
-    this.arms[1].rotation.z = arm(stroke + Math.PI);
-    this.hips[0].rotation.z = .25 * Math.sin(3 * stroke) * moving + (1 - moving) * .4;
-    this.hips[1].rotation.z = -.25 * Math.sin(3 * stroke) * moving + (1 - moving) * .4;
-    for (const knee of this.knees) knee.rotation.z = -(1 - moving) * .6;
-    this.avatar.swimPose(stroke, moving);
+    const swing = ([x, y]: Way) => Math.atan2(x, -y);
+    for (const i of [0, 1]) {
+      this.arms[i].rotation.z = swing(pose.arms[i].upper);
+      this.elbows[i].rotation.z = swing(pose.arms[i].lower) - swing(pose.arms[i].upper);
+      this.hips[i].rotation.z = swing(pose.legs[i].upper);
+      this.knees[i].rotation.z = swing(pose.legs[i].lower) - swing(pose.legs[i].upper);
+    }
+    this.avatar.swimPose(pose);
   }
 
   reset(): void {

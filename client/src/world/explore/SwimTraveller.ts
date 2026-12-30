@@ -9,6 +9,7 @@ import type { VesselHull } from '../BoatManager.js';
 import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
 import { SEABED_CLEARANCE, UnderwaterBubbles, UnderwaterSeabed, WATER_Y, seabedAt } from './UnderwaterEnvironment.js';
 import { SeaFlora } from './SeaFlora.js';
+import { SWIM_STYLES, blendStrokes, type StrokeWeights, type SwimStyle } from './SwimStrokes.js';
 
 const H = EXPLORE_HUMAN_HEIGHT;
 /** Swimming, sprinting and backing speeds (cells/s), and how quickly they are reached. */
@@ -27,27 +28,27 @@ const MAX_DIVE_PITCH = 0.62;
 /** Carrying on down after a head-first dive: how quickly the water stops it, sinking (units/s²) and gliding (cells/s²). */
 const PLUNGE_DRAG = 0.9;
 const PLUNGE_GLIDE_DRAG = 0.6;
-/** Where in the arm cycle the body is stretched out longest, nearly held while gliding down. */
-const STREAMLINED = Math.PI * 2 / 3;
-/** Share of the stroke rate kept up in that glide; never 0, as the animation mixer does not rewrite a frozen pose. */
+/** Share of the kick rate kept up gliding down, stretched out. */
 const PLUNGE_STROKE = 0.1;
 /** Turning rate (rad/s), a little quicker treading water than swimming. */
 const TURN = 1.8;
 /** Keeps this far from anything solid, in cells: the walker's own radius. */
 const RADIUS = 0.05 * H / 0.21;
-/** Arm strokes per second treading, and swimming flat out. */
-const TREAD_RATE = 0.55;
-const STROKE_RATE = 0.9;
-/** How far the body tips forward from upright: a little treading water, nearly flat swimming. */
-const TREAD_TILT = 0.25;
-const SWIM_TILT = 1.3;
+/** Arm cycles per second at an ordinary pace; sprinting takes them half as fast again. */
+const STROKE_RATES: Record<SwimStyle, number> = {
+  tread: 0.55, breast: 0.8, crawl: 0.85, butterfly: 0.8, back: 0.7, dolphin: 1.1, fins: 0.8,
+};
+/** What X goes through: by pace (breaststroke, and crawl in a sprint), or always the one stroke. */
+const STROKE_CHOICES = [
+  [null, 'Breaststroke, crawl to sprint'], ['crawl', 'Front crawl'], ['butterfly', 'Butterfly'], ['breast', 'Breaststroke'],
+] as const;
+/** How quickly one stroke turns into another. */
+const STROKE_BLEND = 4.5;
 /** Height of the chest above the feet, where the body pivots as it tips. */
 const CHEST = 0.72 * H;
 /** How far the chest sits under the surface treading and swimming. */
 const TREAD_DEPTH = 0.12 * H;
-const SWIM_DEPTH = 0.04 * H;
-/** Depth offset when the prone Mixamo swim clip drives the pose (negative lifts the pelvis up to the waterline). */
-const CLIP_SWIM_DEPTH = -0.18 * H;
+const SWIM_DEPTH = 0.01 * H;
 /** How far to look for water to start in, in cells. */
 const MAX_PICK_DISTANCE = 4;
 /** Underwater breath duration in seconds without a scuba dive suit. */
@@ -98,9 +99,13 @@ export class SwimTraveller implements Traveller {
   private seaFlora = new SeaFlora();
   private splashDebt = 0;
   private bubbleDebt = 0;
-  /** Arm cycle in radians, and how much of the pose is the crawl's. */
+  /** Arm cycle in radians, and how far from treading water to swimming. */
   private stroke = 0;
   private moving = 0;
+  /** The stroke being swum, how much of each is in the pose, and which one X chose. */
+  private style: SwimStyle = 'tread';
+  private weights = Object.fromEntries(SWIM_STYLES.map(s => [s, s === 'tread' ? 1 : 0])) as StrokeWeights;
+  private choice = 0;
   private time = 0;
   private camYaw = 0;
   private distance = 0;
@@ -131,6 +136,36 @@ export class SwimTraveller implements Traveller {
     this.tilt.add(this.character.group);
     this.character.group.position.y = -CHEST;
     this.environment.add(this.spray.points, this.bubbles.points, this.seabed.mesh, this.seaFlora.group);
+  }
+
+  /** The stroke being swum now. */
+  get swimStyle(): SwimStyle {
+    return this.style;
+  }
+
+  /** Goes on to the next surface stroke, and says which it is. */
+  cycleStroke(): string {
+    this.choice = (this.choice + 1) % STROKE_CHOICES.length;
+    return STROKE_CHOICES[this.choice][1];
+  }
+
+  /** The stroke for what the swimmer is doing. */
+  private strokeFor(input: ExploreInput): SwimStyle {
+    if (this.diving === 'down') return 'dolphin';
+    const vertical = Math.abs(this.vy) > 0.02;
+    if (this.isSubmerged) {
+      if (!input.forward && !vertical) return 'tread';
+      return this.scubaEquipped ? 'fins' : input.shift ? 'dolphin' : 'breast';
+    }
+    // Backing on the surface is swum lying on the back, head first.
+    if (input.back && !input.forward) return 'back';
+    if (input.forward || this.v > 0.01 || vertical) return STROKE_CHOICES[this.choice][0] ?? (input.shift ? 'crawl' : 'breast');
+    return this.v < -0.01 ? 'back' : 'tread';
+  }
+
+  private blendTo(style: SwimStyle, dt: number): void {
+    this.style = style;
+    for (const s of SWIM_STYLES) this.weights[s] = THREE.MathUtils.damp(this.weights[s], s === style ? 1 : 0, STROKE_BLEND, dt);
   }
 
   /** Current depth below the water surface in world units (0 at the surface). */
@@ -266,8 +301,10 @@ export class SwimTraveller implements Traveller {
     this.vy = Math.min(0, entry.vy);
     this.divePitch = entry.pitch;
     this.moving = 1;
-    this.stroke = STREAMLINED;
+    this.stroke = 0;
     this.diving = 'down';
+    this.style = 'dolphin';
+    for (const s of SWIM_STYLES) this.weights[s] = s === 'dolphin' ? 1 : 0;
     this.pose(0);
   }
 
@@ -439,14 +476,15 @@ export class SwimTraveller implements Traveller {
     // The arms keep going while treading; they speed up into a stroke when swimming or diving.
     const verticalEffort = Math.min(1, Math.abs(this.vy) / DIVE_SPEED);
     const pace = Math.min(1, Math.max(Math.abs(this.v) / SWIM, verticalEffort * 0.85));
-    const active = Math.abs(top) > 0 || Math.abs(this.v) > 0.01 || Math.abs(this.vy) > 0.02 || this.depth > 0.05;
-    this.moving = THREE.MathUtils.damp(this.moving, active ? 1 : 0, 3, dt);
+    this.blendTo(this.strokeFor(input), dt);
+    this.moving = THREE.MathUtils.damp(this.moving, this.style === 'tread' ? 0 : 1, 3, dt);
     const sprint = Math.max(0, (Math.abs(this.v) - SWIM) / (SPRINT - SWIM));
     const was = this.stroke;
-    this.stroke += (this.diving === 'down' ? PLUNGE_STROKE : 1) * Math.PI * 2 * dt * (TREAD_RATE + (STROKE_RATE * (1 + 0.5 * sprint) - TREAD_RATE) * pace) * Math.sign(this.v || 1);
+    this.stroke += (this.diving === 'down' ? PLUNGE_STROKE : 1) * Math.PI * 2 * dt * (STROKE_RATES.tread + (STROKE_RATES[this.style] * (1 + 0.5 * sprint) - STROKE_RATES.tread) * (this.style === 'back' ? 1 : pace));
     // Surface splashes sound only when near the surface.
     const surfaceFactor = Math.max(0, 1 - this.depth / 0.14);
-    if (surfaceFactor > 0.05 && Math.floor(this.stroke / Math.PI) !== Math.floor(was / Math.PI)) {      world.onSplash?.(surfaceFactor * (0.06 + this.moving * (0.12 + 0.12 * pace + 0.15 * sprint) * (0.85 + Math.random() * 0.3)));
+    if (surfaceFactor > 0.05 && Math.floor(this.stroke / Math.PI) !== Math.floor(was / Math.PI)) {
+      world.onSplash?.(surfaceFactor * (0.06 + this.moving * (0.12 + 0.12 * pace + 0.15 * sprint) * (0.85 + Math.random() * 0.3)));
     }
     if (this.plunge) {
       world.onSplash?.(this.plunge);
@@ -471,23 +509,15 @@ export class SwimTraveller implements Traveller {
     const ocean = this.ocean?.isVisible() ? this.ocean : null;
     const surface = ocean ? ocean.heightAt(cx, cz) : WATER_Y + Math.sin(this.time * 1.9) * 0.003;
     const submergeBlend = THREE.MathUtils.clamp(this.depth / 0.14, 0, 1);
+    const pose = blendStrokes(this.weights, this.stroke / (Math.PI * 2));
     // Each stroke lifts the head and shoulders a touch at the surface; underwater glides smoothly.
-    const heave = (Math.sin(this.stroke * 2) * 0.012 * H * this.moving + Math.sin(this.stroke) * 0.015 * H * (1 - this.moving)) * (1 - 0.65 * submergeBlend);
-    const hasClip = this.character.hasSwimClip;
-    const swimDepth = hasClip ? CLIP_SWIM_DEPTH : SWIM_DEPTH;
-    const baseDepth = TREAD_DEPTH + (swimDepth - TREAD_DEPTH) * this.moving;
+    const heave = pose.heave * H * (1 - 0.65 * submergeBlend);
+    const baseDepth = TREAD_DEPTH + (SWIM_DEPTH - TREAD_DEPTH) * this.moving;
     this.object.position.set(cx, surface - baseDepth - this.depth + heave, cz);
     this.object.rotation.y = this.yaw;
-    if (hasClip) {
-      // The retargeted swim clip is already prone; apply dive/ascend pitch cleanly on top.
-      this.tilt.rotation.z = this.divePitch;
-      this.tilt.rotation.x = 0;
-    } else {
-      this.tilt.rotation.z = -(TREAD_TILT + (SWIM_TILT - TREAD_TILT) * this.moving) + this.divePitch;
-      // Swimming rolls the body from side to side with the stroke.
-      this.tilt.rotation.x = Math.sin(this.stroke) * 0.35 * this.moving;
-    }
-    this.character.swim(this.stroke, this.moving);
+    this.tilt.rotation.z = this.divePitch - pose.pitch;
+    this.tilt.rotation.x = pose.roll;
+    this.character.swim(pose);
     if (dt && this.depth < 0.12) {
       ocean?.stir({ id: PLAYER_HULL, x: cx, z: cz, yaw: this.yaw, halfLength: 0.06, halfBeam: 0.025, v: this.v });
     }
@@ -503,9 +533,12 @@ export class SwimTraveller implements Traveller {
       while (this.splashDebt >= 1) {
         this.splashDebt -= 1;
         const front = Math.random() < 0.6;
+        // On the back the head leads the other way.
+        const ahead = this.style === 'back' ? -1 : 1;
+        const bothArms = this.style === 'breast' || this.style === 'butterfly';
         // Hands go in ahead of the head, on the side whose arm is coming over; the feet churn behind.
-        const side = Math.sin(this.stroke) > 0 ? 1 : -1;
-        const along = front ? 0.45 * H : -0.75 * H * this.moving;
+        const side = (bothArms ? Math.random() < 0.5 : Math.sin(this.stroke) > 0) ? 1 : -1;
+        const along = ahead * (front ? 0.45 * H : -0.75 * H * this.moving);
         const across = front ? side * 0.12 * H : (Math.random() - 0.5) * 0.1 * H;
         const x = (this.x * CELL_SIZE) + fx * along + rx * across, z = (this.z * CELL_SIZE) + fz * along + rz * across;
         const up = 0.08 + Math.random() * 0.12 * (0.5 + pace);
@@ -549,7 +582,7 @@ export class SwimTraveller implements Traveller {
   prompt(): string | null {
     return this.isSubmerged
       ? 'Underwater · C dive · Space surface'
-      : 'Swimming · C dive · reach a bank to climb out';
+      : 'Swimming · X stroke · C dive · reach a bank to climb out';
   }
 
   gauge(): [string, string] {

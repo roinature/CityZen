@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SwimPoseFrame, Way } from './SwimStrokes.js';
 
 export interface CarLegPose { yaw: number; legs: number; side: number; step?: CarStep }
 
@@ -454,38 +455,30 @@ export class CharacterCarPose {
   }
 
   /**
-   * In the water: treading at rest (arms sculling out to the sides, legs
-   * cycling under), front crawl on the move. `stroke` is the arm cycle in
-   * radians; `moving` blends 0 treading → 1 crawl. Directions are in the
-   * body's own frame (+Y to the head, +X the way the chest faces), so the
-   * caller tips the whole figure forward to lie it in the water.
+   * In the water, in the pose of a stroke (see SwimStrokes). Directions are in the body's own frame, so
+   * the caller tips the whole figure to lie it on its front or back.
    */
-  swimPose(stroke: number, moving: number): void {
-    moving = THREE.MathUtils.clamp(moving, 0, 1);
+  swimPose(pose: SwimPoseFrame): void {
     this.root.updateWorldMatrix(true, true);
-    const mix = (a: number, b: number) => a + (b - a) * moving;
-    // Arch the back a little and lift the head to look the way it swims.
-    this.aim('Bip01Spine1', 'Bip01Spine2', mix(.05, -.15), 1, 0, 1);
-    this.aim('Bip01Neck', 'Bip01Head', mix(.1, -.7), 1, 0, 1);
-    for (const [name, spread] of [['L', -1], ['R', 1]] as const) {
+    // The thighs hang from the lowest spine bone; they are aimed after it.
+    this.aim('Bip01Spine', 'Bip01Spine1', pose.spine, 1, 0, 1);
+    this.aim('Bip01Spine1', 'Bip01Spine2', pose.chest, 1, 0, 1);
+    this.aim('Bip01Neck', 'Bip01Head', pose.neck, 1, 0, 1);
+    const head = this.bones.get('Bip01Head');
+    if (head?.parent && pose.headTurn) {
+      this.direction.set(0, 1, 0).transformDirection(this.root.matrixWorld);
+      this.world.setFromAxisAngle(this.direction, -pose.headTurn).multiply(head.getWorldQuaternion(this.turn));
+      head.quaternion.copy(this.world.premultiply(head.parent.getWorldQuaternion(this.parent).invert()));
+      head.updateWorldMatrix(false, true);
+    }
+    for (const [name, spread, i] of [['L', -1, 0], ['R', 1, 1]] as const) {
       const prefix = `Bip01${name}`;
-      // Crawl: the arms take turns, reaching overhead, pulling down under the chest, recovering over the back.
-      const t = stroke + (spread > 0 ? Math.PI : 0);
-      const s = Math.sin(t), c = Math.cos(t);
-      // Treading: both hands scull out and in together, just under the surface.
-      const scull = Math.sin(stroke);
-      this.aim(prefix + 'UpperArm', prefix + 'Forearm',
-        mix(.35 + .25 * scull, .9 * s), mix(-.35, c), spread * mix(.85, .22), 1);
-      this.aim(prefix + 'Forearm', prefix + 'Hand',
-        mix(.75 + .3 * scull, .9 * s + .35), mix(-.15, c), spread * mix(.45, .12), 1);
-      // Legs: an eggbeater kick treading, a quick flutter (three to a stroke) swimming.
-      const kick = 3 * stroke + (spread > 0 ? Math.PI : 0);
-      const cycle = stroke * .8 + (spread > 0 ? Math.PI : 0);
-      this.aim(prefix + 'Thigh', prefix + 'Calf',
-        mix(.45 + .2 * Math.sin(cycle), .22 * Math.sin(kick)), -1, spread * mix(.35, .06), 1);
-      this.aim(prefix + 'Calf', prefix + 'Foot',
-        mix(-.3 + .2 * Math.cos(cycle), -.25 + .25 * Math.sin(kick - 1)), -1, spread * mix(.2, .03), 1);
-      this.aim(prefix + 'Foot', prefix + 'Toe0', mix(1, -.15), mix(-.1, -1), 0, 1);
+      const aim = (bone: string, child: string, [x, y, z]: Way) => this.aim(prefix + bone, prefix + child, x, y, z * spread, 1);
+      aim('UpperArm', 'Forearm', pose.arms[i].upper);
+      aim('Forearm', 'Hand', pose.arms[i].lower);
+      aim('Thigh', 'Calf', pose.legs[i].upper);
+      aim('Calf', 'Foot', pose.legs[i].lower);
+      aim('Foot', 'Toe0', pose.legs[i].foot);
     }
   }
 

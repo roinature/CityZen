@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type BikePlant, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
+import type { SwimPoseFrame } from './SwimStrokes.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import { createScubaKit, disposeScubaKit, SCUBA_MOUNT_SPECS, type ScubaKit, type ScubaMountSlot } from './ScubaGear.js';
 import { createAccessory, disposeWearable } from './WearableAccessories.js';
@@ -18,9 +19,6 @@ const GAITS = [{ clip: 'walk', hurry: 1.5 }, { clip: 'jog', hurry: 1 }, { clip: 
 const IDLE = 'idle';
 const JUMP = 'jump';
 const LAND = 'land';
-const SWIM = 'swim';
-const CAR_ENTER = 'car-enter';
-const CAR_EXIT = 'car-exit';
 const CAR_HIT = 'car-hit';
 const GUN_CLIPS = {
   pistolIdle: 'pistol-aim-idle',
@@ -52,7 +50,7 @@ const DEATH = 'death';
 const GESTURE_SHARE = 0.985;
 
 /** Clips that take the whole body over: with a car, or going down for good. */
-export type CarActionClip = 'car-enter' | 'car-exit' | 'car-hit' | 'death';
+export type CarActionClip = 'car-hit' | 'death';
 
 interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
 interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
@@ -84,11 +82,8 @@ function loadExplorer(): Promise<Explorer> {
     const loader = new GLTFLoader();
     const optionalClip = (file: string) =>
       loader.loadAsync(`${base}models/explorer/${file}`).catch(() => ({ animations: [] as THREE.AnimationClip[] }));
-    const [{ scene, animations }, swimGltf, carEnterGltf, carExitGltf, carHitGltf, gunLocomotionGltf, gesturesGltf, hurtGltf] = await Promise.all([
+    const [{ scene, animations }, carHitGltf, gunLocomotionGltf, gesturesGltf, hurtGltf] = await Promise.all([
       loader.loadAsync(`${base}models/explorer/explorer.glb`),
-      optionalClip('swim.glb'),
-      optionalClip('car-enter.glb'),
-      optionalClip('car-exit.glb'),
       optionalClip('car-hit.glb'),
       optionalClip('gun-locomotion.glb'),
       optionalClip('gestures.glb'),
@@ -96,9 +91,6 @@ function loadExplorer(): Promise<Explorer> {
     ]);
     const clips = [
       ...animations,
-      ...swimGltf.animations,
-      ...carEnterGltf.animations,
-      ...carExitGltf.animations,
       ...carHitGltf.animations,
       ...gunLocomotionGltf.animations,
       ...gesturesGltf.animations,
@@ -133,9 +125,6 @@ export class PersonAvatar {
   private gait = 0;
   private jump?: THREE.AnimationAction;
   private land?: THREE.AnimationAction;
-  private swim?: THREE.AnimationAction;
-  private carEnter?: THREE.AnimationAction;
-  private carExit?: THREE.AnimationAction;
   private carHit?: THREE.AnimationAction;
   private death?: THREE.AnimationAction;
   private gunActions: Partial<Record<GunClipKey, THREE.AnimationAction>> = {};
@@ -206,8 +195,8 @@ export class PersonAvatar {
   private guard = 0;
   /** Things to fix to bones once the figure has loaded. */
   private pendingKit: { bone: string; object: THREE.Object3D; place: (bone: THREE.Vector3) => THREE.Vector3 }[] = [];
-  /** In the water: the arm cycle in radians, and 0 treading → 1 swimming. */
-  private swimming: { stroke: number; moving: number } | null = null;
+  /** In the water: the pose of the stroke. */
+  private swimming: SwimPoseFrame | null = null;
   private skydiving: { mode: 'freefall' | 'canopy' | 'dive'; bank: number; track: number; time: number } | null = null;
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig; tricks?: BikeTrickPose; plant?: BikePlant } | null = null;
   /** The whole-body clip the last pose came from. */
@@ -216,10 +205,6 @@ export class PersonAvatar {
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
-  /** True once the retargeted swimming clip has loaded onto the mixer. */
-  get hasSwimClip(): boolean { return !!this.swim; }
-  get hasCarEnterClip(): boolean { return !!this.carEnter; }
-  get hasCarExitClip(): boolean { return !!this.carExit; }
   get hasCarHitClip(): boolean { return !!this.carHit; }
   get hasGunLocomotionClips(): boolean { return Object.keys(this.gunActions).length === Object.keys(GUN_CLIPS).length; }
   get crouchAmount(): number { return this.crouch; }
@@ -280,9 +265,6 @@ export class PersonAvatar {
       action.setEffectiveWeight(0);
       return action;
     };
-    this.swim = optionalAction(SWIM);
-    this.carEnter = optionalAction(CAR_ENTER, true);
-    this.carExit = optionalAction(CAR_EXIT, true);
     this.carHit = optionalAction(CAR_HIT, true);
     this.death = optionalAction(DEATH, true);
     for (const [key, clipName] of Object.entries(GUN_CLIPS) as [GunClipKey, string][]) {
@@ -1133,18 +1115,18 @@ export class PersonAvatar {
   }
 
   /** Swimming or treading water; call each frame it lasts, in place of `update`. */
-  swimPose(stroke: number, moving: number): void {
+  swimPose(pose: SwimPoseFrame): void {
     this.seated = this.actionClip = null;
-    this.swimming = { stroke, moving };
+    this.swimming = pose;
     if (this.figure) this.pose();
   }
 
   private actionFor(kind: CarActionClip): THREE.AnimationAction | undefined {
-    return kind === 'car-enter' ? this.carEnter : kind === 'car-exit' ? this.carExit : kind === 'death' ? this.death : this.carHit;
+    return kind === 'death' ? this.death : this.carHit;
   }
 
   /**
-   * Plays a whole-body clip (`car-enter`, `car-exit`, `car-hit` or `death`)
+   * Plays a whole-body clip (`car-hit` or `death`)
    * at normalized progress `0..1`. Returns `true` when the clip is loaded and active,
    * or `false` so callers can fall back to procedural posing.
    */
@@ -1261,8 +1243,6 @@ export class PersonAvatar {
   private pose(): void {
     const lastClip = this.lastClip;
     this.lastClip = null;
-    this.carEnter?.setEffectiveWeight(0);
-    this.carExit?.setEffectiveWeight(0);
     this.carHit?.setEffectiveWeight(0);
     this.death?.setEffectiveWeight(0);
     this.zeroGunActions();
@@ -1277,15 +1257,14 @@ export class PersonAvatar {
         this.figure!.position.set(0, 0, 0);
         this.figure!.rotation.set(0, Math.PI / 2, 0);
         // The mixer writes only what has changed since its last update: reset under someone lying
-        // still, their bones would be left standing. Hands reach for doors over the other clips.
+        // still, their bones would be left standing.
         const { kind } = this.actionClip;
-        if (kind !== lastClip || (kind !== 'car-hit' && kind !== 'death')) this.carRig?.reset();
+        if (kind !== lastClip) this.carRig?.reset();
         this.lastClip = kind;
         for (const { action: g } of this.gaits) g.setEffectiveWeight(0);
         this.idle!.setEffectiveWeight(0);
         this.jump!.setEffectiveWeight(0);
         this.land!.setEffectiveWeight(0);
-        this.swim?.setEffectiveWeight(0);
         action.time = this.actionClip.progress * action.getClip().duration;
         action.setEffectiveWeight(1);
         this.mixer!.update(0);
@@ -1299,7 +1278,7 @@ export class PersonAvatar {
       for (const { action } of this.gaits) action.setEffectiveWeight(0);
       this.idle!.time = 0;
       this.idle!.setEffectiveWeight(1);
-      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0); this.swim?.setEffectiveWeight(0);
+      this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
       this.mixer!.update(0);
       fig.rotation.set(0, 0, 0);
       fig.position.set(0, 0, 0);
@@ -1317,25 +1296,12 @@ export class PersonAvatar {
       this.carRig?.reset();
       for (const { action } of this.gaits) action.setEffectiveWeight(0);
       this.jump!.setEffectiveWeight(0); this.land!.setEffectiveWeight(0);
-      if (this.swim) {
-        const m = THREE.MathUtils.clamp(this.swimming.moving, 0, 1);
-        const swimWeight = 0.35 + 0.65 * m;
-        // The retargeted clip holds two full breaststroke cycles, so 4π radians = one loop.
-        const cycle = ((this.swimming.stroke / (Math.PI * 4)) % 1 + 1) % 1;
-        this.swim.time = cycle * this.swim.getClip().duration;
-        this.swim.setEffectiveWeight(swimWeight);
-        this.idle!.time = this.idleTime % this.idle!.getClip().duration;
-        this.idle!.setEffectiveWeight(1 - swimWeight);
-        this.mixer!.update(0);
-      } else {
-        this.idle!.time = 0;
-        this.idle!.setEffectiveWeight(1);
-        this.mixer!.update(0);
-        this.carRig?.swimPose(this.swimming.stroke, this.swimming.moving);
-      }
+      this.idle!.time = 0;
+      this.idle!.setEffectiveWeight(1);
+      this.mixer!.update(0);
+      this.carRig?.swimPose(this.swimming);
       return;
     }
-    this.swim?.setEffectiveWeight(0);
     if (this.seated) {
       this.figure!.position.y = 0;
       this.carRig?.reset();
