@@ -8287,6 +8287,120 @@ textarea.ai-input {
 }
 .ai-steps li.ai-automatic { border-left-style: dashed; }
 
+/* The AI mayor gets a desk, an agenda, and room for live updates without moving the furniture. */
+.ai-mayor-game {
+  width: min(1120px, 100%);
+  height: min(880px, 100%);
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.15fr);
+}
+.ai-mayor-game .ai-mayor-column,
+.ai-mayor-game .town-planner-settings { max-height: none; scrollbar-gutter: stable; overflow-anchor: none; }
+.ai-mayor-game .ai-mayor-column { gap: 16px; padding: 0 5px 4px 0; }
+.ai-mayor-game .town-planner-settings { gap: 20px; }
+.ai-mayor-game .ai-desk { padding: 15px; border: 1px solid #d2d7ac; border-radius: 13px; background: #ddd9b7; box-shadow: 0 5px 0 #0a171a55, 0 12px 24px #0002; color: #35472f; }
+.ai-desk-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #75835344; }
+.ai-desk-heading h3 { margin: 0; font-size: 13px; }
+.ai-desk-heading > span { color: #5d704a; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; }
+.ai-mayor-game .ai-plan { height: 288px; overflow: auto; gap: 10px; padding: 12px 4px 8px 0; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #8c9b70 transparent; overflow-anchor: none; }
+.ai-mayor-game .ai-plan > * { flex-shrink: 0; }
+.ai-mayor-game .ai-plan :is(.town-planner-connection-hint, .ai-plan-summary) { color: #43533b; font-size: 12px; opacity: 1; line-height: 1.6; }
+.ai-mayor-game .ai-plan .maintenance-warning { color: #8b4829; }
+.ai-mayor-game .ai-plan-meta { color: #6a7755; font-size: 10px; opacity: 1; }
+.ai-mayor-game .ai-plan .ai-steps li { padding: 9px; border-color: #728957; background: #faf4d557; color: #394a32; }
+.ai-mayor-game .ai-plan .ai-steps strong { font-size: 12px; line-height: 1.45; }
+.ai-mayor-game .ai-plan .ai-steps small { font-size: 11px; opacity: .85; }
+.ai-mayor-game .ai-plan .ai-steps .ai-ok { border-color: #5f834f; }
+.ai-mayor-game .ai-plan .ai-steps .ai-failed { border-color: #b36b39; }
+.ai-mayor-game .ai-plan .ai-raw { max-height: 170px; background: #31452a13; color: #68553a; }
+.ai-plan-empty { display: flex; min-height: 250px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.ai-plan-empty img { width: 110px; height: 110px; object-fit: contain; border-radius: 14px; box-shadow: 0 7px 18px #253c2533; }
+.ai-plan-empty h4 { margin: 2px 0 0; font-family: Georgia, serif; font-size: 19px; font-weight: 400; font-style: italic; line-height: 1.3; }
+.ai-plan-empty p { max-width: 280px; color: #677253; font-size: 11px; line-height: 1.6; }
+.ai-desk-caption { margin: 10px 0 0; border-top: 1px solid #75835344; padding-top: 10px; text-align: center; color: #5f6c4d; font-family: Georgia, serif; font-size: 12px; font-style: italic; }
+.ai-mayor-game .ai-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ai-mode-card { position: relative; display: grid; grid-template: "icon title check" 34px "note note note" 34px / 34px minmax(0, 1fr) 17px; gap: 8px; min-height: 98px; padding: 12px; border: 1px solid #71805b66; border-radius: 11px; background: #ffffff04; cursor: pointer; }
+.ai-mode-card img { grid-area: icon; width: 34px; height: 34px; object-fit: contain; }
+.ai-mode-card input { grid-area: check; align-self: center; margin: 0; accent-color: #b5c77b; }
+.ai-mode-card strong { grid-area: title; align-self: center; color: #dce3c8; font-size: 12px; }
+.ai-mode-card small { grid-area: note; color: #a5b598; font-size: 11px; line-height: 17px; }
+.ai-mode-card:has(input:checked) { border-color: #d3bd73; background: linear-gradient(#65774777, #40572e55); }
+.ai-mode-card:hover { border-color: #d0c38d; }
+.ai-mode-card:has(input:focus-visible),
+.ai-limit:has(input:focus-visible) { outline: 2px solid #f4d68e; outline-offset: 2px; }
+.ai-activity { padding: 13px; border: 1px solid #71805b44; border-radius: 11px; background: #0f211a66; }
+.ai-activity-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.ai-activity-heading h3 { margin: 0; color: #d4ddc1; font-size: 12px; }
+.ai-activity-heading > span { color: #91a382; font-size: 10px; }
+.ai-activity-body { position: relative; height: 120px; }
+.ai-activity-body > p { position: absolute; top: 24px; inset-inline: 10px; text-align: center; color: #839776; font-family: Georgia, serif; font-size: 13px; font-style: italic; line-height: 1.6; pointer-events: none; }
+.ai-mayor-game .ai-log { height: 120px; max-height: none; min-height: 0; gap: 0; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; opacity: 1; }
+.ai-mayor-game .ai-log li { flex-shrink: 0; padding: 8px 0; border-bottom: 1px solid #71805b33; color: #b1c09e; font-size: 11px; line-height: 1.5; }
+.ai-mayor-game .ai-log .ai-failed { color: #e1b27f; }
+.ai-connection { padding: 14px; border: 1px solid #718b5e44; border-radius: 12px; background: #b5c38908; }
+.ai-mayor-game .option-row { margin-top: 9px; }
+.ai-mayor-game .option-row > label:first-child { width: 110px; font-size: 11px; }
+.ai-mayor-game .ai-connection .option-row > label:first-child { width: 72px; }
+.ai-mayor-game .ai-input { min-height: 32px; font-size: 11px; }
+.ai-mayor-game .ai-input:disabled { opacity: .6; }
+.ai-provider-fields { height: 86px; }
+.ai-model-note { margin: 10px 0 0 82px; color: #93a789; font-size: 10px; line-height: 1.5; }
+.ai-mayor-game .ai-load-row { display: grid; grid-template-columns: 118px minmax(20px, 1fr) auto; gap: 10px; align-items: center; }
+.ai-mayor-game #ai-load { min-height: 33px; padding: 7px 9px; border-color: #8d9a6280; background: #6b805033; font-size: 11px; }
+.ai-mayor-game .ai-load-row progress { width: 100%; min-width: 0; height: 5px; accent-color: #c6d28a; }
+.ai-mayor-game #ai-progress[hidden] { display: block !important; visibility: hidden; }
+.ai-auto-load { display: flex; align-items: center; gap: 6px; color: #b6c5a8; font-size: 10px; cursor: pointer; }
+.ai-mayor-game input[type="checkbox"],
+.ai-mayor-game input[type="radio"] { width: 16px; height: 16px; flex-shrink: 0; accent-color: #b5c77b; cursor: pointer; }
+.ai-mayor-game #ai-status { height: 54px; margin: 10px 0 0; overflow: auto; scrollbar-width: thin; color: #b4c49e; font-size: 11px; line-height: 18px; opacity: 1; overflow-wrap: anywhere; }
+.ai-mayor-game #ai-status.maintenance-warning { color: #f4be7f; }
+.ai-mayor-game .ai-busy::before { width: 9px; height: 9px; margin-right: 6px; border-top-color: #dfcd8a; }
+.ai-mayor-game .ai-scenarios { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ai-mayor-game .ai-chip { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 92px; padding: 8px 3px; border-color: #71805b66; background: linear-gradient(#49543a44, #293c2e55); box-shadow: 0 3px 0 #08180e66; }
+.ai-chip img { width: 43px; height: 43px; object-fit: contain; filter: drop-shadow(0 3px 3px #0004); }
+.ai-chip strong { color: #d7dfc4; font-size: 10px; line-height: 1.3; }
+.ai-mayor-game .ai-chip[aria-pressed="true"] { border-color: #d3bd73; background: linear-gradient(#657747, #40572e); }
+.ai-mayor-game .ai-chip:hover { border-color: #d0c38d; }
+.ai-instructions-label { display: block; margin: 14px 0 7px; color: #acbd9c; font-size: 11px; }
+.ai-mayor-game #ai-instructions { width: 100%; height: 92px; min-height: 92px; max-height: 220px; padding: 10px; border: 1px solid #768a6266; border-radius: 8px; background: #102219; color: #e6e8d3; font-family: inherit; font-size: 12px; line-height: 1.6; }
+.ai-limit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 14px 0; }
+.ai-limit { display: flex; align-items: flex-start; gap: 8px; height: 88px; padding: 10px; border: 1px solid #71805b55; border-radius: 9px; background: #ffffff04; cursor: pointer; }
+.ai-limit input { margin: 1px 0 0; }
+.ai-limit strong { display: block; color: #d9e1c7; font-size: 11px; line-height: 1.3; }
+.ai-limit small { display: block; margin-top: 5px; color: #9fb290; font-size: 10px; line-height: 15px; }
+.ai-limit:has(input:checked) { border-color: #93a86b88; background: #92aa6112; }
+.ai-limit:hover { border-color: #b9c293; }
+.ai-mayor-game .ai-details { border: 0; padding-bottom: 2px; }
+.ai-mayor-game .ai-details pre { height: 200px; max-height: none; background: #0e1e18; color: #b8c5a9; scrollbar-width: thin; }
+.ai-mayor-game .ai-footer { min-height: 68px; padding-top: 14px; }
+.ai-mayor-game .ai-footer > p { height: 48px; margin: 0; overflow: auto; font-size: 11px; line-height: 16px; scrollbar-width: thin; }
+.ai-mayor-game .ai-footer .menu-btn { width: 125px; min-width: 0; padding: 12px 10px; }
+.ai-mayor-game .ai-footer #ai-close { width: 78px; }
+@media (max-width: 820px) {
+  .ai-mayor-game { height: 100%; }
+  .ai-mayor-game .ai-mayor-column { padding: 0; overflow: visible; }
+  .ai-mayor-game .town-planner-settings { overflow: visible; }
+  .ai-mayor-game .ai-footer { min-height: 116px; }
+  .ai-mayor-game .ai-footer > p { flex: 0 0 100%; height: 48px; }
+  .ai-mayor-game .ai-footer .menu-btn { width: auto; }
+  .ai-mayor-game .ai-footer #ai-close { width: auto; flex: .65; }
+}
+@media (max-width: 440px) {
+  .ai-mode-card { grid-template-columns: 28px minmax(0, 1fr) 16px; padding: 10px; gap: 6px; min-height: 114px; }
+  .ai-mode-card img { width: 28px; height: 30px; }
+  .ai-mode-card strong { font-size: 11px; }
+  .ai-mode-card small { font-size: 10px; }
+  .ai-mayor-game .ai-connection .option-row > label:first-child { width: 55px; }
+  .ai-mayor-game .ai-load-row { grid-template-columns: 98px minmax(8px, 1fr) auto; gap: 6px; }
+  .ai-auto-load { font-size: 9px; }
+  .ai-chip img { width: 34px; height: 36px; }
+  .ai-chip strong { font-size: 9px; }
+  .ai-mayor-game .ai-chip { min-height: 84px; }
+  .ai-limit { height: 115px; padding: 9px; }
+  .ai-mayor-game .ai-footer .menu-btn { padding: 12px 8px; font-size: 11px; }
+  .ai-desk-heading h3 { font-size: 12px; }
+  .ai-desk-heading > span { font-size: 8px; }
+}
+
 /* ── Town hall chat ───────────────────────────────────────── */
 
 .city-chat {

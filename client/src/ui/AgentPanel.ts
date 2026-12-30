@@ -340,7 +340,7 @@ export class AgentPanel {
       if (radio.checked) this.setMode(radio.value as AgentMode);
     }));
     el['ai-ask'].addEventListener('click', () => void this.ask());
-    el['ai-apply'].addEventListener('click', () => this.applyProposal());
+    el['ai-apply'].addEventListener('click', () => void this.applyProposal());
   }
 
   private load(): Saved {
@@ -424,7 +424,9 @@ export class AgentPanel {
 
   private readyText(): string {
     const engine = this.controller.getEngine();
-    if (!engine) return 'No model loaded. The first load downloads it; after that it comes from the browser cache.';
+    if (!engine) return this.saved.provider === 'server'
+      ? 'No model connected. Connect your local server to put the mayor on duty.'
+      : 'No model loaded. Pick a model and load it to put the mayor on duty.';
     return this.controller.isAutopilot() ? `${engine.label} is on autopilot.` : `${engine.label} is ready.`;
   }
 
@@ -479,15 +481,27 @@ export class AgentPanel {
     // New plans update the desk without moving either column or the page.
   }
 
-  private applyProposal(): void {
+  private async applyProposal(): Promise<void> {
     const proposal = this.proposal;
-    if (!proposal?.plan) return;
-    const results = this.controller.apply(proposal.cityId, proposal.plan, this.saved.limits, proposal);
-    this.proposal = null;
-    this.renderPlan(proposal, results);
-    const done = results.filter(r => r.ok && r.step.op !== 'wait').length;
-    this.host.toast(`AI mayor: ${done} of ${results.length} steps carried out in ${proposal.cityName}`);
-    this.render();
+    if (!proposal?.plan || (this.el['ai-apply'] as HTMLButtonElement).disabled) return;
+    this.applying = true;
+    this.setStatus('Putting the plan to work…', true);
+    // Let the pressed button and busy state paint before commands change the live town.
+    await new Promise(resolve => setTimeout(resolve, 30));
+    try {
+      if (this.disposed) return;
+      const results = this.controller.apply(proposal.cityId, proposal.plan, this.saved.limits, proposal);
+      this.proposal = null;
+      this.renderPlan(proposal, results);
+      const done = results.filter(r => r.ok && r.step.op !== 'wait').length;
+      this.host.toast(`AI mayor: ${done} of ${results.length} steps carried out in ${proposal.cityName}`);
+      this.setStatus(this.readyText(), false);
+    } catch (error) {
+      this.setStatus(`The plan could not be applied: ${(error as Error).message}`, false, true);
+    } finally {
+      this.applying = false;
+      if (!this.disposed) this.render();
+    }
   }
 
   // ── Drawing ──
@@ -497,7 +511,7 @@ export class AgentPanel {
     const server = this.saved.provider === 'server';
     this.overlay.querySelectorAll<HTMLElement>('[data-for]').forEach(row => { row.hidden = row.dataset.for !== this.saved.provider; });
     el['ai-load'].textContent = this.loading ? 'Loading…' : this.controller.getEngine() ? 'Reload model' : server ? 'Connect' : 'Load model';
-    (el['ai-load'] as HTMLButtonElement).disabled = this.loading;
+    (el['ai-load'] as HTMLButtonElement).disabled = this.loading || this.applying || this.controller.isBusy();
     this.renderScenarios();
     el['ai-spend-val'].textContent = `${Math.round(this.saved.limits.maxSpendShare * 100)}%`;
     el['ai-rest-val'].textContent = `${this.saved.restSeconds}s`;
@@ -519,6 +533,18 @@ export class AgentPanel {
   /** Cheap updates for progress events; no prompt building or plan replacement. */
   private renderActions(): void {
     const busy = this.controller.isBusy();
+    (this.el['ai-load'] as HTMLButtonElement).disabled = this.loading || this.applying || busy;
+    this.overlay.querySelectorAll<HTMLInputElement>('input[name="ai-mode"]').forEach(radio => { radio.disabled = this.applying; });
+    const emptyHeading = this.el['ai-plan'].querySelector('h4');
+    if (emptyHeading) {
+      emptyHeading.textContent = busy ? 'Consulting the paperwork…' : 'Good intentions. Pending paperwork.';
+      this.el['ai-plan-state'].textContent = busy ? 'Thinking…' : 'Awaiting a brief';
+      const note = emptyHeading.parentElement!.querySelector('p')!;
+      note.textContent = busy
+        ? 'The mayor is weighing things up. You can keep setting the agenda.'
+        : this.controller.getEngine() ? 'Set the agenda, then ask for a plan. The mayor will take it from here.'
+          : 'Connect a model, set the agenda, and give your mayor something to think about.';
+    }
     const ask = this.el['ai-ask'] as HTMLButtonElement;
     ask.disabled = this.loading || this.applying || !this.controller.getEngine() || busy || this.mode === 'autopilot';
     ask.textContent = busy ? 'Thinking…' : 'Ask for a plan';
@@ -650,10 +676,10 @@ export class AgentPanel {
     const time = new Date(entry.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     item.textContent = `${time} ${entry.cityName}: ${entry.text}`;
     const scrollTop = list.scrollTop;
-    const height = list.scrollHeight;
     list.prepend(item);
+    const addedHeight = item.getBoundingClientRect().height;
     while (list.children.length > LOG_LIMIT) list.lastElementChild?.remove();
-    if (scrollTop > 0) list.scrollTop = scrollTop + list.scrollHeight - height;
+    if (scrollTop > 0) list.scrollTop = scrollTop + addedHeight;
     this.el['ai-log-empty'].hidden = true;
     this.el['ai-log-count'].textContent = `${this.log.length} recent ${this.log.length === 1 ? 'update' : 'updates'}`;
   }

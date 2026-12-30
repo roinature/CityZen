@@ -132,7 +132,8 @@ export class AgentController {
     const started = performance.now();
     try {
       this.events.onBusy(true, `Surveying ${city.name}…`);
-      const survey = await this.survey(city);
+      const survey = await this.survey(city, abort.signal);
+      abort.signal.throwIfAborted();
       const admin = this.halls.administration(cityId);
       const persona = (speakerId && findPersona(admin, speakerId)) || nextSpeaker(admin);
       this.events.onBusy(true, `${persona.name} is thinking about ${city.name}…`);
@@ -140,6 +141,7 @@ export class AgentController {
       const now = this.towns.state(cityId) ?? city;
       let messages: ChatMessage[] = staffMessages(now, mode, instructions, survey, this.context(limits, cityId), admin, persona, this.chatLines(cityId));
       let raw = await engine.complete(messages, { schema: AGENT_PLAN_SCHEMA, maxTokens: PLAN_TOKENS, signal: abort.signal });
+      abort.signal.throwIfAborted();
       let { plan, problems } = parseAgentPlan(raw);
       // Lookups are answered at once, and the member is asked again with what they found.
       const lookups: AgentStepResult[] = [];
@@ -155,6 +157,7 @@ export class AgentController {
         this.events.onBusy(true, `${persona.name} is reading what they found…`);
         messages = [...messages, { role: 'assistant', content: raw }, { role: 'user', content: agentLookupFollowUp(found) }];
         raw = await engine.complete(messages, { schema: AGENT_PLAN_SCHEMA, maxTokens: PLAN_TOKENS, signal: abort.signal });
+        abort.signal.throwIfAborted();
         const again = parseAgentPlan(raw);
         // An answer that can't be read keeps the first one, whose lookups are done.
         if (again.plan) ({ plan, problems } = again);
@@ -406,10 +409,35 @@ export class AgentController {
   }
 
   /** What Auto maintain would do in each category with no budget limit, made in a worker. */
-  private survey(city: CityState): Promise<MaintenancePlan | null> {
+  private survey(city: CityState, signal: AbortSignal): Promise<MaintenancePlan | null> {
+    signal.throwIfAborted();
     this.planner ??= createMaintenancePlanner();
-    return new Promise(resolve =>
-      this.planner!.plan(city, { categories: MAINTENANCE_CATEGORIES, budget: Number.MAX_SAFE_INTEGER, modernize: true }, resolve));
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cancel = () => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', cancel);
+        const planner = this.planner;
+        this.planner = null;
+        reject(new DOMException('Stopped', 'AbortError'));
+        // Stop expensive obsolete work, and ignore the null reply disposal can send.
+        planner?.dispose();
+      };
+      signal.addEventListener('abort', cancel, { once: true });
+      try {
+        this.planner!.plan(city, { categories: MAINTENANCE_CATEGORIES, budget: Number.MAX_SAFE_INTEGER, modernize: true }, plan => {
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener('abort', cancel);
+          resolve(plan);
+        });
+      } catch (error) {
+        settled = true;
+        signal.removeEventListener('abort', cancel);
+        reject(error);
+      }
+    });
   }
 }
 
