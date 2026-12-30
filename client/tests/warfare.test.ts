@@ -1,0 +1,216 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  BuildingType,
+  UNIT_DEFS,
+  createEmptyGrid,
+  createInitialHistoryProgress,
+  enqueueUnitTraining,
+  ensureWarfareState,
+  evaluateAllMissions,
+  isBuildingAllowedInEra,
+  issueUnitsOrder,
+  repairFortification,
+  simulateWarfareTick,
+  spawnEnemyCamp,
+  spawnRaidWave,
+  startWarTechResearch,
+  stepWarfareRealTime,
+  syncFortifications,
+  toggleWallGateLock,
+  validateCultureConfig,
+  type CityState,
+  type CultureConfig,
+  type PlacedBuilding,
+} from '@cityzen/shared';
+
+function makeWarfareCity(): CityState {
+  const grid = createEmptyGrid(32, 32);
+  const buildings: PlacedBuilding[] = [
+    { id: 'b-mine', type: BuildingType.MIL_MINE, position: { x: 4, z: 4 }, level: 1, createdAt: 0 },
+    { id: 'b-granary', type: BuildingType.MIL_GRANARY, position: { x: 7, z: 4 }, level: 1, createdAt: 0 },
+    { id: 'b-field', type: BuildingType.ZONE_AGRICULTURE, position: { x: 10, z: 4 }, level: 1, createdAt: 0 },
+    { id: 'b-barracks', type: BuildingType.MIL_BARRACKS, position: { x: 4, z: 8 }, level: 1, createdAt: 0 },
+    { id: 'b-archery', type: BuildingType.MIL_ARCHERY_RANGE, position: { x: 8, z: 8 }, level: 1, createdAt: 0 },
+    { id: 'b-stables', type: BuildingType.MIL_STABLES, position: { x: 12, z: 8 }, level: 1, createdAt: 0 },
+    { id: 'b-smith', type: BuildingType.MIL_BLACKSMITH, position: { x: 16, z: 8 }, level: 1, createdAt: 0 },
+    { id: 'b-wall-1', type: BuildingType.CITY_WALL, position: { x: 10, z: 12 }, level: 1, createdAt: 0 },
+    { id: 'b-tower-1', type: BuildingType.MIL_WATCHTOWER, position: { x: 11, z: 12 }, level: 1, createdAt: 0 },
+  ];
+  return {
+    id: 'test-med-city',
+    name: 'Camelot',
+    ownerId: 'p1',
+    grid,
+    buildings,
+    resources: {
+      money: 1_500_000,
+      population: 200,
+      happiness: 80,
+      taxRate: 10,
+      demand: { residential: 0, commercial: 0, industrial: 0 },
+      populationSummary: {
+        total: 200,
+        children: 30,
+        teens: 20,
+        youngAdults: 60,
+        adults: 70,
+        elders: 20,
+        averageHappiness: 80,
+        averageMaslow: {
+          physiological: 80,
+          safety: 80,
+          loveBelonging: 80,
+          esteem: 80,
+          selfActualization: 80,
+          aesthetic: 80,
+        },
+      },
+    },
+    clock: { gameTimeMs: 10_000, speed: 1, gameDay: 1, gameYear: 1 },
+    tick: 1,
+    createdAt: 0,
+    updatedAt: 0,
+    cultureId: 'medieval-europe',
+    eraRules: {
+      cityWalls: 'stone',
+      requiresPower: false,
+      warfare: { enabled: true, style: 'medieval', enemyFactionName: "Iron Baron's Raiders" },
+    },
+  };
+}
+
+describe('DLC Warfare & Army System', () => {
+  it('gates military buildings to warfare-enabled eras', () => {
+    assert.equal(isBuildingAllowedInEra(BuildingType.MIL_BARRACKS, { eraRules: { warfare: { enabled: true } } }), true);
+    assert.equal(isBuildingAllowedInEra(BuildingType.MIL_BARRACKS, { eraRules: { requiresPower: true } }), false);
+    assert.equal(isBuildingAllowedInEra(BuildingType.MIL_STABLES, null), false);
+  });
+
+  it('gathers food, iron, stone and derives manpower from city population', () => {
+    const city = makeWarfareCity();
+    const w = ensureWarfareState(city);
+    const startFood = w.resources.food;
+    const startIron = w.resources.iron;
+    const startStone = w.resources.stone;
+
+    simulateWarfareTick(city);
+
+    assert.ok(w.resources.food > startFood, 'fields + granary should increase food');
+    assert.ok(w.resources.iron > startIron, 'mine should increase iron');
+    assert.ok(w.resources.stone > startStone, 'mine should increase stone');
+    assert.ok(w.resources.manpowerCap > 40, 'manpower cap should scale with city adult population + military buildings');
+  });
+
+  it('trains soldiers, enforces Blacksmith tech locks for higher ranks, and upgrades stats', () => {
+    const city = makeWarfareCity();
+    simulateWarfareTick(city);
+
+    // Rank II Footman is locked until Forged Steel Weapons is researched
+    const locked = enqueueUnitTraining(city, 'b-barracks', 'footman');
+    assert.equal(locked.success, false);
+    assert.match(locked.error ?? '', /Forged Steel Weapons/);
+
+    // Rank I Militia trains immediately
+    const ok = enqueueUnitTraining(city, 'b-barracks', 'militia');
+    assert.equal(ok.success, true);
+
+    // Advance ticks until Militia spawns
+    for (let i = 0; i < UNIT_DEFS.militia.trainTicks; i++) {
+      simulateWarfareTick(city);
+    }
+    const militia = city.warfare!.units.find(u => u.type === 'militia');
+    assert.ok(militia, 'militia should spawn after training completes');
+    const baseAttack = militia.attack;
+
+    // Research Forged Steel Weapons at Blacksmith
+    const res = startWarTechResearch(city, 'b-smith', 'forged_weapons');
+    assert.equal(res.success, true);
+    for (let i = 0; i < 10; i++) simulateWarfareTick(city);
+    assert.ok(city.warfare!.researchedTechs.includes('forged_weapons'));
+    assert.ok(militia.attack > baseAttack, 'existing soldiers should receive Blacksmith weapon bonus');
+
+    // Now Footman is unlocked!
+    const unlocked = enqueueUnitTraining(city, 'b-barracks', 'footman');
+    assert.equal(unlocked.success, true);
+  });
+
+  it('supports destructible walls, gate locking, repairing, and archer garrisoning', () => {
+    const city = makeWarfareCity();
+    syncFortifications(city);
+    const w = city.warfare!;
+
+    const lockRes = toggleWallGateLock(city, 'b-wall-1');
+    assert.equal(lockRes.success, true);
+    assert.equal(lockRes.locked, true);
+
+    // Damage wall and repair it
+    w.fortifications['b-wall-1'].hp = 100;
+    const rep = repairFortification(city, 'b-wall-1');
+    assert.equal(rep.success, true);
+    assert.equal(w.fortifications['b-wall-1'].hp, w.fortifications['b-wall-1'].maxHp);
+
+    // Train a bowman and garrison on watchtower
+    assert.equal(enqueueUnitTraining(city, 'b-archery', 'bowman').success, true);
+    for (let i = 0; i < UNIT_DEFS.bowman.trainTicks; i++) simulateWarfareTick(city);
+    const bowman = w.units.find(u => u.type === 'bowman')!;
+    assert.ok(bowman);
+
+    issueUnitsOrder(city, [bowman.id], { kind: 'garrison', buildingId: 'b-tower-1' });
+    for (let i = 0; i < 40; i++) stepWarfareRealTime(city, 0.2);
+    assert.equal(bowman.garrisonedBuildingId, 'b-tower-1');
+  });
+
+  it('resolves AI raids, enemy camps, combat arrows, and Explore-mode follow orders', () => {
+    const city = makeWarfareCity();
+    for (let i = 0; i < 6; i++) simulateWarfareTick(city);
+    // Train 3 scout riders + 2 bowmen
+    for (let i = 0; i < 3; i++) assert.equal(enqueueUnitTraining(city, 'b-stables', 'scout_rider').success, true);
+    for (let i = 0; i < 2; i++) assert.equal(enqueueUnitTraining(city, 'b-archery', 'bowman').success, true);
+    for (let i = 0; i < 20; i++) simulateWarfareTick(city);
+
+    const playerIds = city.warfare!.units.filter(u => u.faction === 'player').map(u => u.id);
+    assert.equal(playerIds.length, 5);
+
+    // Follow player in Explore Mode
+    issueUnitsOrder(city, playerIds, { kind: 'follow_player' });
+    for (let i = 0; i < 10; i++) stepWarfareRealTime(city, 0.2, { x: 15, z: 15 });
+
+    // Spawn an enemy camp & raid wave and let combat run
+    const camp = spawnEnemyCamp(city, { x: 18, z: 15, level: 1 });
+    assert.ok(camp.active);
+    const raid = spawnRaidWave(city, { strength: 2, fromCampId: camp.id });
+    assert.equal(raid.totalSpawned, 2);
+
+    issueUnitsOrder(city, playerIds, { kind: 'attack_move', x: 18, z: 15 });
+    let sawArrow = false;
+    for (let i = 0; i < 120; i++) {
+      const evs = stepWarfareRealTime(city, 0.2);
+      if (evs.some(e => e.kind === 'arrow')) sawArrow = true;
+    }
+    assert.ok(sawArrow, 'archers should fire arrow events during combat');
+    assert.ok(city.warfare!.stats.enemiesDefeated > 0, 'player army should defeat raiders');
+  });
+
+  it('validates Medieval Europe DLC warfare config and The Border Keep story scenario', () => {
+    const packPath = path.resolve(import.meta.dirname, '../../dlc/medieval-europe/pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as { cultures: CultureConfig[] };
+    const med = pack.cultures.find(c => c.id === 'medieval-europe');
+    assert.ok(med, 'medieval-europe culture should exist');
+    assert.equal(med.rules?.warfare?.enabled, true);
+
+    const errors = validateCultureConfig(med);
+    assert.deepEqual(errors, [], `Medieval Europe pack.json should validate cleanly: ${errors.join('; ')}`);
+
+    const scenario = med.scenarios?.find(s => s.id === 'border-keep');
+    assert.ok(scenario, 'The Border Keep story scenario should exist');
+
+    const city = makeWarfareCity();
+    city.historyProgress = createInitialHistoryProgress(med, 'border-keep');
+    const evals = evaluateAllMissions(city, med, city.historyProgress);
+    assert.equal(evals.length, 4);
+    assert.equal(evals[0].mission.id, 'med-mission-feed-fortify');
+  });
+});

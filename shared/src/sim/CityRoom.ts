@@ -20,6 +20,8 @@ import { quoteFarmParcel } from '../logic/agriculture.js';
 import { calculateLaborStats } from '../logic/labor.js';
 import { planZoneStreets } from '../logic/zoneStreets.js';
 import { isBuildingAllowedInEra } from '../types/culture.js';
+import { isWarfareEnabled, simulateWarfareTick } from '../logic/warfare.js';
+import { WAR_TECH_DEFS } from '../constants/warfare.js';
 import { BUILDING_DEFS, ZONE_DENSITY_COSTS, CAR_SERVICE_BUILDINGS, carServiceCost, type CarService } from '../constants/buildings.js';
 import {
   getBuildingTotalInvestedCost,
@@ -314,6 +316,28 @@ export class CityRoom {
     // Process active city emergencies & spawn new ones when unpaused
     if (worldClock.speed > 0) {
       this.tickEmergencies(populationManager);
+      if (isWarfareEnabled(this.state)) {
+        const warResult = simulateWarfareTick(this.state);
+        if (this.messageManager) {
+          if (warResult.completedTech) {
+            const tech = WAR_TECH_DEFS[warResult.completedTech];
+            this.messageManager.createCustomMessage(
+              'warfare', 'achievement', 'high',
+              `Blacksmith Forged: ${tech.label}`,
+              tech.description,
+              this.id, undefined, 'banner',
+            );
+          }
+          if (warResult.raidSpawned) {
+            this.messageManager.createCustomMessage(
+              'warfare', 'warning', 'high',
+              `Raid Incoming: ${warResult.raidSpawned.title}!`,
+              `${warResult.raidSpawned.totalSpawned} enemy raiders are marching on ${this.state.name}. Muster your army and man the walls!`,
+              this.id, undefined, 'banner',
+            );
+          }
+        }
+      }
     }
 
     // Refresh population summary if an emergency caused casualties

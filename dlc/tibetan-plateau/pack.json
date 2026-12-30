@@ -1,0 +1,1808 @@
+{
+  "cultures": [
+    {
+      "id": "tibetan-plateau",
+      "name": "Tibetan Plateau (1645)",
+      "eraLabel": "Ganden Phodrang Era",
+      "description": "High-valley towns of whitewashed stone, gilded temple roofs and prayer flags beneath the snow line, with pack yaks, ponies and hide boats in place of wheels, and a Potala Palace to raise above it all.",
+      "startYear": 1645,
+      "currencySymbol": "Tk",
+      "baseStyle": "classic",
+      "climate": "alpine",
+      "streetTheme": "heritage",
+      "streetNames": {
+        "roots": [
+          "Barkhor",
+          "Lingkor",
+          "Norbu",
+          "Pema",
+          "Tashi",
+          "Nyima",
+          "Dawa",
+          "Karma",
+          "Ramoche",
+          "Shol",
+          "Yutok",
+          "Dolma",
+          "Samten",
+          "Lhundrup",
+          "Gyatso",
+          "Kunga"
+        ],
+        "xSuffixes": [
+          " Lam",
+          " Shar Lam",
+          " Nub Lam"
+        ],
+        "zSuffixes": [
+          " Sang",
+          " Jang Lam",
+          " Lho Lam"
+        ],
+        "separator": ""
+      },
+      "townNames": [
+        "Lhasa",
+        "Shigatse",
+        "Gyantse",
+        "Tsetang",
+        "Samye",
+        "Sakya",
+        "Nagchu",
+        "Chamdo",
+        "Lhatse",
+        "Tingri",
+        "Gongkar",
+        "Nedong"
+      ],
+      "palette": {
+        "asphalt": "#8f8475",
+        "dirt": "#a08a6b",
+        "walk": "#bdb09b",
+        "kerb": "#8a8073",
+        "concrete": "#c2b7a4",
+        "lawn": "#83945a",
+        "paint": "#d9cfbc",
+        "centreLine": "#998d7a",
+        "downtown": [
+          "#f2ece0",
+          "#e8dfcd",
+          "#8c2f25"
+        ],
+        "apartments": [
+          "#f2ece0",
+          "#e6dcc8",
+          "#d9a441"
+        ],
+        "shops": [
+          "#f2ece0",
+          "#d9a441",
+          "#8c2f25"
+        ],
+        "houses": [
+          "#f5efe3",
+          "#ebe2d0",
+          "#d8cbb2",
+          "#b49a74"
+        ],
+        "industry": [
+          "#b49a74",
+          "#a98a63",
+          "#8b8379"
+        ],
+        "flatRoof": "#b49a74",
+        "houseRoofs": [
+          "#b49a74",
+          "#a58c68",
+          "#bfa680"
+        ],
+        "leaves": [
+          "#7d9c48",
+          "#6b8c42",
+          "#93a852"
+        ],
+        "pines": [
+          "#4d6b45",
+          "#5a7549",
+          "#43603f"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#553a2c",
+          "#2f3f5c",
+          "#7d2622",
+          "#d9a441",
+          "#e6dcc6",
+          "#3f5a45"
+        ],
+        "bottoms": [
+          "#2a1d17",
+          "#3d2c23",
+          "#4a3a30",
+          "#2f3f5c"
+        ]
+      },
+      "rules": {
+        "cityWalls": "stone",
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/butter-lamp-post.glb",
+          "hideModernProps": true
+        },
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": false
+      },
+      "waterworksModels": {
+        "pump": "models/spring-house.glb",
+        "tower": "models/stone-cistern.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_port",
+        "water_treatment",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_concert_hall"
+      ],
+      "buildingOverrides": {
+        "gov_parliament": {
+          "label": "Potala Palace",
+          "description": "Fortress-palace of white and red walls rising in terraces over its own hill.",
+          "icon": "icons/potala-palace.webp"
+        },
+        "gov_city_hall": {
+          "label": "Dzong Fortress",
+          "description": "Hilltop fortress where the district governor keeps the tax rolls and the granary keys.",
+          "icon": "icons/dzong-fortress.webp"
+        },
+        "gov_courthouse": {
+          "label": "Treasury & Court",
+          "description": "Pillared hall where disputes are heard and silver, tea and grain are counted in.",
+          "icon": "icons/treasury-court.webp"
+        },
+        "gov_monument": {
+          "label": "Inscribed Pillar",
+          "description": "Carved stone pillar like the one that records the treaty of 821–822 in Lhasa.",
+          "icon": "icons/treaty-pillar.webp"
+        },
+        "tour_museum": {
+          "label": "Golden-Roofed Temple",
+          "description": "Pilgrim temple with gilded roofs and a Dharma wheel between two deer.",
+          "icon": "icons/jokhang-temple.webp"
+        },
+        "tour_landmark": {
+          "label": "Great Chorten",
+          "description": "Many-chapelled stupa in stepped terraces, watched over by painted eyes.",
+          "icon": "icons/great-chorten.webp"
+        },
+        "tour_stadium": {
+          "label": "Festival & Horse-Racing Ground",
+          "description": "Summer race track, appliqué tents and a tall pole strung with prayer flags.",
+          "icon": "icons/festival-ground.webp"
+        },
+        "art_theater": {
+          "label": "Lhamo Opera Stage",
+          "description": "Open stage under a white canopy for masked opera, played in the round.",
+          "icon": "icons/lhamo-opera-stage.webp"
+        },
+        "art_gallery": {
+          "label": "Thangka Wall",
+          "description": "Tall display wall where a giant appliqué scroll is unrolled on feast days.",
+          "icon": "icons/thangka-gallery.webp"
+        },
+        "art_sculpture_park": {
+          "label": "Mani Wall & Prayer Wheels",
+          "description": "Carved prayer stones and a roofed row of wheels to turn while walking past.",
+          "icon": "icons/mani-wall-garden.webp"
+        },
+        "park": {
+          "label": "Willow Lingka",
+          "description": "Shady picnic garden of willows and poplars.",
+          "icon": "icons/willow-lingka.webp"
+        },
+        "edu_university": {
+          "label": "Monastic University",
+          "description": "Great assembly hall, colleges and a tree-shaded debating courtyard.",
+          "icon": "icons/monastic-university.webp"
+        },
+        "edu_elementary": {
+          "label": "Scripture School",
+          "description": "Low desks in a sunny yard for learning letters by heart.",
+          "icon": "icons/scripture-school.webp"
+        },
+        "edu_library": {
+          "label": "Woodblock Printing House",
+          "description": "Red-walled store of carved blocks and loose-leaf books.",
+          "icon": "icons/scripture-printing-house.webp"
+        },
+        "health_hospital": {
+          "label": "Hilltop Medical College",
+          "description": "Ochre college for physicians, with herb beds beside its round tower.",
+          "icon": "icons/medical-college.webp"
+        },
+        "health_clinic": {
+          "label": "Amchi Clinic",
+          "description": "Physician’s house where medicines are dried, ground and rolled into pills.",
+          "icon": "icons/amchi-clinic.webp"
+        },
+        "health_cemetery": {
+          "label": "Chorten Field",
+          "description": "Quiet meadow of memorial chortens and a mani wall.",
+          "icon": "icons/chorten-field.webp"
+        },
+        "police_station": {
+          "label": "Watch Post",
+          "description": "Lookout tower and guardroom for the town watch.",
+          "icon": "icons/watch-post.webp"
+        },
+        "police_hq": {
+          "label": "Garrison",
+          "description": "Walled compound with corner towers and archery butts.",
+          "icon": "icons/garrison-dzong.webp"
+        },
+        "police_jail": {
+          "label": "Dzong Prison",
+          "description": "Bare stone cells behind a high wall.",
+          "icon": "icons/dzong-prison.webp"
+        },
+        "fire_station": {
+          "label": "Fire Lookout",
+          "description": "Bell tower with jars of water kept full.",
+          "icon": "icons/fire-watch-tower.webp"
+        },
+        "fire_hq": {
+          "label": "Fire Brigade Hall",
+          "description": "Central bell tower, cistern and water-yak stables.",
+          "icon": "icons/fire-brigade-hall.webp"
+        },
+        "trans_harbor": {
+          "label": "River Trade Landing",
+          "description": "Wool, tea and grain wait here for the hide boats.",
+          "icon": "icons/river-landing.webp"
+        },
+        "waterfront_dock": {
+          "label": "Coracle Dock",
+          "description": "Timber jetty with yak-hide boats drying upside down.",
+          "icon": "icons/coracle-dock.webp"
+        },
+        "waterfront_ferry": {
+          "label": "River Ferry Stage",
+          "description": "Crossing place for pilgrims, porters and their animals.",
+          "icon": "icons/river-ferry-stage.webp"
+        },
+        "water_pump_station": {
+          "label": "Spring House",
+          "description": "Mountain spring led through three bronze spouts into a stone basin.",
+          "icon": "icons/spring-house.webp"
+        },
+        "water_tower": {
+          "label": "Stone Cistern",
+          "description": "Raised stone tank that keeps meltwater for the dry months.",
+          "icon": "icons/stone-cistern.webp"
+        },
+        "city_wall": {
+          "label": "Town Wall",
+          "description": "Thick stone wall around the town. Roads through it pass under a gate.",
+          "icon": "icons/town-wall.webp"
+        },
+        "road_dirt": {
+          "label": "Caravan Trail",
+          "description": "Beaten earth trail for yaks, ponies and porters.",
+          "icon": "icons/yak-caravan.webp"
+        },
+        "road_street": {
+          "label": "Town Lane",
+          "description": "Paved lane lit by butter-lamp lanterns.",
+          "icon": "icons/butter-lamp-post.webp"
+        },
+        "road_avenue": {
+          "label": "Procession Road",
+          "description": "Broad road for processions, pilgrims and market days.",
+          "icon": "icons/noble-pony.webp"
+        },
+        "zone_residential": {
+          "label": "Stone Houses",
+          "description": "Whitewashed houses, courtyards, farmhouses and mansions.",
+          "icon": "icons/lhasa-stone-house.webp"
+        },
+        "zone_commercial": {
+          "label": "Barkhor Market",
+          "description": "Shops and stalls of tea, wool, turquoise and silver.",
+          "icon": "icons/barkhor-shop.webp"
+        },
+        "zone_industrial": {
+          "label": "Workshops & Mills",
+          "description": "Weavers, smiths and mills for roasted barley.",
+          "icon": "icons/tsampa-mill.webp"
+        },
+        "zone_agriculture": {
+          "label": "Barley Fields",
+          "description": "Highland barley and grazing for the herds.",
+          "icon": "icons/barley-farmhouse.webp"
+        },
+        "utility_water_pipe": {
+          "label": "Water Conduit",
+          "description": "Buried channel that carries spring water through the town.",
+          "icon": "icons/spring-house.webp"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Walls": {
+            "label": "Town Wall",
+            "icon": "icons/town-wall.webp"
+          },
+          "Roads": {
+            "label": "Trails & Lanes",
+            "icon": "icons/yak-caravan.webp"
+          },
+          "Zones": {
+            "label": "Quarters",
+            "icon": "icons/lhasa-stone-house.webp"
+          },
+          "Parks": {
+            "label": "Lingka Gardens",
+            "icon": "icons/willow-lingka.webp"
+          },
+          "Waterfront": {
+            "label": "Riverside",
+            "icon": "icons/yak-hide-coracle.webp"
+          },
+          "Services": {
+            "label": "Town Services",
+            "icon": "icons/dzong-fortress.webp"
+          }
+        },
+        "services": [
+          {
+            "id": "tibet-government",
+            "label": "Palace & Dzong",
+            "icon": "icons/potala-palace.webp",
+            "types": [
+              "gov_city_hall",
+              "gov_parliament",
+              "gov_courthouse",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "tibet-temples",
+            "label": "Temples & Festivals",
+            "icon": "icons/jokhang-temple.webp",
+            "types": [
+              "tour_museum",
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "art_gallery",
+              "art_sculpture_park"
+            ]
+          },
+          {
+            "id": "tibet-learning",
+            "label": "Monastic Learning",
+            "icon": "icons/monastic-university.webp",
+            "types": [
+              "edu_elementary",
+              "edu_library",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "tibet-healing",
+            "label": "Healing",
+            "icon": "icons/medical-college.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "tibet-watch",
+            "label": "Watch & Fire",
+            "icon": "icons/watch-post.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "police_jail",
+              "fire_station",
+              "fire_hq"
+            ]
+          },
+          {
+            "id": "tibet-water",
+            "label": "Springs & Cisterns",
+            "icon": "icons/spring-house.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower"
+            ]
+          }
+        ],
+        "layers": {
+          "water": "Springs & Conduits"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "exclusiveVehicles": true,
+      "exclusiveBoats": true,
+      "buildings": [
+        {
+          "id": "lhasa-stone-house",
+          "name": "Whitewashed Stone House",
+          "description": "Two-storey house with leaning walls, black window frames and flags on the roof.",
+          "file": "models/lhasa-stone-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "courtyard-house",
+          "name": "Courtyard House",
+          "description": "Rooms and stores around a yard with its own well.",
+          "file": "models/courtyard-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "barley-farmhouse",
+          "name": "Barley Farmhouse",
+          "description": "Earth-walled farmhouse with fuel stacked along the parapet and barley at the door.",
+          "file": "models/barley-farmhouse.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "noble-mansion",
+          "name": "Noble Mansion",
+          "description": "Three-storey town house of an estate-owning family, with a carved bay window.",
+          "file": "models/noble-mansion.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "potala-palace",
+          "name": "Potala Palace",
+          "description": "Fortress-palace of white and red walls rising in terraces over its own hill.",
+          "file": "models/potala-palace.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "dzong-fortress",
+          "name": "Dzong Fortress",
+          "description": "Hilltop fortress where the district governor keeps the tax rolls and the granary keys.",
+          "file": "models/dzong-fortress.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "treasury-court",
+          "name": "Treasury & Court",
+          "description": "Pillared hall where disputes are heard and silver, tea and grain are counted in.",
+          "file": "models/treasury-court.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "treaty-pillar",
+          "name": "Inscribed Pillar",
+          "description": "Carved stone pillar like the one that records the treaty of 821–822 in Lhasa.",
+          "file": "models/treaty-pillar.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "jokhang-temple",
+          "name": "Golden-Roofed Temple",
+          "description": "Pilgrim temple with gilded roofs and a Dharma wheel between two deer.",
+          "file": "models/jokhang-temple.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "great-chorten",
+          "name": "Great Chorten",
+          "description": "Many-chapelled stupa in stepped terraces, watched over by painted eyes.",
+          "file": "models/great-chorten.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "festival-ground",
+          "name": "Festival & Horse-Racing Ground",
+          "description": "Summer race track, appliqué tents and a tall pole strung with prayer flags.",
+          "file": "models/festival-ground.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "lhamo-opera-stage",
+          "name": "Lhamo Opera Stage",
+          "description": "Open stage under a white canopy for masked opera, played in the round.",
+          "file": "models/lhamo-opera-stage.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "thangka-gallery",
+          "name": "Thangka Wall",
+          "description": "Tall display wall where a giant appliqué scroll is unrolled on feast days.",
+          "file": "models/thangka-gallery.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "mani-wall-garden",
+          "name": "Mani Wall & Prayer Wheels",
+          "description": "Carved prayer stones and a roofed row of wheels to turn while walking past.",
+          "file": "models/mani-wall-garden.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "willow-lingka",
+          "name": "Willow Lingka",
+          "description": "Shady picnic garden of willows and poplars.",
+          "file": "models/willow-lingka.glb",
+          "kind": "building",
+          "buildingType": "park"
+        },
+        {
+          "id": "monastic-university",
+          "name": "Monastic University",
+          "description": "Great assembly hall, colleges and a tree-shaded debating courtyard.",
+          "file": "models/monastic-university.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "scripture-school",
+          "name": "Scripture School",
+          "description": "Low desks in a sunny yard for learning letters by heart.",
+          "file": "models/scripture-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "scripture-printing-house",
+          "name": "Woodblock Printing House",
+          "description": "Red-walled store of carved blocks and loose-leaf books.",
+          "file": "models/scripture-printing-house.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "medical-college",
+          "name": "Hilltop Medical College",
+          "description": "Ochre college for physicians, with herb beds beside its round tower.",
+          "file": "models/medical-college.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "amchi-clinic",
+          "name": "Amchi Clinic",
+          "description": "Physician’s house where medicines are dried, ground and rolled into pills.",
+          "file": "models/amchi-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "chorten-field",
+          "name": "Chorten Field",
+          "description": "Quiet meadow of memorial chortens and a mani wall.",
+          "file": "models/chorten-field.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "watch-post",
+          "name": "Watch Post",
+          "description": "Lookout tower and guardroom for the town watch.",
+          "file": "models/watch-post.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "garrison-dzong",
+          "name": "Garrison",
+          "description": "Walled compound with corner towers and archery butts.",
+          "file": "models/garrison-dzong.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "dzong-prison",
+          "name": "Dzong Prison",
+          "description": "Bare stone cells behind a high wall.",
+          "file": "models/dzong-prison.glb",
+          "kind": "building",
+          "buildingType": "police_jail"
+        },
+        {
+          "id": "fire-watch-tower",
+          "name": "Fire Lookout",
+          "description": "Bell tower with jars of water kept full.",
+          "file": "models/fire-watch-tower.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "fire-brigade-hall",
+          "name": "Fire Brigade Hall",
+          "description": "Central bell tower, cistern and water-yak stables.",
+          "file": "models/fire-brigade-hall.glb",
+          "kind": "building",
+          "buildingType": "fire_hq"
+        },
+        {
+          "id": "river-landing",
+          "name": "River Trade Landing",
+          "description": "Wool, tea and grain wait here for the hide boats.",
+          "file": "models/river-landing.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "coracle-dock",
+          "name": "Coracle Dock",
+          "description": "Timber jetty with yak-hide boats drying upside down.",
+          "file": "models/coracle-dock.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "river-ferry-stage",
+          "name": "River Ferry Stage",
+          "description": "Crossing place for pilgrims, porters and their animals.",
+          "file": "models/river-ferry-stage.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "barkhor-shop",
+          "name": "Barkhor Shop",
+          "description": "Shopfronts of tea, cloth and turquoise under bright awnings.",
+          "file": "models/barkhor-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "barkhor-market",
+          "name": "Barkhor Market",
+          "description": "Two rows of stalls in front of a merchant’s house.",
+          "file": "models/barkhor-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "thangka-workshop",
+          "name": "Weavers’ & Smiths’ Workshop",
+          "description": "Looms, dyed wool and a coppersmith’s hearth.",
+          "file": "models/thangka-workshop.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "tsampa-mill",
+          "name": "Tsampa Mill",
+          "description": "Water-driven stones that grind roasted barley into tsampa.",
+          "file": "models/tsampa-mill.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "yak-caravan",
+          "name": "Yak Caravan",
+          "description": "Two pack yaks with tea and wool, and the herder who walks beside them.",
+          "file": "models/yak-caravan.glb",
+          "lengthMeters": 5.9,
+          "speedFactor": 0.42,
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "noble-pony",
+          "name": "Riding Pony",
+          "description": "Sturdy plateau pony with a woollen saddle rug.",
+          "file": "models/noble-pony.glb",
+          "lengthMeters": 2.4,
+          "speedFactor": 0.72,
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light"
+        },
+        {
+          "id": "sedan-chair",
+          "name": "Sedan Chair",
+          "description": "Gilt-roofed chair carried by four bearers.",
+          "file": "models/sedan-chair.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.4,
+          "hasLights": false,
+          "drawnBy": "human"
+        },
+        {
+          "id": "tea-porters",
+          "name": "Tea Porters",
+          "description": "Three porters under tall racks of brick tea.",
+          "file": "models/tea-porters.glb",
+          "lengthMeters": 3.6,
+          "speedFactor": 0.38,
+          "hasLights": false,
+          "drawnBy": "human"
+        },
+        {
+          "id": "mounted-guard",
+          "name": "Mounted Guard",
+          "description": "Lancer of the town watch on a bay pony.",
+          "file": "models/mounted-guard.glb",
+          "lengthMeters": 2.4,
+          "speedFactor": 0.75,
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light",
+          "serviceRole": "police"
+        },
+        {
+          "id": "water-yak",
+          "name": "Water Yak",
+          "description": "Yak with two water casks and a man with a bucket, for fires.",
+          "file": "models/water-yak.glb",
+          "lengthMeters": 3.8,
+          "speedFactor": 0.5,
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "fire"
+        },
+        {
+          "id": "amchi-litter",
+          "name": "Physician’s Litter",
+          "description": "Covered litter that brings the sick to the amchi.",
+          "file": "models/amchi-litter.glb",
+          "lengthMeters": 3.7,
+          "speedFactor": 0.5,
+          "hasLights": false,
+          "drawnBy": "human",
+          "serviceRole": "ambulance"
+        },
+        {
+          "id": "fuel-basket-yak",
+          "name": "Fuel-Basket Yak",
+          "description": "Gathers dung in baskets, to be dried and burnt as fuel.",
+          "file": "models/fuel-basket-yak.glb",
+          "lengthMeters": 3.9,
+          "speedFactor": 0.42,
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "garbage"
+        },
+        {
+          "id": "pilgrim-yaks",
+          "name": "Pilgrim Yaks",
+          "description": "Pilgrims riding two to a yak.",
+          "file": "models/pilgrim-yaks.glb",
+          "lengthMeters": 5.9,
+          "speedFactor": 0.42,
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "bus"
+        },
+        {
+          "id": "hired-pony",
+          "name": "Hired Pony",
+          "description": "Pony for hire, led by its groom.",
+          "file": "models/hired-pony.glb",
+          "lengthMeters": 2.4,
+          "speedFactor": 0.55,
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "light",
+          "serviceRole": "taxi"
+        },
+        {
+          "id": "timber-yaks",
+          "name": "Timber Yak",
+          "description": "Yak dragging roof beams on a pole sled to the building site.",
+          "file": "models/timber-yaks.glb",
+          "lengthMeters": 5.1,
+          "speedFactor": 0.4,
+          "hasLights": false,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "construction"
+        }
+      ],
+      "boats": [
+        {
+          "id": "yak-hide-coracle",
+          "name": "Yak-Hide Coracle",
+          "description": "Light boat of yak hides over a wooden frame.",
+          "file": "models/yak-hide-coracle.glb",
+          "roles": [
+            "fishing",
+            "sailboat",
+            "yacht"
+          ]
+        },
+        {
+          "id": "river-barge",
+          "name": "Wooden River Barge",
+          "description": "Long flat ferry for people, animals and bales.",
+          "file": "models/river-barge.glb",
+          "roles": [
+            "cargo",
+            "ferry",
+            "superyacht"
+          ]
+        }
+      ],
+      "facts": [
+        {
+          "id": "tibet-potala",
+          "title": "Building the Potala",
+          "yearLabel": "1645 – 1694",
+          "category": "engineering",
+          "summary": "Work on the Potala Palace began in 1645 under the Fifth Dalai Lama, on the hill where an older palace was said to have stood.",
+          "body": "The White Palace came first, and the government moved in during 1649. The Red Palace, with its chapels and the Fifth Dalai Lama’s funerary monument, was added in the early 1690s under the regent Sangye Gyatso. The palace has been a World Heritage Site since 1994.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Potala_Palace",
+          "relatedBuildings": [
+            "gov_parliament"
+          ],
+          "relatedMissionIds": [
+            "tibet-m5-potala"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-ganden-phodrang",
+          "title": "The Ganden Phodrang",
+          "yearLabel": "1642",
+          "category": "politics",
+          "summary": "In 1642 the Fifth Dalai Lama became the head of a new government, the Ganden Phodrang, after the victories of the Khoshut Mongol leader Güshi Khan.",
+          "body": "The government took its name from the Dalai Lamas’ residence at Drepung monastery. Its seat later moved to the Potala in Lhasa.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ganden_Phodrang",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "gov_parliament"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-jokhang",
+          "title": "The Jokhang and the Barkhor",
+          "yearLabel": "7th century onward",
+          "category": "culture",
+          "summary": "The Jokhang temple in Lhasa is traditionally traced to King Songtsen Gampo in the 7th century. The Barkhor, the path around it, is both a pilgrim circuit and a market.",
+          "body": "Pilgrims walk the circuit around the temple, and houses and shops grew up along it. For centuries it was the busiest street of the old city.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Barkhor",
+          "relatedBuildings": [
+            "tour_museum",
+            "zone_commercial"
+          ],
+          "relatedMissionIds": [
+            "tibet-m2-market"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-walls",
+          "title": "Walls That Lean Inward",
+          "yearLabel": "Traditional",
+          "category": "engineering",
+          "summary": "The walls of large Tibetan buildings slope inward, which makes them look taller than they are. Flat roofs are usual where little rain falls.",
+          "body": "Temples and manor houses show the slope best. Flat roofs belong to the dry centre and west of the plateau. In the wetter east, many roofs are pitched.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Architecture_of_Tibet",
+          "relatedBuildings": [
+            "zone_residential"
+          ],
+          "relatedMissionIds": [
+            "tibet-m1-springs"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-pembe",
+          "title": "The Red Band Under the Roof",
+          "yearLabel": "Traditional",
+          "category": "engineering",
+          "summary": "The dark red band at the top of monastery and palace walls is not paint on plaster. It is made of bundled twigs.",
+          "body": "Thin twigs are tied in bundles, packed with their cut ends facing outward and coloured red. The band, called pembe, makes the top of a high wall lighter.",
+          "sourceUrl": "https://www.thehistoryofart.org/architecture/landmarks/potala-palace/",
+          "relatedBuildings": [
+            "tour_museum",
+            "gov_courthouse"
+          ]
+        },
+        {
+          "id": "tibet-monasteries",
+          "title": "The Three Great Monasteries",
+          "yearLabel": "1409 – 1419",
+          "category": "society",
+          "summary": "Ganden, Drepung and Sera were founded near Lhasa between 1409 and 1419 by Tsongkhapa and his disciples.",
+          "body": "They grew into monastic universities with thousands of monks, divided into colleges, and trained scholars from all over the plateau.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Drepung_Monastery",
+          "relatedBuildings": [
+            "edu_university",
+            "edu_elementary"
+          ],
+          "relatedMissionIds": [
+            "tibet-m3-learning"
+          ]
+        },
+        {
+          "id": "tibet-medicine",
+          "title": "The College on the Iron Hill",
+          "yearLabel": "1696",
+          "category": "society",
+          "summary": "In 1696 the regent Sangye Gyatso founded a medical college on Chakpori, the hill facing the Potala.",
+          "body": "Sangye Gyatso also wrote the Blue Beryl, a medical commentary, and had a famous set of medical paintings made to teach it.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Chagpori",
+          "relatedBuildings": [
+            "health_hospital",
+            "health_clinic"
+          ],
+          "relatedMissionIds": [
+            "tibet-m4-medicine"
+          ]
+        },
+        {
+          "id": "tibet-lhamo",
+          "title": "The Opera and the Iron Bridges",
+          "yearLabel": "By tradition",
+          "category": "culture",
+          "summary": "Tibetan opera, Lhamo, is popularly traced to Thangtong Gyalpo, a yogi remembered for building iron-chain bridges.",
+          "body": "Tradition says that he formed a troupe whose songs and dances raised money for the bridges. Lhamo is still played in the open air with masks, drum and cymbals.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Lhamo",
+          "relatedBuildings": [
+            "art_theater"
+          ]
+        },
+        {
+          "id": "tibet-tsampa",
+          "title": "Tsampa and Butter Tea",
+          "yearLabel": "Traditional",
+          "category": "daily-life",
+          "summary": "Tsampa, flour of roasted barley, is the staple food of Tibet, usually mixed by hand with salty butter tea.",
+          "body": "Because the grain is roasted before it is ground, tsampa needs no more cooking. That makes it ideal for herders and travellers.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Tsampa",
+          "relatedBuildings": [
+            "zone_agriculture",
+            "zone_industrial"
+          ],
+          "relatedMissionIds": [
+            "tibet-m2-market"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-tangka",
+          "title": "Silver from Across the Himalaya",
+          "yearLabel": "c. 1640",
+          "category": "economy",
+          "summary": "The first silver coins widely used in Tibet, called tangka, were struck in the Kathmandu Valley from around 1640.",
+          "body": "The Malla kingdoms of Nepal supplied coins for Tibet until late in the 18th century, when Tibet began to strike its own.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Tibetan_tangka",
+          "relatedBuildings": [
+            "gov_courthouse",
+            "zone_commercial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-yak",
+          "title": "One Animal, Many Uses",
+          "yearLabel": "Traditional",
+          "category": "daily-life",
+          "summary": "Yaks carry loads, and give milk, butter, meat, hair, hides and fuel.",
+          "body": "On the treeless high plateau, dried yak dung is often the only fuel. The long hair is spun into ropes and woven into black tents.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Yak",
+          "relatedBuildings": [
+            "zone_agriculture"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-no-wheels",
+          "title": "A Land of Few Wheels",
+          "yearLabel": "Before the 20th century",
+          "category": "economy",
+          "summary": "Wheeled transport never became widespread in Tibet. Yaks, ponies, mules and porters carried almost everything.",
+          "body": "High passes, rivers and narrow trails suited animals better than carts. That is why there are no wagons on the streets of this town.",
+          "sourceUrl": "https://journal.archaeology.nsc.ru/jour/article/download/1025/737",
+          "relatedBuildings": [
+            "road_dirt",
+            "road_street"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-tea-road",
+          "title": "Tea for Horses",
+          "yearLabel": "From the Song era",
+          "category": "economy",
+          "summary": "Bricks of pressed tea came to Tibet from Sichuan and Yunnan along caravan trails, and Tibetan horses went the other way.",
+          "body": "Song China set up an office to run the trade in the 1070s. Caravans and porters used parts of the trail network into the 20th century.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Tea_Horse_Road",
+          "relatedBuildings": [
+            "road_dirt",
+            "zone_commercial"
+          ],
+          "relatedMissionIds": [
+            "tibet-m2-market"
+          ]
+        },
+        {
+          "id": "tibet-prayer-flags",
+          "title": "Wind Horses",
+          "yearLabel": "Traditional",
+          "category": "culture",
+          "summary": "Prayer flags hang in sets of five colours: blue, white, red, green and yellow.",
+          "body": "The colours stand for the five elements. The horizontal strings are called lungta, “wind horse”, and the tall upright flags darchog.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Prayer_flag",
+          "relatedBuildings": [
+            "park",
+            "art_sculpture_park"
+          ],
+          "relatedMissionIds": [
+            "tibet-m4-medicine"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "tibet-kumbum",
+          "title": "The Chorten You Can Climb",
+          "yearLabel": "From c. 1427",
+          "category": "culture",
+          "summary": "The Gyantse Kumbum is a great chorten with chapels on every level, begun around 1427.",
+          "body": "Visitors climb from chapel to chapel through its stepped terraces. The painted eyes near the top follow stupas of the Kathmandu Valley.",
+          "sourceUrl": "https://rubinmuseum.org/projecthimalayanart/essays/gyantse-kumbum/",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "relatedMissionIds": [
+            "tibet-m5-potala"
+          ]
+        },
+        {
+          "id": "tibet-treaty-pillar",
+          "title": "A Treaty in Stone",
+          "yearLabel": "821 – 823",
+          "category": "politics",
+          "summary": "A pillar set up in Lhasa in 823 records a peace treaty between the Tibetan Empire and Tang China in both languages.",
+          "body": "The treaty was agreed in 821–822, in the reign of the Tibetan king Ralpachen. The pillar still stands in front of the Jokhang.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Tang%E2%80%93Tibet_Treaty_Inscription",
+          "relatedBuildings": [
+            "gov_monument"
+          ]
+        },
+        {
+          "id": "tibet-coracle",
+          "title": "Boats Made of Hide",
+          "yearLabel": "Traditional",
+          "category": "engineering",
+          "summary": "On Tibet’s rivers people crossed in light boats of yak hide stretched over a wooden frame.",
+          "body": "They were used for fishing and for ferrying people and goods. A boat could be lifted out and left upside down to dry.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Coracle",
+          "relatedBuildings": [
+            "waterfront_dock",
+            "waterfront_ferry",
+            "trans_harbor"
+          ]
+        },
+        {
+          "id": "tibet-printing",
+          "title": "Books from Carved Blocks",
+          "yearLabel": "18th century",
+          "category": "culture",
+          "summary": "Tibetan books were printed on long loose leaves from carved wooden blocks.",
+          "body": "The great printing house at Derge, founded in 1729, carved blocks for the whole Buddhist canon and still prints by hand.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Derge_Parkhang",
+          "relatedBuildings": [
+            "edu_library"
+          ],
+          "relatedMissionIds": [
+            "tibet-m3-learning"
+          ]
+        }
+      ],
+      "missions": [
+        {
+          "id": "tibet-m1-springs",
+          "title": "Water Below the Snow",
+          "subtitle": "Springs & First Homes",
+          "briefing": "The valley is dry, but meltwater feeds its springs. Build a spring house, lead the water into town and mark out lots for the first families.",
+          "completionText": "Water runs from bronze spouts, and flags fly over the first white houses.",
+          "factIds": [
+            "tibet-walls"
+          ],
+          "objectives": [
+            {
+              "id": "obj-spring",
+              "description": "Build a Spring House",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "obj-conduits",
+              "description": "Lay 4 water conduits",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "obj-homes",
+              "description": "Zone 3 Stone House lots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Settler of the Valley"
+          }
+        },
+        {
+          "id": "tibet-m2-market",
+          "title": "Barley, Tea and Silver",
+          "subtitle": "Fields, Mill & Market",
+          "briefing": "A town lives on tsampa and trade. Sow barley, set up a mill and open a market where the caravans can unload their tea.",
+          "completionText": "The mill turns, the stalls are full, and yaks from the east queue at the edge of town.",
+          "factIds": [
+            "tibet-tsampa",
+            "tibet-tea-road",
+            "tibet-jokhang"
+          ],
+          "objectives": [
+            {
+              "id": "obj-fields",
+              "description": "Zone 2 Barley Field lots",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 2
+            },
+            {
+              "id": "obj-mill",
+              "description": "Zone 1 Workshop & Mill lot",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 1
+            },
+            {
+              "id": "obj-market",
+              "description": "Zone 2 Barkhor Market lots",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 2
+            }
+          ],
+          "reward": {
+            "money": 20000000,
+            "badge": "Friend of Caravans"
+          },
+          "prerequisiteMissionIds": [
+            "tibet-m1-springs"
+          ]
+        },
+        {
+          "id": "tibet-m3-learning",
+          "title": "The Debating Courtyard",
+          "subtitle": "Monastic University & Printing",
+          "briefing": "Students are arriving from distant valleys. Give them a school for their letters, and a printing house for their books.",
+          "completionText": "Hands clap in debate under the trees, fresh pages dry in the sun, and patrons send silver for more.",
+          "factIds": [
+            "tibet-monasteries",
+            "tibet-printing"
+          ],
+          "objectives": [
+            {
+              "id": "obj-school",
+              "description": "Build a Scripture School",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            },
+            {
+              "id": "obj-printing",
+              "description": "Build a Woodblock Printing House",
+              "kind": "build",
+              "buildingType": "edu_library",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 80000000,
+            "badge": "Patron of Learning"
+          },
+          "prerequisiteMissionIds": [
+            "tibet-m2-market"
+          ]
+        },
+        {
+          "id": "tibet-m4-medicine",
+          "title": "Healers and Gardens",
+          "subtitle": "Amchi & Lingka",
+          "briefing": "The town needs physicians, and somewhere to picnic when summer comes. Open a clinic and plant two willow gardens.",
+          "completionText": "Herbs dry under the blue awning, and families spread rugs beneath the willows. Offerings for a palace on the hill are pouring in.",
+          "factIds": [
+            "tibet-medicine",
+            "tibet-prayer-flags"
+          ],
+          "objectives": [
+            {
+              "id": "obj-clinic",
+              "description": "Build an Amchi Clinic",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            },
+            {
+              "id": "obj-lingka",
+              "description": "Plant 2 Willow Lingkas",
+              "kind": "build",
+              "buildingType": "park",
+              "count": 2
+            }
+          ],
+          "reward": {
+            "money": 200000000,
+            "badge": "Keeper of Gardens"
+          },
+          "prerequisiteMissionIds": [
+            "tibet-m3-learning"
+          ]
+        },
+        {
+          "id": "tibet-m5-potala",
+          "title": "A Palace on the Hill",
+          "subtitle": "The Potala & the Great Chorten",
+          "briefing": "In 1645 work began on a palace that would take half a century to finish. Raise your own on its hill, and a great chorten for the pilgrims.",
+          "completionText": "White walls, red walls, golden roofs: travellers see your town a day before they reach it.",
+          "factIds": [
+            "tibet-potala",
+            "tibet-kumbum"
+          ],
+          "objectives": [
+            {
+              "id": "obj-potala",
+              "description": "Build the Potala Palace",
+              "kind": "build",
+              "buildingType": "gov_parliament",
+              "count": 1
+            },
+            {
+              "id": "obj-chorten",
+              "description": "Build the Great Chorten",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Builder of the Potala"
+          },
+          "prerequisiteMissionIds": [
+            "tibet-m4-medicine"
+          ]
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "tibet-ev-founding",
+          "title": "A Town in the High Valley",
+          "yearLabel": "1645",
+          "narrative": "The air is thin and the light is hard. On a hill above the river, builders are marking out a palace. Below it, families, monks and traders ask you for water, homes and a market.",
+          "factIds": [
+            "tibet-ganden-phodrang",
+            "tibet-walls"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "tibet-ev-snow",
+          "title": "Snow on the Pass",
+          "yearLabel": "Second Year",
+          "narrative": "Early snow has closed the pass, and a caravan is stuck on the far side with the winter’s tea. The herders can break a trail with their yaks, if you pay them.",
+          "factIds": [
+            "tibet-yak"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "break-trail",
+              "label": "Pay the Herders",
+              "description": "Send yaks to tread a path through the snow.",
+              "outcomeText": "The yaks set out before dawn.",
+              "moneyDelta": -250000,
+              "unlockFactIds": [
+                "tibet-tea-road"
+              ],
+              "cue": {
+                "animationCue": "parade"
+              }
+            },
+            {
+              "id": "wait-thaw",
+              "label": "Wait for the Thaw",
+              "description": "Keep the silver and stretch the tea that is left.",
+              "outcomeText": "The tea is brewed thinner each week.",
+              "moneyDelta": 0,
+              "unlockFactIds": [
+                "tibet-no-wheels"
+              ]
+            }
+          ],
+          "cue": {
+            "weather": "snow"
+          }
+        },
+        {
+          "id": "tibet-ev-caravan-in",
+          "title": "Bells on the Road",
+          "yearLabel": "Second Year",
+          "narrative": "Bells sound from the pass, then a line of dark shapes appears in the snow. The caravan is through, and the market stays open late.",
+          "factIds": [
+            "tibet-tea-road"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "tibet-ev-snow",
+            "choiceId": "break-trail"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "tibet-ev-thin-tea",
+          "title": "A Winter of Thin Tea",
+          "yearLabel": "Second Year",
+          "narrative": "The town gets by on tsampa and patience. When the pass opens in spring, the first porters are met at the edge of the fields.",
+          "factIds": [
+            "tibet-tsampa"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "tibet-ev-snow",
+            "choiceId": "wait-thaw"
+          },
+          "cue": {
+            "weather": "clear"
+          }
+        },
+        {
+          "id": "tibet-ev-festival",
+          "title": "The Great Scroll Unrolled",
+          "yearLabel": "Festival Day",
+          "narrative": "Long horns sound from the palace roof. A silk scroll as tall as a house is unrolled in the first sunlight, and the whole town has come to see it.",
+          "factIds": [
+            "tibet-potala",
+            "tibet-lhamo"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "tibet-m5-potala"
+          },
+          "cue": {
+            "weather": "clear",
+            "focusBuildingType": "gov_parliament",
+            "animationCue": "celebration"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "tibet-lhasa-1645",
+          "title": "Lhasa, 1645: A Palace on the Hill",
+          "yearLabel": "1645",
+          "startYear": 1645,
+          "siteId": "lhasa-valley",
+          "cityName": "Lhasa",
+          "description": "Grow a town in the Lhasa Valley from its first spring house to the Potala Palace.",
+          "historicalContext": "In 1645, three years after the Fifth Dalai Lama became head of the Ganden Phodrang government, work began on the Potala Palace above Lhasa. Its White Palace was in use by 1649, and the Red Palace was added in the 1690s.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "tibet-m1-springs",
+            "tibet-m2-market",
+            "tibet-m3-learning",
+            "tibet-m4-medicine",
+            "tibet-m5-potala"
+          ],
+          "eventIds": [
+            "tibet-ev-founding",
+            "tibet-ev-snow",
+            "tibet-ev-caravan-in",
+            "tibet-ev-thin-tea",
+            "tibet-ev-festival"
+          ],
+          "factIds": [
+            "tibet-potala",
+            "tibet-ganden-phodrang",
+            "tibet-jokhang",
+            "tibet-tsampa"
+          ]
+        }
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "sheep",
+          "brown-cow"
+        ],
+        "horse": [
+          "horse"
+        ]
+      },
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Chuba Tailor",
+          "icon": "🧵",
+          "color": "#7d2622",
+          "tagline": "Wool robes, sashes and sheepskins",
+          "keeper": "tailor",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.3,
+          "listLabel": "Chubas & Sashes"
+        },
+        "barber": {
+          "name": "Braider & Barber",
+          "icon": "✂",
+          "color": "#2f66b0",
+          "tagline": "Braids, trims and temple shaves",
+          "keeper": "barber",
+          "hours": [
+            8,
+            19
+          ],
+          "weight": 0.22,
+          "listLabel": "Hair & Braids"
+        },
+        "laundry": {
+          "name": "Riverside Washers",
+          "icon": "💧",
+          "color": "#3f8fa8",
+          "tagline": "Wool beaten clean on river stones",
+          "keeper": "washer",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.18,
+          "listLabel": "Washing"
+        },
+        "cars": {
+          "name": "Pony & Yak Yard",
+          "icon": "🐎",
+          "color": "#8a5430",
+          "tagline": "Ponies, pack yaks and a chair for hire",
+          "keeper": "horse trader",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.2,
+          "listLabel": "Ponies & Yaks"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "guns": {
+          "enabled": false
+        }
+      },
+      "outfits": [
+        {
+          "id": "wool-chuba",
+          "name": "Brown Wool Chuba",
+          "price": 0,
+          "note": "Everyday wrapped robe with a red sash",
+          "outfit": {
+            "jacket": "#553a2c",
+            "shirt": "#e6dcc6",
+            "trousers": "#2a1d17"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#c7372f",
+          "default": true
+        },
+        {
+          "id": "trader-chuba",
+          "name": "Trader’s Chuba",
+          "price": 180,
+          "note": "Dark blue wool with a striped sash",
+          "outfit": {
+            "jacket": "#2f3f5c",
+            "shirt": "#f2ece0",
+            "trousers": "#2a1d17"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#edc23c",
+          "keeper": true
+        },
+        {
+          "id": "herder-sheepskin",
+          "name": "Herder’s Sheepskin",
+          "price": 260,
+          "note": "Warm fleece for nights on the pass",
+          "outfit": {
+            "jacket": "#e0d3b8",
+            "shirt": "#7a5b43",
+            "trousers": "#3d2c23"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#d8c8a8"
+        },
+        {
+          "id": "festival-chuba",
+          "name": "Festival Silk Chuba",
+          "price": 560,
+          "note": "Yellow brocade for the summer picnic season",
+          "outfit": {
+            "jacket": "#d9a441",
+            "shirt": "#c7372f",
+            "trousers": "#7d2622"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#3a8a4e"
+        },
+        {
+          "id": "rider-coat",
+          "name": "Pony Rider’s Coat",
+          "price": 420,
+          "note": "Short green coat for race day",
+          "outfit": {
+            "jacket": "#3f5a45",
+            "shirt": "#f2ece0",
+            "trousers": "#4a3a30"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#d9a441"
+        },
+        {
+          "id": "noble-brocade",
+          "name": "Noble’s Brocade",
+          "price": 1500,
+          "note": "Deep maroon brocade with a gold sash",
+          "outfit": {
+            "jacket": "#5f1f1d",
+            "shirt": "#f2ece0",
+            "trousers": "#2a1d17"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#e3ab35"
+        }
+      ],
+      "shopSign": {
+        "style": "wood-carved",
+        "background": "#5f1f1d",
+        "borderColor": "#e3ab35",
+        "textColor": "#f7ecd0"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-plateau-trim",
+            "name": "Plateau Trim",
+            "price": 20,
+            "note": "Neat, and tied out of the wind",
+            "hair": {}
+          },
+          {
+            "id": "hair-short-crop",
+            "name": "Short Crop",
+            "price": 26,
+            "note": "Easy under a fur hat",
+            "hair": {
+              "crop": 0.48
+            }
+          },
+          {
+            "id": "hair-temple-shave",
+            "name": "Temple Shave",
+            "price": 24,
+            "note": "Close-shaved, as in the monasteries",
+            "hair": {
+              "crop": 0.85
+            }
+          },
+          {
+            "id": "hair-raven",
+            "name": "Raven Black",
+            "price": 50,
+            "note": "Oiled until it shines",
+            "hair": {
+              "shade": "#15120f"
+            }
+          },
+          {
+            "id": "hair-walnut",
+            "name": "Walnut Brown",
+            "price": 60,
+            "note": "Tinted with walnut husk",
+            "hair": {
+              "shade": "#4d3223"
+            }
+          },
+          {
+            "id": "hair-elder",
+            "name": "Elder Silver",
+            "price": 70,
+            "note": "The grey of a respected elder",
+            "hair": {
+              "shade": "#c2c3c4"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-river",
+            "name": "River Wash & Sun Dry",
+            "price": 10,
+            "note": "Beaten on stone and dried in an hour"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-pony",
+            "name": "Riding Pony",
+            "price": 0,
+            "note": "Sure-footed on any trail",
+            "vehicleId": "noble-pony",
+            "paint": "#c2a27a",
+            "mark": "🐎",
+            "default": true
+          },
+          {
+            "id": "veh-yaks",
+            "name": "Yak Caravan",
+            "price": 2200,
+            "note": "Slow, strong and never in a hurry",
+            "vehicleId": "yak-caravan",
+            "paint": "#2c2220",
+            "mark": "🐂"
+          },
+          {
+            "id": "veh-sedan",
+            "name": "Sedan Chair",
+            "price": 4800,
+            "note": "Gilt roof and four bearers",
+            "vehicleId": "sedan-chair",
+            "paint": "#d9a441",
+            "mark": "🪑"
+          }
+        ]
+      }
+    }
+  ]
+}

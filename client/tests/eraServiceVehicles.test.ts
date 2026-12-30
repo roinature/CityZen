@@ -40,9 +40,9 @@ const { createServiceVehicleMesh, createConstructionVehicleMesh, resolveServiceV
 
 const PACKS = [
   'abyssal-reef', 'age-of-pyramids', 'ancient-greece', 'art-deco-1920s', 'cyberpunk-2099', 'edo-japan',
-  'medieval-europe', 'polynesian-island', 'roman-times', 'viking-norse', 'wild-west', 'ww2-times',
+  'medieval-europe', 'polynesian-island', 'roman-times', 'tibetan-plateau', 'viking-norse', 'wild-west', 'ww2-times',
 ];
-const PRE_INDUSTRIAL = ['age-of-pyramids', 'ancient-greece', 'edo-japan', 'medieval-europe', 'polynesian-island', 'imperial-rome', 'viking-norse', 'wild-west'];
+const PRE_INDUSTRIAL = ['age-of-pyramids', 'ancient-greece', 'edo-japan', 'medieval-europe', 'polynesian-island', 'imperial-rome', 'tibetan-plateau', 'viking-norse', 'wild-west'];
 
 interface Loaded { folder: string; culture: CultureConfig }
 
@@ -204,6 +204,7 @@ const CONSTRUCTION_IDS: Record<string, string> = {
   'medieval-europe': 'masons-timber-wagon',
   'viking-norse': 'timber-haul-sledge',
   'edo-japan': 'daiku-timber-cart',
+  'tibetan-plateau': 'timber-yaks',
   'polynesian-island': 'thatch-log-handcart',
   'wild-west': 'lumber-wagon',
   'art-deco-1920s': 'deco-flatbed-truck',
@@ -263,6 +264,7 @@ describe('era construction crews', () => {
       'medieval-europe': { headwear: 'none', tool: 'hammer' },
       'viking-norse': { headwear: 'none', tool: 'axe' },
       'edo-japan': { headwear: 'headband', tool: 'adze' },
+      'tibetan-plateau': { headwear: 'none', tool: 'mallet' },
       'polynesian-island': { headwear: 'none', tool: 'adze' },
       'wild-west': { headwear: 'cowboy', tool: 'hammer' },
     };

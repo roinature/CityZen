@@ -9,7 +9,7 @@ import {
 } from '../src/ui/dlcCatalogData.ts';
 
 describe('Era DLC catalog promotion data', () => {
-  it('promotes all 11 official Era DLCs with Abyssal Reef featured and preview art on disk', async () => {
+  it('promotes all 12 official Era DLCs with Abyssal Reef featured and preview art on disk', async () => {
     const ids = OFFICIAL_DLC_CATALOG.map(e => e.id);
     assert.deepEqual(ids, [
       'abyssal-reef',
@@ -23,6 +23,7 @@ describe('Era DLC catalog promotion data', () => {
       'polynesian-island',
       'medieval-europe',
       'viking-norse',
+      'tibetan-plateau',
     ]);
     assert.equal(OFFICIAL_DLC_CATALOG[0].featured, true);
     assert.equal(OFFICIAL_DLC_CATALOG[0].badge, 'NEW');

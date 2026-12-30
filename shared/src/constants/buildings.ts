@@ -1114,6 +1114,99 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     color: '#006064',
     height: 4,
   },
+
+  // === MILITARY & WARFARE ===
+  [BuildingType.MIL_MINE]: {
+    type: BuildingType.MIL_MINE,
+    label: 'Iron & Stone Mine',
+    cost: BUILD_COST[BuildingType.MIL_MINE],
+    size: { w: 2, d: 2 },
+    effects: {
+      jobs: 14,
+      maintenance: UPKEEP[BuildingType.MIL_MINE],
+      happiness: -2,
+    },
+    color: '#6d655b',
+    height: 2,
+  },
+  [BuildingType.MIL_GRANARY]: {
+    type: BuildingType.MIL_GRANARY,
+    label: 'Granary & Storehouse',
+    cost: BUILD_COST[BuildingType.MIL_GRANARY],
+    size: { w: 2, d: 2 },
+    effects: {
+      jobs: 8,
+      maintenance: UPKEEP[BuildingType.MIL_GRANARY],
+      happiness: 3,
+    },
+    color: '#b89456',
+    height: 2.4,
+  },
+  [BuildingType.MIL_BARRACKS]: {
+    type: BuildingType.MIL_BARRACKS,
+    label: 'Barracks',
+    cost: BUILD_COST[BuildingType.MIL_BARRACKS],
+    size: { w: 3, d: 2 },
+    effects: {
+      jobs: 12,
+      maintenance: UPKEEP[BuildingType.MIL_BARRACKS],
+      happiness: 2,
+    },
+    color: '#7c5240',
+    height: 2.8,
+  },
+  [BuildingType.MIL_ARCHERY_RANGE]: {
+    type: BuildingType.MIL_ARCHERY_RANGE,
+    label: 'Archery Range',
+    cost: BUILD_COST[BuildingType.MIL_ARCHERY_RANGE],
+    size: { w: 3, d: 2 },
+    effects: {
+      jobs: 10,
+      maintenance: UPKEEP[BuildingType.MIL_ARCHERY_RANGE],
+      happiness: 2,
+    },
+    color: '#6b7d4c',
+    height: 2.0,
+  },
+  [BuildingType.MIL_STABLES]: {
+    type: BuildingType.MIL_STABLES,
+    label: 'Stables',
+    cost: BUILD_COST[BuildingType.MIL_STABLES],
+    size: { w: 3, d: 2 },
+    effects: {
+      jobs: 12,
+      maintenance: UPKEEP[BuildingType.MIL_STABLES],
+      happiness: 3,
+    },
+    color: '#8f653c',
+    height: 2.2,
+  },
+  [BuildingType.MIL_BLACKSMITH]: {
+    type: BuildingType.MIL_BLACKSMITH,
+    label: 'Blacksmith',
+    cost: BUILD_COST[BuildingType.MIL_BLACKSMITH],
+    size: { w: 2, d: 2 },
+    effects: {
+      jobs: 10,
+      maintenance: UPKEEP[BuildingType.MIL_BLACKSMITH],
+      happiness: 1,
+    },
+    color: '#574c46',
+    height: 2.4,
+  },
+  [BuildingType.MIL_WATCHTOWER]: {
+    type: BuildingType.MIL_WATCHTOWER,
+    label: 'Watchtower',
+    cost: BUILD_COST[BuildingType.MIL_WATCHTOWER],
+    size: { w: 1, d: 1 },
+    effects: {
+      jobs: 4,
+      maintenance: UPKEEP[BuildingType.MIL_WATCHTOWER],
+      happiness: 2,
+    },
+    color: '#9b9180',
+    height: 3.8,
+  },
 };
 
 export interface ZoneLevelDef {

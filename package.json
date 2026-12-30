@@ -21,6 +21,8 @@
     "dlc:ww2-cabinet-hall": "node scripts/build-ww2-cabinet-hall.mjs",
     "dlc:ww2-corvette": "node scripts/build-ww2-corvette.mjs",
     "dlc:edo-models": "node scripts/build-edo-models.mjs",
+    "dlc:tibet-models": "node scripts/build-tibet-models.mjs",
+    "dlc:tibet-icons": "node scripts/render-tibet-icons.mjs",
     "dlc:cyberpunk-capsule": "node scripts/build-cyberpunk-capsule-stack.mjs",
     "dlc:cyberpunk-ferry": "node scripts/build-cyberpunk-ferry.mjs",
     "dlc:fjord-dock": "node scripts/build-fjord-dock.mjs",

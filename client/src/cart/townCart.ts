@@ -232,6 +232,14 @@ function checkTown(raw: unknown): TownRecord {
       if (typeof r[k] === 'boolean') eraRules[k] = r[k] as boolean;
     }
     if (CITY_WALL_STYLES.some(style => style === r.cityWalls)) eraRules.cityWalls = r.cityWalls as CityWallStyle;
+    if (isObject(r.warfare) && typeof (r.warfare as Record<string, unknown>).enabled === 'boolean') {
+      const wf = r.warfare as Record<string, unknown>;
+      eraRules.warfare = {
+        enabled: wf.enabled as boolean,
+        ...(typeof wf.style === 'string' ? { style: wf.style as 'medieval' | 'classical' | 'feudal' | 'modern' } : {}),
+        ...(typeof wf.enemyFactionName === 'string' ? { enemyFactionName: wf.enemyFactionName } : {}),
+      };
+    }
     if (isNumber(r.maxBuildingHeight) && r.maxBuildingHeight > 0 && r.maxBuildingHeight <= 20) {
       eraRules.maxBuildingHeight = r.maxBuildingHeight;
     }

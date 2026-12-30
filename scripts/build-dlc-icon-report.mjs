@@ -497,6 +497,7 @@ try {
     'roman-times': 'roman',
     'ww2-times': 'ww2',
     'edo-japan': 'edo',
+    'tibetan-plateau': 'tibet',
     'medieval-europe': 'medieval',
     'viking-norse': 'viking',
     'wild-west': 'wild-west',

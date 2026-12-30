@@ -317,6 +317,34 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
   // Parks & Parking
   [BuildingType.PARK]: CATEGORY_ICONS.Parks,
   [BuildingType.CITY_WALL]: CATEGORY_ICONS.Walls,
+  [BuildingType.MIL_MINE]: svg(
+    '<path d="M4 19h16M7 19l5-12 5 12"/>' +
+    '<path d="M9 9l6 6M15 9l-6 6" stroke-width="1.8"/>',
+  ),
+  [BuildingType.MIL_GRANARY]: svg(
+    '<path d="M4 19V11l8-6 8 6v8H4z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M9 19v-5h6v5"/>',
+  ),
+  [BuildingType.MIL_BARRACKS]: svg(
+    '<path d="M4 20V8l4-3 4 3 4-3 4 3v12H4z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M12 10v6M9.5 13h5"/>',
+  ),
+  [BuildingType.MIL_ARCHERY_RANGE]: svg(
+    '<circle cx="12" cy="12" r="7" fill="currentColor" fill-opacity="0.14"/>' +
+    '<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="1"/>',
+  ),
+  [BuildingType.MIL_STABLES]: svg(
+    '<path d="M4 19V10l8-5 8 5v9H4z" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M8 19v-6a4 4 0 0 1 8 0v6"/>',
+  ),
+  [BuildingType.MIL_BLACKSMITH]: svg(
+    '<path d="M4 15h16v3H4zM7 11h10l-2 4H9z" fill="currentColor" fill-opacity="0.22"/>' +
+    '<path d="M12 4v5M9 7l3 2 3-2"/>',
+  ),
+  [BuildingType.MIL_WATCHTOWER]: svg(
+    '<path d="M7 20V7h10v13H7z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M6 7V4h3v2h2V4h2v2h2V4h3v3H6zM10 13h4v7h-4z"/>',
+  ),
   [BuildingType.PARKING]: svg(
     '<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" fill-opacity="0.16"/>' +
     '<path d="M9.5 17V7h3.5a3 3 0 0 1 0 6H9.5"/>',

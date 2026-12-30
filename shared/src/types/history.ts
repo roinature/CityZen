@@ -83,6 +83,32 @@ export type MissionObjective =
       kind: 'zone_count';
       zone: 'residential' | 'commercial' | 'industrial' | 'agriculture';
       count: number;
+    }
+  | {
+      id: string;
+      description: string;
+      kind: 'train_units';
+      /** Optional specific unit type (or any combat unit if omitted). */
+      unitType?: import('./warfare.js').UnitType;
+      count: number;
+    }
+  | {
+      id: string;
+      description: string;
+      kind: 'research_tech';
+      techId: import('./warfare.js').WarTechId;
+    }
+  | {
+      id: string;
+      description: string;
+      kind: 'defeat_enemies';
+      count: number;
+    }
+  | {
+      id: string;
+      description: string;
+      kind: 'destroy_camp';
+      count?: number;
     };
 
 export interface MissionReward {
@@ -135,6 +161,17 @@ export interface StoryEventCue {
   moneyDelta?: number;
   /** Optional emergency kind to dispatch if the city supports it. */
   triggerEmergency?: 'fire' | 'medical' | 'crime';
+  /** Optional AI raiding party to dispatch when this story event fires. */
+  spawnRaid?: {
+    title?: string;
+    strength?: number;
+    composition?: import('./warfare.js').UnitType[];
+  };
+  /** Optional AI enemy camp to establish on the city outskirts. */
+  spawnEnemyCamp?: {
+    name?: string;
+    level?: 1 | 2 | 3;
+  };
 }
 
 export interface StoryEventChoice {

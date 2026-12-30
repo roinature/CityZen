@@ -196,6 +196,14 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.WATERFRONT_MARINA]: B.marina.value,
   [T.WATERFRONT_FERRY]: B.ferryTerminal.value,
   [T.WATERFRONT_PORT]: B.cargoPort.value,
+
+  [T.MIL_MINE]: 95_000,
+  [T.MIL_GRANARY]: 75_000,
+  [T.MIL_BARRACKS]: 120_000,
+  [T.MIL_ARCHERY_RANGE]: 110_000,
+  [T.MIL_STABLES]: 145_000,
+  [T.MIL_BLACKSMITH]: 135_000,
+  [T.MIL_WATCHTOWER]: 65_000,
 };
 
 const mapTypes = (value: (type: BuildingType) => number): Record<BuildingType, number> =>

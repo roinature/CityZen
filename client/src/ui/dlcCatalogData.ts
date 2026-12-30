@@ -263,6 +263,28 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     previewImage: 'dlc-previews/viking-norse.jpg',
     emblem: 'custom',
   },
+  {
+    id: 'tibetan-plateau',
+    name: 'Tibetan Plateau (1645)',
+    eraLabel: 'Ganden Phodrang Era',
+    startYear: 1645,
+    currencySymbol: 'Tk',
+    tagline: 'Raise a Palace Below the Snow Line',
+    description:
+      'Grow a high-valley town of whitewashed stone, gilded temple roofs and prayer flags. The streets have no wheels: pack yaks, ponies, porters and hide boats do the carrying, and snow lies on the peaks above.',
+    badge: 'NEW',
+    cartFilename: 'cityzen-culture-tibetan-plateau.cart.png',
+    accent: '#7d2622',
+    swatches: ['#f2ece0', '#7d2622', '#e3ab35', '#2f66b0'],
+    stats: ['49 3D Models', '11 Yaks, Ponies & Porters', '2 River Boats', 'Tk Tangka'],
+    highlights: [
+      'Potala Palace, Dzong Fortress, Golden-Roofed Temple, Great Chorten, Monastic University & Horse-Racing Ground',
+      'Walking yak caravans, riding ponies, sedan chairs and tea porters',
+      'Alpine climate with a snow line, 18 sourced history facts and the scenario “Lhasa, 1645”',
+    ],
+    previewImage: 'dlc-previews/tibetan-plateau.jpg',
+    emblem: 'custom',
+  },
 ];
 
 export interface RegistryCartEntry {

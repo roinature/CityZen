@@ -1,0 +1,1024 @@
+import { BuildingType, isCityWall, type PlacedBuilding } from '../types/building.js';
+import type { CityState } from '../types/city.js';
+import type {
+  ActiveRaid,
+  ArmyUnit,
+  CityWarfareState,
+  EnemyCamp,
+  FortificationState,
+  UnitFaction,
+  UnitOrder,
+  UnitType,
+  WarResourceCost,
+  WarTechId,
+} from '../types/warfare.js';
+import {
+  GARRISON_DAMAGE_REDUCTION,
+  GARRISON_RANGE_BONUS,
+  INITIAL_WAR_RESOURCES,
+  UNIT_DEFS,
+  WALL_BASE_MAX_HP,
+  WALL_GARRISON_CAPACITY,
+  WALL_REPAIR_MONEY_COST,
+  WALL_REPAIR_STONE_COST,
+  WAR_TECH_DEFS,
+  WATCHTOWER_BASE_MAX_HP,
+  WATCHTOWER_GARRISON_CAPACITY,
+} from '../constants/warfare.js';
+import { BUILDING_DEFS } from '../constants/buildings.js';
+import { isUnderConstruction } from './construction.js';
+
+let seqCounter = 1;
+function nextWarId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${(seqCounter++).toString(36)}`;
+}
+
+export function isWarfareEnabled(city: Pick<CityState, 'eraRules'> | null | undefined): boolean {
+  return Boolean(city?.eraRules?.warfare?.enabled);
+}
+
+export function createInitialWarfareState(): CityWarfareState {
+  return {
+    resources: { ...INITIAL_WAR_RESOURCES },
+    units: [],
+    trainingQueue: [],
+    researchedTechs: [],
+    rallyPoints: {},
+    fortifications: {},
+    enemyCamps: [],
+    activeRaids: [],
+    stats: {
+      unitsTrained: 0,
+      enemiesDefeated: 0,
+      raidsRepelled: 0,
+      campsDestroyed: 0,
+      casualties: 0,
+    },
+  };
+}
+
+export function ensureWarfareState(city: CityState): CityWarfareState {
+  if (!city.warfare) {
+    city.warfare = createInitialWarfareState();
+  }
+  return city.warfare;
+}
+
+export function getBuildingCenter(b: PlacedBuilding): { x: number; z: number } {
+  const def = BUILDING_DEFS[b.type];
+  const w = def?.size.w ?? 1;
+  const d = def?.size.d ?? 1;
+  return { x: b.position.x + w * 0.5, z: b.position.z + d * 0.5 };
+}
+
+export function isFortificationBuilding(type: BuildingType): boolean {
+  return isCityWall(type) || type === BuildingType.MIL_WATCHTOWER;
+}
+
+export function getFortificationMaxHp(type: BuildingType, researchedTechs: readonly WarTechId[]): number {
+  const base = type === BuildingType.MIL_WATCHTOWER ? WATCHTOWER_BASE_MAX_HP : WALL_BASE_MAX_HP;
+  return researchedTechs.includes('fortified_masonry') ? Math.round(base * 1.4) : base;
+}
+
+export function getFortificationGarrisonCapacity(type: BuildingType): number {
+  return type === BuildingType.MIL_WATCHTOWER ? WATCHTOWER_GARRISON_CAPACITY : WALL_GARRISON_CAPACITY;
+}
+
+/** Sync fortification HP records with placed walls & watchtowers. */
+export function syncFortifications(city: CityState): void {
+  const w = ensureWarfareState(city);
+  const validIds = new Set<string>();
+  for (const b of city.buildings) {
+    if (!isFortificationBuilding(b.type)) continue;
+    validIds.add(b.id);
+    const maxHp = getFortificationMaxHp(b.type, w.researchedTechs);
+    const existing = w.fortifications[b.id];
+    if (!existing) {
+      w.fortifications[b.id] = { hp: maxHp, maxHp, gateLocked: false, garrisonUnitIds: [] };
+    } else if (existing.maxHp !== maxHp) {
+      const diff = maxHp - existing.maxHp;
+      existing.maxHp = maxHp;
+      existing.hp = Math.min(maxHp, existing.hp + Math.max(0, diff));
+    }
+  }
+  for (const id of Object.keys(w.fortifications)) {
+    if (!validIds.has(id)) {
+      // Eject any garrisoned units safely
+      for (const u of w.units) {
+        if (u.garrisonedBuildingId === id) {
+          u.garrisonedBuildingId = undefined;
+          u.order = { kind: 'idle' };
+        }
+      }
+      delete w.fortifications[id];
+    }
+  }
+}
+
+export function computeUnitEffectiveStats(
+  type: UnitType,
+  researchedTechs: readonly WarTechId[],
+  veterancy: 0 | 1 | 2 = 0,
+): { maxHp: number; attack: number; defense: number; range: number; speed: number } {
+  const def = UNIT_DEFS[type];
+  let maxHp = def.maxHp;
+  let attack = def.attack;
+  let defense = def.defense;
+  let range = def.range;
+  let speed = def.speed;
+
+  if ((def.role === 'infantry' || def.role === 'cavalry') && researchedTechs.includes('forged_weapons')) {
+    attack = Math.round(attack * 1.25);
+  }
+  if ((def.role === 'infantry' || def.role === 'cavalry') && researchedTechs.includes('plate_armor')) {
+    maxHp = Math.round(maxHp * 1.3);
+    defense += 4;
+  }
+  if (def.role === 'archer' && researchedTechs.includes('bodkin_arrows')) {
+    attack = Math.round(attack * 1.2);
+    range += 1.0;
+  }
+
+  // Veterancy chevrons: +12% per chevron
+  if (veterancy > 0) {
+    const mult = 1 + veterancy * 0.12;
+    maxHp = Math.round(maxHp * mult);
+    attack = Math.round(attack * mult);
+    speed = Number((speed * (1 + veterancy * 0.05)).toFixed(2));
+  }
+
+  return { maxHp, attack, defense, range, speed };
+}
+
+export function createArmyUnit(
+  type: UnitType,
+  faction: UnitFaction,
+  x: number,
+  z: number,
+  researchedTechs: readonly WarTechId[] = [],
+  sourceBuildingId?: string,
+): ArmyUnit {
+  const def = UNIT_DEFS[type];
+  const stats = computeUnitEffectiveStats(type, faction === 'player' ? researchedTechs : []);
+  return {
+    id: nextWarId(faction === 'player' ? 'u' : 'e'),
+    type,
+    faction,
+    role: def.role,
+    x,
+    z,
+    heading: 0,
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    attack: stats.attack,
+    defense: stats.defense,
+    range: stats.range,
+    speed: stats.speed,
+    rank: def.rank,
+    veterancy: 0,
+    kills: 0,
+    order: { kind: 'idle' },
+    attackCooldown: 0,
+    sourceBuildingId,
+  };
+}
+
+export function canAffordWarCost(
+  city: CityState,
+  cost: WarResourceCost,
+): { ok: boolean; reason?: string } {
+  const w = ensureWarfareState(city);
+  const unlimited = !Number.isFinite(city.resources.money);
+  if (!unlimited && city.resources.money < cost.money) {
+    return { ok: false, reason: 'Insufficient treasury' };
+  }
+  if (w.resources.food < cost.food) return { ok: false, reason: 'Insufficient food (build fields or granaries)' };
+  if (w.resources.iron < cost.iron) return { ok: false, reason: 'Insufficient iron (build an Iron & Stone Mine)' };
+  if (w.resources.stone < cost.stone) return { ok: false, reason: 'Insufficient stone (build an Iron & Stone Mine)' };
+  if (w.resources.manpowerAvailable < cost.manpower) {
+    return { ok: false, reason: 'Insufficient manpower (grow city population)' };
+  }
+  return { ok: true };
+}
+
+export function spendWarCost(city: CityState, cost: WarResourceCost): void {
+  const w = ensureWarfareState(city);
+  if (Number.isFinite(city.resources.money)) {
+    city.resources.money = Math.max(0, city.resources.money - cost.money);
+  }
+  w.resources.food = Math.max(0, w.resources.food - cost.food);
+  w.resources.iron = Math.max(0, w.resources.iron - cost.iron);
+  w.resources.stone = Math.max(0, w.resources.stone - cost.stone);
+  w.resources.manpowerAvailable = Math.max(0, w.resources.manpowerAvailable - cost.manpower);
+  w.resources.manpowerEnlisted += cost.manpower;
+}
+
+/** Queue a unit for training at a specific military building. */
+export function enqueueUnitTraining(
+  city: CityState,
+  buildingId: string,
+  unitType: UnitType,
+): { success: boolean; error?: string } {
+  if (!isWarfareEnabled(city)) return { success: false, error: 'Warfare not enabled in this era' };
+  const building = city.buildings.find(b => b.id === buildingId);
+  if (!building) return { success: false, error: 'Building not found' };
+  if (isUnderConstruction(building, city.clock?.gameTimeMs ?? 0)) {
+    return { success: false, error: 'Building is still under construction' };
+  }
+
+  const def = UNIT_DEFS[unitType];
+  if (!def) return { success: false, error: 'Unknown unit type' };
+  if (building.type !== def.trainedAt) {
+    return { success: false, error: `${def.label} must be trained at ${BUILDING_DEFS[def.trainedAt].label}` };
+  }
+
+  const w = ensureWarfareState(city);
+  if (def.requiresTech && !w.researchedTechs.includes(def.requiresTech)) {
+    const techLabel = WAR_TECH_DEFS[def.requiresTech].label;
+    return { success: false, error: `Requires Blacksmith research: ${techLabel}` };
+  }
+
+  const queueForBuilding = w.trainingQueue.filter(q => q.buildingId === buildingId);
+  if (queueForBuilding.length >= 5) {
+    return { success: false, error: 'Training queue full (max 5)' };
+  }
+
+  const afford = canAffordWarCost(city, def.cost);
+  if (!afford.ok) return { success: false, error: afford.reason };
+
+  spendWarCost(city, def.cost);
+  w.trainingQueue.push({
+    id: nextWarId('tq'),
+    buildingId,
+    unitType,
+    progress: 0,
+    durationTicks: def.trainTicks,
+  });
+  return { success: true };
+}
+
+/** Start a Blacksmith tech upgrade. */
+export function startWarTechResearch(
+  city: CityState,
+  buildingId: string,
+  techId: WarTechId,
+): { success: boolean; error?: string } {
+  if (!isWarfareEnabled(city)) return { success: false, error: 'Warfare not enabled in this era' };
+  const building = city.buildings.find(b => b.id === buildingId && b.type === BuildingType.MIL_BLACKSMITH);
+  if (!building) return { success: false, error: 'Blacksmith not found' };
+  if (isUnderConstruction(building, city.clock?.gameTimeMs ?? 0)) {
+    return { success: false, error: 'Blacksmith is under construction' };
+  }
+
+  const w = ensureWarfareState(city);
+  if (w.researchedTechs.includes(techId)) return { success: false, error: 'Already researched' };
+  if (w.researchingTech) return { success: false, error: 'Another upgrade is already being forged' };
+
+  const tech = WAR_TECH_DEFS[techId];
+  if (tech.requiresTech && !w.researchedTechs.includes(tech.requiresTech)) {
+    return { success: false, error: `Requires ${WAR_TECH_DEFS[tech.requiresTech].label} first` };
+  }
+
+  const afford = canAffordWarCost(city, tech.cost);
+  if (!afford.ok) return { success: false, error: afford.reason };
+
+  spendWarCost(city, tech.cost);
+  w.researchingTech = {
+    techId,
+    buildingId,
+    progress: 0,
+    durationTicks: tech.researchTicks,
+  };
+  return { success: true };
+}
+
+/** Toggle a wall gate's locked state. */
+export function toggleWallGateLock(city: CityState, buildingId: string): { success: boolean; locked?: boolean; error?: string } {
+  const w = ensureWarfareState(city);
+  syncFortifications(city);
+  const fort = w.fortifications[buildingId];
+  if (!fort) return { success: false, error: 'Not a fortification' };
+  fort.gateLocked = !fort.gateLocked;
+  return { success: true, locked: fort.gateLocked };
+}
+
+/** Repair a damaged wall or watchtower using Stone and treasury. */
+export function repairFortification(city: CityState, buildingId: string): { success: boolean; error?: string } {
+  const w = ensureWarfareState(city);
+  syncFortifications(city);
+  const fort = w.fortifications[buildingId];
+  if (!fort) return { success: false, error: 'Not a fortification' };
+  if (fort.hp >= fort.maxHp) return { success: false, error: 'Already at full strength' };
+
+  const cost: WarResourceCost = {
+    money: WALL_REPAIR_MONEY_COST,
+    food: 0,
+    iron: 0,
+    stone: WALL_REPAIR_STONE_COST,
+    manpower: 0,
+  };
+  const afford = canAffordWarCost(city, cost);
+  if (!afford.ok) return { success: false, error: afford.reason };
+  spendWarCost(city, cost);
+  fort.hp = fort.maxHp;
+  return { success: true };
+}
+
+export function setRallyPoint(city: CityState, buildingId: string, x: number, z: number): void {
+  const w = ensureWarfareState(city);
+  w.rallyPoints[buildingId] = { x, z };
+}
+
+export function issueUnitsOrder(city: CityState, unitIds: readonly string[], order: UnitOrder): number {
+  const w = ensureWarfareState(city);
+  const idSet = new Set(unitIds);
+  let count = 0;
+
+  // Spread formation offset if moving multiple units to a point
+  const targets = w.units.filter(u => u.faction === 'player' && idSet.has(u.id));
+  const cols = Math.max(1, Math.ceil(Math.sqrt(targets.length)));
+
+  targets.forEach((u, idx) => {
+    // Ungarrison if moving away
+    if (u.garrisonedBuildingId && order.kind !== 'garrison') {
+      const fort = w.fortifications[u.garrisonedBuildingId];
+      if (fort?.garrisonUnitIds) {
+        fort.garrisonUnitIds = fort.garrisonUnitIds.filter(id => id !== u.id);
+      }
+      u.garrisonedBuildingId = undefined;
+    }
+
+    if ((order.kind === 'move' || order.kind === 'attack_move') && targets.length > 1) {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const spacing = 0.55;
+      const ox = (col - (cols - 1) * 0.5) * spacing;
+      const oz = (row - Math.floor((targets.length - 1) / cols) * 0.5) * spacing;
+      u.order = { kind: order.kind, x: order.x + ox, z: order.z + oz };
+    } else {
+      u.order = { ...order };
+    }
+    count++;
+  });
+  return count;
+}
+
+/** Spawn an enemy camp on the outskirts of the city. */
+export function spawnEnemyCamp(
+  city: CityState,
+  opts?: { name?: string; x?: number; z?: number; level?: 1 | 2 | 3 },
+): EnemyCamp {
+  const w = ensureWarfareState(city);
+  const gridH = city.grid.length || 64;
+  const gridW = city.grid[0]?.length || 64;
+
+  // Pick a land cell near the map edge away from the city center
+  let bestX = Math.max(4, Math.min(gridW - 5, opts?.x ?? gridW - 7));
+  let bestZ = Math.max(4, Math.min(gridH - 5, opts?.z ?? 7));
+
+  if (opts?.x === undefined || opts?.z === undefined) {
+    const candidates: Array<[number, number]> = [
+      [gridW - 7, 7],
+      [7, gridH - 7],
+      [gridW - 7, gridH - 7],
+      [7, 7],
+      [Math.floor(gridW / 2), 6],
+      [Math.floor(gridW / 2), gridH - 7],
+    ];
+    for (const [cx, cz] of candidates) {
+      const cell = city.grid[cz]?.[cx];
+      if (cell && cell.terrain !== 'water' && !cell.buildingId) {
+        bestX = cx + 0.5;
+        bestZ = cz + 0.5;
+        break;
+      }
+    }
+  }
+
+  const level = opts?.level ?? 1;
+  const maxHp = 450 + level * 200;
+  const camp: EnemyCamp = {
+    id: nextWarId('camp'),
+    name: opts?.name ?? (city.eraRules?.warfare?.enemyFactionName ?? 'Raider Outpost'),
+    x: bestX,
+    z: bestZ,
+    hp: maxHp,
+    maxHp,
+    level,
+    spawnCooldownTicks: 28,
+    active: true,
+  };
+  w.enemyCamps.push(camp);
+
+  // Garrison the camp with initial defenders
+  const guardCount = 2 + level;
+  for (let i = 0; i < guardCount; i++) {
+    const angle = (i / guardCount) * Math.PI * 2;
+    const type: UnitType = i % 3 === 0 ? 'bowman' : i % 3 === 1 ? 'footman' : 'militia';
+    const unit = createArmyUnit(type, 'enemy', camp.x + Math.cos(angle) * 1.4, camp.z + Math.sin(angle) * 1.4);
+    unit.order = { kind: 'hold' };
+    w.units.push(unit);
+  }
+  return camp;
+}
+
+/** Spawn a raiding wave marching toward the city's fields, mines, or center. */
+export function spawnRaidWave(
+  city: CityState,
+  opts?: {
+    title?: string;
+    strength?: number;
+    fromCampId?: string;
+    composition?: UnitType[];
+  },
+): ActiveRaid {
+  const w = ensureWarfareState(city);
+  const strength = Math.max(2, Math.min(14, opts?.strength ?? 4));
+  const camp = opts?.fromCampId
+    ? w.enemyCamps.find(c => c.id === opts.fromCampId && c.active)
+    : w.enemyCamps.find(c => c.active);
+
+  const gridH = city.grid.length || 64;
+  const gridW = city.grid[0]?.length || 64;
+  const originX = camp ? camp.x : Math.max(4, gridW - 6);
+  const originZ = camp ? camp.z : 6;
+
+  // Target outer mines/fields first, otherwise city center
+  const targetB =
+    city.buildings.find(b => b.type === BuildingType.MIL_MINE || b.type === BuildingType.ZONE_AGRICULTURE) ??
+    city.buildings.find(b => b.type === BuildingType.MIL_BARRACKS || b.type === BuildingType.GOV_CITY_HALL) ??
+    city.buildings[0];
+  const tx = targetB ? getBuildingCenter(targetB).x : gridW * 0.5;
+  const tz = targetB ? getBuildingCenter(targetB).z : gridH * 0.5;
+
+  const defaultPool: UnitType[] = ['militia', 'bowman', 'footman', 'scout_rider'];
+  const pool = opts?.composition?.length ? opts.composition : defaultPool;
+
+  for (let i = 0; i < strength; i++) {
+    const type = pool[i % pool.length];
+    const spreadX = ((i % 3) - 1) * 0.8;
+    const spreadZ = Math.floor(i / 3) * 0.8;
+    const unit = createArmyUnit(type, 'enemy', originX + spreadX, originZ + spreadZ);
+    unit.order = { kind: 'attack_move', x: tx, z: tz };
+    w.units.push(unit);
+  }
+
+  const raid: ActiveRaid = {
+    id: nextWarId('raid'),
+    title: opts?.title ?? 'Raiding Party',
+    totalSpawned: strength,
+    defeated: 0,
+    active: true,
+    startedAtTick: city.tick,
+  };
+  w.activeRaids.push(raid);
+  return raid;
+}
+
+/**
+ * Simulation tick update (runs every world tick, ~2s at 1× speed):
+ * - Updates Food, Iron, Stone rates & stockpiles
+ * - Updates Manpower from city population
+ * - Advances training queues & Blacksmith research
+ * - Steps AI camp raid cooldowns
+ */
+export function simulateWarfareTick(city: CityState): {
+  completedUnits: ArmyUnit[];
+  completedTech?: WarTechId;
+  raidSpawned?: ActiveRaid;
+} {
+  if (!isWarfareEnabled(city)) return { completedUnits: [] };
+  const w = ensureWarfareState(city);
+  syncFortifications(city);
+
+  const now = city.clock?.gameTimeMs ?? 0;
+  const operating = city.buildings.filter(b => !isUnderConstruction(b, now));
+  const fieldCount = operating.filter(b => b.type === BuildingType.ZONE_AGRICULTURE).length;
+  const mineCount = operating.filter(b => b.type === BuildingType.MIL_MINE).length;
+  const granaryCount = operating.filter(b => b.type === BuildingType.MIL_GRANARY).length;
+  const barracksCount = operating.filter(
+    b => b.type === BuildingType.MIL_BARRACKS || b.type === BuildingType.MIL_STABLES || b.type === BuildingType.MIL_ARCHERY_RANGE,
+  ).length;
+  const harvesterCount = w.units.filter(u => u.faction === 'player' && u.role === 'harvester').length;
+  const harvesterBonus = 1 + Math.min(1.0, harvesterCount * 0.25);
+
+  // Storage caps
+  w.resources.foodCap = 300 + granaryCount * 400;
+  w.resources.ironCap = 200 + granaryCount * 250 + mineCount * 100;
+  w.resources.stoneCap = 300 + granaryCount * 300 + mineCount * 150;
+
+  // Production & food upkeep
+  const playerUnits = w.units.filter(u => u.faction === 'player');
+  const foodUpkeep = playerUnits.reduce((acc, u) => acc + UNIT_DEFS[u.type].foodUpkeepPerTick, 0);
+  const rawFoodGain = (2.5 + fieldCount * 3.5 + granaryCount * 1.5) * harvesterBonus;
+  const netFood = rawFoodGain - foodUpkeep;
+  const ironGain = (0.8 + mineCount * 4.5) * harvesterBonus;
+  const stoneGain = (1.2 + mineCount * 6.0) * harvesterBonus;
+
+  w.resources.foodRate = Number(netFood.toFixed(1));
+  w.resources.ironRate = Number(ironGain.toFixed(1));
+  w.resources.stoneRate = Number(stoneGain.toFixed(1));
+
+  w.resources.food = Math.max(0, Math.min(w.resources.foodCap, w.resources.food + netFood));
+  w.resources.iron = Math.max(0, Math.min(w.resources.ironCap, w.resources.iron + ironGain));
+  w.resources.stone = Math.max(0, Math.min(w.resources.stoneCap, w.resources.stone + stoneGain));
+
+  // Manpower linked to city population (human resources!)
+  const pop = city.resources.populationSummary;
+  const workingAdults = pop
+    ? pop.youngAdults + pop.adults
+    : Math.round(city.resources.population * 0.55);
+  const manpowerCap = Math.max(20, Math.floor(workingAdults * 0.35) + barracksCount * 12);
+  w.resources.manpowerCap = manpowerCap;
+  const currentEnlisted = playerUnits.reduce((acc, u) => acc + UNIT_DEFS[u.type].cost.manpower, 0)
+    + w.trainingQueue.reduce((acc, q) => acc + UNIT_DEFS[q.unitType].cost.manpower, 0);
+  w.resources.manpowerEnlisted = currentEnlisted;
+  w.resources.manpowerAvailable = Math.max(0, manpowerCap - currentEnlisted);
+
+  // Advance training queues (one active item per building at a time, C&C style)
+  const completedUnits: ArmyUnit[] = [];
+  const activeBuildings = new Set<string>();
+  const remainingQueue: typeof w.trainingQueue = [];
+
+  for (const item of w.trainingQueue) {
+    const b = city.buildings.find(x => x.id === item.buildingId);
+    if (!b) continue; // Building demolished
+    if (!activeBuildings.has(item.buildingId)) {
+      activeBuildings.add(item.buildingId);
+      item.progress += 1 / Math.max(1, item.durationTicks);
+      if (item.progress >= 1) {
+        const center = getBuildingCenter(b);
+        const def = BUILDING_DEFS[b.type];
+        const spawnX = center.x;
+        const spawnZ = b.position.z + (def?.size.d ?? 2) + 0.45;
+        const unit = createArmyUnit(item.unitType, 'player', spawnX, spawnZ, w.researchedTechs, b.id);
+        const rally = w.rallyPoints[b.id];
+        if (rally) {
+          unit.order = { kind: 'attack_move', x: rally.x, z: rally.z };
+        }
+        w.units.push(unit);
+        w.stats.unitsTrained++;
+        completedUnits.push(unit);
+        continue;
+      }
+    }
+    remainingQueue.push(item);
+  }
+  w.trainingQueue = remainingQueue;
+
+  // Advance Blacksmith research
+  let completedTech: WarTechId | undefined;
+  if (w.researchingTech) {
+    const smith = city.buildings.find(b => b.id === w.researchingTech!.buildingId);
+    if (!smith) {
+      w.researchingTech = undefined;
+    } else {
+      w.researchingTech.progress += 1 / Math.max(1, w.researchingTech.durationTicks);
+      if (w.researchingTech.progress >= 1) {
+        completedTech = w.researchingTech.techId;
+        w.researchedTechs.push(completedTech);
+        w.researchingTech = undefined;
+        // Apply upgrades immediately to existing player units & walls
+        for (const u of w.units) {
+          if (u.faction !== 'player') continue;
+          const nextStats = computeUnitEffectiveStats(u.type, w.researchedTechs, u.veterancy);
+          const hpBonus = Math.max(0, nextStats.maxHp - u.maxHp);
+          u.maxHp = nextStats.maxHp;
+          u.hp = Math.min(u.maxHp, u.hp + hpBonus);
+          u.attack = nextStats.attack;
+          u.defense = nextStats.defense;
+          u.range = nextStats.range;
+          u.speed = nextStats.speed;
+        }
+        syncFortifications(city);
+      }
+    }
+  }
+
+  // Step active enemy camps
+  let raidSpawned: ActiveRaid | undefined;
+  for (const camp of w.enemyCamps) {
+    if (!camp.active) continue;
+    camp.spawnCooldownTicks--;
+    if (camp.spawnCooldownTicks <= 0) {
+      const currentEnemies = w.units.filter(u => u.faction === 'enemy').length;
+      if (currentEnemies < 18) {
+        raidSpawned = spawnRaidWave(city, {
+          title: `${camp.name} Raid`,
+          strength: 2 + camp.level * 2,
+          fromCampId: camp.id,
+        });
+      }
+      camp.spawnCooldownTicks = Math.max(24, 42 - camp.level * 5);
+    }
+  }
+
+  // Mark active raids complete if no enemy units remain
+  const enemiesAlive = w.units.some(u => u.faction === 'enemy');
+  if (!enemiesAlive) {
+    for (const r of w.activeRaids) {
+      if (r.active) {
+        r.active = false;
+        r.defeated = r.totalSpawned;
+        w.stats.raidsRepelled++;
+      }
+    }
+  }
+
+  return { completedUnits, completedTech, raidSpawned };
+}
+
+export interface RealTimeCombatEvent {
+  kind: 'arrow' | 'hit' | 'unit_died' | 'camp_destroyed' | 'wall_breached';
+  fromX: number;
+  fromZ: number;
+  toX: number;
+  toZ: number;
+  faction: UnitFaction;
+}
+
+/**
+ * Real-time per-frame unit movement, harvester loop, wall garrisoning, and combat resolution.
+ * Designed to run smoothly at 30–60fps on the client (and callable in tests with fixed dt).
+ */
+export function stepWarfareRealTime(
+  city: CityState,
+  dt: number,
+  playerExplorePos?: { x: number; z: number } | null,
+): RealTimeCombatEvent[] {
+  if (!isWarfareEnabled(city) || !city.warfare) return [];
+  const w = city.warfare;
+  const clampedDt = Math.min(0.25, Math.max(0, dt));
+  if (clampedDt <= 0) return [];
+
+  const events: RealTimeCombatEvent[] = [];
+  const unitsById = new Map(w.units.map(u => [u.id, u]));
+  const deadUnitIds = new Set<string>();
+
+  // Helper: check if cell is blocked by a locked gate or intact wall for enemies
+  const findBlockingWall = (x: number, z: number, faction: UnitFaction): PlacedBuilding | null => {
+    if (faction === 'player') return null;
+    const gx = Math.floor(x);
+    const gz = Math.floor(z);
+    for (const b of city.buildings) {
+      if (!isFortificationBuilding(b.type)) continue;
+      if (b.position.x !== gx || b.position.z !== gz) continue;
+      const fort = w.fortifications[b.id];
+      if (!fort || fort.hp <= 0) continue;
+      return b;
+    }
+    return null;
+  };
+
+  const moveToward = (u: ArmyUnit, tx: number, tz: number): boolean => {
+    const dx = tx - u.x;
+    const dz = tz - u.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.15) return true;
+    u.heading = Math.atan2(dx, dz);
+    const step = Math.min(dist, u.speed * clampedDt);
+    const nx = u.x + (dx / dist) * step;
+    const nz = u.z + (dz / dist) * step;
+
+    const wall = findBlockingWall(nx, nz, u.faction);
+    if (wall) {
+      // Enemy hits the wall instead of walking through it!
+      u.order = { kind: 'attack_building', buildingId: wall.id };
+      return false;
+    }
+
+    // Clamp to grid
+    const gridH = city.grid.length || 64;
+    const gridW = city.grid[0]?.length || 64;
+    u.x = Math.max(0.5, Math.min(gridW - 0.5, nx));
+    u.z = Math.max(0.5, Math.min(gridH - 0.5, nz));
+    return false;
+  };
+
+  const findNearestEnemy = (u: ArmyUnit, maxRange: number): ArmyUnit | null => {
+    let best: ArmyUnit | null = null;
+    let bestDist = maxRange;
+    for (const other of w.units) {
+      if (other.faction === u.faction || other.hp <= 0 || deadUnitIds.has(other.id)) continue;
+      const d = Math.hypot(other.x - u.x, other.z - u.z);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = other;
+      }
+    }
+    return best;
+  };
+
+  const applyUnitDamage = (attacker: ArmyUnit, target: ArmyUnit): void => {
+    const def = UNIT_DEFS[attacker.type];
+    const roleBonus = def.bonusVs?.[target.role] ?? 1;
+    let raw = attacker.attack * roleBonus - target.defense * 0.45;
+    if (target.garrisonedBuildingId) {
+      raw *= 1 - GARRISON_DAMAGE_REDUCTION;
+    }
+    const dmg = Math.max(3, Math.round(raw));
+    target.hp -= dmg;
+    events.push({
+      kind: attacker.role === 'archer' ? 'arrow' : 'hit',
+      fromX: attacker.x,
+      fromZ: attacker.z,
+      toX: target.x,
+      toZ: target.z,
+      faction: attacker.faction,
+    });
+
+    if (target.hp <= 0 && !deadUnitIds.has(target.id)) {
+      deadUnitIds.add(target.id);
+      attacker.kills++;
+      // Veterancy promotion at 2 kills (Veteran) and 5 kills (Elite)
+      const nextVet: 0 | 1 | 2 = attacker.kills >= 5 ? 2 : attacker.kills >= 2 ? 1 : 0;
+      if (nextVet > attacker.veterancy) {
+        attacker.veterancy = nextVet;
+        const upgraded = computeUnitEffectiveStats(
+          attacker.type,
+          attacker.faction === 'player' ? w.researchedTechs : [],
+          attacker.veterancy,
+        );
+        const bonus = Math.max(0, upgraded.maxHp - attacker.maxHp);
+        attacker.maxHp = upgraded.maxHp;
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + bonus);
+        attacker.attack = upgraded.attack;
+        attacker.speed = upgraded.speed;
+      }
+
+      if (target.faction === 'enemy') {
+        w.stats.enemiesDefeated++;
+      } else {
+        w.stats.casualties++;
+      }
+      events.push({
+        kind: 'unit_died',
+        fromX: attacker.x,
+        fromZ: attacker.z,
+        toX: target.x,
+        toZ: target.z,
+        faction: target.faction,
+      });
+    }
+  };
+
+  // Step every alive unit
+  for (const u of w.units) {
+    if (u.hp <= 0 || deadUnitIds.has(u.id)) continue;
+    u.attackCooldown = Math.max(0, u.attackCooldown - clampedDt);
+
+    // 1. Harvester cart automated gathering loop
+    if (u.role === 'harvester' && u.faction === 'player' && u.order.kind === 'idle') {
+      const depot = city.buildings.find(b => b.type === BuildingType.MIL_GRANARY)
+        ?? city.buildings.find(b => b.type === BuildingType.GOV_CITY_HALL);
+      const source = city.buildings.find(b => b.type === BuildingType.MIL_MINE || b.type === BuildingType.ZONE_AGRICULTURE);
+      if (depot && source) {
+        if (!u.harvesterPhase || u.harvesterPhase === 'to_source') {
+          const sc = getBuildingCenter(source);
+          if (moveToward(u, sc.x, sc.z)) {
+            u.harvesterPhase = 'to_depot';
+            u.carryKind = source.type === BuildingType.MIL_MINE ? 'iron' : 'food';
+            u.carryAmount = 12;
+          }
+        } else {
+          const dc = getBuildingCenter(depot);
+          if (moveToward(u, dc.x, dc.z)) {
+            if (u.carryKind === 'iron') {
+              w.resources.iron = Math.min(w.resources.ironCap, w.resources.iron + (u.carryAmount ?? 10));
+              w.resources.stone = Math.min(w.resources.stoneCap, w.resources.stone + Math.round((u.carryAmount ?? 10) * 0.8));
+            } else {
+              w.resources.food = Math.min(w.resources.foodCap, w.resources.food + (u.carryAmount ?? 10));
+            }
+            u.carryAmount = 0;
+            u.harvesterPhase = 'to_source';
+          }
+        }
+      }
+      continue;
+    }
+
+    const effectiveRange = u.range + (u.garrisonedBuildingId ? GARRISON_RANGE_BONUS : 0);
+
+    // 2. Garrisoned units fire at enemies in extended range
+    if (u.garrisonedBuildingId) {
+      const target = findNearestEnemy(u, effectiveRange);
+      if (target) {
+        u.heading = Math.atan2(target.x - u.x, target.z - u.z);
+        if (u.attackCooldown <= 0) {
+          applyUnitDamage(u, target);
+          u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+        }
+      }
+      continue;
+    }
+
+    // 3. Follow player in Explore Mode
+    if (u.order.kind === 'follow_player') {
+      const enemy = findNearestEnemy(u, Math.max(effectiveRange, 3.5));
+      if (enemy) {
+        const dist = Math.hypot(enemy.x - u.x, enemy.z - u.z);
+        if (dist <= effectiveRange) {
+          u.heading = Math.atan2(enemy.x - u.x, enemy.z - u.z);
+          if (u.attackCooldown <= 0) {
+            applyUnitDamage(u, enemy);
+            u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+          }
+        } else {
+          moveToward(u, enemy.x, enemy.z);
+        }
+      } else if (playerExplorePos) {
+        const d = Math.hypot(playerExplorePos.x - u.x, playerExplorePos.z - u.z);
+        if (d > 1.6) {
+          moveToward(u, playerExplorePos.x, playerExplorePos.z);
+        }
+      }
+      continue;
+    }
+
+    // 4. Garrison order
+    if (u.order.kind === 'garrison') {
+      const targetBuildingId = u.order.buildingId;
+      const b = city.buildings.find(x => x.id === targetBuildingId && isFortificationBuilding(x.type));
+      const fort = b ? w.fortifications[b.id] : undefined;
+      if (!b || !fort || fort.hp <= 0) {
+        u.order = { kind: 'idle' };
+      } else {
+        const c = getBuildingCenter(b);
+        if (moveToward(u, c.x, c.z)) {
+          const cap = getFortificationGarrisonCapacity(b.type);
+          fort.garrisonUnitIds ??= [];
+          if (fort.garrisonUnitIds.length < cap) {
+            u.garrisonedBuildingId = b.id;
+            if (!fort.garrisonUnitIds.includes(u.id)) fort.garrisonUnitIds.push(u.id);
+          } else {
+            u.order = { kind: 'idle' };
+          }
+        }
+      }
+      continue;
+    }
+
+    // 5. Attack specific unit
+    if (u.order.kind === 'attack_unit') {
+      const target = unitsById.get(u.order.targetId);
+      if (!target || target.hp <= 0 || deadUnitIds.has(target.id)) {
+        u.order = { kind: 'idle' };
+      } else {
+        const dist = Math.hypot(target.x - u.x, target.z - u.z);
+        if (dist <= effectiveRange) {
+          u.heading = Math.atan2(target.x - u.x, target.z - u.z);
+          if (u.attackCooldown <= 0) {
+            applyUnitDamage(u, target);
+            u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+          }
+        } else {
+          moveToward(u, target.x, target.z);
+        }
+      }
+      continue;
+    }
+
+    // 6. Attack enemy camp
+    if (u.order.kind === 'attack_camp') {
+      const targetCampId = u.order.campId;
+      const camp = w.enemyCamps.find(c => c.id === targetCampId && c.active);
+      if (!camp) {
+        u.order = { kind: 'idle' };
+      } else {
+        const dist = Math.hypot(camp.x - u.x, camp.z - u.z);
+        if (dist <= Math.max(1.4, effectiveRange)) {
+          u.heading = Math.atan2(camp.x - u.x, camp.z - u.z);
+          if (u.attackCooldown <= 0) {
+            camp.hp -= Math.max(8, u.attack);
+            u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+            events.push({
+              kind: u.role === 'archer' ? 'arrow' : 'hit',
+              fromX: u.x,
+              fromZ: u.z,
+              toX: camp.x,
+              toZ: camp.z,
+              faction: u.faction,
+            });
+            if (camp.hp <= 0) {
+              camp.hp = 0;
+              camp.active = false;
+              w.stats.campsDestroyed++;
+              events.push({
+                kind: 'camp_destroyed',
+                fromX: u.x,
+                fromZ: u.z,
+                toX: camp.x,
+                toZ: camp.z,
+                faction: u.faction,
+              });
+              u.order = { kind: 'idle' };
+            }
+          }
+        } else {
+          moveToward(u, camp.x, camp.z);
+        }
+      }
+      continue;
+    }
+
+    // 7. Attack fortification/wall
+    if (u.order.kind === 'attack_building') {
+      const targetBuildingId = u.order.buildingId;
+      const b = city.buildings.find(x => x.id === targetBuildingId);
+      const fort = b ? w.fortifications[b.id] : undefined;
+      if (!b || !fort || fort.hp <= 0) {
+        u.order = { kind: 'idle' };
+      } else {
+        const c = getBuildingCenter(b);
+        const dist = Math.hypot(c.x - u.x, c.z - u.z);
+        if (dist <= Math.max(1.1, effectiveRange)) {
+          u.heading = Math.atan2(c.x - u.x, c.z - u.z);
+          if (u.attackCooldown <= 0) {
+            fort.hp = Math.max(0, fort.hp - Math.max(6, Math.round(u.attack * 0.85)));
+            u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+            events.push({
+              kind: u.role === 'archer' ? 'arrow' : 'hit',
+              fromX: u.x,
+              fromZ: u.z,
+              toX: c.x,
+              toZ: c.z,
+              faction: u.faction,
+            });
+            if (fort.hp <= 0) {
+              // Eject defenders on breach
+              for (const gid of fort.garrisonUnitIds ?? []) {
+                const gu = unitsById.get(gid);
+                if (gu) gu.garrisonedBuildingId = undefined;
+              }
+              fort.garrisonUnitIds = [];
+              events.push({
+                kind: 'wall_breached',
+                fromX: u.x,
+                fromZ: u.z,
+                toX: c.x,
+                toZ: c.z,
+                faction: u.faction,
+              });
+              u.order = { kind: 'idle' };
+            }
+          }
+        } else {
+          moveToward(u, c.x, c.z);
+        }
+      }
+      continue;
+    }
+
+    // 8. Pure Move order
+    if (u.order.kind === 'move') {
+      if (moveToward(u, u.order.x, u.order.z)) {
+        u.order = { kind: 'idle' };
+      }
+      continue;
+    }
+
+    // 9. Attack-move, Idle, or Hold: auto-acquire nearby enemies
+    const aggroRange = u.order.kind === 'hold' ? effectiveRange : Math.max(effectiveRange, 5.0);
+    const enemy = findNearestEnemy(u, aggroRange);
+    if (enemy) {
+      const dist = Math.hypot(enemy.x - u.x, enemy.z - u.z);
+      if (dist <= effectiveRange) {
+        u.heading = Math.atan2(enemy.x - u.x, enemy.z - u.z);
+        if (u.attackCooldown <= 0) {
+          applyUnitDamage(u, enemy);
+          u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+        }
+      } else if (u.order.kind !== 'hold') {
+        moveToward(u, enemy.x, enemy.z);
+      }
+      continue;
+    }
+
+    // Player units near an enemy camp auto-engage it on attack_move/idle
+    if (u.faction === 'player' && u.order.kind !== 'hold') {
+      const nearCamp = w.enemyCamps.find(c => c.active && Math.hypot(c.x - u.x, c.z - u.z) <= Math.max(effectiveRange, 4.0));
+      if (nearCamp) {
+        u.order = { kind: 'attack_camp', campId: nearCamp.id };
+        continue;
+      }
+    }
+
+    if (u.order.kind === 'attack_move') {
+      if (moveToward(u, u.order.x, u.order.z)) {
+        u.order = { kind: 'idle' };
+      }
+    }
+  }
+
+  // Remove dead units and clean up garrison references
+  if (deadUnitIds.size > 0) {
+    w.units = w.units.filter(u => !deadUnitIds.has(u.id));
+    for (const fort of Object.values(w.fortifications)) {
+      if (fort.garrisonUnitIds?.length) {
+        fort.garrisonUnitIds = fort.garrisonUnitIds.filter(id => !deadUnitIds.has(id));
+      }
+    }
+  }
+
+  return events;
+}

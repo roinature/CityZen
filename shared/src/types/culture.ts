@@ -1,5 +1,6 @@
 import { validateClimate, type ClimatePreset, type CultureClimateConfig } from './climate.js';
-import { BuildingType, isCityWall } from './building.js';
+import { BuildingType, isCityWall, isMilitaryBuilding } from './building.js';
+import type { CultureWarfareConfig } from './warfare.js';
 import type {
   HistoricalFact,
   HistoricalMission,
@@ -110,6 +111,8 @@ export interface CultureEraRules {
   maxBuildingHeight?: number;
   /** When true, procedural commercial & tower blocks receive pitched roofs from style.houseRoofs instead of flat roofs. */
   pitchedRoofs?: boolean;
+  /** Optional C&C-style army, resource gathering, fortifications, and AI raids config. */
+  warfare?: CultureWarfareConfig;
 }
 
 export interface CultureBuildingOverride {
@@ -655,6 +658,7 @@ export function applyCultureToCity(city: CityEra, culture: CultureConfig): void 
 export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'disabledBuildings' | 'eraRules'> | null): boolean {
   if (type === BuildingType.UTILITY_WATER_CANAL && !era?.eraRules?.aqueducts) return false;
   if (isCityWall(type) && !era?.eraRules?.cityWalls) return false;
+  if (isMilitaryBuilding(type) && !era?.eraRules?.warfare?.enabled) return false;
   return !era?.disabledBuildings?.includes(type);
 }
 

@@ -263,6 +263,52 @@ export function evaluateObjective(city: CityState, objective: MissionObjective):
         progressText: `Year ${current} / ${target}`,
       };
     }
+    case 'train_units': {
+      const target = Math.max(1, objective.count);
+      const units = city.warfare?.units ?? [];
+      const current = objective.unitType
+        ? units.filter(u => u.faction === 'player' && u.type === objective.unitType).length
+        : units.filter(u => u.faction === 'player' && u.role !== 'harvester').length;
+      return {
+        objective,
+        current,
+        target,
+        met: current >= target,
+        progressText: `${Math.min(current, target)} / ${target}`,
+      };
+    }
+    case 'research_tech': {
+      const met = Boolean(city.warfare?.researchedTechs.includes(objective.techId));
+      return {
+        objective,
+        current: met ? 1 : 0,
+        target: 1,
+        met,
+        progressText: met ? 'Researched' : 'Not forged yet',
+      };
+    }
+    case 'defeat_enemies': {
+      const target = Math.max(1, objective.count);
+      const current = city.warfare?.stats.enemiesDefeated ?? 0;
+      return {
+        objective,
+        current,
+        target,
+        met: current >= target,
+        progressText: `${Math.min(current, target)} / ${target}`,
+      };
+    }
+    case 'destroy_camp': {
+      const target = Math.max(1, objective.count ?? 1);
+      const current = city.warfare?.stats.campsDestroyed ?? 0;
+      return {
+        objective,
+        current,
+        target,
+        met: current >= target,
+        progressText: `${Math.min(current, target)} / ${target}`,
+      };
+    }
   }
 }
 

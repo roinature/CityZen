@@ -458,6 +458,125 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
   [BuildingType.WATERFRONT_FERRY]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_FERRY, kit, w, d),
   [BuildingType.WATERFRONT_PORT]: (kit, w, d) => buildMaritimeModel(BuildingType.WATERFRONT_PORT, kit, w, d),
 
+  // === MILITARY & WARFARE BUILDINGS ===
+  [BuildingType.MIL_MINE]: (kit, w, d) => {
+    // Quarry rock base & dirt yard
+    kit.box(w * 0.94, 0.04, d * 0.94, 0x7a7060, 0, 0.02, 0);
+    // Rocky hillside / mine mouth
+    kit.box(w * 0.62, 0.56, d * 0.44, 0x6b665e, -w * 0.14, 0.04, -d * 0.2);
+    kit.box(w * 0.42, 0.34, d * 0.32, 0x5c5750, -w * 0.18, 0.58, -d * 0.22);
+    // Dark tunnel entrance with timber shoring
+    kit.box(w * 0.24, 0.34, 0.08, 0x1e1b18, -w * 0.14, 0.04, d * 0.02);
+    kit.box(0.06, 0.38, 0.1, 0x6b4728, -w * 0.27, 0.04, d * 0.03);
+    kit.box(0.06, 0.38, 0.1, 0x6b4728, -w * 0.01, 0.04, d * 0.03);
+    kit.box(w * 0.32, 0.07, 0.12, 0x6b4728, -w * 0.14, 0.38, d * 0.03);
+    // Timber hoist / winch frame & iron ore piles
+    kit.box(0.06, 0.62, 0.06, 0x5e3e22, w * 0.26, 0.04, -d * 0.14);
+    kit.box(0.06, 0.62, 0.06, 0x5e3e22, w * 0.36, 0.04, -d * 0.14);
+    kit.box(0.18, 0.06, 0.08, 0x5e3e22, w * 0.31, 0.64, -d * 0.14);
+    kit.box(w * 0.22, 0.16, d * 0.22, 0x4b4e54, w * 0.24, 0.04, d * 0.22);
+    kit.box(w * 0.18, 0.14, d * 0.18, 0xa89f8e, -w * 0.24, 0.04, d * 0.26);
+  },
+
+  [BuildingType.MIL_GRANARY]: (kit, w, d) => {
+    // Cobblestone yard
+    kit.box(w * 0.94, 0.04, d * 0.94, 0x9c927d, 0, 0.02, 0);
+    // Stone foundation + timber-framed storehouse hall
+    kit.box(w * 0.68, 0.22, d * 0.58, 0x9e9584, 0, 0.04, -d * 0.08);
+    kit.box(w * 0.64, 0.42, d * 0.54, 0xd4c4a4, 0, 0.26, -d * 0.08);
+    // Pitched thatch/timber roof
+    kit.box(w * 0.72, 0.16, d * 0.6, 0x8f6b36, 0, 0.68, -d * 0.08);
+    kit.box(w * 0.52, 0.16, d * 0.44, 0x7d5d2d, 0, 0.84, -d * 0.08);
+    // Grain sacks & supply barrels out front
+    for (const sx of [-0.22, -0.08, 0.08, 0.22]) {
+      kit.cylinder(0.08, 0.09, 0.18, 0xb8965a, sx * w, 0.04, d * 0.3);
+    }
+  },
+
+  [BuildingType.MIL_BARRACKS]: (kit, w, d) => {
+    // Parade courtyard
+    kit.box(w * 0.96, 0.04, d * 0.94, 0x8e8678, 0, 0.02, 0);
+    // Fortified stone hall
+    kit.box(w * 0.74, 0.62, d * 0.46, 0x9b9282, 0, 0.04, -d * 0.16);
+    // Sloped slate roof
+    kit.box(w * 0.78, 0.16, d * 0.5, 0x4b5563, 0, 0.66, -d * 0.16);
+    // Flanking corner turrets with crenellations
+    for (const side of [-1, 1]) {
+      kit.box(w * 0.16, 0.92, d * 0.26, 0x8c8374, side * w * 0.36, 0.04, -d * 0.16);
+      kit.box(w * 0.19, 0.1, d * 0.29, 0x7a7164, side * w * 0.36, 0.96, -d * 0.16);
+      // Crimson heraldic banner
+      kit.box(0.04, 0.36, 0.12, 0x9e2624, side * w * 0.36, 0.48, d * 0.01);
+    }
+    // Arched oak doors & training dummies in courtyard
+    kit.box(w * 0.16, 0.34, 0.05, 0x5c3a21, 0, 0.04, d * 0.08);
+    for (const dx of [-0.24, 0.24]) {
+      kit.cylinder(0.03, 0.03, 0.34, 0x6e4b2a, dx * w, 0.04, d * 0.28);
+      kit.box(0.2, 0.05, 0.05, 0x6e4b2a, dx * w, 0.28, d * 0.28);
+    }
+  },
+
+  [BuildingType.MIL_ARCHERY_RANGE]: (kit, w, d) => {
+    // Grassy range lawn
+    kit.box(w * 0.96, 0.04, d * 0.94, 0x688248, 0, 0.02, 0);
+    // Timber shooting pavilion on the west/south side
+    kit.box(w * 0.28, 0.42, d * 0.72, 0x7c5938, -w * 0.3, 0.04, 0);
+    kit.box(w * 0.34, 0.12, d * 0.78, 0x5c3f24, -w * 0.3, 0.46, 0);
+    // Earthen backstop berm on the east side
+    kit.box(w * 0.14, 0.34, d * 0.78, 0x7a684e, w * 0.38, 0.04, 0);
+    // Three archery bullseye targets
+    for (const tz of [-0.26, 0, 0.26]) {
+      kit.box(0.05, 0.26, 0.24, 0xe8dec8, w * 0.26, 0.12, tz * d);
+      kit.box(0.06, 0.14, 0.14, 0xb82924, w * 0.25, 0.18, tz * d);
+      kit.box(0.07, 0.06, 0.06, 0xeab308, w * 0.245, 0.22, tz * d);
+    }
+  },
+
+  [BuildingType.MIL_STABLES]: (kit, w, d) => {
+    // Dirt paddock + timber fence
+    kit.box(w * 0.96, 0.04, d * 0.94, 0x997d56, 0, 0.02, 0);
+    // Timber barn structure
+    kit.box(w * 0.56, 0.48, d * 0.48, 0x7c5432, -w * 0.16, 0.04, -d * 0.16);
+    kit.box(w * 0.62, 0.16, d * 0.54, 0x593a20, -w * 0.16, 0.52, -d * 0.16);
+    // Stalls & hay bales
+    kit.box(w * 0.24, 0.16, d * 0.2, 0xd4ad52, w * 0.26, 0.04, -d * 0.22);
+    // Paddock fence rails
+    kit.box(w * 0.88, 0.05, 0.04, 0x6b4728, 0, 0.18, d * 0.4);
+    kit.box(0.04, 0.05, d * 0.44, 0x6b4728, w * 0.44, 0.18, d * 0.18);
+    kit.box(0.04, 0.05, d * 0.44, 0x6b4728, -w * 0.44, 0.18, d * 0.18);
+  },
+
+  [BuildingType.MIL_BLACKSMITH]: (kit, w, d) => {
+    // Sooty cobble yard
+    kit.box(w * 0.94, 0.04, d * 0.94, 0x6e6860, 0, 0.02, 0);
+    // Stone smithy hall
+    kit.box(w * 0.64, 0.48, d * 0.56, 0x7d766d, -w * 0.08, 0.04, -d * 0.1);
+    kit.box(w * 0.7, 0.14, d * 0.62, 0x3f434a, -w * 0.08, 0.52, -d * 0.1);
+    // Tall stone chimney
+    kit.box(0.24, 0.96, 0.24, 0x5c5750, -w * 0.28, 0.04, -d * 0.26);
+    // Glowing forge hearth & iron anvil out front
+    kit.box(0.26, 0.22, 0.22, 0x3b3532, w * 0.26, 0.04, d * 0.08);
+    kit.box(0.18, 0.1, 0.14, 0xff6b1a, w * 0.26, 0.26, d * 0.08);
+    kit.box(0.14, 0.14, 0.08, 0x2c3036, 0, 0.04, d * 0.28);
+  },
+
+  [BuildingType.MIL_WATCHTOWER]: (kit, w, d) => {
+    // Stone plinth
+    kit.box(w * 0.86, 0.1, d * 0.86, 0x8b8272, 0, 0.05, 0);
+    // Tall fortified stone shaft
+    kit.box(w * 0.62, 1.15, d * 0.62, 0xa59c8a, 0, 0.1, 0);
+    // Projecting wooden hoarding / battlement parapet
+    kit.box(w * 0.78, 0.22, d * 0.78, 0x8b8272, 0, 1.25, 0);
+    // Corner merlons
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        kit.box(w * 0.18, 0.12, d * 0.18, 0x7a7164, sx * w * 0.3, 1.47, sz * d * 0.3);
+      }
+    }
+    // Heraldic pennant
+    kit.cylinder(0.018, 0.018, 0.42, 0x5c3e24, 0, 1.47, 0);
+    kit.box(0.22, 0.12, 0.02, 0x9e2624, 0.11, 1.76, 0);
+  },
+
 };
 
 const DARK_METAL = 0x455a64;

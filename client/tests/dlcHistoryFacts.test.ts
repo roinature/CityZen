@@ -17,6 +17,7 @@ const ADDED_FACT_PACKS = new Set([
   'wild-west', 'ww2-times', 'roman-times',
   'before-the-kings', 'kingdom-of-israel', 'second-temple-days',
   'hasmonean-crossroads', 'islamic-golden-age', 'early-israel-1933-1950',
+  'tibetan-plateau',
 ]);
 const VALID_BUILDINGS = new Set(Object.values(BuildingType));
 
@@ -25,7 +26,7 @@ describe('DLC Chronicle facts', () => {
     const folders = fs.readdirSync(DLC_DIR).filter(name =>
       fs.existsSync(path.join(DLC_DIR, name, 'pack.json')),
     );
-    assert.equal(folders.length, 18);
+    assert.equal(folders.length, 19);
     for (const folder of folders) {
       const culture = JSON.parse(fs.readFileSync(path.join(DLC_DIR, folder, 'pack.json'), 'utf8'))
         .cultures[0] as CultureConfig;

@@ -147,6 +147,11 @@
           "style": "lantern",
           "lampModel": "models/medieval-torch-lamp.glb",
           "hideModernProps": true
+        },
+        "warfare": {
+          "enabled": true,
+          "style": "medieval",
+          "enemyFactionName": "Iron Baron's Raiders"
         }
       },
       "waterworksModels": {
@@ -236,6 +241,20 @@
           }
         },
         "services": [
+          {
+            "id": "military",
+            "label": "Army & Defenses",
+            "icon": "icons/heraldic-shield.webp",
+            "types": [
+              "mil_mine",
+              "mil_granary",
+              "mil_barracks",
+              "mil_archery_range",
+              "mil_stables",
+              "mil_blacksmith",
+              "mil_watchtower"
+            ]
+          },
           {
             "id": "water",
             "label": "Wells & Conduits",
@@ -1283,7 +1302,155 @@
             "mark": "🛞"
           }
         ]
-      }
+      },
+      "facts": [
+        {
+          "id": "med-fact-curtain-walls",
+          "title": "Curtain Walls & Murder-Holes",
+          "yearLabel": "c. 1220 AD",
+          "summary": "High Middle Ages towns encircled their burghs with crenellated stone curtain walls, flanking watchtowers, and iron portcullises.",
+          "body": "Stone curtain walls paired with projecting watchtowers allowed defenders to rain arrows from elevated parapets while shielding the town's granaries and workshops inside.",
+          "category": "military",
+          "relatedBuildings": ["city_wall", "mil_watchtower"],
+          "unlockOnStart": true
+        },
+        {
+          "id": "med-fact-blacksmith-plate",
+          "title": "The Armourer's Forge",
+          "yearLabel": "c. 1280 AD",
+          "summary": "Blacksmiths transformed iron ore into steel swords, bodkin arrowheads, and articulated plate that turned town levies into professional men-at-arms.",
+          "body": "A fortified town's military strength depended on iron mines and skilled smiths. Forged steel and plate armor elevated soldiers from lightly equipped militia to knights and men-at-arms.",
+          "category": "military",
+          "relatedBuildings": ["mil_mine", "mil_blacksmith"]
+        },
+        {
+          "id": "med-fact-longbow",
+          "title": "Yeoman Archers on the Ramparts",
+          "yearLabel": "c. 1310 AD",
+          "summary": "Archers stationed on stone walls and watchtowers gained dramatic range and cover, breaking raids before they reached the gates.",
+          "body": "Medieval towns mandated weekly archery practice at the butts. Equipped with steel-tipped bodkin arrows, longbowmen could pierce mail and hold a gatehouse against superior numbers.",
+          "category": "military",
+          "relatedBuildings": ["mil_archery_range", "mil_watchtower"]
+        }
+      ],
+      "missions": [
+        {
+          "id": "med-mission-feed-fortify",
+          "title": "Feed & Fortify the Shire",
+          "subtitle": "Chapter I · Resource & Wall Foundations",
+          "briefing": "Scouts report the Iron Baron's raiders gathering beyond the hills. Establish an Iron & Stone Mine, a Granary, and raise stone walls with a Watchtower.",
+          "completionText": "Your granaries are stocked and stone ramparts rise around the burgh. Now muster a garrison!",
+          "scenarioId": "border-keep",
+          "factIds": ["med-fact-curtain-walls"],
+          "objectives": [
+            { "id": "obj-mine", "description": "Build an Iron & Stone Mine", "kind": "build", "buildingType": "mil_mine", "count": 1 },
+            { "id": "obj-granary", "description": "Build a Granary & Storehouse", "kind": "build", "buildingType": "mil_granary", "count": 1 },
+            { "id": "obj-walls", "description": "Raise at least 6 City Wall segments", "kind": "build", "buildingType": "city_wall", "count": 6 },
+            { "id": "obj-tower", "description": "Build a Watchtower", "kind": "build", "buildingType": "mil_watchtower", "count": 1 }
+          ],
+          "reward": { "money": 180000, "badge": "Warden of the Wall", "triggerEventId": "med-ev-camp-spotted" }
+        },
+        {
+          "id": "med-mission-raise-levy",
+          "title": "Raise the Levy & Archers",
+          "subtitle": "Chapter II · Barracks, Forge & Ramparts",
+          "briefing": "Construct a Barracks, Archery Range, and Blacksmith. Train soldiers and archers, and forge steel weapons so your troops are ready for battle.",
+          "completionText": "The town bell tolls — steel-armed infantry and bowmen stand ready on the ramparts.",
+          "scenarioId": "border-keep",
+          "prerequisiteMissionIds": ["med-mission-feed-fortify"],
+          "factIds": ["med-fact-blacksmith-plate", "med-fact-longbow"],
+          "objectives": [
+            { "id": "obj-barracks", "description": "Build a Barracks", "kind": "build", "buildingType": "mil_barracks", "count": 1 },
+            { "id": "obj-archery", "description": "Build an Archery Range", "kind": "build", "buildingType": "mil_archery_range", "count": 1 },
+            { "id": "obj-smith", "description": "Build a Blacksmith", "kind": "build", "buildingType": "mil_blacksmith", "count": 1 },
+            { "id": "obj-troops", "description": "Train at least 5 combat units", "kind": "train_units", "count": 5 },
+            { "id": "obj-forge", "description": "Research Forged Steel Weapons at the Blacksmith", "kind": "research_tech", "techId": "forged_weapons" }
+          ],
+          "reward": { "money": 240000, "badge": "Marshal of the Levy", "triggerEventId": "med-ev-first-raid" }
+        },
+        {
+          "id": "med-mission-repel-raiders",
+          "title": "The Raider's Horn",
+          "subtitle": "Chapter III · Defend the Gates",
+          "briefing": "The Iron Baron's warband is marching on your fields and gates! Command your army from above or lead them up close in Explore view to defeat the raiders.",
+          "completionText": "The raiders scatter before your banners! Now train cavalry and take the fight to their camp.",
+          "scenarioId": "border-keep",
+          "prerequisiteMissionIds": ["med-mission-raise-levy"],
+          "objectives": [
+            { "id": "obj-defeat", "description": "Defeat 4 enemy raiders", "kind": "defeat_enemies", "count": 4 }
+          ],
+          "reward": { "money": 300000, "badge": "Defender of the Gate" }
+        },
+        {
+          "id": "med-mission-ride-baron",
+          "title": "Ride Against the Baron",
+          "subtitle": "Chapter IV · Cavalry Assault",
+          "briefing": "Build Stables, train mounted riders or knights, and destroy the Iron Baron's outpost on the outskirts to secure peace across the shire.",
+          "completionText": "The Iron Baron's camp lies in embers and the shire is safe under your banner!",
+          "scenarioId": "border-keep",
+          "prerequisiteMissionIds": ["med-mission-repel-raiders"],
+          "objectives": [
+            { "id": "obj-stables", "description": "Build Stables", "kind": "build", "buildingType": "mil_stables", "count": 1 },
+            { "id": "obj-destroy-camp", "description": "Destroy the Iron Baron's Outpost", "kind": "destroy_camp", "count": 1 }
+          ],
+          "reward": { "money": 500000, "badge": "Lord Protector" }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "med-ev-camp-spotted",
+          "title": "Smoke on the Frontier",
+          "yearLabel": "1202 AD",
+          "narrative": "Watchmen spot dark banners and timber palisades rising on the edge of the shire — the Iron Baron has pitched an outpost.",
+          "scenarioId": "border-keep",
+          "trigger": { "kind": "mission_completed", "missionId": "med-mission-feed-fortify" },
+          "cue": {
+            "weather": "fog",
+            "spawnEnemyCamp": { "name": "Iron Baron's Outpost", "level": 1 }
+          }
+        },
+        {
+          "id": "med-ev-first-raid",
+          "title": "The Raider's Horn!",
+          "yearLabel": "1203 AD",
+          "narrative": "Horns echo across the meadows as the Iron Baron's raiding party charges toward your fields and gates!",
+          "scenarioId": "border-keep",
+          "trigger": { "kind": "mission_completed", "missionId": "med-mission-raise-levy" },
+          "cue": {
+            "weather": "rain",
+            "spawnRaid": {
+              "title": "Iron Baron's Vanguard",
+              "strength": 5,
+              "composition": ["militia", "bowman", "footman", "militia", "scout_rider"]
+            }
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "border-keep",
+          "title": "The Border Keep",
+          "description": "Gather food, iron, and stone, fortify your burgh with stone walls and watchtowers, forge steel weapons, and repel the Iron Baron's raiders in a story-driven medieval warfare campaign.",
+          "difficulty": "standard",
+          "startYear": 1200,
+          "startingMoney": 950000,
+          "missionIds": [
+            "med-mission-feed-fortify",
+            "med-mission-raise-levy",
+            "med-mission-repel-raiders",
+            "med-mission-ride-baron"
+          ],
+          "eventIds": [
+            "med-ev-camp-spotted",
+            "med-ev-first-raid"
+          ],
+          "factIds": [
+            "med-fact-curtain-walls",
+            "med-fact-blacksmith-plate",
+            "med-fact-longbow"
+          ]
+        }
+      ]
     }
   ]
 }

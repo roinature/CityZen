@@ -71,6 +71,14 @@ export const MODERN_BUILDING_ICONS: Readonly<Partial<Record<BuildingType, string
   [BuildingType.WATERFRONT_PORT]: icon('port'),
   [BuildingType.TRANS_HARBOR]: icon('harbor'),
 
+  [BuildingType.MIL_MINE]: icon('industry'),
+  [BuildingType.MIL_GRANARY]: icon('farming'),
+  [BuildingType.MIL_BARRACKS]: icon('police-hq'),
+  [BuildingType.MIL_ARCHERY_RANGE]: icon('park'),
+  [BuildingType.MIL_STABLES]: icon('farming'),
+  [BuildingType.MIL_BLACKSMITH]: icon('auto-garage'),
+  [BuildingType.MIL_WATCHTOWER]: icon('monument'),
+
   [BuildingType.UTILITY_POWER_LINE]: icon('power-line'),
   [BuildingType.ENERGY_SUBSTATION]: icon('substation'),
   [BuildingType.ENERGY_WIND_TURBINE]: icon('wind-power'),

@@ -127,6 +127,15 @@ export enum BuildingType {
   WATERFRONT_MARINA = 'waterfront_marina',
   WATERFRONT_FERRY = 'waterfront_ferry',
   WATERFRONT_PORT = 'waterfront_port',
+
+  // Military & Warfare (era-gated via rules.warfare.enabled)
+  MIL_MINE = 'mil_mine',
+  MIL_GRANARY = 'mil_granary',
+  MIL_BARRACKS = 'mil_barracks',
+  MIL_ARCHERY_RANGE = 'mil_archery_range',
+  MIL_STABLES = 'mil_stables',
+  MIL_BLACKSMITH = 'mil_blacksmith',
+  MIL_WATCHTOWER = 'mil_watchtower',
 }
 
 export const ZONE_TYPES = [
@@ -237,6 +246,16 @@ export const INFRA_WATERFRONT_TYPES = [
   BuildingType.WATERFRONT_FERRY, BuildingType.WATERFRONT_PORT,
 ] as const;
 
+export const INFRA_MILITARY_TYPES = [
+  BuildingType.MIL_MINE,
+  BuildingType.MIL_GRANARY,
+  BuildingType.MIL_BARRACKS,
+  BuildingType.MIL_ARCHERY_RANGE,
+  BuildingType.MIL_STABLES,
+  BuildingType.MIL_BLACKSMITH,
+  BuildingType.MIL_WATCHTOWER,
+] as const;
+
 export interface InfraCategory {
   id: string;
   label: string;
@@ -257,6 +276,7 @@ export const INFRA_CATEGORIES: InfraCategory[] = [
   { id: 'transport', label: 'Transport', icon: '\uD83D\uDE8C', types: INFRA_TRANS_TYPES },
   { id: 'waterfront', label: 'Waterfront', icon: '\u2693', types: INFRA_WATERFRONT_TYPES },
   { id: 'art_culture', label: 'Art & Culture', icon: '\uD83C\uDFA8', types: INFRA_ART_TYPES },
+  { id: 'military', label: 'Military', icon: '\u2694\uFE0F', types: INFRA_MILITARY_TYPES },
 ];
 
 export type ZoneType = (typeof ZONE_TYPES)[number];
@@ -349,6 +369,11 @@ export function isUtilityConduit(type: BuildingType): type is UtilityConduitType
 /** Town walls: drawn cell by cell like a road, with no use of their own for people or services. */
 export function isCityWall(type: BuildingType): boolean {
   return type === BuildingType.CITY_WALL;
+}
+
+/** Military & warfare buildings, available in eras with `rules.warfare.enabled`. */
+export function isMilitaryBuilding(type: BuildingType): boolean {
+  return (INFRA_MILITARY_TYPES as readonly BuildingType[]).includes(type);
 }
 
 /** Whether a conduit carries water (main water pipe / aqueduct trunk, or ground-level side canal). */

@@ -5,12 +5,12 @@ export type { StuntType, StuntPieceShape, StuntTrackSlot } from './logic/stuntTr
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
   BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail, ROAD_UPGRADE_ORDER, upgradesRoad,
-  isUtilityConduit, isWaterConduit, isCityWall, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
+  isUtilityConduit, isWaterConduit, isCityWall, isMilitaryBuilding, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
   getBuildingUtilityLayer, isWaterfront, isAirport, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
   UTILITY_PUMP_LEVELS, getEffectivePumpLevel, getPumpCapacityMultiplier, getPumpPowerMultiplier,
   ZONE_TYPES, ROAD_TYPES, RAIL_TRACK_TYPES, RAIL_STATION_TYPES, RAIL_CATALOG_TYPES, UTILITY_CONDUIT_TYPES,
-  INFRA_CATEGORIES, INFRA_ART_TYPES, INFRA_WATERFRONT_TYPES,
+  INFRA_CATEGORIES, INFRA_ART_TYPES, INFRA_WATERFRONT_TYPES, INFRA_MILITARY_TYPES,
   INFRA_ENERGY_TYPES, INFRA_WATER_TYPES, INFRA_SEWAGE_TYPES,
   INFRA_POLICE_TYPES, INFRA_FIRE_TYPES,
   INFRA_HEALTH_TYPES, INFRA_EDU_TYPES,
@@ -138,6 +138,67 @@ export {
 } from './logic/historyEngine.js';
 export type { ObjectiveEvaluation, MissionStatus, MissionEvaluation, HistoryStepResult } from './logic/historyEngine.js';
 export type { CityEmergency, CityEmergencyKind, CityEmergencyOutcome } from './types/emergencies.js';
+export type {
+  WarfareStyle,
+  UnitType,
+  UnitRole,
+  UnitFaction,
+  UnitVeterancy,
+  WarTechId,
+  CultureWarfareConfig,
+  WarResourceCost,
+  WarResources,
+  UnitOrder,
+  ArmyUnit,
+  TrainingQueueItem,
+  ActiveTechResearch,
+  FortificationState,
+  EnemyCamp,
+  ActiveRaid,
+  WarProjectile,
+  WarfareStats,
+  CityWarfareState,
+} from './types/warfare.js';
+export {
+  INITIAL_WAR_RESOURCES,
+  UNIT_DEFS,
+  TRAINABLE_UNIT_TYPES,
+  WAR_TECH_DEFS,
+  WALL_BASE_MAX_HP,
+  WATCHTOWER_BASE_MAX_HP,
+  WALL_GARRISON_CAPACITY,
+  WATCHTOWER_GARRISON_CAPACITY,
+  GARRISON_RANGE_BONUS,
+  GARRISON_DAMAGE_REDUCTION,
+  WALL_REPAIR_STONE_COST,
+  WALL_REPAIR_MONEY_COST,
+} from './constants/warfare.js';
+export type { UnitDefinition, WarTechDefinition } from './constants/warfare.js';
+export {
+  isWarfareEnabled,
+  createInitialWarfareState,
+  ensureWarfareState,
+  getBuildingCenter,
+  isFortificationBuilding,
+  getFortificationMaxHp,
+  getFortificationGarrisonCapacity,
+  syncFortifications,
+  computeUnitEffectiveStats,
+  createArmyUnit,
+  canAffordWarCost,
+  spendWarCost,
+  enqueueUnitTraining,
+  startWarTechResearch,
+  toggleWallGateLock,
+  repairFortification,
+  setRallyPoint,
+  issueUnitsOrder,
+  spawnEnemyCamp,
+  spawnRaidWave,
+  simulateWarfareTick,
+  stepWarfareRealTime,
+} from './logic/warfare.js';
+export type { RealTimeCombatEvent } from './logic/warfare.js';
 export type { Player, PlayerProfile } from './types/player.js';
 export type { GameClock } from './types/time.js';
 export { CROP_SEASONS, FARM_FREIGHT_CAPACITY, FARM_USES, getCropSeason, getFarmCost, getFarmJobs, isFarmUse } from './constants/agriculture.js';

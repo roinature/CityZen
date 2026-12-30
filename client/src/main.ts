@@ -63,7 +63,14 @@ import {
   stepCityHistory,
   type StoryEventCue,
   eraAllowsElectricSirens,
+  isWarfareEnabled,
+  spawnEnemyCamp,
+  spawnRaidWave,
+  stepWarfareRealTime,
 } from '@cityzen/shared';
+import { ArmyRenderer } from './world/ArmyRenderer.js';
+import { CommandMode } from './input/CommandMode.js';
+import { WarfarePanel } from './ui/WarfarePanel.js';
 import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
@@ -1042,6 +1049,16 @@ function applyStoryCue(cue?: StoryEventCue): void {
   if (cue.focusBuildingType) {
     focusFirstBuildingOfType(cue.focusBuildingType);
   }
+  if (cue.spawnEnemyCamp && cityState && isWarfareEnabled(cityState)) {
+    const camp = spawnEnemyCamp(cityState, cue.spawnEnemyCamp);
+    footerIndicator.toast(`Enemy outpost spotted: ${camp.name}!`, 4200);
+    soundManager.triggerNotification();
+  }
+  if (cue.spawnRaid && cityState && isWarfareEnabled(cityState)) {
+    const raid = spawnRaidWave(cityState, cue.spawnRaid);
+    footerIndicator.toast(`Raid incoming: ${raid.title} (${raid.totalSpawned} raiders)!`, 4500);
+    soundManager.triggerNotification();
+  }
   if (cue.animationCue) {
     const labels: Record<NonNullable<StoryEventCue['animationCue']>, string> = {
       celebration: 'The city celebrates this historic milestone!',
@@ -1053,6 +1070,24 @@ function applyStoryCue(cue?: StoryEventCue): void {
     footerIndicator.toast(labels[cue.animationCue], 3400);
   }
 }
+
+const armyRenderer = new ArmyRenderer(sceneManager.scene);
+const commandMode = new CommandMode({
+  getCityState: () => cityState,
+  getCamera: () => sceneManager.camera,
+  getCanvas: () => sceneManager.renderer.domElement,
+  onSelectionChange: (ids) => {
+    armyRenderer.setSelectedUnits(ids);
+  },
+  onOrderIssued: (summary) => footerIndicator.toast(summary, 2200),
+});
+const warfarePanel = new WarfarePanel({
+  getCityState: () => cityState,
+  getCommandMode: () => commandMode,
+  isExploreMode: () => exploreMode.isActive(),
+  getExplorePosition: () => exploreMode.getPosition(),
+  onToast: (msg) => footerIndicator.toast(msg, 2600),
+});
 
 const historyPanel = new HistoryPanel(uiRoot, {
   onFocusBuildingType: (buildingType) => focusFirstBuildingOfType(buildingType),
@@ -3596,7 +3631,14 @@ function gameLoop(now = performance.now()): void {
     if (!cityRenderer.isTransportView()) boatManager.update(deltaTime, cityRenderer.getOperatingCity());
     trainManager.update(deltaTime, cityRenderer.getOperatingCity());
     cityRenderer.updateRailCrossings(trainManager.getClosedCrossings(), deltaTime);
+    if (cityState && isWarfareEnabled(cityState)) {
+      const explorePos = exploreMode.isActive() ? exploreMode.getPosition() : null;
+      const warEvents = stepWarfareRealTime(cityState, deltaTime, explorePos);
+      if (warEvents.length) armyRenderer.spawnCombatEvents(warEvents);
+    }
   }
+  armyRenderer.sync(cityState, paused ? 0 : deltaTime, sceneManager.camera);
+  warfarePanel.update();
   // Region terrain and traffic must be available before placing the saved traveller.
   if (cityState && pendingExploreSession) exploreRestoreElapsed += deltaTime;
   const savedDx = cityState && pendingExploreSession ? Math.floor(pendingExploreSession.x / cityState.grid.length) : 0;
