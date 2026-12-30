@@ -492,6 +492,11 @@ const FRAGMENT = /* glsl */ `
     float foam = clamp(cover * (0.124 + 0.18 * streak)
       + smoothstep(thr - soft, thr + soft, cover) * smoothstep(0.035, 0.43, cover) * 0.68, 0.0, 1.0);
 
+    // Ice stills the sea: little breaks white, and the open water between floes is dark.
+    float icy = min(1.0, uIce * 2.0);
+    foam *= 1.0 - 0.9 * icy * (1.0 - film);
+    color = mix(color, color * 0.25 + vec3(0.004, 0.022, 0.035) * sunLight, icy * 0.8);
+
     // Foam is diffuse: shaded by the sun so it has form, thin foam translucent.
     float bubbles = 0.62 + 0.3 * nC.w + 0.34 * nC.z;
     float foamLight = (0.55 + 0.5 * max(dot(Ns, sunDir), 0.0)) * mix(1.0, 0.3, uNight);
@@ -499,10 +504,11 @@ const FRAGMENT = /* glsl */ `
 
     if (uIce > 0.0) {
       // Large floes with small ones in the water between them, thicker in towards the shore.
-      vec2 drift = vWorldPos.xz + (texture2D(uGrain, pm / 90.0).xy - 0.5) * 0.35;
-      float cover = min(1.0, uIce * (1.0 + 0.5 * smoothstep(20.0, 4.0, thickness)));
-      vec3 ice = iceAt(drift / 1.5, cover);
-      vec3 brash = iceAt(drift / 0.42 + 7.0, cover * 0.6);
+      float cover = min(1.0, uIce * (1.0 + 0.2 * smoothstep(20.0, 4.0, thickness)));
+      vec3 ice = iceAt(vWorldPos.xz / 2.6, cover);
+      vec3 brash = iceAt(vWorldPos.xz / 0.45 + 7.0, cover * 0.4);
+      if (brash.x > ice.x) ice = brash;
+      brash = iceAt(vWorldPos.xz / 0.11 + 3.0, cover * 0.4);
       if (brash.x > ice.x) ice = brash;
       float snowGrain = 0.93 + 0.14 * (texture2D(uGrain, pm / 11.0).z - 0.5) + 0.08 * (ice.z - 0.5);
       vec3 iceColor = mix(vec3(0.80, 0.86, 0.92), vec3(0.36, 0.62, 0.70), ice.y * 0.55) * snowGrain;

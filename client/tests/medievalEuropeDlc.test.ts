@@ -71,7 +71,7 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     }
 
     const icons = (await readdir(path.join(PACK_DIR, 'icons'))).filter(f => f.endsWith('.webp'));
-    assert.equal(icons.length, 10, 'expected 10 custom Medieval Europe WebP icons');
+    assert.equal(icons.length, 11, 'expected 11 custom Medieval Europe WebP icons');
     for (const file of icons) {
       const bytes = await readFile(path.join(PACK_DIR, 'icons', file));
       assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${file} RIFF signature`);

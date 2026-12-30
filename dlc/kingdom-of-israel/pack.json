@@ -191,7 +191,7 @@
       ],
       "buildingOverrides": {
         "city_wall": {
-          "icon": "icons/gate.webp",
+          "icon": "icons/city-wall.webp",
           "label": "City Wall",
           "description": "Fieldstone wall with towers. Roads through it pass under the city gate."
         },
@@ -325,8 +325,8 @@
       "toolbar": {
         "categories": {
           "Walls": {
-            "label": "City Walls",
-            "icon": "icons/gate.webp"
+            "label": "City Wall",
+            "icon": "icons/city-wall.webp"
           },
           "Roads": {
             "label": "Royal Roads",

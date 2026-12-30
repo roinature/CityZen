@@ -166,7 +166,7 @@
       ],
       "buildingOverrides": {
         "city_wall": {
-          "icon": "icons/medjay-citadel.webp",
+          "icon": "icons/city-wall.webp",
           "label": "Mudbrick Enclosure Wall",
           "description": "Thick battered mudbrick wall around the town. Roads through it pass under a gate."
         },
@@ -717,7 +717,7 @@
           "id": "stone-block-sledge",
           "name": "Ox Stone-Block Sledge",
           "description": "Timber sledge hauled by oxen, carrying a dressed limestone block and coils of hauling rope to the building site.",
-          "lengthMeters": 5.0,
+          "lengthMeters": 5,
           "speedFactor": 0.4,
           "file": "models/stone-block-sledge.glb",
           "serviceRole": "construction",
@@ -785,8 +785,8 @@
       "toolbar": {
         "categories": {
           "Walls": {
-            "label": "Enclosure Walls",
-            "icon": "icons/medjay-citadel.webp"
+            "label": "Mudbrick Enclosure Wall",
+            "icon": "icons/city-wall.webp"
           },
           "Roads": {
             "icon": "icons/limestone-way.webp"

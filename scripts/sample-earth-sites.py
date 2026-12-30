@@ -139,7 +139,7 @@ def remove_towers(values, size):
                     cells.append(j)
         # One cut off by the edge may be the end of a mountain.
         edge = any(i % size in (0, size - 1) or i // size in (0, size - 1) for i in cells)
-        if not edge and len(cells) < widest and max(values[i] for i in cells) > tall:
+        if not edge and (len(cells) < 20 or len(cells) < widest and max(values[i] for i in cells) > tall):
             false.update(cells)
     for _ in range(3):  # and the skirts below the foot
         false.update([j for i in false for j in around(i)])

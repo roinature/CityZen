@@ -584,6 +584,8 @@ export class CityRenderer {
   }
 
   private bindConstruction(): void {
+    // Beneath the construction shader, so that the snow is still there when the work is done.
+    this.settleSnow();
     this.construction.bind(this.buildings.group);
     this.construction.bind(this.buildings.transportPlinths);
     this.boundBuildings = this.buildings.revision;
@@ -718,7 +720,7 @@ export class CityRenderer {
   }
 
   /** In a snowy climate, whiten buildings and trees as they arrive, a moment after they do. */
-  private settleSnow(deltaTime: number): void {
+  private settleSnow(deltaTime = Infinity): void {
     if (!snowCover.value || (this.snowWait -= deltaTime) > 0) return;
     this.snowWait = SNOW_SECONDS;
     for (const root of [this.buildings.group, this.walls.group, ...this.furniture.snowy]) settleSnow(root);

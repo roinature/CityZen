@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { UNITS_PER_METRE, type DraftSpec } from '@cityzen/shared';
 import { TAXI_SCALE } from './CarScale.js';
+import { draftOfMesh, getDLCVehicleSpecById } from './DLCVehicleModels.js';
 import { FRONT_SIGNAL_LENSES, HEADLIGHT_LENSES, REAR_SIGNAL_LENSES, TAIL_LENSES, lensGeometry, lensMaterial, paneGeometry } from './LampLenses.js';
 
 /** What a vehicle's lamps are doing this frame. */
@@ -29,6 +31,11 @@ const BRAKE = new THREE.Color(1, 0.06, 0.04);
 const AMBER = new THREE.Color(1, 0.55, 0.05);
 const BEAM = new THREE.Color(1, 0.9, 0.7);
 const BRAKE_GLOW = new THREE.Color(1, 0.05, 0.02);
+/** Warm oil/candle lantern beside a big wagon's driver seat, lit at night only. */
+const WAGON_LANTERN = new THREE.Color(1.35, 0.9, 0.36);
+const WAGON_LANTERN_GLOW = new THREE.Color(1.0, 0.68, 0.25);
+/** Minimum real-world length (metres, animal + wagon) for a draft wagon/coach to carry a driver's lantern. */
+export const BIG_WAGON_MIN_METRES = 4.8;
 /** A lorry's lamps reach no further than those of a vehicle this long, in a model's own units. */
 const LONGEST_BEAM = 0.6;
 
@@ -49,9 +56,20 @@ export interface Layout {
   groundY: number; frontX: number; rearX: number; width: number; length: number;
 }
 
+/** Where a big wagon's single small driver's lantern sits, in the wagon body's own units. */
+export interface WagonLampLayout {
+  x: number; y: number; z: number;
+  size: number;
+  groundY: number;
+  glowDiameter: number;
+  /** True when coordinates are in the `joint-cart` child's space so the lamp bends with the wagon. */
+  articulated: boolean;
+}
+
 const layouts = new WeakMap<THREE.BufferGeometry, Layout>();
 /** By vehicle, with what its body was made of then: a stand-in body is swapped for the loaded model later. */
 const meshLayouts = new WeakMap<THREE.Object3D, { layout: Layout; body: string }>();
+const wagonLampLayouts = new WeakMap<THREE.Object3D, { layout: WagonLampLayout | null; body: string }>();
 /** Lamp lenses by end and vehicle name, once its model has loaded; shared by every town's traffic. */
 const lenses = new Map<string, THREE.BufferGeometry>();
 /** What a vehicle's body was made of when no lens was found on it, so it is not searched again each frame. */
@@ -253,6 +271,8 @@ export class CarLights {
   private signalGlass = lensMaterial('signal');
   private glass = { head: lensMaterial('head'), tail: lensMaterial('tail'), front: this.signalGlass, rear: this.signalGlass };
   private beams: Pool;
+  private wagonLamps: Pool;
+  private wagonGlows: Pool;
   private night = 0;
   private nightTarget = 0;
   private last = 0;
@@ -272,6 +292,19 @@ export class CarLights {
     });
     this.beams = new Pool(scene, beamGeometry, beamMaterial, 'car-beams');
     this.beams.mesh.renderOrder = 2;
+
+    // Small 3D warm lantern beside the driver's seat on big animal-drawn wagons, plus a soft pool on the road.
+    const lanternGeometry = new THREE.BoxGeometry(1, 1.35, 1);
+    const lanternMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    this.wagonLamps = new Pool(scene, lanternGeometry, lanternMaterial, 'wagon-lamps');
+
+    const glowGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const glowMaterial = new THREE.MeshBasicMaterial({
+      map: lanternGlowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this.wagonGlows = new Pool(scene, glowGeometry, glowMaterial, 'wagon-lamp-glows');
+    this.wagonGlows.mesh.renderOrder = 2;
   }
 
   setNight(night: boolean): void {
@@ -290,12 +323,36 @@ export class CarLights {
     this.sceneInverse.copy(this.scene.matrixWorld).invert();
     for (const pool of this.lit.values()) pool.begin();
     this.beams.begin();
+    this.wagonLamps.begin();
+    this.wagonGlows.begin();
   }
 
   /** Light one vehicle. `single` puts one head and tail lamp on the middle, as on a motorbike. */
   add(mesh: THREE.Object3D, state: LampState, single = false): void {
     if (!mesh.visible) return;
-    if ((mesh.userData.isDlcVehicle || mesh.name.startsWith('dlc-service-')) && !mesh.userData.hasLights) return;
+    const draft = draftOfMesh(mesh);
+    if (draft) {
+      // Animal-drawn vehicles never have car headlights, tail lights, brake lights, or turn signals.
+      // Only big wagons/coaches carry a small warm driver's lantern at night.
+      const night = this.night;
+      if (night <= 0.01) return;
+      const lamp = wagonLampOf(mesh, draft);
+      if (!lamp) return;
+      const ref = (lamp.articulated && mesh.getObjectByName('joint-cart')) || mesh;
+      if (ref.parent) {
+        ref.updateWorldMatrix(true, false);
+        this.carMatrix.multiplyMatrices(this.sceneInverse, ref.matrixWorld);
+      } else {
+        ref.updateMatrix();
+        this.carMatrix.copy(ref.matrix);
+      }
+      this.local.makeScale(lamp.size, lamp.size, lamp.size).setPosition(lamp.x, lamp.y, lamp.z);
+      this.wagonLamps.push(this.out.multiplyMatrices(this.carMatrix, this.local), this.color.copy(WAGON_LANTERN).multiplyScalar(night));
+      this.local.makeScale(lamp.glowDiameter, 1, lamp.glowDiameter).setPosition(lamp.x, lamp.groundY, lamp.z);
+      this.wagonGlows.push(this.out.multiplyMatrices(this.carMatrix, this.local), this.color.copy(WAGON_LANTERN_GLOW).multiplyScalar(0.28 * night));
+      return;
+    }
+    if ((mesh.userData.isDlcVehicle || mesh.name.startsWith('dlc-service-') || mesh.name.startsWith('era-service-handcart-')) && !mesh.userData.hasLights) return;
     const night = this.night;
     const signalOn = this.blinkOn && (state.left || state.right);
     const layout = layoutOf(mesh, single);
@@ -353,11 +410,15 @@ export class CarLights {
   end(): void {
     for (const pool of this.lit.values()) pool.end();
     this.beams.end();
+    this.wagonLamps.end();
+    this.wagonGlows.end();
   }
 
   clear(): void {
     for (const pool of this.lit.values()) pool.dispose();
     this.beams.dispose();
+    this.wagonLamps.dispose();
+    this.wagonGlows.dispose();
   }
 
   private groundY = 0;
@@ -604,6 +665,127 @@ function beamTexture(): THREE.DataTexture {
     }
   }
   const texture = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const DRAFT_ANIMAL_NODE = /^(draft-gait|joint-horse|draft-horse|draft-ox|draft-animal)/;
+
+function isUnderDraftAnimal(node: THREE.Object3D, root: THREE.Object3D): boolean {
+  for (let p: THREE.Object3D | null = node; p && p !== root; p = p.parent) {
+    if (DRAFT_ANIMAL_NODE.test(p.name)) return true;
+  }
+  return false;
+}
+
+/**
+ * Where a big animal-drawn wagon's small driver's lantern sits, or null for small carts,
+ * chariots, and buggies. Measured from the wagon body (excluding the draft animal and low
+ * shafts) so the lamp hangs beside the driver's seat rather than on the horse.
+ */
+export function wagonLampOf(mesh: THREE.Object3D, draft: DraftSpec): WagonLampLayout | null {
+  if (draft.build === 'light') return null;
+  const body = bodyOf(mesh);
+  const known = wagonLampLayouts.get(mesh);
+  if (known?.body === body) return known.layout;
+
+  const parts = bodyParts(mesh);
+  if (!parts.length) return null;
+
+  mesh.updateMatrixWorld(true);
+  const meshInverse = mesh.matrixWorld.clone().invert();
+  const relative = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+
+  const fullBox = new THREE.Box3();
+  for (const part of parts) {
+    relative.multiplyMatrices(meshInverse, part.matrixWorld);
+    const pos = part.geometry.attributes.position;
+    const stride = Math.max(1, Math.floor(pos.count / 1000));
+    for (let i = 0; i < pos.count; i += stride) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(relative);
+      fullBox.expandByPoint(v);
+    }
+  }
+  const fullLength = fullBox.max.x - fullBox.min.x;
+  const dlcId = mesh.userData.dlcVehicleId as string | undefined;
+  const specLength = dlcId ? getDLCVehicleSpecById(dlcId)?.lengthMeters : undefined;
+  const worldScaleX = new THREE.Vector3().setFromMatrixScale(mesh.matrixWorld).x;
+  const lengthMeters = specLength ?? (fullLength * worldScaleX) / UNITS_PER_METRE;
+  if (lengthMeters < BIG_WAGON_MIN_METRES) {
+    wagonLampLayouts.set(mesh, { layout: null, body });
+    return null;
+  }
+
+  const wagonParts = parts.filter(part => !isUnderDraftAnimal(part, mesh));
+  const hasSeparateAnimal = wagonParts.length > 0 && wagonParts.length < parts.length;
+  const cart = mesh.getObjectByName('joint-cart');
+  const ref = cart ?? mesh;
+  const refInverse = ref === mesh ? meshInverse : ref.matrixWorld.clone().invert();
+  const refParts = hasSeparateAnimal ? wagonParts : parts;
+
+  const refBox = new THREE.Box3();
+  const points: number[] = [];
+  for (const part of refParts) {
+    relative.multiplyMatrices(refInverse, part.matrixWorld);
+    const pos = part.geometry.attributes.position;
+    const stride = Math.max(1, Math.floor(pos.count / 2000));
+    for (let i = 0; i < pos.count; i += stride) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(relative);
+      points.push(v.x, v.y, v.z);
+      refBox.expandByPoint(v);
+    }
+  }
+
+  const height = refBox.max.y - refBox.min.y;
+  const width = refBox.max.z - refBox.min.z;
+  const midZ = (refBox.max.z + refBox.min.z) / 2;
+
+  let driverX: number;
+  if (hasSeparateAnimal) {
+    // Exclude low front shafts/tongue to find the front face of the wagon body / driver box.
+    const minBodyY = refBox.min.y + height * 0.42;
+    let bodyFrontX = -Infinity;
+    for (let i = 0; i < points.length; i += 3) {
+      if (points[i + 1] >= minBodyY && points[i] > bodyFrontX) bodyFrontX = points[i];
+    }
+    driverX = (Number.isFinite(bodyFrontX) ? bodyFrontX : refBox.max.x) - width * 0.08;
+  } else {
+    // Single-mesh wagon + horses: horses occupy the front half, driver sits at the wagon front.
+    driverX = refBox.min.x + (refBox.max.x - refBox.min.x) * 0.48;
+  }
+
+  const layout: WagonLampLayout = {
+    x: driverX,
+    y: refBox.min.y + height * 0.62,
+    z: midZ - width * 0.42,
+    size: Math.max(0.01, Math.min(width * 0.085, height * 0.065)),
+    groundY: refBox.min.y + height * 0.015,
+    glowDiameter: width * 2.2,
+    articulated: Boolean(cart),
+  };
+  wagonLampLayouts.set(mesh, { layout, body });
+  return layout;
+}
+
+/** Soft circular warm pool of candlelight on the road beside a big wagon's driver seat. */
+function lanternGlowTexture(): THREE.DataTexture {
+  const N = 64;
+  const data = new Uint8Array(N * N * 4);
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const u = (i / (N - 1)) * 2 - 1;
+      const v = (j / (N - 1)) * 2 - 1;
+      const r = Math.hypot(u, v);
+      const a = r >= 1 ? 0 : Math.pow(1 - r, 2.2);
+      const k = (j * N + i) * 4;
+      data[k] = data[k + 1] = data[k + 2] = 255;
+      data[k + 3] = Math.round(255 * a);
+    }
+  }
+  const texture = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;

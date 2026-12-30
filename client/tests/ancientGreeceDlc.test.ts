@@ -95,7 +95,7 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
 
   it('ships distinct colour building and tool icons with no generic service-group fallback', async () => {
     const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/'));
-    assert.equal(files.length, 27);
+    assert.equal(files.length, 28);
     for (const f of files) {
       const bytes = await readFile(path.join(PACK_DIR, f));
       assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', f);

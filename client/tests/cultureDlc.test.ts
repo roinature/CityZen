@@ -326,7 +326,7 @@ describe('Year & Culture DLC support', () => {
       ...Object.values(rome.toolbar?.categories ?? {}).map(category => category?.icon),
       ...(rome.toolbar?.services ?? []).map(service => service.icon),
     ].filter((icon): icon is string => Boolean(icon)))];
-    assert.equal(iconPaths.length, 43);
+    assert.equal(iconPaths.length, 44);
     for (const iconPath of iconPaths) {
       assert.match(iconPath, /^icons\/.*\.webp$/);
       const bytes = await readFile(new URL(`../../dlc/roman-times/${iconPath}`, import.meta.url));

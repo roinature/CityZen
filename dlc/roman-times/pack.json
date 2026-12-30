@@ -161,8 +161,8 @@
       "toolbar": {
         "categories": {
           "Walls": {
-            "label": "Muri (Walls)",
-            "icon": "icons/castra.webp"
+            "label": "City Wall (Murus)",
+            "icon": "icons/city-wall.webp"
           },
           "Roads": {
             "label": "Viae (Roads)",
@@ -292,7 +292,7 @@
       },
       "buildingOverrides": {
         "city_wall": {
-          "icon": "icons/castra.webp",
+          "icon": "icons/city-wall.webp",
           "label": "City Wall (Murus)",
           "description": "Stone circuit wall with towers. Roads through it pass under a gate."
         },

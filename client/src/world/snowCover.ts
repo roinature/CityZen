@@ -16,7 +16,8 @@ export function setSnowCover(amount: number): void {
 /** Settled snow, in linear colour. */
 export const SNOW_GLSL = 'vec3(0.80, 0.85, 0.92)';
 
-const seen = new WeakSet<THREE.Material>();
+/** Marks the programs with snow in them. */
+const SNOWY = '|snow';
 /** Rooms, seen through a window or an open door, and things snow slides off or melts into. */
 const SHELTERED = /interior|indoor|floor|glass|window|water|glow/i;
 const LIGHTS = /#include <lights_(physical|lambert|phong)_fragment>/;
@@ -28,6 +29,8 @@ function whiten(material: THREE.Material): void {
   const key = ownKey ? material.customProgramCacheKey.bind(material) : () => compile.toString();
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
+    // Either the road surface, which clears its streets and whitens its lawns itself, or snow is already in it.
+    if (shader.fragmentShader.includes('uniform float snowCover;')) return;
     const lights = LIGHTS.exec(shader.fragmentShader);
     if (!lights || !shader.vertexShader.includes('#include <project_vertex>')) return;
     shader.uniforms.snowCover = snowCover;
@@ -62,7 +65,7 @@ function whiten(material: THREE.Material): void {
         }
         ${lights[0]}`);
   };
-  material.customProgramCacheKey = () => `${key()}|snow`;
+  material.customProgramCacheKey = () => key() + SNOWY;
   material.needsUpdate = true;
 }
 
@@ -71,8 +74,8 @@ export function settleSnow(root: THREE.Object3D): void {
   if (SHELTERED.test(root.name)) return;
   if (root instanceof THREE.Mesh) {
     for (const material of Array.isArray(root.material) ? root.material : [root.material]) {
-      if (seen.has(material)) continue;
-      seen.add(material);
+      // Asked of the material as it is now: one that finishes construction may get its bare shader back.
+      if (material.customProgramCacheKey().includes(SNOWY)) continue;
       const lit = material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshLambertMaterial
         || material instanceof THREE.MeshPhongMaterial;
       if (lit && !material.transparent && !SHELTERED.test(material.name)) whiten(material);

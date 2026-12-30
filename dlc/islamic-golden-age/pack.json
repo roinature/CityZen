@@ -204,7 +204,7 @@
       ],
       "buildingOverrides": {
         "city_wall": {
-          "icon": "icons/mosque-minaret.webp",
+          "icon": "icons/city-wall.webp",
           "label": "City Wall",
           "description": "Mudbrick wall with towers. Roads through it pass under a gate."
         },
@@ -340,8 +340,8 @@
       "toolbar": {
         "categories": {
           "Walls": {
-            "label": "City Walls",
-            "icon": "icons/mosque-minaret.webp"
+            "label": "City Wall",
+            "icon": "icons/city-wall.webp"
           },
           "Roads": {
             "label": "Caravan Roads",

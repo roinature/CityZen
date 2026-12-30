@@ -74,7 +74,7 @@ describe('Viking Norse Coast (900) DLC Pack', () => {
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
     assert.equal(glbs.length, 39, 'expected 39 Viking Norse GLB models');
-    assert.equal(icons.length, 18, 'expected 18 custom Viking Norse WebP icons');
+    assert.equal(icons.length, 19, 'expected 19 custom Viking Norse WebP icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 
     for (const f of glbs) {
@@ -93,9 +93,9 @@ describe('Viking Norse Coast (900) DLC Pack', () => {
     for (const m of expectedModels) assert.ok(glbs.includes(m), `missing model ${m}`);
   });
 
-  it('ships 18 valid WebP toolbar icons', async () => {
+  it('ships 19 valid WebP toolbar icons', async () => {
     const files = (await listRelativeFiles(PACK_DIR)).filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
-    assert.equal(files.length, 18);
+    assert.equal(files.length, 19);
     for (const f of files) {
       const bytes = await readFile(path.join(PACK_DIR, f));
       assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${f} RIFF signature`);

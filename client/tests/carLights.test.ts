@@ -12,7 +12,8 @@ registerHooks({
   },
 });
 
-const { CarLights, layoutOf, lensOf, LAMPS_OFF, MODEL_LAMPS } = await import('../src/world/CarLights.ts');
+const { CarLights, layoutOf, lensOf, wagonLampOf, LAMPS_OFF, MODEL_LAMPS } = await import('../src/world/CarLights.ts');
+const { UNITS_PER_METRE } = await import('@cityzen/shared');
 const { FRONT_SIGNAL_LENSES, HEADLIGHT_LENSES, REAR_SIGNAL_LENSES, TAIL_LENSES, paneGeometry } = await import('../src/world/LampLenses.ts');
 
 /** A box car 4 long, 1 high and 2 wide, nose towards +x, wheels on y = 0. */
@@ -230,4 +231,100 @@ test('the light on the road has no hard edge', () => {
     most = Math.max(most, a(i, j));
   }
   assert.ok(most > 200);
+});
+
+/** A draft wagon in metres (scaled to world units): wagon body at x=[-1.8, 1.8], low tongue to +3.5, draft horse in `draft-gait` at x=[2.5, 4.5]. */
+function horseWagon(lengthMeters: number, build: 'light' | 'coach' | 'heavy', separateAnimal = true): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.2, 1.6), new THREE.MeshBasicMaterial());
+  body.position.set(0, 1.4, 0);
+  g.add(body);
+  const tongue = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.12), new THREE.MeshBasicMaterial());
+  tongue.position.set(2.5, 0.6, 0);
+  g.add(tongue);
+  const horse = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.8, 1.2), new THREE.MeshBasicMaterial());
+  horse.position.set(3.5, 0.9, 0);
+  if (separateAnimal) {
+    const draft = new THREE.Group();
+    draft.name = 'draft-gait';
+    draft.add(horse);
+    g.add(draft);
+  } else {
+    g.add(horse);
+  }
+  const rawLen = 6.3; // -1.8 to 4.5
+  g.scale.setScalar((lengthMeters * UNITS_PER_METRE) / rawLen);
+  g.userData.isDlcVehicle = true;
+  g.userData.hasLights = true; // even if a pack sets hasLights: true, draft vehicles never get car headlights/taillights
+  g.userData.draft = { drawnBy: 'horse', build };
+  return g;
+}
+
+test('horse and wagons never have headlights, tail lights, brake lights, or turn signals', () => {
+  const scene = new THREE.Scene();
+  const lights = new CarLights(scene);
+  const wagon = horseWagon(5.2, 'heavy');
+  scene.add(wagon);
+
+  CarLights.dayHeadlights = true;
+  try {
+    lights.begin();
+    lights['night'] = 1;
+    lights['blinkOn'] = true;
+    lights.add(wagon, { brake: true, left: true, right: true });
+    lights.end();
+  } finally {
+    CarLights.dayHeadlights = false;
+  }
+  assert.equal(scene.getObjectByName('car-headlights'), undefined, 'no headlights');
+  assert.equal(scene.getObjectByName('car-taillights'), undefined, 'no tail lights');
+  assert.equal(scene.getObjectByName('car-signals'), undefined, 'no turn signals');
+  assert.equal(drawn(scene, 'car-beams'), 0, 'no car headlight beams');
+});
+
+test('only big wagons carry a small warm lamp where the driver sits at night (not chariots, buggies, or small carts)', () => {
+  const scene = new THREE.Scene();
+  const lights = new CarLights(scene);
+  const bigWagon = horseWagon(5.2, 'heavy', true);
+  const bigCoach = horseWagon(6.4, 'coach', false);
+  const chariot = horseWagon(5.2, 'light', true);
+  const smallCart = horseWagon(4.2, 'heavy', true);
+  scene.add(bigWagon, bigCoach, chariot, smallCart);
+
+  // By day (even with dayHeadlights), no wagon lamp is lit.
+  CarLights.dayHeadlights = true;
+  try {
+    lights.begin();
+    lights.add(bigWagon, LAMPS_OFF);
+    lights.add(bigCoach, LAMPS_OFF);
+    lights.end();
+  } finally {
+    CarLights.dayHeadlights = false;
+  }
+  assert.equal(drawn(scene, 'wagon-lamps'), 0, 'no wagon lamp by day');
+  assert.equal(drawn(scene, 'wagon-lamp-glows'), 0, 'no wagon glow by day');
+
+  // At night, big wagons get one small lamp each; chariots and small carts get none.
+  lights.begin();
+  lights['night'] = 1;
+  lights.add(bigWagon, LAMPS_OFF);
+  lights.add(bigCoach, LAMPS_OFF);
+  lights.add(chariot, LAMPS_OFF);
+  lights.add(smallCart, LAMPS_OFF);
+  lights.end();
+  assert.equal(drawn(scene, 'wagon-lamps'), 2, 'only the two big wagons have a driver lamp');
+  assert.equal(drawn(scene, 'wagon-lamp-glows'), 2, 'only the two big wagons have a lantern glow');
+
+  // Driver's lamp sits at the front of the wagon body (near x = 1.8), NOT at the horse's nose (x = 4.5).
+  const separated = wagonLampOf(bigWagon, { drawnBy: 'horse', build: 'heavy' })!;
+  assert.ok(separated.x > 1.2 && separated.x < 2.0, `separated lamp x=${separated.x} should be at driver seat`);
+  assert.ok(separated.z < 0, 'lamp sits on the side of the driver seat');
+
+  // Single-mesh coach also places the lamp at the wagon front (behind the horses), not the horse's nose.
+  const merged = wagonLampOf(bigCoach, { drawnBy: 'horse', build: 'coach' })!;
+  assert.ok(merged.x > 0.5 && merged.x < 2.2, `merged lamp x=${merged.x} should be behind the horses at driver seat`);
+
+  // Chariots/buggies and small carts return null.
+  assert.equal(wagonLampOf(chariot, { drawnBy: 'horse', build: 'light' }), null);
+  assert.equal(wagonLampOf(smallCart, { drawnBy: 'horse', build: 'heavy' }), null);
 });

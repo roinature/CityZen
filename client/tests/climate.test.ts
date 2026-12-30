@@ -232,3 +232,107 @@ test('snow at the region edge does not run on down to the plain beyond', async (
   }
   assert.ok(snowy > 0, 'and high land just outside is still white');
 });
+
+const POLAR = resolveClimate('polar');
+const ARCTIC = 'longyearbyen';
+
+test('polar settings are checked, and a town saved before them has no snow on its roofs or ice on its sea', () => {
+  const errors = (climate: unknown) => validateCultureConfig({ ...MODERN, climate } as never).length;
+  assert.equal(errors({ preset: 'polar', snowCover: 0.5, seaIce: 0 }), 0);
+  assert.equal(errors({ preset: 'polar', snowCover: 2, seaIce: 'much' }), 2);
+  assert.equal(resolveClimate({ preset: 'polar', seaIce: 0.1 }).seaIce, 0.1);
+  for (const climate of [TEMPERATE_CLIMATE, DESERT, ALPINE]) {
+    const { snowCover, seaIce, ...old } = climate;
+    assert.deepEqual([snowCover, seaIce], [0, 0]);
+    assert.deepEqual(resolveClimate(old), climate);
+  }
+  assert.ok(POLAR.snowCover > 0 && POLAR.seaIce > 0);
+});
+
+test('Longyearbyen is polar by itself, with sea and room to build', async () => {
+  const host = emptyHost();
+  assert.deepEqual(host.getCityState(String(host.claimSite(ARCTIC, 'North', 'owner', 'Mayor', MODERN).cityId))?.climate, POLAR);
+  host.stop();
+  const cells = (() => { const grid = createEmptyGrid(); applySiteTerrain(grid, ARCTIC); return grid.flat(); })();
+  assert.ok(cells.filter(cell => !cell.terrain).length / 4096 > 0.5);
+  assert.ok(cells.filter(cell => cell.terrain === 'water').length / 4096 > 0.1);
+});
+
+test('no false towers stand in the Arctic sea', async () => {
+  await loadSiteRegion(ARCTIC);
+  const high = (x: number, z: number) => x >= -128 && x < 192 && z >= -128 && z < 192 && terrainCell(ARCTIC, x, z).elevation > 0;
+  const seen = new Set<string>();
+  for (let z = -128; z < 192; z++) for (let x = -128; x < 192; x++) {
+    if (seen.has(`${x},${z}`) || !high(x, z)) continue;
+    const island = [[x, z]];
+    seen.add(`${x},${z}`);
+    let peak = 0;
+    for (const [ix, iz] of island) {
+      peak = Math.max(peak, terrainCell(ARCTIC, ix, iz).elevation);
+      for (const [nx, nz] of [[ix + 1, iz], [ix - 1, iz], [ix, iz + 1], [ix, iz - 1]]) {
+        if (!seen.has(`${nx},${nz}`) && high(nx, nz)) { seen.add(`${nx},${nz}`); island.push([nx, nz]); }
+      }
+    }
+    assert.ok(island.length > 300 || peak < 100, `${peak} m on ${island.length} cells at ${x},${z}`);
+  }
+});
+
+test('polar land is white with a few trees, and ice drifts on its sea', async () => {
+  await loadSiteRegion(ARCTIC);
+  const survey = () => {
+    const pixels = landPixels(ARCTIC);
+    const count = { land: 0, white: 0, sea: 0, ice: 0 };
+    for (let z = 0; z < 64; z++) for (let x = 0; x < 64; x++) {
+      // Clear of the shore, where land and sea blend.
+      const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => terrainCell(ARCTIC, x + dx, z + dz).elevation);
+      const at = ((z * 4 + 2) * 256 + x * 4 + 2) * 4;
+      const white = pixels[at] > 150 && pixels[at + 2] >= pixels[at] - 12;
+      if (near.every(e => e > 0)) { count.land++; if (white) count.white++; }
+      if (near.every(e => e <= 0)) { count.sea++; if (white) count.ice++; }
+    }
+    const ground = { dx: 0, dz: 0, field: buildHeightField(ARCTIC, { tx: 0, tz: 0 }, { scale: TRUE_TERRAIN_SCALE }), lift: 0 };
+    return { ...count, trees: scatterTrees(ARCTIC, { tx: 0, tz: 0 }, [ground]).length };
+  };
+  setLandClimate(POLAR);
+  const polar = survey();
+  setLandClimate(resolveClimate({ preset: 'polar', seaIce: 0 }));
+  const open = survey();
+  setLandClimate(TEMPERATE_CLIMATE);
+  const green = survey();
+  assert.ok(polar.white / polar.land > 0.75, JSON.stringify(polar));
+  assert.ok(polar.ice / polar.sea > 0.15 && polar.ice / polar.sea < 0.6, JSON.stringify(polar));
+  assert.equal(open.ice, 0);
+  assert.equal(green.ice + green.white, 0);
+  assert.ok(polar.trees > 0 && polar.trees < green.trees / 4, `${polar.trees} trees against ${green.trees}`);
+});
+
+test('snow settles on a building once, keeps its own shader, and stays out of rooms and off glass', async () => {
+  const { settleSnow, setSnowCover, snowCover } = await import('../src/world/snowCover.ts');
+  const { Group, Mesh, MeshStandardMaterial, ShaderLib } = await import('three');
+  const wall = new MeshStandardMaterial(), glass = new MeshStandardMaterial({ transparent: true }), room = new MeshStandardMaterial();
+  let own = 0;
+  wall.onBeforeCompile = () => { own++; };
+  wall.customProgramCacheKey = () => 'brick';
+  const root = new Group(), interior = new Group();
+  interior.name = 'interior';
+  interior.add(new Mesh(undefined, room));
+  root.add(new Mesh(undefined, wall), new Mesh(undefined, glass), new Mesh(undefined, wall), interior);
+  settleSnow(root);
+  settleSnow(root);
+  assert.equal(wall.customProgramCacheKey(), 'brick|snow');
+  const shader = { ...ShaderLib.standard, uniforms: {} as Record<string, unknown> };
+  wall.onBeforeCompile(shader as never, null as never);
+  assert.equal(own, 1);
+  assert.equal(shader.uniforms.snowCover, snowCover);
+  assert.equal(shader.fragmentShader.split('float snowLies').length, 3, 'one for solid things, one for leaves');
+  wall.onBeforeCompile = () => {};
+  wall.customProgramCacheKey = () => 'brick';
+  settleSnow(root);
+  assert.equal(wall.customProgramCacheKey(), 'brick|snow', 'snow is back after construction puts the old shader back');
+  wall.onBeforeCompile(shader as never, null as never);
+  assert.equal(shader.fragmentShader.split('float snowLies').length, 3, 'and never twice in one shader');
+  for (const bare of [glass, room]) assert.ok(!bare.customProgramCacheKey().includes('|snow'));
+  setSnowCover(7);
+  assert.equal(snowCover.value, 1);
+  setSnowCover(0);
+});

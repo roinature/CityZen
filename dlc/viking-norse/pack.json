@@ -208,8 +208,8 @@
       "toolbar": {
         "categories": {
           "Walls": {
-            "label": "Palisades",
-            "icon": "icons/watchtower.webp"
+            "label": "Timber Palisade",
+            "icon": "icons/city-wall.webp"
           },
           "Roads": {
             "label": "Timber Tracks",
@@ -296,7 +296,7 @@
       },
       "buildingOverrides": {
         "city_wall": {
-          "icon": "icons/watchtower.webp",
+          "icon": "icons/city-wall.webp",
           "label": "Timber Palisade",
           "description": "Sharpened stakes with watch platforms. Tracks through it pass under a gate."
         },
@@ -838,7 +838,7 @@
           "id": "timber-haul-sledge",
           "name": "Timber Haul Sledge",
           "description": "Ox-drawn timber sledge carrying logs and planks for the longhouse builders.",
-          "lengthMeters": 7.0,
+          "lengthMeters": 7,
           "speedFactor": 0.38,
           "file": "models/timber-haul-sledge.glb",
           "serviceRole": "construction",

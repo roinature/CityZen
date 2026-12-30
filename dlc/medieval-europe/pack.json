@@ -207,8 +207,8 @@
       "toolbar": {
         "categories": {
           "Walls": {
-            "label": "Town Walls",
-            "icon": "icons/heraldic-shield.webp"
+            "label": "Town Wall",
+            "icon": "icons/city-wall.webp"
           },
           "Roads": {
             "label": "Cobblestone Ways",
@@ -295,7 +295,7 @@
       },
       "buildingOverrides": {
         "city_wall": {
-          "icon": "icons/heraldic-shield.webp",
+          "icon": "icons/city-wall.webp",
           "label": "Town Wall",
           "description": "Crenellated curtain wall with towers. Roads through it pass under a gatehouse."
         },
@@ -752,7 +752,7 @@
           "file": "models/noble-carriage.glb",
           "lengthMeters": 5,
           "speedFactor": 0.62,
-          "hasLights": true,
+          "hasLights": false,
           "drawnBy": "horse",
           "draftBuild": "coach"
         },
@@ -786,7 +786,7 @@
           "lengthMeters": 4.2,
           "speedFactor": 0.68,
           "serviceRole": "police",
-          "hasLights": true,
+          "hasLights": false,
           "drawnBy": "horse",
           "draftBuild": "coach"
         },

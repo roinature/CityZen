@@ -793,7 +793,7 @@
           "file": "models/concord-stagecoach.glb",
           "lengthMeters": 4.9,
           "speedFactor": 0.65,
-          "hasLights": true,
+          "hasLights": false,
           "drawnBy": "horse",
           "draftBuild": "coach"
         },
@@ -827,7 +827,7 @@
           "lengthMeters": 3.8,
           "speedFactor": 0.72,
           "serviceRole": "police",
-          "hasLights": true,
+          "hasLights": false,
           "drawnBy": "horse",
           "draftBuild": "light"
         },
