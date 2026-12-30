@@ -104,7 +104,7 @@ describe('Historical facts, missions, scenarios & story events engine', () => {
     const init = createInitialHistoryProgress(roman, 'rome-pax-romana');
     const step1 = stepCityHistory(city, roman, init);
     assert.ok(step1.newlyCompletedMissions.some(m => m.id === 'rome-m1-aqueducts'));
-    assert.equal(step1.moneyDelta, 12000);
+    assert.equal(step1.moneyDelta, 30_000_000);
     assert.ok(step1.progress.unlockedFactIds.includes('rome-insulae-lex-julia'));
     assert.ok(step1.newlyTriggeredEvents.some(e => e.id === 'rome-ev-imperial-charter'));
 
@@ -128,7 +128,7 @@ describe('Historical facts, missions, scenarios & story events engine', () => {
     assert.ok(step.newlyTriggeredEvents.some(e => e.id === 'rome-ev-summer-drought'));
 
     const chosen = applyStoryEventChoice(roman, step.progress, 'rome-ev-summer-drought', 'fund-cisterns');
-    assert.equal(chosen.moneyDelta, -5000);
+    assert.equal(chosen.moneyDelta, -5_000_000);
     assert.equal(chosen.progress.eventChoices?.['rome-ev-summer-drought'], 'fund-cisterns');
 
     // Re-applying the same event choice is idempotent.

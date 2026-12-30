@@ -1075,12 +1075,12 @@ export class RoadSurface {
     return mesh;
   }
 
-  /** The surface's fine detail, in patches that are children of the mesh `build` returned. */
+  /**
+   * The surface's solid fine detail, in patches that are children of the mesh `build` returned. Wheel wear is left
+   * out: it is see-through, so lamplight laid on it as well as on the road below would show as bright stripes.
+   */
   detailMeshes(): THREE.Mesh[] {
-    return this.chunks.flatMap(chunk => [
-      chunk.mesh,
-      ...chunk.mesh.children.filter(child => child.name === 'road-wear') as THREE.Mesh[],
-    ]);
+    return this.chunks.map(chunk => chunk.mesh);
   }
 
   /**

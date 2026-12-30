@@ -13,7 +13,7 @@ import { FireHydrants } from './FireHydrants.js';
 import { SidewalkProps } from './SidewalkProps.js';
 import { BIKE_GRILL_AHEAD, BIKE_GRILL_DEPTH, BIKE_RACK_LENGTH, BIKE_RACK_REACH, BIKE_RACK_SLOTS, BikeRacks, bikePaint, type BikeRackPlacement, type ParkedBike, type StreetBikes } from './BikeRacks.js';
 import { StreetSigns, type StreetSignPlacement } from './StreetSigns.js';
-import { Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
+import { PACK_LAMP_FOOT, Streetlights, STREETLIGHT_HEIGHT, STREETLIGHT_HEAD_OFFSET } from './Streetlights.js';
 import { TreeModels, type TreePlacement } from './TreeModels.js';
 import { FloraModels, type FloraPlacement } from './FloraModels.js';
 import { FLORA, METRE } from './Flora.js';
@@ -240,6 +240,8 @@ export class StreetFurniture {
   private seen = false;
   /** Where each lamp's pool of light lies, once fitted to the paving: in the merged pools, and in any on fine detail. */
   private glowRanges: Array<Array<{ geometry: THREE.BufferGeometry; start: number; count: number }>> | null = null;
+  /** Where each lamp's pool is centred, for fitting them again when the paving alone is rebuilt. */
+  private poolSpots: Array<[x: number, z: number]> = [];
   /** The pools on the paving's fine detail, which show and hide with the patch of detail they lie on. */
   private detailPools: THREE.Mesh[] = [];
   /** Lamps knocked out, with their pool as it was: an instance matrix, or the vertices it covered in each range. */
@@ -530,8 +532,10 @@ export class StreetFurniture {
     if (!pools || !this.glow) return;
     this.clearDetailPools();
     const matrix = new THREE.Matrix4();
-    const lamps: Array<[x: number, z: number]> = [];
-    for (let lamp = 0; lamp < pools.count; lamp++) {
+    // Once fitted, the pools are one merged mesh, which no longer says where each lamp's was.
+    if (!this.glowRanges) this.poolSpots = [];
+    const lamps = this.poolSpots;
+    for (let lamp = 0; !this.glowRanges && lamp < pools.count; lamp++) {
       // A lamp knocked out before the pools were fitted still has its pool's place.
       const dark = this.darkLamps.get(lamp);
       if (dark instanceof THREE.Matrix4) matrix.copy(dark);
@@ -815,7 +819,8 @@ export class StreetFurniture {
         }
       }
     }
-    for (const lamp of lamps) fixture(lamp.x, lamp.z, 0.034, 0.034, LAMP_HEIGHT, 'lamp');
+    const lampFoot = lampModel ? PACK_LAMP_FOOT : 0.034;
+    for (const lamp of lamps) fixture(lamp.x, lamp.z, lampFoot, lampFoot, LAMP_HEIGHT, 'lamp');
     for (const hydrant of hydrants) fixture(hydrant.x, hydrant.z, 0.028, 0.028, 0.11, 'hydrant');
     for (const bin of binList) fixture(bin.x, bin.z, 0.036, 0.036, 0.11, 'bin');
     for (const bench of benchList) {

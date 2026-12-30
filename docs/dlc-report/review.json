@@ -1,11 +1,11 @@
 {
  "packs": {
-  "ancient-greece": "The best pack to copy. Six missions build on each other, and the facts are the richest we have. It needs source links on all 14 facts.",
-  "roman-times": "Strong and complete. The missions feel Roman and the drought is a real decision. Eight of its ten facts need a source.",
+  "ancient-greece": "A strong model: six missions build on each other, and the facts are rich. Its money was fixed on 30 December. All 14 facts need source links.",
+  "roman-times": "Strong and complete. The missions feel Roman and the drought is a real decision. Its money was fixed on 30 December. Eight of its ten facts need a source.",
   "age-of-pyramids": "Good, surprising facts: Snefru’s three attempts, the workers’ town, papyrus. There is nothing to play yet. The Nile flood is an obvious first story.",
   "viking-norse": "Among the best fact sets, with law, slavery and textiles beside the ships. An Althing mission and a Jelling story are waiting to be written.",
-  "medieval-europe": "Solid and varied, and the two-storey latrine is a gem. A market charter could open the campaign, with Magna Carta as the big decision.",
-  "edo-japan": "Clear and memorable. The 1657 fire is a ready-made scenario, like Rome’s Great Fire.",
+  "medieval-europe": "It now has a short war campaign: walls, soldiers, raiders and a baron. Five of its facts disappeared in the same commit, including Magna Carta and the two-storey latrine. The three new ones have no sources.",
+  "edo-japan": "Campaign added on 30 December. The first scenario grows a muddy town into a capital. The second rebuilds it after the fire of 1657, and asks whether to spend on a tower or on people.",
   "polynesian-island": "Respectful and specific. Two wayfinding facts overlap. A voyage to a new island is the natural campaign.",
   "wild-west": "The most human fact set: Chinese rail workers, Black cowboys, women homesteaders. The Bodie boom and bust would make a great campaign.",
   "art-deco-1920s": "Lively facts, and the secret Chrysler spire is a highlight. Two jazz facts overlap. The race for the tallest tower should be a mission.",
@@ -17,7 +17,8 @@
   "second-temple-days": "Rewritten on 29 December. It goes from the return from Babylon to Greek Jerusalem. Both scenarios are now set in Jerusalem, where the Temple stood.",
   "hasmonean-crossroads": "Rewritten on 29 December. It covers the revolt, the coins, Queen Salome Alexandra and the brothers’ war. One choice lets players leave real history, and the text says so.",
   "islamic-golden-age": "Rewritten on 29 December. The round city, paper, algebra, translators and clever machines each have a fact. The hospital mission is the most expensive in the six packs.",
-  "early-israel-1933-1950": "Rewritten on 29 December. Refugees, Jaffa’s port, the transit camps and 1948 are told from more than one side. Please read this one yourself before release, because it is the most sensitive."
+  "early-israel-1933-1950": "Rewritten on 29 December. Refugees, Jaffa’s port, the transit camps and 1948 are told from more than one side. Please read this one yourself before release, because it is the most sensitive.",
+  "tibetan-plateau": "New on 30 December. Calm, specific and well told, with 18 facts and a snowed-in caravan as the big decision. Most sources are Wikipedia pages. It needs a second scenario."
  },
  "items": {
   "rome-aqueducts": [
@@ -46,12 +47,6 @@
   ],
   "polynesia-reef-signs": [
    "Overlaps with “Wayfinding Across the Pacific”, and uses the same source."
-  ],
-  "rome-great-fire-64": [
-   "Starts with 65,000, but the first building costs 8 million. The player cannot begin."
-  ],
-  "greece-apoikia-colony": [
-   "Starts with 65,000, but the first building costs 8 million. The player cannot begin."
   ]
  }
 }

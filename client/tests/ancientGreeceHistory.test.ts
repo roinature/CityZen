@@ -212,7 +212,7 @@ describe('Ancient Greece (450 BCE) missions, facts, scenarios & story events', (
     const init = createInitialHistoryProgress(greece, 'greece-periclean-polis');
     const step1 = stepCityHistory(city, greece, init);
     assert.deepEqual(step1.newlyCompletedMissions.map(m => m.id), ['greece-m1-springs']);
-    assert.equal(step1.moneyDelta, 12000);
+    assert.equal(step1.moneyDelta, 44_000_000);
     assert.ok(step1.newlyTriggeredEvents.some(e => e.id === 'greece-ev-ktisis'));
 
     let evals = evaluateAllMissions(city, greece, step1.progress);
@@ -222,7 +222,7 @@ describe('Ancient Greece (450 BCE) missions, facts, scenarios & story events', (
     city.buildings.push(b(BuildingType.TOUR_MUSEUM, 5, 5), ...repeat(BuildingType.ZONE_COMMERCIAL, 2), ...repeat(BuildingType.ZONE_INDUSTRIAL, 2));
     const step2 = stepCityHistory(city, greece, step1.progress);
     assert.deepEqual(step2.newlyCompletedMissions.map(m => m.id), ['greece-m2-agora']);
-    assert.equal(step2.moneyDelta, 15000);
+    assert.equal(step2.moneyDelta, 34_000_000);
     assert.ok(step2.progress.unlockedFactIds.includes('greece-agora'));
 
     evals = evaluateAllMissions(city, greece, step2.progress);
@@ -265,7 +265,7 @@ describe('Ancient Greece (450 BCE) missions, facts, scenarios & story events', (
       [...step.progress.completedMissionIds].sort(),
       ['greece-m1-springs', 'greece-m2-agora', 'greece-m3-boule', 'greece-m4-parthenon', 'greece-m5-mousai', 'greece-m6-games-sea'],
     );
-    assert.equal(step.moneyDelta, 12000 + 15000 + 18000 + 25000 + 25000 + 40000);
+    assert.equal(step.moneyDelta, (44 + 34 + 14 + 250 + 130 + 15) * 1e6);
     assert.ok(step.newlyTriggeredEvents.some(e => e.id === 'greece-ev-panathenaia'));
     for (const f of greece.facts ?? []) {
       if (f.id === 'greece-cisterns-fire') continue;

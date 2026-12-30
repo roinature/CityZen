@@ -1613,7 +1613,7 @@
           "id": "edo-m6",
           "title": "Rice Before Roofs",
           "subtitle": "The first days after the fire",
-          "briefing": "The ground is still warm. People need clean water, healers and shelter from the snow before anyone talks about plans.",
+          "briefing": "The ground is still warm. People need clean water, healers and shelter from the cold before anyone talks about plans.",
           "completionText": "Steam rises from the porridge pots. Neighbours who thought each other dead stand in the same line and cannot speak.",
           "factIds": [
             "edo-furisode"
@@ -1873,7 +1873,7 @@
           "id": "edo-ev-ashes",
           "title": "Eighty Days Without Rain",
           "yearLabel": "1657",
-          "narrative": "For more than eighty days there was no rain. Then the wind came, and with it the fire. It burned for the better part of three days. Now snow is falling on black ground where the city was. People are already telling a story about a kimono with long sleeves, because a story is easier to hold than the truth. They look at you. Where do we begin?",
+          "narrative": "For more than eighty days there was no rain. Then the wind came, and with it the fire. It burned for the better part of three days. Now the ground is black where the city was. People are already telling a story about a kimono with long sleeves, because a story is easier to hold than the truth. They look at you. Where do we begin?",
           "factIds": [
             "edo-furisode"
           ],

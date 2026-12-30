@@ -4,12 +4,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WALK_Y } from './RoadSurface.js';
 import { getGround, kerbsideGroundAt, withGround } from './ground.js';
 import { InstancedKnock, type KnockableSet, type PropItem } from './KnockableProps.js';
+import { HUMAN_HEIGHT } from './HumanScale.js';
 import { trackFurnitureLoad } from './furnitureLoads.js';
 
 export interface LampPlacement { x: number; z: number; dx: number; dz: number }
 export const STREETLIGHT_HEIGHT = 0.82;
 export const STREETLIGHT_SCALE = STREETLIGHT_HEIGHT / 4.1;
 export const STREETLIGHT_HEAD_OFFSET = 0.71 * STREETLIGHT_SCALE;
+
+/**
+ * Cells to a metre of an era pack's lamp: a quarter over people's scale, as for hedges, so it still reads from above.
+ * Larger, the foot of a stone lantern would hang over the kerb.
+ */
+const PACK_LAMP_SCALE = HUMAN_HEIGHT / 1.75 * 1.25;
+/** Width of a pack lamp's plinth, in cells, for people to walk around. */
+export const PACK_LAMP_FOOT = 0.08;
 
 /** How a part that gives light looks: knocked over, by day and in the dark. */
 interface Glow { unlit: THREE.Material; color: THREE.Color; day: number; night: number }
@@ -18,6 +27,8 @@ interface LampModel {
   parts: Part[];
   /** Which way the model's arm reaches, as a turn from +z. */
   turn: number;
+  /** Cells to one unit of the model. */
+  scale: number;
   /** The colour of the light it casts, when that is the model's to say. */
   light?: THREE.Color;
 }
@@ -31,7 +42,7 @@ function loadLamp(url: string): Promise<LampModel> {
   if (!request) {
     request = trackFurnitureLoad(import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
       const { scene } = await new GLTFLoader().loadAsync(url || `${import.meta.env.BASE_URL}models/streetlight/streetlight.glb`);
-      const model = url ? packLamp(scene) : { parts: lampParts(scene, formaGlow), turn: 0 };
+      const model = url ? packLamp(scene) : { parts: lampParts(scene, formaGlow), turn: 0, scale: STREETLIGHT_SCALE };
       loaded.set(url, model);
       return model;
     }).catch(error => { pending.delete(url); throw error; }));
@@ -85,10 +96,10 @@ function packLamp(scene: THREE.Object3D): LampModel {
     const y = geometry.boundingBox!.max.y;
     if (y > top) { top = y; light = glow.color.clone().lerp(new THREE.Color(0xffffff), 0.2); }
   }
-  return { parts, turn: -Math.PI / 2, light };
+  return { parts, turn: -Math.PI / 2, scale: PACK_LAMP_SCALE, light };
 }
 
-/** The town's street lamps, instanced: the built-in Forma one or its era's own, both modelled in metres and drawn to one scale. */
+/** The town's street lamps, instanced: the built-in Forma one or its era's own. */
 export class Streetlights implements KnockableSet {
   readonly group = new THREE.Group();
   readonly kind = 'lamp' as const;
@@ -146,7 +157,7 @@ export class Streetlights implements KnockableSet {
     if (!this.placements.length) return;
     this.standing = this.placements.map(p => ({ x: p.x, z: p.z, fx: p.dx, fz: p.dz }));
     const transform = new THREE.Object3D();
-    const { parts, turn } = loaded.get(this.url)!;
+    const { parts, turn, scale } = loaded.get(this.url)!;
     for (const { geometry, material, glow } of parts) {
       // Each city owns its night state; never mutate the shared GLB material.
       let instanceMaterial = material;
@@ -164,7 +175,7 @@ export class Streetlights implements KnockableSet {
       this.placements.forEach((p, i) => {
         transform.position.set(p.x * CELL_SIZE, WALK_Y + kerbsideGroundAt(p.x, p.z), p.z * CELL_SIZE);
         transform.rotation.set(0, Math.atan2(p.dx, p.dz) + turn, 0);
-        transform.scale.setScalar(STREETLIGHT_SCALE * CELL_SIZE);
+        transform.scale.setScalar(scale * CELL_SIZE);
         transform.updateMatrix();
         mesh.setMatrixAt(i, transform.matrix);
       });

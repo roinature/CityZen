@@ -46,6 +46,10 @@ for (const ground of [null, hills]) {
       for (let i = 0; i < actual.count; i++) {
         assert.ok(vertices.has(`${actual.getX(i)},${actual.getY(i)},${actual.getZ(i)}`), 'glow sits exactly on rendered paving');
       }
+      // The paving is rebuilt on its own when a building develops: the light has to survive being fitted again.
+      furniture.alignStreetlightGlow(surface.geometry);
+      const again = furniture.group.getObjectByName('streetlight-glow-pools') as THREE.InstancedMesh;
+      assert.equal(again.geometry.getAttribute('position').count, actual.count, 'fitted again, the light stays');
       assert.ok((pools.material as THREE.Material).polygonOffset, 'depth bias prevents z fighting without raising the glow');
     } finally {
       furniture.clear();

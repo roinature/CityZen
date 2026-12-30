@@ -65,7 +65,7 @@ for (const { id, rules, url } of packs) {
       box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(m));
     }
     const height = (box.max.y - box.min.y) / CELL_SIZE;
-    assert.ok(height > 0.4 && height < 1.15, `${height.toFixed(2)} cells tall`);
+    assert.ok(height > 0.2 && height < 0.6, `${height.toFixed(2)} cells tall`);
     const lit = () => Math.max(...lamps().map(l => {
       const m = l.material as THREE.MeshStandardMaterial;
       return m.emissive?.getHex() ? m.emissiveIntensity : 0;
