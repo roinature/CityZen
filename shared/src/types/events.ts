@@ -78,6 +78,8 @@ export interface PlaceBuildingPayload {
   type: BuildingType;
   density?: ZoneDensity;
   orientation?: RoadOrientation;
+  /** Optional road/rail elevation tier (0 = ground, 1..3 = elevated viaduct). */
+  elevation?: number;
 }
 
 export interface PlaceBuildingsPayload extends Omit<PlaceBuildingPayload, 'position'> {

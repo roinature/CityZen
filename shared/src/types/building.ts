@@ -383,6 +383,16 @@ export function isWaterConduit(type: BuildingType): boolean {
 }
 
 export const MAX_BUILDING_UPGRADE_LEVEL = 3;
+/** Highest player-selected elevation tier for roads and rail tracks (0 = ground-following). */
+export const MAX_ROAD_ELEVATION = 3;
+/** Height of one player-selected road/rail elevation tier, in world units (~4.3 m). */
+export const ROAD_ELEVATION_STEP = 0.36;
+
+/** Clamps a road/rail elevation tier to an integer in 0..MAX_ROAD_ELEVATION. */
+export function normalizeRoadElevation(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(MAX_ROAD_ELEVATION, Math.round(value)));
+}
 
 /** Whether a building supports player-purchased facility upgrades (excludes zones, roads, rail tracks, city walls, and utility conduits). */
 export function isUpgradableBuilding(type: BuildingType): boolean {
@@ -626,4 +636,6 @@ export interface PlacedBuilding {
   bridgeLevel?: number;
   bridgeStyle?: import('../constants/bridges.js').BridgeStyle;
   bridgePaint?: import('../constants/bridges.js').BridgePaint;
+  /** Roads and rail tracks only: player-chosen elevation tier (1..MAX_ROAD_ELEVATION; omitted when ground-following). */
+  elevation?: number;
 }

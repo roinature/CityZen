@@ -328,6 +328,11 @@
         }
       },
       "toolbar": {
+        "tools": {
+          "pointer": "icons/tool-pointer.webp",
+          "bulldoze": "icons/tool-bulldoze.webp",
+          "terrain": "icons/tool-terrain.webp"
+        },
         "categories": {
           "Roads": {
             "label": "Hill Paths",

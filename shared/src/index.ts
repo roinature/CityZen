@@ -6,6 +6,7 @@ export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
   BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail, ROAD_UPGRADE_ORDER, upgradesRoad,
   isUtilityConduit, isWaterConduit, isCityWall, isMilitaryBuilding, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
+  MAX_ROAD_ELEVATION, ROAD_ELEVATION_STEP, normalizeRoadElevation,
   getBuildingUtilityLayer, isWaterfront, isAirport, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
   UTILITY_PUMP_LEVELS, getEffectivePumpLevel, getPumpCapacityMultiplier, getPumpPowerMultiplier,
