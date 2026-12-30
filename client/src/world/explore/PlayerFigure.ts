@@ -63,8 +63,6 @@ export class PlayerFigure {
   }
 
   get hipHeight(): number { return this.avatar.hipHeight ?? .09 * BODY_SCALE; }
-  get hasCarHitClip(): boolean { return this.avatar.hasCarHitClip; }
-  get hasGunLocomotionClips(): boolean { return this.avatar.hasGunLocomotionClips; }
 
   walk(dt: number, distance: number, rise: number | null, swing = 0, moveDot = 1, moveRight = 0, crouch = 0, aim = 0): void {
     this.resetFallback();
@@ -121,9 +119,10 @@ export class PlayerFigure {
     }
     if (kind === 'car-hit') {
       const p = THREE.MathUtils.clamp(progress, 0, 1);
-      const fall = THREE.MathUtils.smoothstep(p, 0, 0.42);
-      this.fallback.rotation.set(0, 0, -fall * (Math.PI / 2));
-      this.fallback.position.set(fall * EXPLORE_HUMAN_HEIGHT * 0.9, 0, 0);
+      // Over backwards, a moment down, and up again.
+      const fall = THREE.MathUtils.smoothstep(p, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(p, 0.5, 0.95));
+      this.fallback.rotation.set(0, 0, fall * (Math.PI / 2));
+      this.fallback.position.set(0, 0.012 * fall, 0);
     }
     if (kind === 'death') {
       const fall = THREE.MathUtils.smoothstep(progress, 0.1, 0.5);

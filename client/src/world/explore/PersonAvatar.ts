@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type BikePlant, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
+import { mirroredPhase, runsReversed, stepLength } from './GunFootwork.js';
 import type { SwimPoseFrame } from './SwimStrokes.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import { createScubaKit, disposeScubaKit, SCUBA_MOUNT_SPECS, type ScubaKit, type ScubaMountSlot } from './ScubaGear.js';
@@ -20,27 +21,6 @@ const IDLE = 'idle';
 const JUMP = 'jump';
 const LAND = 'land';
 const CAR_HIT = 'car-hit';
-const GUN_CLIPS = {
-  pistolIdle: 'pistol-aim-idle',
-  rifleIdle: 'rifle-aim-idle',
-  walkFwd: 'rifle-walk-fwd',
-  walkBack: 'rifle-walk-back',
-  strafeRight: 'rifle-strafe-right',
-  strafeLeft: 'rifle-strafe-left',
-  runFwd: 'rifle-run-fwd',
-  runBack: 'rifle-run-back',
-} as const;
-type GunClipKey = keyof typeof GUN_CLIPS;
-/** Metres travelled per loop in explorer.glb space, for foot-skate-free phase sync. */
-const GUN_STRIDES = {
-  walkFwd: 1.17,
-  walkBack: 1.32,
-  strafeRight: 1.89,
-  strafeLeft: 1.29,
-  runFwd: 1.67,
-  runBack: 1.26,
-} as const;
-
 /** Clips of gestures.glb and hurt.glb: upper body only, so they play over standing and walking alike. */
 export type GestureKind = 'wave' | 'threaten' | 'hit';
 /** Seconds each gesture takes to blend in, and out. */
@@ -82,17 +62,13 @@ function loadExplorer(): Promise<Explorer> {
     const loader = new GLTFLoader();
     const optionalClip = (file: string) =>
       loader.loadAsync(`${base}models/explorer/${file}`).catch(() => ({ animations: [] as THREE.AnimationClip[] }));
-    const [{ scene, animations }, carHitGltf, gunLocomotionGltf, gesturesGltf, hurtGltf] = await Promise.all([
+    const [{ scene, animations }, gesturesGltf, hurtGltf] = await Promise.all([
       loader.loadAsync(`${base}models/explorer/explorer.glb`),
-      optionalClip('car-hit.glb'),
-      optionalClip('gun-locomotion.glb'),
       optionalClip('gestures.glb'),
       optionalClip('hurt.glb'),
     ]);
     const clips = [
       ...animations,
-      ...carHitGltf.animations,
-      ...gunLocomotionGltf.animations,
       ...gesturesGltf.animations,
       ...hurtGltf.animations,
     ];
@@ -127,17 +103,18 @@ export class PersonAvatar {
   private land?: THREE.AnimationAction;
   private carHit?: THREE.AnimationAction;
   private death?: THREE.AnimationAction;
-  private gunActions: Partial<Record<GunClipKey, THREE.AnimationAction>> = {};
   private gestures: Partial<Record<GestureKind, THREE.AnimationAction>> = {};
   /** The gesture being made, and the seconds into it. */
   private gesturing: { kind: GestureKind; time: number } | null = null;
-  private gunPhase = 0;
-  /** Smooth blend (0 unarmed/melee → 1 firearm locomotion clips active). */
+  /** Smooth blend (0 unarmed/melee → 1 stepping as with a gun up). */
   private gunLocomotion = 0;
+  /** The gait is being played backwards under the gun. */
+  private gunReversed = false;
+  /** 1 as that changes, easing to 0. */
+  private gunSettle = 0;
   /** Local velocity direction relative to facing yaw (+1 forward/-1 back, +1 right/-1 left). */
   private moveForward = 1;
   private moveRight = 0;
-  private moveSpeed = 0;
   /** Procedural crouch weight (0 standing → 1 crouched). */
   private crouch = 0;
   /** Current aim weight (0 relaxed carry → 1 raised on sights), used for 1H pistol stance blending. */
@@ -205,8 +182,6 @@ export class PersonAvatar {
 
   get hipHeight(): number | undefined { return this.carRig?.hipHeight; }
 
-  get hasCarHitClip(): boolean { return !!this.carHit; }
-  get hasGunLocomotionClips(): boolean { return Object.keys(this.gunActions).length === Object.keys(GUN_CLIPS).length; }
   get crouchAmount(): number { return this.crouch; }
 
   constructor(onReady: () => void) {
@@ -235,7 +210,6 @@ export class PersonAvatar {
       this.group.remove(this.figure);
     }
     this.skins = [];
-    this.gunActions = {};
     this.gestures = {};
     this.wearableBones.clear();
 
@@ -267,10 +241,6 @@ export class PersonAvatar {
     };
     this.carHit = optionalAction(CAR_HIT, true);
     this.death = optionalAction(DEATH, true);
-    for (const [key, clipName] of Object.entries(GUN_CLIPS) as [GunClipKey, string][]) {
-      const action = optionalAction(clipName);
-      if (action) this.gunActions[key] = action;
-    }
     for (const kind of Object.keys(GESTURES) as GestureKind[]) this.gestures[kind] = optionalAction(kind);
 
     figure.traverse(child => {
@@ -365,22 +335,28 @@ export class PersonAvatar {
     this.aimWeight = clamp(aim, 0, 1);
     this.moving = damp(this.moving, moving ? 1 : 0, 12, dt);
     if (moving) {
-      const speed = distance / dt;
-      this.gait = damp(this.gait, this.gaitFor(speed), 8, dt);
-      this.moveSpeed = damp(this.moveSpeed, speed, 10, dt);
-      this.moveForward = damp(this.moveForward, clamp(moveDot, -1, 1), 12, dt);
-      this.moveRight = damp(this.moveRight, clamp(moveRight, -1, 1), 12, dt);
+      this.gait = damp(this.gait, this.gaitFor(distance / dt), 8, dt);
+      this.moveForward = damp(this.moveForward, clamp(moveDot, -1, 1), 7, dt);
+      this.moveRight = damp(this.moveRight, clamp(moveRight, -1, 1), 7, dt);
     } else {
-      this.moveSpeed = damp(this.moveSpeed, 0, 10, dt);
       this.moveForward = damp(this.moveForward, 1, 8, dt);
       this.moveRight = damp(this.moveRight, 0, 8, dt);
     }
     const pistolEngaged = this.hasFirearm() && (this.aimWeight > 0.01 || this.reloadProgress > 0 || this.recoil.active);
-    const wantGunLocomotion = this.hasGunLocomotionClips && (this.twoHandedCarry() || pistolEngaged) ? 1 : 0;
+    const wantGunLocomotion = this.twoHandedCarry() || pistolEngaged ? 1 : 0;
     this.gunLocomotion = damp(this.gunLocomotion, wantGunLocomotion, 10, dt);
     const stepDir = moveDot < -0.35 ? -1 : Math.abs(moveDot) < 0.35 ? 0.75 : 1;
-    this.phase += (distance / this.strideAt(this.gait)) * stepDir;
-    this.gunPhase += distance / this.activeGunStride();
+    this.gunSettle = Math.max(0, this.gunSettle - dt * 6);
+    const reversed = runsReversed(this.moveForward, this.gunReversed);
+    if (reversed !== this.gunReversed) {
+      this.gunReversed = reversed;
+      if (this.gunLocomotion > 0.01) {
+        this.phase = mirroredPhase(this.phase);
+        this.gunSettle = 1;
+      }
+    }
+    const gunDir = (reversed ? -1 : 1) / stepLength(this.moveForward);
+    this.phase += (distance / this.strideAt(this.gait)) * THREE.MathUtils.lerp(stepDir, gunDir, this.gunLocomotion);
     this.pose();
   }
 
@@ -1209,43 +1185,12 @@ export class PersonAvatar {
     return !!this.look?.gun && this.look.gun !== 'bat';
   }
 
-  private zeroGunActions(): void {
-    for (const action of Object.values(this.gunActions)) action?.setEffectiveWeight(0);
-  }
-
-  private gunRunMix(): number {
-    if (this.gaits.length < 3) return 0;
-    const walkPace = this.gaits[0].speed;
-    const runPace = this.gaits[2].speed;
-    const raw = THREE.MathUtils.clamp((this.moveSpeed - walkPace) / Math.max(runPace - walkPace, 1e-4), 0, 1);
-    return raw * (1 - this.crouch);
-  }
-
-  private gunDirectionWeights(): { fwd: number; back: number; right: number; left: number } {
-    let fwd = Math.max(0, this.moveForward);
-    let back = Math.max(0, -this.moveForward);
-    let right = Math.max(0, this.moveRight);
-    let left = Math.max(0, -this.moveRight);
-    const sum = fwd + back + right + left;
-    if (sum < 1e-4) return { fwd: 1, back: 0, right: 0, left: 0 };
-    return { fwd: fwd / sum, back: back / sum, right: right / sum, left: left / sum };
-  }
-
-  private activeGunStride(): number {
-    const { fwd, back, right, left } = this.gunDirectionWeights();
-    const runMix = this.gunRunMix();
-    const fwdStride = GUN_STRIDES.walkFwd + (GUN_STRIDES.runFwd - GUN_STRIDES.walkFwd) * runMix;
-    const backStride = GUN_STRIDES.walkBack + (GUN_STRIDES.runBack - GUN_STRIDES.walkBack) * runMix;
-    const metres = fwd * fwdStride + back * backStride + right * GUN_STRIDES.strafeRight + left * GUN_STRIDES.strafeLeft;
-    return Math.max(0.4, metres) * this.unit;
-  }
-
   private pose(): void {
     const lastClip = this.lastClip;
     this.lastClip = null;
+    this.carRig?.clearGunStep();
     this.carHit?.setEffectiveWeight(0);
     this.death?.setEffectiveWeight(0);
-    this.zeroGunActions();
     for (const action of Object.values(this.gestures)) action?.setEffectiveWeight(0);
     if (this.gun) {
       this.gun.visible = !this.seated && !this.actionClip;
@@ -1315,43 +1260,13 @@ export class PersonAvatar {
       return;
     }
     const loop = ((this.phase % 1) + 1) % 1;
-    const gunLoop = ((this.gunPhase % 1) + 1) % 1;
     const upright = (1 - this.flying) * (1 - this.landing);
-    const gunW = this.hasGunLocomotionClips ? this.gunLocomotion : 0;
-    const baseUpright = upright * (1 - gunW);
     this.gaits.forEach(({ action }, i) => {
       action.time = loop * action.getClip().duration;
-      action.setEffectiveWeight(Math.max(0, 1 - Math.abs(this.gait - i)) * this.moving * baseUpright);
+      action.setEffectiveWeight(Math.max(0, 1 - Math.abs(this.gait - i)) * this.moving * upright);
     });
     this.idle!.time = this.idleTime % this.idle!.getClip().duration;
-    this.idle!.setEffectiveWeight((1 - this.moving) * baseUpright);
-    if (gunW > 1e-4 && upright > 1e-4) {
-      const gunUpright = upright * gunW;
-      const standW = (1 - this.moving) * gunUpright;
-      const moveW = this.moving * gunUpright;
-      const twoHanded = isTwoHandedGun(this.look?.gun);
-      const idleAction = twoHanded ? this.gunActions.rifleIdle : this.gunActions.pistolIdle;
-      if (idleAction) {
-        idleAction.time = this.idleTime % idleAction.getClip().duration;
-        idleAction.setEffectiveWeight(standW);
-      }
-      if (moveW > 1e-4) {
-        const { fwd, back, right, left } = this.gunDirectionWeights();
-        const runMix = this.gunRunMix();
-        const setGunMove = (key: GunClipKey, w: number) => {
-          const action = this.gunActions[key];
-          if (!action) return;
-          action.time = gunLoop * action.getClip().duration;
-          action.setEffectiveWeight(w);
-        };
-        setGunMove('walkFwd', moveW * fwd * (1 - runMix));
-        setGunMove('runFwd', moveW * fwd * runMix);
-        setGunMove('walkBack', moveW * back * (1 - runMix));
-        setGunMove('runBack', moveW * back * runMix);
-        setGunMove('strafeRight', moveW * right);
-        setGunMove('strafeLeft', moveW * left);
-      }
-    }
+    this.idle!.setEffectiveWeight((1 - this.moving) * upright);
     this.jump!.time = this.flight * this.jump!.getClip().duration;
     this.jump!.setEffectiveWeight(this.flying);
     this.land!.time = Math.min(this.landTime, this.land!.getClip().duration);
@@ -1367,7 +1282,12 @@ export class PersonAvatar {
       gesture.setEffectiveWeight(share / (1 - share));
     }
     this.mixer!.update(0);
-    if (this.crouch > 0.001 && !this.flying) this.applyCrouch();
+    // Last frame's crouch lowered the whole figure; the feet are measured from the ground.
+    this.figure!.position.y = 0;
+    const gunLegs = this.gunLocomotion * upright;
+    this.carRig?.gunStep({ forward: this.moveForward, right: this.moveRight, reversed: this.gunReversed, moving: this.moving, aim: this.aimWeight, crouch: this.crouch, settle: this.gunSettle },
+      gunLegs, this.unit);
+    if (this.crouch > 0.001 && !this.flying) this.applyCrouch(1 - gunLegs);
     this.plant();
     if (this.twoHandedCarry()) this.holdTwoHanded(null, 0);
     else if (this.look?.gun === 'bat' && this.gun && this.carRig && !this.seated && !this.swimming) this.holdBat();
@@ -1697,8 +1617,9 @@ export class PersonAvatar {
   /**
    * Procedural crouch posture applied post-mixer and pre-gun-IK so both unarmed
    * and armed aiming/reloading stay aligned cleanly over bent knees and grounded feet.
+   * `legs` is how much of the crouch the legs still need: with a gun up, the footwork has bent them.
    */
-  private applyCrouch(): void {
+  private applyCrouch(legs: number): void {
     const c = this.crouch;
     const figure = this.figure;
     if (!figure || c <= 0.001) return;
@@ -1706,7 +1627,7 @@ export class PersonAvatar {
     if (pelvis && pelvis.parent) {
       figure.updateMatrixWorld(true);
       const worldPos = pelvis.getWorldPosition(new THREE.Vector3());
-      worldPos.y -= 0.34 * c * this.unit;
+      worldPos.y -= 0.34 * c * legs * this.unit;
       pelvis.position.copy(pelvis.parent.worldToLocal(worldPos));
     }
     const axisZ = new THREE.Vector3(0, 0, 1);
@@ -1714,8 +1635,8 @@ export class PersonAvatar {
       const thigh = figure.getObjectByName(`Bip01_${side}_Thigh`);
       const calf = figure.getObjectByName(`Bip01_${side}_Calf`);
       const foot = figure.getObjectByName(`Bip01_${side}_Foot`);
-      const thighAngle = (side === 'L' ? 0.96 : 0.88) * c;
-      const kneeAngle = (side === 'L' ? -1.78 : -1.66) * c;
+      const thighAngle = (side === 'L' ? 0.96 : 0.88) * c * legs;
+      const kneeAngle = (side === 'L' ? -1.78 : -1.66) * c * legs;
       const ankleAngle = -(thighAngle + kneeAngle) * 0.85;
       this.rotateBoneInGroup(thigh, axisZ, thighAngle);
       this.rotateBoneInGroup(calf, axisZ, kneeAngle);

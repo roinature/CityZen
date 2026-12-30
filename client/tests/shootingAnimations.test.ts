@@ -21,6 +21,9 @@ registerHooks({
 };
 
 const { WalkTraveller } = await import('../src/world/explore/WalkTraveller.ts');
+const { CharacterCarPose } = await import('../src/world/explore/CharacterCarPose.ts');
+const { mirroredPhase, runsReversed, stepLength } = await import('../src/world/explore/GunFootwork.ts');
+type GunStep = import('../src/world/explore/GunFootwork.ts').GunStep;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MODELS_DIR = path.resolve(__dirname, '../public/models/explorer');
@@ -63,62 +66,83 @@ function flatWorld() {
   };
 }
 
-const EXPECTED_CLIPS = [
-  'pistol-aim-idle',
-  'rifle-aim-idle',
-  'rifle-walk-fwd',
-  'rifle-walk-back',
-  'rifle-strafe-right',
-  'rifle-strafe-left',
-  'rifle-run-fwd',
-  'rifle-run-back',
-] as const;
+/** The explorer with his gaits, stepped by the gun footwork; one unit a metre, facing +X. */
+async function stepper() {
+  const { scene, animations } = await loadGlb('explorer.glb');
+  const root = new THREE.Group();
+  root.add(scene);
+  scene.rotation.y = Math.PI / 2;
+  const mixer = new THREE.AnimationMixer(scene);
+  const action = (name: string) => mixer.clipAction(animations.find(a => a.name === name)!);
+  action('idle').play();
+  mixer.update(0);
+  const rig = new CharacterCarPose(root);
+  mixer.stopAllAction();
+  const walk = action('walk').play();
+  const toes = ['L', 'R'].map(side => scene.getObjectByName(`Bip01_${side}_Toe0`)!);
+  const pose = (phase: number, step: Omit<GunStep, 'settle' | 'aim' | 'crouch'>, settle = 0, crouch = 0) => {
+    rig.clearGunStep();
+    walk.time = (((phase % 1) + 1) % 1) * walk.getClip().duration;
+    mixer.update(0);
+    rig.gunStep({ ...step, aim: 1, crouch, settle }, 1, 1);
+    root.updateMatrixWorld(true);
+    return toes.map(toe => toe.getWorldPosition(new THREE.Vector3()));
+  };
+  return { pose, hips: () => scene.getObjectByName('Bip01_Pelvis')!.getWorldPosition(new THREE.Vector3()).y, stride: scene.userData.stride_walk as number };
+}
 
-test('gun-locomotion.glb has all 8 normalized, loop-closed, drift-free Bip01 clips', async () => {
-  const explorer = await loadGlb('explorer.glb');
-  const boneNames = new Set<string>();
-  explorer.scene.traverse(obj => { if (obj.name) boneNames.add(obj.name); });
-
-  const gltf = await loadGlb('gun-locomotion.glb');
-  assert.equal(gltf.animations.length, EXPECTED_CLIPS.length, 'gun-locomotion.glb should contain exactly 8 clips');
-
-  for (const clipName of EXPECTED_CLIPS) {
-    const clip = gltf.animations.find(a => a.name === clipName);
-    assert.ok(clip, `gun-locomotion.glb must contain clip "${clipName}"`);
-    assert.equal(clip.tracks.length, 23, `${clipName} should have 23 Bip01 tracks`);
-    assert.ok(clip.duration > 0.4 && clip.duration < 4.0, `${clipName} duration should be sane (${clip.duration}s)`);
-
-    for (const track of clip.tracks) {
-      const [bone, prop] = track.name.split('.');
-      assert.ok(boneNames.has(bone), `${clipName} track bone "${bone}" must exist in explorer.glb`);
-      assert.ok(track.times.length >= 16, `${clipName} track "${track.name}" must be populated`);
-
-      for (let i = 0; i < track.values.length; i++) {
-        assert.ok(Number.isFinite(track.values[i]), `${clipName} track "${track.name}" has non-finite value`);
-      }
-
-      if (prop === 'quaternion') {
-        const n = track.values.length;
-        for (let i = 0; i < n; i += 4) {
-          const len = Math.hypot(track.values[i], track.values[i + 1], track.values[i + 2], track.values[i + 3]);
-          assert.ok(Math.abs(len - 1) < 1e-3, `${clipName} "${track.name}" quaternion not normalized (${len})`);
+test('with a gun up, the feet stay planted whichever way they step', async () => {
+  const { pose, stride } = await stepper();
+  for (const [forward, right] of [[1, 0], [-1, 0], [0, 1], [0, -1], [Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, -Math.SQRT1_2]]) {
+    const reversed = runsReversed(forward, false);
+    const metres = stride * stepLength(forward), frames = 80;
+    const slides: number[] = [];
+    let before = pose(0, { forward, right, reversed, moving: 1 });
+    for (let i = 1; i <= frames; i++) {
+      const now = pose((reversed ? -1 : 1) * i / frames, { forward, right, reversed, moving: 1 });
+      now.forEach((toe, k) => {
+        assert.ok(toe.y > -0.02, `toe under the ground: ${toe.y}`);
+        // A planted toe moves back under the body as fast as the body moves on.
+        if (toe.y < 0.035 && before[k].y < 0.035) {
+          slides.push(Math.hypot(toe.x - before[k].x + forward * metres / frames, toe.z - before[k].z + right * metres / frames) * frames / metres);
         }
-        // Loop seam: start and end quaternions match up to sign.
-        const dot = Math.abs(
-          track.values[0] * track.values[n - 4] +
-          track.values[1] * track.values[n - 3] +
-          track.values[2] * track.values[n - 2] +
-          track.values[3] * track.values[n - 1]
-        );
-        assert.ok(dot > 0.999, `${clipName} "${track.name}" loop seam mismatch (dot=${dot})`);
-      } else if (prop === 'position') {
-        const n = track.values.length;
-        const dx = Math.abs(track.values[n - 3] - track.values[0]);
-        const dy = Math.abs(track.values[n - 2] - track.values[1]);
-        const dz = Math.abs(track.values[n - 1] - track.values[2]);
-        assert.ok(dx < 1e-2 && dy < 1e-2 && dz < 1e-2, `${clipName} pelvis position loop seam mismatch (${dx}, ${dy}, ${dz})`);
-      }
+      });
+      before = now;
     }
+    slides.sort((a, b) => a - b);
+    assert.ok(slides.length > frames * 0.5, `feet should spend time on the ground going ${forward}, ${right}`);
+    const median = slides[slides.length >> 1];
+    assert.ok(median < 0.25, `feet slide ${median.toFixed(2)} of the pace going ${forward}, ${right}`);
+  }
+});
+
+test('standing with a gun up, the left foot is braced ahead and both are on the ground', async () => {
+  const { pose } = await stepper();
+  const [left, right] = pose(0, { forward: 1, right: 0, reversed: false, moving: 0 });
+  assert.ok(left.x - right.x > 0.25, `left foot only ${left.x - right.x} ahead`);
+  assert.ok(right.z - left.z > 0.2, 'feet should be apart');
+  for (const toe of [left, right]) assert.ok(Math.abs(toe.y) < 0.03, `toe at ${toe.y}`);
+});
+
+test('crouching with a gun lowers the hips and leaves the feet where they were', async () => {
+  const { pose, hips } = await stepper();
+  for (const step of [{ forward: 1, right: 0, reversed: false, moving: 0 }, { forward: 0, right: 1, reversed: false, moving: 1 }]) {
+    for (const phase of [0, 0.25, 0.5, 0.75]) {
+      const up = pose(phase, step), upright = hips();
+      const down = pose(phase, step, 0, 1);
+      assert.ok(hips() < upright - 0.3 && hips() > 0.3, `hips at ${hips()}`);
+      up.forEach((toe, k) => assert.ok(toe.distanceTo(down[k]) < 0.05, `foot moved ${toe.distanceTo(down[k]).toFixed(3)} m`));
+    }
+  }
+});
+
+test('a sidestep whose gait turns round carries on from where the feet are', async () => {
+  const { pose } = await stepper();
+  for (const phase of [0.05, 0.3, 0.55, 0.8]) {
+    const step = { forward: 0.05, right: 1, moving: 1 };
+    const before = pose(phase, { ...step, reversed: true });
+    const after = pose(mirroredPhase(phase), { ...step, reversed: false }, 1);
+    before.forEach((toe, k) => assert.ok(toe.distanceTo(after[k]) < 0.06, `foot jumps ${toe.distanceTo(after[k]).toFixed(3)} m at ${phase}`));
   }
 });
 

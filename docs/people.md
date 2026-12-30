@@ -65,13 +65,22 @@ sources): upper-body turns only, blended over whatever the legs do in `PersonAva
 
 ### Getting hurt
 
-`hurt.glb` (`npm run models:hurt`) holds `death` and `hit`, retargeted from the Quaternius
-library as the jump is. A bullet that hits makes the player flinch from the upper body
+`hurt.glb` (`npm run models:hurt`) holds `death`, `hit` and `car-hit`, retargeted from the two
+Quaternius libraries as the jump is. A car knocks the player over backwards and they get up again
+(`WalkTraveller.hitByCar`): the clip stays on the spot and the walker carries them along the road,
+up to whatever is in the way. A bullet that hits makes the player flinch from the upper body
 (`WalkTraveller.flinch`). When health runs out on foot they fall away from whoever did it,
 the view fades to black, and only then do they wake in hospital (`die`, `deathDone`,
 `ExploreMode.wakeInHospital`); in a vehicle or in the air they still go straight there.
 Police officers go down with the same clip. `scripts/check-player-hurt.mjs` has an officer
 shoot the player in a running client.
+
+### Moving with a gun
+
+There is no clip for this: the free libraries have none. `GunFootwork.ts` turns the steps of the
+character's own gaits to the way they are going, so they back off and sidestep while facing the
+aim, and braces the feet when they stand. `CharacterCarPose.gunStep` puts the legs there, and
+`PersonAvatar.holdTwoHanded` and `holdPistolAim` the arms.
 
 ### Getting on and off a motorbike
 

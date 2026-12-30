@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { placeFoot, sinkOf, type GunStep } from './GunFootwork.js';
 import type { SwimPoseFrame, Way } from './SwimStrokes.js';
 
 export interface CarLegPose { yaw: number; legs: number; side: number; step?: CarStep }
@@ -74,6 +75,12 @@ export class CharacterCarPose {
   private ankles = new Map<string, THREE.Vector3>();
   /** Which way each foot points as the figure stands, in the root's frame. */
   private toes = new Map<string, THREE.Vector3>();
+  /** Each foot as the figure stands, in the root's frame. */
+  private restFeet = new Map<string, { ankle: THREE.Vector3; toe: THREE.Vector3 }>();
+  /** Where each ankle and toe was put last, and how far that is from where a turned gait puts it. */
+  private steps = new Map<string, Record<'ankle' | 'toe', { last: THREE.Vector3; carry: THREE.Vector3 }>>();
+  /** The mixer's own pose of the bones the gun footwork last moved. */
+  private stepped: Array<{ bone: THREE.Bone; rotation: THREE.Quaternion; position: THREE.Vector3 }> = [];
 
   constructor(private root: THREE.Object3D) {
     root.traverse(node => {
@@ -88,7 +95,10 @@ export class CharacterCarPose {
       const ankle = root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));
       this.ankles.set(name, ankle);
       const toe = this.bones.get(name.replace('Foot', 'Toe0'));
-      if (toe) this.toes.set(name, root.worldToLocal(toe.getWorldPosition(new THREE.Vector3())).sub(ankle).normalize());
+      if (!toe) continue;
+      const reach = root.worldToLocal(toe.getWorldPosition(new THREE.Vector3())).sub(ankle);
+      this.restFeet.set(name, { ankle, toe: reach });
+      this.toes.set(name, reach.clone().normalize());
     }
     this.standing = [...this.bones.values()].map(bone => ({ bone, rotation: bone.quaternion.clone(), position: bone.position.clone(), scale: bone.scale.clone() }));
   }
@@ -403,6 +413,58 @@ export class CharacterCarPose {
         this.aim(prefix + 'Forearm', prefix + 'Hand', 1, -.65 + spread * steer * .3, 0, amount);
       }
     }
+  }
+
+  /**
+   * Steps the feet as someone does with a gun up (see GunFootwork), over the gait the mixer has posed.
+   * `unit` is the root's units per metre. Undo it with `clearGunStep` before the mixer runs again.
+   */
+  gunStep(step: GunStep, weight: number, unit: number): void {
+    const pelvis = this.bones.get('Bip01Pelvis');
+    if (weight <= 0 || !pelvis?.parent) return;
+    this.root.updateWorldMatrix(true, true);
+    for (const name of ['Pelvis', 'LThigh', 'LCalf', 'LFoot', 'RThigh', 'RCalf', 'RFoot']) {
+      const bone = this.bones.get(`Bip01${name}`);
+      if (bone) this.stepped.push({ bone, rotation: bone.quaternion.clone(), position: bone.position.clone() });
+    }
+    const local = (bone: THREE.Bone) => this.root.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
+    const metres = (foot: { ankle: THREE.Vector3; toe: THREE.Vector3 }) =>
+      ({ ankle: foot.ankle.clone().divideScalar(unit), toe: foot.toe.clone().divideScalar(unit) });
+    const goals = ([['L', -1], ['R', 1]] as const).flatMap(([name, side]) => {
+      const prefix = `Bip01${name}`, rest = this.restFeet.get(prefix + 'Foot');
+      const foot = this.bones.get(prefix + 'Foot'), toe = this.bones.get(prefix + 'Toe0');
+      if (!rest || !foot || !toe) return [];
+      const ankle = local(foot);
+      const to = placeFoot(metres({ ankle, toe: local(toe).sub(ankle) }), metres(rest), side, step);
+      let held = this.steps.get(prefix);
+      if (!held) {
+        const from = (at: THREE.Vector3) => ({ last: at.clone(), carry: new THREE.Vector3() });
+        this.steps.set(prefix, held = { ankle: from(to.ankle), toe: from(to.toe) });
+      }
+      for (const part of ['ankle', 'toe'] as const) {
+        const { last, carry } = held[part];
+        if (step.settle >= 1) carry.subVectors(last, to[part]);
+        last.copy(to[part].addScaledVector(carry, step.settle));
+      }
+      // Eased in from the gait's own step, so the legs do not jump as the gun comes up.
+      return [{ prefix, side, ankle: ankle.lerp(to.ankle.multiplyScalar(unit), weight), toe: to.toe }];
+    });
+    const hips = local(pelvis);
+    hips.y -= sinkOf(step) * unit * weight;
+    pelvis.position.copy(pelvis.parent.worldToLocal(this.root.localToWorld(hips)));
+    pelvis.updateWorldMatrix(false, true);
+    for (const { prefix, side, ankle, toe } of goals) {
+      this.reach(prefix + 'Thigh', prefix + 'Calf', prefix + 'Foot', ankle, 1, 0, side * .22, 1);
+      this.aim(prefix + 'Foot', prefix + 'Toe0', toe.x, toe.y, toe.z, weight);
+    }
+  }
+
+  /** Gives the bones back to the mixer, which writes only those its clips have moved since. */
+  clearGunStep(): void {
+    for (const { bone, rotation, position } of this.stepped) {
+      bone.quaternion.copy(rotation); bone.position.copy(position);
+    }
+    this.stepped.length = 0;
   }
 
   private target = new THREE.Vector3();

@@ -29,7 +29,8 @@ UPPER = ('Spine1', 'Spine2', 'Neck', 'Head', 'Clavicle', 'UpperArm', 'Forearm', 
 def keep_channels(path, wanted):
     """
     Rewrites a GLB of clips with only the turns of each clip's `wanted` bones, by the start of their names:
-    the exporter keys every bone, which would hold the legs still. None keeps every turn, and the hips' travel.
+    the exporter keys every bone, which would hold the legs still. None keeps every turn, and the
+    hips' travel, which naming the pelvis keeps too.
     """
     data = path.read_bytes()
     size = struct.unpack('<I', data[12:16])[0]
@@ -56,7 +57,7 @@ def keep_channels(path, wanted):
         for channel in animation['channels']:
             bone = gltf['nodes'][channel['target']['node']]['name'].split()[-1]
             path_, bones = channel['target']['path'], wanted[animation['name']]
-            if path_ != 'rotation' and not (bones is None and path_ == 'translation' and bone == 'Pelvis'):
+            if path_ != 'rotation' and not ((bones is None or 'Pelvis' in bones) and path_ == 'translation' and bone == 'Pelvis'):
                 continue
             if bones is not None and not bone.startswith(bones):
                 continue

@@ -40,6 +40,8 @@ LIE = 8  # Frames on the ground between the two.
 KNOCK_EASE = 3  # Out of standing: the car gives no warning.
 OFF_GROUND = range(3, 8)  # Frames of KNOCK in the air.
 RISE_EASE = 12  # Back into standing.
+# All but the fingers, which nobody sees in a tumble.
+BODY = ('Bip01', 'Pelvis', 'Spine', 'Neck', 'Head', 'Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot', 'Toe')
 
 
 def lowest(mesh, poser, frame):
@@ -113,7 +115,7 @@ def main():
         filepath=str(OUT), export_format='GLB', export_yup=True, export_animations=True,
         export_animation_mode='NLA_TRACKS', export_frame_range=False, export_force_sampling=False,
         export_optimize_animation_size=True)
-    gestures.keep_channels(OUT, {'death': None, 'hit': gestures.UPPER, 'car-hit': None})
+    gestures.keep_channels(OUT, {'death': None, 'hit': gestures.UPPER, 'car-hit': BODY})
     print(f'{OUT.name}: {OUT.stat().st_size} bytes')
 
 

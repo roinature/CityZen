@@ -54,62 +54,39 @@ function flatWorld() {
   };
 }
 
-test('car-hit.glb has valid normalized Bip01 tracks', async () => {
-  const explorer = await loadGlb('explorer.glb');
-  const boneNames = new Set<string>();
-  explorer.scene.traverse(obj => { if (obj.name) boneNames.add(obj.name); });
-
-  for (const [file, clipName] of [
-    ['car-hit.glb', 'car-hit'],
-  ] as const) {
-    const gltf = await loadGlb(file);
-    const clip = gltf.animations.find(a => a.name === clipName);
-    assert.ok(clip, `${file} must contain clip "${clipName}"`);
-    assert.equal(clip.tracks.length, 23, `${file} should have 23 Bip01 tracks`);
-    assert.ok(clip.duration > 1.0 && clip.duration < 4.5, `${file} duration should be crisp (${clip.duration}s)`);
-
-    for (const track of clip.tracks) {
-      const [bone, prop] = track.name.split('.');
-      assert.ok(boneNames.has(bone), `${file} track bone "${bone}" must exist in explorer.glb`);
-      assert.ok(track.times.length >= 30, `${file} track "${track.name}" must be populated`);
-      for (let i = 0; i < track.values.length; i++) {
-        assert.ok(Number.isFinite(track.values[i]), `${file} track "${track.name}" has non-finite value`);
-      }
-      if (prop === 'quaternion') {
-        for (let i = 0; i < track.values.length; i += 4) {
-          const len = Math.hypot(track.values[i], track.values[i + 1], track.values[i + 2], track.values[i + 3]);
-          assert.ok(Math.abs(len - 1) < 1e-3, `${file} "${track.name}" quaternion not normalized (${len})`);
-        }
-      }
-    }
+test('the car-hit clip knocks them flat on their back, clear of the ground, and stands them up again', async () => {
+  const [explorer, hurt] = await Promise.all([loadGlb('explorer.glb'), loadGlb('hurt.glb')]);
+  const clip = hurt.animations.find(a => a.name === 'car-hit')!;
+  assert.ok(clip, 'hurt.glb must contain the clip "car-hit"');
+  for (const track of clip.tracks) {
+    assert.ok(explorer.scene.getObjectByName(track.name.split('.')[0]), `no bone for ${track.name}`);
+    assert.ok(track.values.every(Number.isFinite), `${track.name} has a non-finite value`);
   }
-});
-
-test('car-hit.glb starts immediately at impact, launches along +Z, and stays above ground', async () => {
-  const [explorer, hitGltf] = await Promise.all([loadGlb('explorer.glb'), loadGlb('car-hit.glb')]);
-  const clip = hitGltf.animations.find(a => a.name === 'car-hit')!;
   const mixer = new THREE.AnimationMixer(explorer.scene);
+  const idle = mixer.clipAction(explorer.animations.find(a => a.name === 'idle')!).play();
+  const at = (name: string) => explorer.scene.getObjectByName(`Bip01_${name}`)!.getWorldPosition(new THREE.Vector3());
+  mixer.update(0);
+  explorer.scene.updateMatrixWorld(true);
+  const parts = ['Head', 'Pelvis', 'L_Foot', 'R_Foot', 'L_Hand', 'R_Hand'];
+  const standing = parts.map(at);
+  idle.stop();
   const action = mixer.clipAction(clip).play();
-  const pelvis = explorer.scene.getObjectByName('Bip01_Pelvis')!;
-
-  const sampleAt = (t: number) => {
-    action.time = t;
+  const sample = (t: number) => {
+    action.time = Math.min(t, clip.duration - 1e-4);
     mixer.update(0);
     explorer.scene.updateMatrixWorld(true);
-    return pelvis.getWorldPosition(new THREE.Vector3());
+    return parts.map(at);
   };
-
-  const p0 = sampleAt(0);
-  const pEarly = sampleAt(0.25);
-  const pEnd = sampleAt(clip.duration);
-
-  assert.ok(pEarly.z - p0.z > 0.35, `expected immediate +Z launch at t=0.25s, got ${(pEarly.z - p0.z).toFixed(3)}m`);
-  assert.ok(pEnd.z - p0.z > 1.4, `expected >1.4m +Z knock displacement, got ${(pEnd.z - p0.z).toFixed(3)}m`);
-  assert.ok(p0.y > 0.75, `expected standing pelvis at t=0, got ${p0.y.toFixed(3)}m`);
-  assert.ok(pEnd.y >= 0.04 && pEnd.y < 0.45, `expected body lying on road at end, got ${pEnd.y.toFixed(3)}m`);
+  for (const t of [0, clip.duration]) {
+    sample(t).forEach((p, i) => assert.ok(p.distanceTo(standing[i]) < 0.03, `${parts[i]} is ${p.distanceTo(standing[i]).toFixed(3)} m from standing at ${t}`));
+  }
+  const [head, pelvis] = sample(0.95);
+  assert.ok(pelvis.y < 0.25 && head.y < 0.35, `should be lying down, hips at ${pelvis.y}, head at ${head.y}`);
+  assert.ok(head.z < pelvis.z - 0.4, 'should have gone over backwards');
+  for (let t = 0; t < clip.duration; t += 1 / 30) sample(t).forEach((p, i) => assert.ok(p.y > 0, `${parts[i]} under the ground at ${t.toFixed(2)}`));
 });
 
-test('WalkTraveller car-hit state orients to impact, suppresses re-hits, and recovers at landing spot', () => {
+test('WalkTraveller car-hit state throws them along the impact, facing the car, suppresses re-hits, and recovers where they land', () => {
   const world = flatWorld();
   const calls: Array<{ kind: string | null; progress: number }> = [];
   const walker = Object.create(WalkTraveller.prototype) as any;
@@ -141,12 +118,27 @@ test('WalkTraveller car-hit state orients to impact, suppresses re-hits, and rec
   walker.update(0.8, idleInput, world);
   assert.equal(walker.isCarHit, true);
   assert.equal(calls.at(-1)?.kind, 'car-hit');
-  assert.ok((calls.at(-1)?.progress ?? 0) > 0.4 && (calls.at(-1)?.progress ?? 0) < 0.5);
+  assert.ok((calls.at(-1)?.progress ?? 0) > 0.25 && (calls.at(-1)?.progress ?? 0) < 0.35);
+  assert.ok(Math.abs(Math.cos(walker.yaw) + 1) < 1e-6, 'should have turned to face the car');
 
-  // Complete knockdown + recovery (~2.42s total).
+  // Down, and up again.
   walker.update(2.0, idleInput, world);
-  assert.equal(walker.isCarHit, false, 'walker should recover after knockdown + recovery duration');
+  assert.equal(walker.isCarHit, false, 'walker should be back on their feet');
   assert.equal(calls.at(-1)?.kind, null, 'carActionPose should be cleared on recovery');
   assert.ok(walker.x > 10.05, `walker should recover forward at landing spot (x=${walker.x})`);
   assert.ok(Math.abs(walker.z - 10) < 0.01, `walker should stay aligned with +X impact (z=${walker.z})`);
+});
+
+test('someone hit by a car stops short of water', () => {
+  const world = { ...flatWorld(), surfaceAt: (x: number) => x > 10.06 ? 'water' : 'road' };
+  const walker = Object.create(WalkTraveller.prototype) as any;
+  Object.assign(walker, {
+    x: 10, z: 10, y: 0.02, ground: 0.02, yaw: 0, heading: 0, v: 0, vy: 0,
+    outside: null, boarding: null, carHit: null, parachuteState: null, pose() {},
+    character: { group: new THREE.Group(), carActionPose: () => true },
+  });
+  walker.hitByCar(1, 0);
+  for (let i = 0; i < 180 && walker.isCarHit; i++) walker.update(1 / 60, idleInput, world);
+  assert.equal(walker.isCarHit, false);
+  assert.ok(walker.x > 10.01 && walker.x <= 10.06, `stopped at ${walker.x}`);
 });

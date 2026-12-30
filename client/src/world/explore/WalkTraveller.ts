@@ -60,6 +60,10 @@ const PARAPET = 0.12;
 const EYE = 0.18 * BODY_SCALE;
 /** Shot dead: seconds to go down (the clip's length), to lie there, and of those to fade to black. */
 const DEATH_SECONDS = 2.4;
+/** Knocked down by a car, from the impact to back on their feet: the length of the clip. */
+const CAR_HIT_SECONDS = 2.67;
+/** Seconds they are thrown, and turning to face the car, and how far they go, in cells. */
+const CAR_HIT_THROW = 0.7, CAR_HIT_TURN = 0.2, CAR_HIT_REACH = (EXPLORE_HUMAN_HEIGHT * 0.92) / CELL_SIZE;
 const DEATH_HOLD = 1.1;
 const DEATH_FADE = 0.8;
 /** Crouch blend speed (1/s, ~0.2 s), walk speed multiplier, and camera/eye drop. */
@@ -251,7 +255,7 @@ export class WalkTraveller implements Traveller {
   private dying: { elapsed: number } | null = null;
   /** Who was waved at or threatened, to turn to while standing, and the seconds left of it. */
   private facing: { x: number; z: number; left: number } | null = null;
-  private carHit: { elapsed: number; duration: number; recovery: number; yaw: number; startX: number; startZ: number } | null = null;
+  private carHit: { elapsed: number; /** The way the car was going. */ dirX: number; dirZ: number; fromYaw: number; /** Share of the throw covered. */ thrown: number; stopped: boolean } | null = null;
   private boarding: {
     target: Rideable; side: DoorSide; row: DoorRow; drive: boolean; open: boolean;
     phase: 'approach' | 'reach' | 'swing' | 'release'; elapsed: number;
@@ -1152,9 +1156,7 @@ export class WalkTraveller implements Traveller {
     const len = Math.hypot(dirX, dirZ);
     const nx = len > 1e-6 ? dirX / len : Math.cos(this.yaw);
     const nz = len > 1e-6 ? dirZ / len : -Math.sin(this.yaw);
-    const impactYaw = Math.atan2(-nz, nx);
-    this.carHit = { elapsed: 0, duration: 1.77, recovery: 0.65, yaw: impactYaw, startX: this.x, startZ: this.z };
-    this.yaw = impactYaw;
+    this.carHit = { elapsed: 0, dirX: nx, dirZ: nz, fromYaw: this.yaw, thrown: 0, stopped: false };
     this.v = 0;
     this.vy = 0;
     this.airborne = false;
@@ -1232,33 +1234,27 @@ export class WalkTraveller implements Traveller {
   private updateCarHit(dt: number, world: ExploreWorld): void {
     const hit = this.carHit!;
     hit.elapsed += Math.max(0, dt);
-    const progress = THREE.MathUtils.clamp(hit.elapsed / hit.duration, 0, 1);
-    this.yaw = hit.yaw;
-    this.x = hit.startX;
-    this.z = hit.startZ;
+    // Off their feet backwards, turned to face the car as they go.
+    this.yaw = hit.fromYaw + angleDelta(hit.fromYaw, Math.atan2(hit.dirZ, -hit.dirX)) * THREE.MathUtils.smoothstep(hit.elapsed, 0, CAR_HIT_TURN);
+    // Thrown fast and sliding to a stop, or up against whatever is in the way.
+    const left = 1 - Math.min(1, hit.elapsed / CAR_HIT_THROW);
+    const thrown = 1 - left * left;
+    const steps = Math.ceil((thrown - hit.thrown) * 12);
+    for (let i = 0; i < steps && !hit.stopped; i++) {
+      const go = CAR_HIT_REACH * (thrown - hit.thrown) / steps;
+      const x = this.x + hit.dirX * go, z = this.z + hit.dirZ * go;
+      const surface = world.surfaceAt(x, z);
+      if (surface === 'water' || surface === 'outside' || this.blocked(world, x, z, world.groundY(x, z))) hit.stopped = true;
+      else { this.x = x; this.z = z; }
+    }
+    hit.thrown = thrown;
     this.y = this.ground = world.groundY(this.x, this.z);
-    this.character.carActionPose('car-hit', progress);
-    this.pose();
-    if (hit.elapsed >= hit.duration + hit.recovery) {
-      // Hand back walking control at the settled landing spot (clamped clear of obstacles/water).
-      const knockCells = (EXPLORE_HUMAN_HEIGHT * 0.92) / CELL_SIZE;
-      const fx = Math.cos(hit.yaw), fz = -Math.sin(hit.yaw);
-      let landX = hit.startX, landZ = hit.startZ;
-      for (let i = 1; i <= 6; i++) {
-        const tx = hit.startX + fx * knockCells * (i / 6);
-        const tz = hit.startZ + fz * knockCells * (i / 6);
-        const surf = world.surfaceAt(tx, tz);
-        if (surf === 'water' || surf === 'outside' || this.blocked(world, tx, tz, world.groundY(tx, tz))) break;
-        landX = tx;
-        landZ = tz;
-      }
-      this.x = landX;
-      this.z = landZ;
-      this.y = this.ground = world.groundY(this.x, this.z);
+    this.character.carActionPose('car-hit', Math.min(1, hit.elapsed / CAR_HIT_SECONDS));
+    if (hit.elapsed >= CAR_HIT_SECONDS) {
       this.carHit = null;
       this.character.carActionPose(null);
-      this.pose();
     }
+    this.pose();
   }
 
   trafficPose(
