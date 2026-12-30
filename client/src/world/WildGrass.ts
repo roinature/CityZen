@@ -3,7 +3,7 @@ import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, hasSiteRegion, type Grid, type H
 import { InstanceDetail } from './DetailLevels.js';
 import { getGround, groundAt, withGround } from './ground.js';
 import { HUMAN_HEIGHT } from './HumanScale.js';
-import { landClimateKey, landGround } from './landClimate.js';
+import { landClimate, landClimateKey, landGround } from './landClimate.js';
 import { LAND_MAP_SIZE, landPixels } from './LandMap.js';
 
 /*
@@ -97,6 +97,8 @@ const TUFT_METRES = 0.9;
 const CHANGE_AT = [0.045, 0.01];
 /** A tuft is the colour of the ground under it, a little greener: its tips match the ground and its foot is darker. */
 const GREENER = new THREE.Color(0.9, 1.05, 0.72);
+/** The same for dry grass, which has no green to bring out. */
+const DRIER = new THREE.Color(1.02, 0.94, 0.66);
 /** The ground's green where the town has no site to paint it. */
 const PLAIN = new THREE.Color('#4f7a26');
 /** How much a tuft's shade differs from the next one's. */
@@ -111,14 +113,24 @@ export interface GrassLand {
 /** Sets `color` to the ground's at a point in cells; false where the ground is sand or rock, not grass. */
 type GroundColor = (x: number, z: number, color: THREE.Color) => boolean;
 
+/** Whether ground of a colour has grass on it, rather than being sand, rock or snow. */
+function grassy(r: number, g: number, b: number): boolean {
+  if (landClimate().preset !== 'alpine') return g > r;
+  const ground = landGround();
+  const off = ([gr, gg, gb]: readonly [number, number, number]) => (r - gr) ** 2 + (g - gg) ** 2 + (b - gb) ** 2;
+  const grass = Math.min(off(ground.meadow), off(ground.lush), off(ground.dry));
+  return grass < Math.min(off(ground.rock), off(ground.sand), off(ground.snow), off(ground.sea));
+}
+
 let painted: { key: string; pixels: Uint8Array } | undefined;
 
 /** The colours Terrain paints the town's ground (LandMap), kept from one rebuild to the next. */
 function groundColor(land: GrassLand): GroundColor {
   const site = getSite(land.siteId);
   if (!site) {
-    const [r, g] = landGround().meadow;
-    return (_x, _z, color) => g > r && !!color.copy(PLAIN);
+    const [r, g, b] = landGround().meadow;
+    const plain = g > r ? PLAIN.clone() : new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+    return (_x, _z, color) => grassy(r, g, b) && !!color.copy(plain);
   }
   // The site's own terrain, not the grid's: the same picture whatever is built, and only open land is asked about.
   const key = `${site.id}@${land.tile?.tx ?? 0},${land.tile?.tz ?? 0}:${hasSiteRegion(site.id)}:${landClimateKey()}`;
@@ -130,7 +142,7 @@ function groundColor(land: GrassLand): GroundColor {
     const pz = Math.min(LAND_MAP_SIZE - 1, Math.max(0, Math.floor(z * perCell)));
     const at = (pz * LAND_MAP_SIZE + px) * 4;
     color.setRGB(pixels[at] / 255, pixels[at + 1] / 255, pixels[at + 2] / 255, THREE.SRGBColorSpace);
-    return pixels[at + 1] > pixels[at];
+    return grassy(pixels[at], pixels[at + 1], pixels[at + 2]);
   };
 }
 
@@ -215,7 +227,7 @@ export class WildGrass {
         transform.updateMatrix();
         mesh.setMatrixAt(i, transform.matrix);
         colorAt(tuft.x, tuft.z, color);
-        mesh.setColorAt(i, color.multiply(GREENER).multiplyScalar(1 - SHADES / 2 + ((tuft.vary * 97) % 1) * SHADES));
+        mesh.setColorAt(i, color.multiply(color.g > color.r ? GREENER : DRIER).multiplyScalar(1 - SHADES / 2 + ((tuft.vary * 97) % 1) * SHADES));
       });
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;

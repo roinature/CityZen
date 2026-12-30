@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEMPERATE_CLIMATE, type Climate, type ClimateGround } from '@cityzen/shared';
+import { TEMPERATE_CLIMATE, siteDatum, type Climate, type ClimateGround, type SiteId } from '@cityzen/shared';
 
 /**
  * The climate of the land on screen. Everything that paints or plants the land
@@ -22,7 +22,7 @@ function rgb(hex: string): RGB {
 function groundRgb({ ground: colors }: Climate): Record<keyof ClimateGround, RGB> {
   return {
     meadow: rgb(colors.meadow), lush: rgb(colors.lush), dry: rgb(colors.dry), forestFloor: rgb(colors.forestFloor),
-    rock: rgb(colors.rock), sand: rgb(colors.sand), sea: rgb(colors.sea),
+    rock: rgb(colors.rock), sand: rgb(colors.sand), sea: rgb(colors.sea), snow: rgb(colors.snow),
   };
 }
 
@@ -43,6 +43,11 @@ export function landTint(color: THREE.Color): THREE.Color {
   color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
   const from = new THREE.Color().setRGB(tr / 255, tg / 255, tb / 255, THREE.SRGBColorSpace);
   return color.setRGB(color.r / from.r, color.g / from.g, color.b / from.b);
+}
+
+/** The elevation, in metres, above which snow lies on a site's land; Infinity where none does. */
+export function snowElevation(siteId: SiteId): number {
+  return climate.snowLine === null ? Infinity : siteDatum(siteId) + climate.snowLine;
 }
 
 export const landClimate = (): Climate => climate;

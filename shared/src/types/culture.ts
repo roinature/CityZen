@@ -573,7 +573,7 @@ export interface CultureConfig {
   benchModelUrl?: string;
   /** Optional environment atmosphere hook (default: 'surface'). */
   environment?: CultureEnvironmentMode | CultureEnvironmentConfig;
-  /** The climate of regions founded in this era: a preset's name, or a preset with changes (default: 'temperate'). */
+  /** The climate of regions founded in this era: a preset's name, or a preset with changes (default: the site's own). */
   climate?: ClimatePreset | CultureClimateConfig;
   /** Historical facts / codex lessons bundled with this era, correlated to buildings & missions. */
   facts?: HistoricalFact[];

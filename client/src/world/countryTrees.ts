@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, terrainCell, type Grid, type SiteId, type TilePosition } from '@cityzen/shared';
-import { landClimate } from './landClimate.js';
+import { landClimate, snowElevation } from './landClimate.js';
 import type { GroundTile } from './regionGround.js';
 
 export const LEAF_COLORS = [0x689351, 0x4f824b, 0x86a95b, 0x728f53];
@@ -124,6 +124,8 @@ const WOOD_SCALE = 15;
 const CLEARING_SCALE = 5.5;
 /** Cells between candidate trees, before jitter: crowns meet, so a wood closes over. */
 const TREE_SPACING = 0.64;
+/** Metres below the snow line over which trees thin out to none. */
+export const TREELINE = 200;
 /** Share of the candidates that grow alone out in the meadows. */
 const LONE_TREES = 0.005;
 /** A trunk keeps this far, in cells, from water and from anything built. */
@@ -194,12 +196,13 @@ export function scatterTrees(
   const seed = siteSeed(siteId);
   const trees: CountryTree[] = [];
   const steps = Math.floor(n / TREE_SPACING);
+  const treesEnd = snowElevation(siteId);
   const lone = LONE_TREES * landClimate().woodland;
   for (const tile of tiles) {
     const tx = home.tx + tile.dx;
     const tz = home.tz + tile.dz;
     const random = seededRandom(hash(tx, tz, seed) * 2147483646);
-    const land = new Map<number, { water: boolean; steep: boolean }>();
+    const land = new Map<number, { water: boolean; steep: boolean; elevation: number }>();
     const landAt = (x: number, z: number) => {
       const cx = Math.min(n - 1, Math.max(0, Math.floor(x)));
       const cz = Math.min(n - 1, Math.max(0, Math.floor(z)));
@@ -221,8 +224,9 @@ export function scatterTrees(
         const lz = (j + 0.1 + jz * 0.8) * TREE_SPACING;
         const cell = landAt(lx, lz);
         if (cell.water) continue;
-        const cover = woodCover(siteId, tx * n + lx, tz * n + lz, cell.steep);
-        if (chance >= Math.max(lone, cover * 0.94)) continue;
+        const room = Math.min(1, Math.max(0, (treesEnd - cell.elevation) / TREELINE));
+        const cover = woodCover(siteId, tx * n + lx, tz * n + lz, cell.steep) * room;
+        if (chance >= Math.max(lone * room, cover * 0.94)) continue;
         if (landAt(lx - CLEARANCE, lz).water || landAt(lx + CLEARANCE, lz).water
           || landAt(lx, lz - CLEARANCE).water || landAt(lx, lz + CLEARANCE).water) continue;
         const x = (tile.dx * n + lx) * CELL_SIZE;

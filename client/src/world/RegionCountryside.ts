@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, type SiteId, type TilePosition } from '@cityzen/shared';
 import { regionApron, type Apron, type GroundTile } from './regionGround.js';
-import { landClimateKey } from './landClimate.js';
+import { landClimate, landClimateKey, landGround } from './landClimate.js';
 import { LAND_MAP_SIZE, landPixels } from './LandMap.js';
 import { applyGroundShader } from './GroundShader.js';
 import { cutOutTiles, distantTownCutouts } from './distantTownGround.js';
@@ -49,7 +49,13 @@ export class RegionCountryside {
     const apron = regionApron(tiles);
     this.apron.geometry.dispose();
     this.whole?.dispose();
-    this.whole = apron.geometry((x, z) => this.landColour(siteId, home, x, z));
+    const { snowLine } = landClimate();
+    const [r, g, b] = landGround().snow;
+    this.whole = apron.geometry((x, z) => this.landColour(siteId, home, x, z), undefined, snowLine === null ? undefined : {
+      // A site's lowest ground, which the line is measured from, stands at y = 0.
+      from: snowLine * tiles[0].field.scale,
+      colour: new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace),
+    });
     this.built = { siteId, home, tiles };
     this.apron.geometry = cutOutTiles(this.whole.clone(), distantTownCutouts(), DEFAULT_GRID_SIZE * CELL_SIZE);
     this.group.visible = true;

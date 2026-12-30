@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import {
   DEFAULT_GRID_SIZE, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
 } from '@cityzen/shared';
-import { landGround } from './landClimate.js';
-import { landNoise, siteSeed, woodCover } from './countryTrees.js';
+import { landGround, snowElevation } from './landClimate.js';
+import { TREELINE, landNoise, siteSeed, woodCover } from './countryTrees.js';
 
 const N = DEFAULT_GRID_SIZE;
 /** Pixels across one cell, so a shoreline curves between cells instead of smearing over them. */
@@ -23,7 +23,7 @@ const ease = (from: number, to: number, value: number) => {
 /**
  * One tile's ground seen from above, as sRGB pixels from its north-west corner, in
  * the colours of the land's climate: meadow in several greens, the dark floor of the woods (where Woods grows
- * trees), bare rock on steep slopes and a beach along the sea. `grid`'s own
+ * trees), bare rock on steep slopes, snow above its snow line and a beach along the sea. `grid`'s own
  * terrain, levelled by roads, decides what is water or steep, as in
  * drawSiteMap. A tile whose region hasn't loaded yet is drawn flat.
  */
@@ -35,6 +35,8 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
   const water = new Float32Array(WIDE * WIDE);
   const steep = new Float32Array(WIDE * WIDE);
   const light = new Float32Array(WIDE * WIDE);
+  const snowFrom = snowElevation(siteId);
+  const height = snowFrom < Infinity && known ? new Float32Array(WIDE * WIDE) : null;
   for (let j = 0; j < WIDE; j++) {
     for (let i = 0; i < WIDE; i++) {
       const at = j * WIDE + i;
@@ -42,7 +44,8 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
       const z = region ? j - PAD : Math.min(N - 1, Math.max(0, j - PAD));
       const cell = known
         ? terrainCell(siteId, x0 + x, z0 + z)
-        : { east: 0, south: 0, water: false, steep: false };
+        : { elevation: 0, east: 0, south: 0, water: false, steep: false };
+      if (height) height[at] = cell.elevation;
       const own = grid?.[x]?.[z];
       const inTile = x >= 0 && x < N && z >= 0 && z < N;
       const overrideWater = waterMaskOverride && inTile ? waterMaskOverride[z * N + x] === 1 : undefined;
@@ -83,8 +86,15 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
       blend(ground.lush, ease(0.4, 0.8, broad));
       blend(ground.dry, ease(0.55, 0.15, broad) * 0.6);
       const slope = between(steep, x, z);
-      blend(ground.forestFloor, woodCover(siteId, ax, az, slope > 0.5) * 0.8);
+      const above = height ? between(height, x, z) - snowFrom : -Infinity;
+      blend(ground.forestFloor, woodCover(siteId, ax, az, slope > 0.5) * (1 - ease(-TREELINE, 0, above)) * 0.8);
       blend(ground.rock, ease(0.35, 0.95, slope * (0.65 + fine * 0.6)) * 0.6);
+      // A ragged edge, and cliffs too steep to hold snow, fewer of them bare the higher they are.
+      if (height) {
+        const ragged = above + (broad - 0.5) * 160 + (fine - 0.5) * 110;
+        const bare = slope * (0.25 + fine * 0.5) * (1 - ease(100, 600, above) * 0.8);
+        blend(ground.snow, ease(-40, 90, ragged) * (1 - bare));
+      }
       const sea = between(water, x, z);
       blend(ground.sand, ease(0.12, 0.4, sea + (fine - 0.5) * 0.16));
       blend(ground.sea, ease(0.46, 0.6, sea));

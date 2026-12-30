@@ -135,10 +135,24 @@ export interface Apron {
   heightAt(x: number, z: number): number;
   /**
    * The mesh, coloured from `edgeColour` (the land at a point on the tiles'
-   * edge) out to `farColour`.
+   * edge) out to `farColour`. With `snow`, the land is white only near
+   * the tiles and where it is still that high, so snow on the edge doesn't run on down to the plain.
    */
-  geometry(edgeColour?: (x: number, z: number) => THREE.Color | undefined, farColour?: THREE.Color): THREE.BufferGeometry;
+  geometry(edgeColour?: (x: number, z: number) => THREE.Color | undefined, farColour?: THREE.Color, snow?: ApronSnow): THREE.BufferGeometry;
 }
+
+export interface ApronSnow {
+  /** World y of the snow line. */
+  from: number;
+  colour: THREE.Color;
+}
+
+/** World units over which snow gives way to bare land, about its line. */
+const SNOW_EDGE = 2;
+/** Cells from the tiles' edge over which the land goes from the edge's own snow to snow by height. */
+const SNOW_BLEND = 10;
+/** Cells out from the tiles by which no snow is left: that land is too smooth to look like peaks. */
+const SNOW_REACH = 45;
 
 const smoothstep = (t: number) => {
   const c = Math.min(1, Math.max(0, t));
@@ -256,7 +270,7 @@ export function regionApron(tiles: readonly GroundTile[]): Apron {
       const t = (distance - APRON_RINGS[ring]) / (APRON_RINGS[ring + 1] - APRON_RINGS[ring]);
       return along(ring, index) * (1 - t) + along(ring + 1, index) * t;
     },
-    geometry(edgeColour, farColour) {
+    geometry(edgeColour, farColour, snow) {
       const rings = APRON_RINGS.length;
       const edgeColours = new Float64Array(sources.length * 3);
       const fallback = farColour ?? new THREE.Color(0x8fa46f);
@@ -264,16 +278,22 @@ export function regionApron(tiles: readonly GroundTile[]): Apron {
         const near = edgeColour?.(source.x, source.z) ?? fallback;
         edgeColours.set([near.r, near.g, near.b], i * 3);
       });
-      // Far off, the land fades to its own mean colour unless told otherwise.
-      const far = farColour ?? new THREE.Color(...[0, 1, 2].map(c => {
+      // Far off, the land fades to its own mean colour unless told otherwise: that of its bare land, if any is.
+      const isBare = (i: number) => !snow || edgeY[i] < snow.from - SNOW_EDGE;
+      const bareCount = sources.filter((_, i) => isBare(i)).length;
+      const mean = new THREE.Color(...[0, 1, 2].map(c => {
         let sum = 0;
-        for (let i = c; i < edgeColours.length; i += 3) sum += edgeColours[i];
-        return sum / sources.length;
+        sources.forEach((_, i) => { if (!bareCount || isBare(i)) sum += edgeColours[i * 3 + c]; });
+        return sum / (bareCount || sources.length);
       }));
+      const far = farColour ?? mean;
+      const bareColours = snow ? edgeColours.slice() : null;
+      if (bareColours) sources.forEach((_, i) => { if (!isBare(i)) bareColours.set([mean.r, mean.g, mean.b], i * 3); });
       const positions = new Float32Array(sources.length * rings * 3);
       const colours = new Float32Array(sources.length * rings * 3);
       APRON_RINGS.forEach((d, ring) => {
         const blurred = blurLoop(edgeColours, 3, Math.round((d * APRON_BLUR) / CELL_SIZE));
+        const bare = bareColours && blurLoop(bareColours, 3, Math.round((d * APRON_BLUR) / CELL_SIZE));
         const s = smoothstep(d / APRON_REACH);
         sources.forEach((source, i) => {
           const at = (i * rings + ring) * 3;
@@ -283,6 +303,15 @@ export function regionApron(tiles: readonly GroundTile[]): Apron {
             blurred[i * 3 + 1] + (far.g - blurred[i * 3 + 1]) * s,
             blurred[i * 3 + 2] + (far.b - blurred[i * 3 + 2]) * s,
           ], at);
+          if (!snow || !bare) return;
+          const white = smoothstep((ringHeights[ring][i] - snow.from) / (2 * SNOW_EDGE) + 0.5)
+            * (1 - smoothstep(d / (SNOW_REACH * CELL_SIZE)));
+          const byHeight = smoothstep(d / (SNOW_BLEND * CELL_SIZE));
+          [far.r, far.g, far.b].forEach((end, c) => {
+            const land = bare[i * 3 + c] + (end - bare[i * 3 + c]) * s;
+            const lying = land + ([snow.colour.r, snow.colour.g, snow.colour.b][c] - land) * white;
+            colours[at + c] += (lying - colours[at + c]) * byHeight;
+          });
         });
       });
       const indices: number[] = [];

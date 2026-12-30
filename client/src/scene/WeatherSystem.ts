@@ -622,7 +622,7 @@ export class WeatherSystem {
       this.params.ambientTint[1] = preset.ambientTint[1];
       this.params.ambientTint[2] = preset.ambientTint[2];
       this.params.skyDesaturation = preset.skyDesaturation;
-      this.params.windSpeed = preset.windSpeed;
+      this.params.windSpeed = preset.windSpeed * this.climate.wind;
       if (kind !== 'storm') this.params.lightningFlash = 0;
     }
     this.onChange?.(this.targetKind, false);
@@ -703,7 +703,7 @@ export class WeatherSystem {
     p.ambientTint[1] += (preset.ambientTint[1] - p.ambientTint[1]) * alpha;
     p.ambientTint[2] += (preset.ambientTint[2] - p.ambientTint[2]) * alpha;
     p.skyDesaturation += (preset.skyDesaturation - p.skyDesaturation) * alpha;
-    p.windSpeed += (preset.windSpeed - p.windSpeed) * alpha;
+    p.windSpeed += (preset.windSpeed * this.climate.wind - p.windSpeed) * alpha;
 
     // 3. Storm lightning timer, double-flicker & exponential decay
     if (p.lightningFlash > 0.001) {

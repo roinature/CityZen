@@ -23,7 +23,7 @@ import {
   EARTH_SITES,
   applySiteTerrain,
   applyCultureToCity,
-  resolveClimate,
+  climateAt,
   createInitialHistoryProgress,
   getActiveScenario,
   normalizeCultureId,
@@ -329,7 +329,7 @@ export class LocalCityHost {
       if (room) {
         applyCultureToCity(room.state, culture);
         // The town that founded the region brings its climate; one founded later keeps the region's.
-        if (this.regionFounder(room) === room) room.state.climate = resolveClimate(culture.climate);
+        if (this.regionFounder(room) === room) room.state.climate = climateAt(culture, room.state.siteId);
         this.settleRegionClimate(room);
         if ((culture.streetNames || culture.streetTheme) && !room.state.streetNaming) {
           room.state.streetNaming = {
@@ -720,7 +720,7 @@ export class LocalCityHost {
       const founder = this.regionFounder(room);
       if (!founder.state.climate) {
         if (normalizeCultureId(founder.state.cultureId) !== id) continue;
-        founder.state.climate = resolveClimate(culture.climate);
+        founder.state.climate = climateAt(culture, founder.state.siteId);
       }
       this.settleRegionClimate(room);
       this.markDirty();
@@ -1293,7 +1293,7 @@ export class LocalCityHost {
     if (!existing) {
       room.state.clock = { ...this.world.clock };
       const era = explicitCulture ?? this.culture;
-      room.state.climate = resolveClimate(era?.climate);
+      room.state.climate = climateAt(era, siteId);
       if (era) {
         applyCultureToCity(room.state, era);
         if ((era.streetNames || era.streetTheme) && !room.state.streetNaming) {

@@ -53,12 +53,20 @@ const CACTI: TreeKind[] = [
   { plant: 'rosemary', pine: false, gain: 3, height: 0.22 },
   { plant: 'mediterranean-olive', pine: false, gain: 2.4, height: 0.5 },
 ];
+/** Low, wind-bitten trees and scrub of the high mountains. */
+const HIGHLAND: TreeKind[] = [
+  { plant: 'silver-birch', pine: false, gain: 1.8, height: 0.65 },
+  { plant: 'rosemary', pine: false, gain: 2.4, height: 0.2 },
+  { plant: 'common-box', pine: false, gain: 1.9, height: 0.25 },
+  { plant: 'pine', pine: true, gain: 0.9, height: 0.8 },
+];
 const MEDITERRANEAN_COUNTRIES: ReadonlySet<string> = new Set([
   'Israel', 'Spain', 'Greece', 'Italy', 'Turkey', 'Morocco', 'Egypt', 'United Arab Emirates',
 ]);
 
 function kindsFor(siteId?: SiteId): TreeKind[] {
   const site = siteId ? getSite(siteId) : undefined;
+  if (landClimate().preset === 'alpine') return HIGHLAND;
   if (landClimate().preset === 'desert') return site?.continent.endsWith('America') ? CACTI : OASIS;
   return MEDITERRANEAN_COUNTRIES.has(site?.country ?? '') ? MEDITERRANEAN : LEAFY;
 }

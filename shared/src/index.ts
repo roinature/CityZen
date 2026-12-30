@@ -424,6 +424,7 @@ export {
   findAdjacentCity
 } from './logic/edgeConnections.js';
 export * from './terrain/sites.js';
+export { climateAt } from './logic/townClimate.js';
 export * from './terrain/regions.js';
 export * from './terrain/height.js';
 export * from './terrain/sculpt.js';

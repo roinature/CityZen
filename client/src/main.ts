@@ -56,6 +56,7 @@ import {
   DEFAULT_CULTURE_ID,
   getEffectiveSize,
   hasCultureHistory,
+  climateAt,
   resolveClimate,
   resolveCultureEnvironment,
   isBuildingAllowedInCulture,
@@ -2904,7 +2905,7 @@ function syncTownEra(culture: CultureConfig, chosenId = optionsPanel.getOptions(
  */
 function showClimate(city: CityState): boolean {
   // Resolved again because the town may be another player's.
-  const climate = resolveClimate(city.climate ?? resolveTownCulture(city.cultureId).climate);
+  const climate = city.climate ? resolveClimate(city.climate) : climateAt(resolveTownCulture(city.cultureId), city.siteId);
   weatherSystem.setClimate(climate, getCropSeason(city.clock.gameDay));
   return setLandClimate(climate);
 }

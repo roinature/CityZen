@@ -1,5 +1,6 @@
 import { elevations } from './elevations.js';
 import type { Grid } from '../types/grid.js';
+import type { ClimatePreset } from '../types/climate.js';
 import type { TilePosition } from '../types/world.js';
 import { HOME_TILE, REGION_RADIUS } from './regions.js';
 
@@ -73,6 +74,8 @@ const SITE_LIST = [
   { id: 'northern-beaches', name: 'Northern Beaches', continent: 'Oceania', country: 'Australia', latitude: -33.720, longitude: 151.300, coast: true },
   { id: 'canterbury-plains', name: 'Canterbury Plains', continent: 'Oceania', country: 'New Zealand', latitude: -43.550, longitude: 172.400 },
   { id: 'bay-of-plenty', name: 'Bay of Plenty', continent: 'Oceania', country: 'New Zealand', latitude: -37.680, longitude: 176.170, coast: true },
+  // Added later: a site's place in this list is its position in the world, so new ones go at the end.
+  { id: 'lhasa-valley', name: 'Lhasa Valley', continent: 'Asia', country: 'China', latitude: 29.690, longitude: 91.130, climate: 'alpine' },
 ] as const;
 
 export type SiteId = (typeof SITE_LIST)[number]['id'];
@@ -85,6 +88,8 @@ export interface EarthSite {
   latitude: number;
   longitude: number;
   coast: boolean;
+  /** The climate of towns founded here in an era that doesn't bring its own; temperate when not given. */
+  climate?: ClimatePreset;
   /** Compatibility coordinates keep distant sites separate in the road-neighbor simulation. */
   position: { wx: number; wz: number };
 }
