@@ -12,9 +12,10 @@ import {
 import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
-  BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneColor, getZoneLevelDef, isRailTrack, isRoad, isUtilityConduit, isZone, getEffectiveSize,
+  BUILDING_DEFS, CELL_SIZE, BuildingType, ZoneDensity, getZoneColor, getZoneLevelDef, isRailTrack, isRoad, isCityWall, isUtilityConduit, isZone, getEffectiveSize,
   isStuntPiece, type RoadOrientation, type StuntType, type WaterfrontFacing, type ZoneType,
 } from '@cityzen/shared';
+import { createCityWallTile } from './CityWalls.js';
 import { createAqueductTile, createSideCanalTile, loadAqueductKit } from './Aqueduct.js';
 import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
@@ -200,6 +201,10 @@ function defaultConduitConnections(orientation?: RoadOrientation): ConduitConnec
     : { n: false, s: false, e: true, w: true };
 }
 
+function buildCityWallPreview(orientation?: RoadOrientation, tower = false): THREE.Group {
+  return createCityWallTile(getActiveCulture().rules?.cityWalls ?? 'stone', orientation === 'NS' ? ['N', 'S'] : ['E', 'W'], tower);
+}
+
 function buildConduitPreview(
   type: BuildingType,
   orientation?: RoadOrientation,
@@ -354,8 +359,17 @@ function styleAsGhostPreview(model: THREE.Group, valid: boolean, w: number, d: n
       prepass.castShadow = false;
       prepass.receiveShadow = false;
       prepass.renderOrder = 10;
+      if (mesh.userData.sharedGeometry) prepass.userData.sharedGeometry = true;
       parent.add(prepass);
     }
+
+    // Clone materials before tinting so cached/shared prototypes (e.g. DLC GLBs) are never mutated.
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map((m) => m.clone());
+    } else if (mesh.material) {
+      mesh.material = mesh.material.clone();
+    }
+    mesh.userData.sharedMaterial = false;
 
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const mat of materials) {
@@ -459,6 +473,7 @@ export class BuildingFactory {
     if (isRoundabout(type)) return buildRoundaboutPreview(style, type);
     if (isRailTrack(type)) return buildRailTrackPreview(type);
     if (isUtilityConduit(type)) return buildConduitPreview(type);
+    if (isCityWall(type)) return buildCityWallPreview(undefined, true);
     if (type === BuildingType.ROAD_DIRT) return createDirtRoadModel();
     if (isRoad(type)) {
       const preview = this.createPreview(type, true, style);
@@ -580,6 +595,10 @@ export class BuildingFactory {
       return styleAsGhostPreview(buildConduitPreview(type, orientation, conduitConnections), valid, w, d);
     }
 
+    if (isCityWall(type)) {
+      return styleAsGhostPreview(buildCityWallPreview(orientation), valid, w, d);
+    }
+
     if (type === BuildingType.PARK && !getActiveDLCBuildingModel(type)) {
       return styleAsGhostPreview(buildParkPreview(style), valid, w, d);
     }
@@ -678,6 +697,10 @@ export class BuildingFactory {
         effW * CELL_SIZE,
         effD * CELL_SIZE,
       );
+    }
+
+    if (isCityWall(type)) {
+      return styleAsGhostPreview(buildCityWallPreview(orientation), valid, CELL_SIZE, CELL_SIZE);
     }
 
     const group = new THREE.Group();

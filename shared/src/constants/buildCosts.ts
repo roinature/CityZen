@@ -39,6 +39,7 @@ export const BUILD_ESTIMATES = {
   electrification: est(3e6, '$ per mile', 'Overhead wire and feeders on existing track.'),
   railCrossing: est(400_000, '$', 'Gates, signals and the road surface.'),
   parkingCell: est(60_000, '$', 'Paving, drainage and lights for a few cars.'),
+  cityWall: est(30_000, '$', 'Ten metres of rubble-cored wall, raised with local stone, brick or timber.'),
   parkCell: est(25_000, '$', 'About $1M an acre for lawns, paths and planting.'),
 
   powerPole: est(7_500, '$', 'One span of overhead line.'),
@@ -116,6 +117,7 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.RAIL_DEPOT]: floorCost(T.RAIL_DEPOT, B.garage.value),
   [T.RAIL_FREIGHT_YARD]: floorCost(T.RAIL_FREIGHT_YARD, B.shed.value) + B.freightTracks.value,
 
+  [T.CITY_WALL]: B.cityWall.value,
   [T.PARK]: B.parkCell.value,
   [T.PARKING]: B.parkingCell.value,
   [T.AUTO_GARAGE]: floorCost(T.AUTO_GARAGE, B.garage.value),

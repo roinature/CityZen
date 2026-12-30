@@ -135,6 +135,10 @@ export const CATEGORY_ICONS: Record<string, string> = {
     '<path d="M2 20h7.5a5.5 5.5 0 1 1 5 0H22"/>' +
     '<path d="M17.5 3.5l2-1.5M19.5 6.5l2.2-.6"/>',
   ),
+  Walls: svg(
+    '<path d="M2 20V9h3v2h3V9h3v2h2V9h3v2h3V9h3v11H2Z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M9.5 20v-3a2.5 2.5 0 0 1 5 0v3M2 14.5h6M16 14.5h6"/>',
+  ),
   Waterfront: svg(
     '<circle cx="12" cy="5.5" r="2"/>' +
     '<path d="M12 7.5V19M8.5 10.5h7"/>' +
@@ -312,6 +316,7 @@ const BUILDING_SVG_ICONS: Partial<Record<BuildingType, string>> = {
 
   // Parks & Parking
   [BuildingType.PARK]: CATEGORY_ICONS.Parks,
+  [BuildingType.CITY_WALL]: CATEGORY_ICONS.Walls,
   [BuildingType.PARKING]: svg(
     '<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" fill-opacity="0.16"/>' +
     '<path d="M9.5 17V7h3.5a3 3 0 0 1 0 6H9.5"/>',

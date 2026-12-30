@@ -29,6 +29,7 @@ import { ServiceCoverageOverlay, ServiceSeriesFocus, type ServiceFilter } from '
 import { EmergencyEffects } from './EmergencyEffects.js';
 import { WorkerFigures } from './people/WorkerFigures.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
+import { CityWalls } from './CityWalls.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import type { CrowdReactions } from './explore/ExploreWorld.js';
 import { ConstructionSites } from './ConstructionSites.js';
@@ -69,6 +70,7 @@ export class CityRenderer {
   private railSurface = new RailSurface();
   private bridges = new BridgeStructures();
   private tunnels = new TunnelStructures();
+  private walls = new CityWalls();
   private furniture = new StreetFurniture();
   private wildGrass = new WildGrass();
   private utilities = new UtilityOverlay();
@@ -135,6 +137,7 @@ export class CityRenderer {
       this.railSurface.group,
       this.bridges.group,
       this.tunnels.group,
+      this.walls.group,
       this.furniture.group,
       this.wildGrass.group,
       this.utilities.powerLinesGroup,
@@ -240,6 +243,7 @@ export class CityRenderer {
   /** Fades models for the active layer view; buildings that belong to the open utility layer stay solid. */
   private applyModelsOpacity(layerOpacity: number): void {
     this.airTraffic.setOpacity(layerOpacity);
+    this.walls.setOpacity(layerOpacity);
     for (const { group: model, type } of this.models.values()) {
       const ownLayer = this.activeLayer !== 'surface' && getBuildingUtilityLayer(type) === this.activeLayer;
       const opacity = ownLayer ? 1 : layerOpacity;
@@ -451,6 +455,7 @@ export class CityRenderer {
     this.buildings.transportPlinths.visible = transport;
     this.construction.group.visible = !this.distant;
     this.furniture.group.visible = !transport;
+    this.walls.group.visible = !transport;
     this.utilities.powerLinesGroup.visible = !transport;
     this.utilities.aqueductsGroup.visible = !transport;
     this.emergencies.group.visible = !transport;
@@ -803,6 +808,7 @@ export class CityRenderer {
         ...this.bridges.getObstacles(),
         ...this.construction.getObstacles(),
         ...this.tunnels.obstacles,
+        ...this.walls.getObstacles(),
       ];
       for (const { group: model } of this.models.values()) boxes.push(...modelObstacles(model));
       this.obstacles = new ObstacleMap(this.state?.grid.length ?? DEFAULT_GRID_SIZE, boxes);
@@ -832,6 +838,8 @@ export class CityRenderer {
     }
     const townCulture = resolveTownCulture(state.cultureId);
     const activeRules = state.eraRules ?? townCulture.rules;
+    // A town saved before its era had walls does not say what they are made of.
+    const wallStyle = activeRules?.cityWalls ?? townCulture.rules?.cityWalls;
     this.townCultureId = townCulture.id;
     this.workers.setCulture(townCulture);
     this.construction.setCulture(townCulture.id);
@@ -839,7 +847,7 @@ export class CityRenderer {
     this.furniture.setCitizenColors(townCulture.citizenColors);
     const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');
     const commonPrefix = `${state.grid.length}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
-    let layoutKey = `${state.grid.length}:${landClimateKey()}`;
+    let layoutKey = `${state.grid.length}:${landClimateKey()}:${wallStyle ?? ''}`;
     let furnitureKey = commonPrefix;
     let key = commonPrefix;
     for (const b of state.buildings) {
@@ -877,6 +885,7 @@ export class CityRenderer {
           this.railSurface.rebuild(state.buildings, state.grid.length, style);
           this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
           this.tunnels.rebuild(isDeckGround(this.deck) && this.deck.tunnelRuns ? this.deck.tunnelRuns : [], this.ground);
+          this.walls.rebuild(state.buildings, wallStyle);
           this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
         }
         if (furnitureChanged) {
@@ -1081,6 +1090,7 @@ export class CityRenderer {
     this.railSurface.clear();
     this.bridges.clear();
     this.tunnels.clear();
+    this.walls.clear();
     this.buildings.clear();
     this.impostorMassing = null;
     this.disposeImpostor();
@@ -1107,7 +1117,9 @@ function disposeModel(group: THREE.Group): void {
   group.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
     if (child instanceof THREE.InstancedMesh) child.dispose();
-    child.geometry.dispose();
-    for (const material of Array.isArray(child.material) ? child.material : [child.material]) material.dispose();
+    if (!child.userData.sharedGeometry) child.geometry.dispose();
+    if (!child.userData.sharedMaterial) {
+      for (const material of Array.isArray(child.material) ? child.material : [child.material]) material.dispose();
+    }
   });
 }

@@ -127,6 +127,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "stone",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
@@ -309,6 +310,10 @@
         ]
       },
       "buildingOverrides": {
+        "city_wall": {
+          "label": "Polis Wall",
+          "description": "Ashlar circuit wall with towers. Roads through it pass under a gate."
+        },
         "road_dirt": {
           "label": "Packed Earth Odos",
           "description": "Packed earth road for ox carts, amphora carts, and chariots.",

@@ -54,6 +54,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "mudbrick",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
@@ -202,6 +203,10 @@
         }
       ],
       "buildingOverrides": {
+        "city_wall": {
+          "label": "City Wall",
+          "description": "Mudbrick wall with towers. Roads through it pass under a gate."
+        },
         "edu_library": {
           "label": "House of Books",
           "description": "Library and translation workshop supporting scholarship.",

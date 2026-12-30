@@ -29,6 +29,7 @@ import {
   isRailTrack,
   isRoad,
   isUtilityConduit,
+  isCityWall,
   isWaterConduit,
   isZone,
   type PlacedBuilding,
@@ -330,7 +331,7 @@ export function isPowerConductorBuilding(type: BuildingType): boolean {
 export function conductsDistrictPower(type: BuildingType): boolean {
   return isZone(type)
     || type === BuildingType.RAIL_ELECTRIFIED
-    || (!isRoad(type) && !isRailTrack(type) && !isUtilityConduit(type) && !isPowerConductorBuilding(type));
+    || (!isRoad(type) && !isRailTrack(type) && !isCityWall(type) && !isUtilityConduit(type) && !isPowerConductorBuilding(type));
 }
 
 export function isWaterFacilityBuilding(type: BuildingType): boolean {
@@ -346,7 +347,7 @@ export function isSewageFacilityBuilding(type: BuildingType): boolean {
 
 export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityResourceProfile {
   const { type } = building;
-  if (isUtilityConduit(type) || isGeneratorBuilding(type) || type === BuildingType.ENERGY_SUBSTATION) {
+  if (isUtilityConduit(type) || isCityWall(type) || isGeneratorBuilding(type) || type === BuildingType.ENERGY_SUBSTATION) {
     return { powerDemandMW: 0, waterDemandM3: 0, sewageOutputM3: 0, priority: 0, countedConsumer: false };
   }
 

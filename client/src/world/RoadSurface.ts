@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
-  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isUtilityConduit, isZone,
+  BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isCityWall, isUtilityConduit, isZone,
   collectStreets, streetHash, hasRoadMarkings,
   type CultureEraRules, type HeightField, type PlacedBuilding,
 } from '@cityzen/shared';
@@ -755,7 +755,7 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
   const frontage = (x: number, z: number, d: number) => isPaved(roads.get(`${x + SIDES[d][0]},${z + SIDES[d][1]}`)?.type);
   for (const b of buildings) {
     // Pipes, cables, and rail tracks sit on their own surface layer: no concrete lot slab.
-    if (b.farm || isUtilityConduit(b.type) || isRailTrack(b.type)) continue;
+    if (b.farm || isCityWall(b.type) || isUtilityConduit(b.type) || isRailTrack(b.type)) continue;
     const { x, z } = b.position;
     const built = (b.developmentLevel ?? 0) > 0;
     if (b.type === BuildingType.PARK) {

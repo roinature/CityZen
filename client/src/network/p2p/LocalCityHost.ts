@@ -58,6 +58,7 @@ import {
   isRoad,
   isUnderConstruction,
   isUtilityConduit,
+  isCityWall,
   isZone,
   newId,
   normalizeTownSettings,
@@ -324,6 +325,7 @@ export class LocalCityHost {
   setCulture(culture: CultureConfig, cityId?: string): void {
     this.culture = culture;
     this.fillClimates(culture);
+    this.fillWallRules(culture);
     if (cityId) {
       const room = this.rooms.get(cityId);
       if (room) {
@@ -707,6 +709,17 @@ export class LocalCityHost {
     if (!room.state.siteId) return;
     for (const other of this.rooms.values()) {
       if (other.state.siteId === room.state.siteId) other.state.climate = structuredClone(climate);
+    }
+  }
+
+  /** Towns founded before their era had walls saved its rules without them. */
+  private fillWallRules(culture: CultureConfig): void {
+    const cityWalls = culture.rules?.cityWalls;
+    if (!cityWalls) return;
+    for (const room of this.rooms.values()) {
+      if (room.state.eraRules?.cityWalls || normalizeCultureId(room.state.cultureId) !== normalizeCultureId(culture.id)) continue;
+      room.state.eraRules = { ...room.state.eraRules, cityWalls };
+      this.markDirty();
     }
   }
 
@@ -1351,7 +1364,7 @@ export class LocalCityHost {
 }
 
 function isValidStroke({ positions, type, density, orientation, farmUse }: PlaceBuildingsPayload): boolean {
-  return (isRoad(type) || isRailTrack(type) || isZone(type) || isUtilityConduit(type))
+  return (isRoad(type) || isRailTrack(type) || isZone(type) || isCityWall(type) || isUtilityConduit(type))
     && (farmUse === undefined || (type === BuildingType.ZONE_AGRICULTURE && isFarmUse(farmUse)))
     && (density === undefined || Object.values(ZoneDensity).includes(density))
     && (orientation === undefined || orientation === 'NS' || orientation === 'EW')

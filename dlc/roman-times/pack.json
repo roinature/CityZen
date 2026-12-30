@@ -97,6 +97,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "stone",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": true,
@@ -286,6 +287,10 @@
         }
       },
       "buildingOverrides": {
+        "city_wall": {
+          "label": "City Wall (Murus)",
+          "description": "Stone circuit wall with towers. Roads through it pass under a gate."
+        },
         "zone_residential": {
           "label": "Insulae & Domus",
           "icon": "icons/insula.webp",

@@ -1,5 +1,5 @@
 import { validateClimate, type ClimatePreset, type CultureClimateConfig } from './climate.js';
-import { BuildingType } from './building.js';
+import { BuildingType, isCityWall } from './building.js';
 import type {
   HistoricalFact,
   HistoricalMission,
@@ -74,6 +74,9 @@ export interface CultureWaterworksModels {
   treatment?: string;
 }
 
+export const CITY_WALL_STYLES = ['stone', 'mudbrick', 'timber'] as const;
+export type CityWallStyle = typeof CITY_WALL_STYLES[number];
+
 export interface CultureEraRules {
   /** Whether zones require electrical power (default true). */
   requiresPower?: boolean;
@@ -93,6 +96,8 @@ export interface CultureEraRules {
   billboards?: boolean;
   /** Whether water conduits & cisterns render as above-ground Roman stone aqueducts (default false). */
   aqueducts?: boolean;
+  /** What this era builds town walls of; without it they cannot be built. */
+  cityWalls?: CityWallStyle;
   /** Whether water pump stations render as animated timber & stone water wheels (default false). */
   waterWheels?: boolean;
   /** Whether roads display modern painted lane markings & crosswalks (defaults to true for modern streetFurniture, false for historical styles). */
@@ -612,6 +617,7 @@ export function isBuildingAllowedInCulture(
   culture?: Pick<CultureConfig, 'disabledBuildings' | 'buildingOverrides' | 'rules'> | null,
 ): boolean {
   if (type === BuildingType.UTILITY_WATER_CANAL && !culture?.rules?.aqueducts) return false;
+  if (isCityWall(type) && !culture?.rules?.cityWalls) return false;
   if (!culture) return true;
   if (culture.disabledBuildings?.includes(type)) return false;
   if (culture.buildingOverrides?.[type]?.disabled) return false;
@@ -648,6 +654,7 @@ export function applyCultureToCity(city: CityEra, culture: CultureConfig): void 
 /** Whether a town's era has this building. */
 export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'disabledBuildings' | 'eraRules'> | null): boolean {
   if (type === BuildingType.UTILITY_WATER_CANAL && !era?.eraRules?.aqueducts) return false;
+  if (isCityWall(type) && !era?.eraRules?.cityWalls) return false;
   return !era?.disabledBuildings?.includes(type);
 }
 
@@ -727,6 +734,9 @@ export function validateCultureConfig(
   }
   if (culture.rules?.maxBuildingHeight !== undefined && (typeof culture.rules.maxBuildingHeight !== 'number' || !Number.isFinite(culture.rules.maxBuildingHeight) || culture.rules.maxBuildingHeight <= 0)) {
     errors.push(`Culture "${tag}": rules.maxBuildingHeight must be a positive number`);
+  }
+  if (culture.rules?.cityWalls !== undefined && !CITY_WALL_STYLES.includes(culture.rules.cityWalls)) {
+    errors.push(`Culture "${tag}": rules.cityWalls must be one of ${CITY_WALL_STYLES.join(', ')}`);
   }
   if (culture.environment !== undefined) {
     const env = culture.environment;

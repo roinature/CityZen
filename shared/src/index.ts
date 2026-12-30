@@ -5,7 +5,7 @@ export type { StuntType, StuntPieceShape, StuntTrackSlot } from './logic/stuntTr
 export type { Position, GridCell, Grid, UtilityLayer } from './types/grid.js';
 export {
   BuildingType, ZoneDensity, isRoundabout, ROUNDABOUT_TYPES, isZone, isRoad, isRailTrack, isRailStation, isRailBuilding, isRoadDrivable, canCrossRail, ROAD_UPGRADE_ORDER, upgradesRoad,
-  isUtilityConduit, isWaterConduit, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
+  isUtilityConduit, isWaterConduit, isCityWall, isUpgradableBuilding, MAX_BUILDING_UPGRADE_LEVEL,
   getBuildingUtilityLayer, isWaterfront, isAirport, canDockBoats,
   SERVICE_BUILDING_FLEETS, getEffectiveFleetSize,
   UTILITY_PUMP_LEVELS, getEffectivePumpLevel, getPumpCapacityMultiplier, getPumpPowerMultiplier,
@@ -93,7 +93,10 @@ export {
 export type {
   Climate, ClimateGround, ClimatePreset, ClimateSeason, CultureClimateConfig, WeatherKind, WeatherOdds,
 } from './types/climate.js';
-export { applyCultureToCity, isBuildingAllowedInEra } from './types/culture.js';
+export { applyCultureToCity, isBuildingAllowedInEra, CITY_WALL_STYLES } from './types/culture.js';
+export type { CityWallStyle } from './types/culture.js';
+export { layoutCityWalls, MAX_GATE_SPAN } from './logic/cityWalls.js';
+export type { CityWallCell, CityWallGate } from './logic/cityWalls.js';
 export {
   KNOWN_DRAFT_VEHICLES, draftSpecOf, draftProfile, gaitForSpeed, gaitLabel, draftSurfaceFactor, draftSlopeFactor,
 } from './logic/draftAnimals.js';

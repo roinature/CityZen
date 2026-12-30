@@ -12,6 +12,7 @@ import {
   isRoad,
   isRoadDrivable,
   isUtilityConduit,
+  isCityWall,
   isZone,
   ZoneDensity,
   type PlacedBuilding,
@@ -142,7 +143,7 @@ function getTargetCandidates(
   const unconnected = findUnconnectedRoadCells(state.buildings, state.grid.length);
   for (const b of state.buildings) {
     if (activeBuildingIds.has(b.id)) continue;
-    if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
+    if (isRoad(b.type) || isRailTrack(b.type) || isCityWall(b.type) || isUtilityConduit(b.type)) continue;
     if (isZone(b.type) && (b.developmentLevel ?? 0) <= 0) continue;
     if (!hasVehicleAccess(state, b, byId, unconnected)) continue;
 

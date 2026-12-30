@@ -54,6 +54,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "stone",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
@@ -189,6 +190,10 @@
         }
       ],
       "buildingOverrides": {
+        "city_wall": {
+          "label": "City Wall",
+          "description": "Stone wall with towers, like the one rebuilt around Jerusalem. Roads through it pass under a gate."
+        },
         "tour_landmark": {
           "label": "Second Temple Precinct",
           "description": "The city’s central sacred precinct.",

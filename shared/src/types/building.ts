@@ -26,6 +26,10 @@ export enum BuildingType {
   RAIL_DEPOT = 'rail_depot',
   RAIL_FREIGHT_YARD = 'rail_freight_yard',
 
+  // Fortification
+  /** One cell of town wall, in eras with `rules.cityWalls`. Roads through it pass under a gate. */
+  CITY_WALL = 'city_wall',
+
   // Standalone
   PARK = 'park',
   PARKING = 'parking',
@@ -342,6 +346,11 @@ export function isUtilityConduit(type: BuildingType): type is UtilityConduitType
   return (UTILITY_CONDUIT_TYPES as readonly BuildingType[]).includes(type);
 }
 
+/** Town walls: drawn cell by cell like a road, with no use of their own for people or services. */
+export function isCityWall(type: BuildingType): boolean {
+  return type === BuildingType.CITY_WALL;
+}
+
 /** Whether a conduit carries water (main water pipe / aqueduct trunk, or ground-level side canal). */
 export function isWaterConduit(type: BuildingType): boolean {
   return type === BuildingType.UTILITY_WATER_PIPE || type === BuildingType.UTILITY_WATER_CANAL;
@@ -349,9 +358,9 @@ export function isWaterConduit(type: BuildingType): boolean {
 
 export const MAX_BUILDING_UPGRADE_LEVEL = 3;
 
-/** Whether a building supports player-purchased facility upgrades (excludes zones, roads, rail tracks, and utility conduits). */
+/** Whether a building supports player-purchased facility upgrades (excludes zones, roads, rail tracks, city walls, and utility conduits). */
 export function isUpgradableBuilding(type: BuildingType): boolean {
-  return !isZone(type) && !isRoad(type) && !isRailTrack(type) && !isUtilityConduit(type);
+  return !isZone(type) && !isRoad(type) && !isRailTrack(type) && !isCityWall(type) && !isUtilityConduit(type);
 }
 
 export function getBuildingUtilityLayer(type: BuildingType): UtilityLayer {

@@ -202,6 +202,7 @@ function getBuildingCategoryMeta(type: BuildingType): { label: string; icon: str
   if (type === BuildingType.ZONE_INDUSTRIAL) return { label: 'Industrial Zone', icon: '🏭' };
   if (type === BuildingType.ZONE_AGRICULTURE) return { label: 'Agriculture', icon: '🌾' };
   if (type === BuildingType.PARK) return { label: 'Public Park', icon: '🌳' };
+  if (type === BuildingType.CITY_WALL) return { label: 'Fortification', icon: '🏰' };
   if (type === BuildingType.PARKING) return { label: 'Parking Facility', icon: '🅿️' };
   if (type === BuildingType.AUTO_GARAGE) return { label: 'Car Repairs', icon: '🔧' };
   if (type === BuildingType.GAS_STATION) return { label: 'Fuel Station', icon: '⛽' };

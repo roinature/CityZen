@@ -1,6 +1,7 @@
 import {
   getEffectiveSize,
   isRailTrack,
+  isCityWall,
   isRoad,
   isRoadDrivable,
   type Footprint,
@@ -158,8 +159,9 @@ export function gradeCityTerrain(
   }
 
   // 2. Building footprints: level small terrain relief into clean flat pads that meet adjacent roads.
+  // Town walls climb the hills as they are.
   for (const b of buildings) {
-    if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type)) continue;
+    if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type) || isCityWall(b.type)) continue;
     const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
     const x0 = Math.max(0, b.position.x);
     const z0 = Math.max(0, b.position.z);

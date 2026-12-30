@@ -47,7 +47,7 @@ test('plants count their average output, and services serve real numbers of resi
 
 test('every building that serves or uses something has its numbers', () => {
   const open = new Set<BuildingType>([
-    BuildingType.PARK, BuildingType.ART_SCULPTURE_PARK, BuildingType.PARKING,
+    BuildingType.PARK, BuildingType.ART_SCULPTURE_PARK, BuildingType.PARKING, BuildingType.CITY_WALL,
     BuildingType.HEALTH_CEMETERY, BuildingType.GOV_MONUMENT, BuildingType.ENERGY_SUBSTATION,
     ...STUNT_TRACK_TYPES,
   ]);

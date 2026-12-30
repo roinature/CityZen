@@ -127,6 +127,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "stone",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
@@ -200,6 +201,10 @@
         "art_concert_hall"
       ],
       "buildingOverrides": {
+        "city_wall": {
+          "label": "Castle Town Wall",
+          "description": "Stone wall around the castle town. Roads through it pass under a gate."
+        },
         "road_dirt": {
           "label": "Kaido Trail",
           "description": "Packed earth post road linking Edo villages and fields.",

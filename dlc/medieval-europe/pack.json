@@ -129,6 +129,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "stone",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
@@ -289,6 +290,10 @@
         ]
       },
       "buildingOverrides": {
+        "city_wall": {
+          "label": "Town Wall",
+          "description": "Crenellated curtain wall with towers. Roads through it pass under a gatehouse."
+        },
         "road_dirt": {
           "label": "Cart Track",
           "description": "Rutted country lane for ox carts and hay wagons.",

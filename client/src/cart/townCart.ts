@@ -1,8 +1,8 @@
 import { strFromU8, strToU8 } from 'fflate';
 import {
-  BRIDGE_PAINTS, BRIDGE_STYLES, BuildingType, TERRAIN_SAMPLE_METRES, DEFAULT_GRID_SIZE, INITIAL_RESOURCES, MAX_CITY_NAME_LENGTH, ZoneDensity,
+  BRIDGE_PAINTS, BRIDGE_STYLES, BuildingType, CITY_WALL_STYLES, TERRAIN_SAMPLE_METRES, DEFAULT_GRID_SIZE, INITIAL_RESOURCES, MAX_CITY_NAME_LENGTH, ZoneDensity,
   createEmptyGrid, getSite, isFarmUse, isHeading, isTileInRegion, resolveClimate,
-  type CityState, type PlacedBuilding, type ResourceState, type SerializedPerson,
+  type CityState, type CityWallStyle, type PlacedBuilding, type ResourceState, type SerializedPerson,
 } from '@cityzen/shared';
 import { CART_LAUNCHER_URL, CartError, encodeCart, gunzip, gzip, readCartFile } from './cartFile.js';
 import type { CartFrame } from './frame.js';
@@ -231,6 +231,7 @@ function checkTown(raw: unknown): TownRecord {
     for (const k of ['requiresPower', 'requiresWater', 'requiresSewage', 'roadVehicles', 'boats', 'railTraffic', 'airTraffic', 'billboards', 'aqueducts', 'waterWheels', 'pitchedRoofs', 'roadMarkings', 'trafficSignals'] as const) {
       if (typeof r[k] === 'boolean') eraRules[k] = r[k] as boolean;
     }
+    if (CITY_WALL_STYLES.some(style => style === r.cityWalls)) eraRules.cityWalls = r.cityWalls as CityWallStyle;
     if (isNumber(r.maxBuildingHeight) && r.maxBuildingHeight > 0 && r.maxBuildingHeight <= 20) {
       eraRules.maxBuildingHeight = r.maxBuildingHeight;
     }

@@ -372,7 +372,7 @@ export function createGalleryCatalog(): GalleryModel[] {
       }
       continue;
     }
-    const infrastructure = /^(road_|rail_track|rail_electrified|rail_crossing|utility_)/.test(def.type);
+    const infrastructure = /^(road_|rail_track|rail_electrified|rail_crossing|city_wall|utility_)/.test(def.type);
     const effects: string[] = [];
     if (def.effects.jobs) effects.push(`${def.effects.jobs} jobs`);
     if (def.effects.powerGenerationMW) effects.push(`${formatPower(def.effects.powerGenerationMW)} generation`);

@@ -14,6 +14,7 @@ import {
   isRailTrack,
   isRoad,
   isRoundabout,
+  isCityWall,
   isUtilityConduit,
   isWaterConduit,
   isWaterfront,
@@ -175,7 +176,8 @@ export function canReplace(type: BuildingType, occupant: BuildingType): boolean 
   if (occupant === BuildingType.ZONE_AGRICULTURE) return false;
   if (isZone(occupant) && !isZone(type)) return true;
   if (replacesRoads(type)) return isRoad(occupant) && !replacesRoads(occupant);
-  if ((isRoad(type) || isRailTrack(type)) && isPark(occupant)) return true;
+  // A road or railway through a town wall opens a gate in it.
+  if ((isRoad(type) || isRailTrack(type)) && (isPark(occupant) || isCityWall(occupant))) return true;
   if (type === BuildingType.RAIL_CROSSING && occupant === BuildingType.RAIL_TRACK) {
     return true;
   }
@@ -827,7 +829,7 @@ export function canPlaceBuilding(
         if (!canSpanWater) return { valid: false, reason: 'Open water' };
         hasWaterInFootprint = true;
       }
-      if (terrain === 'steep' && !roadOrRail) return { valid: false, reason: 'Slope too steep' };
+      if (terrain === 'steep' && !roadOrRail && !isCityWall(type)) return { valid: false, reason: 'Slope too steep' };
 
       const cell = grid[cx][cz];
       const cellSurfaceId = cell.buildingId === ignoreBuildingId ? null : cell.buildingId;

@@ -1,7 +1,7 @@
 import {
   formatMoney, FARM_USES, type FarmUse,
   BuildingType, BUILDING_DEFS, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
-  ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, getZoneColor, isRailTrack, isUtilityConduit, isZone,
+  ZONE_DENSITY_COSTS, ZONE_TYPES, ZoneDensity, getZoneColor, isCityWall, isRailTrack, isUtilityConduit, isZone,
   getCultureBuildingLabel,
   type CultureConfig, type ZoneType,
 } from '@cityzen/shared';
@@ -34,6 +34,7 @@ const CATEGORIES: readonly MainCategory[] = [
       BuildingType.STUNT_LOOP, BuildingType.STUNT_CORKSCREW, BuildingType.STUNT_WALL_RIDE, BuildingType.STUNT_RAMP,
     ],
   },
+  { label: 'Walls', types: [BuildingType.CITY_WALL] },
   { label: 'Waterfront', types: INFRA_WATERFRONT_TYPES },
   { label: 'Services', types: [] },
 ];
@@ -50,7 +51,7 @@ function formatBuildingTooltipSub(type: BuildingType): string {
   const price = isZone(type)
     ? `${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.LOW])}–${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.HIGH])}`
     : formatMoney(def.cost);
-  const sizeText = isUtilityConduit(type) || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)
+  const sizeText = isCityWall(type) ? 'drag · roads make gates' : isUtilityConduit(type) || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)
     ? 'drag'
     : `${def.size.w}×${def.size.d}`;
   const spec = def.effects.powerGenerationMW

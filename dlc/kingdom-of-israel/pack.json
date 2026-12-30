@@ -54,6 +54,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "stone",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
@@ -189,6 +190,10 @@
         }
       ],
       "buildingOverrides": {
+        "city_wall": {
+          "label": "City Wall",
+          "description": "Fieldstone wall with towers. Roads through it pass under the city gate."
+        },
         "gov_city_hall": {
           "label": "Royal Court",
           "description": "Administrative center of the kingdom.",

@@ -1,5 +1,5 @@
 import {
-  BuildingType, getEffectiveSize, isRailTrack, isRoad, isUtilityConduit, isZone,
+  BuildingType, getEffectiveSize, isRailTrack, isRoad, isCityWall, isUtilityConduit, isZone,
   type PlacedBuilding,
 } from '@cityzen/shared';
 import { SIDES, SIDEWALK, isPaved, type RoadMap } from '../RoadSurface.js';
@@ -40,7 +40,7 @@ export interface WalkDoor {
 
 /** Whether a building is somewhere people walk to. */
 export function isWalkDestination(b: PlacedBuilding): boolean {
-  if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) return false;
+  if (isRoad(b.type) || isRailTrack(b.type) || isCityWall(b.type) || isUtilityConduit(b.type)) return false;
   if (isZone(b.type)) return (b.developmentLevel ?? 0) > 0;
   return true;
 }

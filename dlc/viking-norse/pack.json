@@ -129,6 +129,7 @@
         ]
       },
       "rules": {
+        "cityWalls": "timber",
         "requiresPower": false,
         "requiresWater": true,
         "requiresSewage": false,
@@ -290,6 +291,10 @@
         ]
       },
       "buildingOverrides": {
+        "city_wall": {
+          "label": "Timber Palisade",
+          "description": "Sharpened stakes with watch platforms. Tracks through it pass under a gate."
+        },
         "road_dirt": {
           "label": "Fjord Track",
           "description": "Rutted earth track for ox carts, sledges, and merchant wagons.",

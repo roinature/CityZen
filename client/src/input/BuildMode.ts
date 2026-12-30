@@ -21,6 +21,7 @@ import {
   isRoad,
   isSewageFacilityBuilding,
   isUtilityConduit,
+  isCityWall,
   isWaterConduit,
   isWaterFacilityBuilding,
   isWaterfront,
@@ -78,11 +79,13 @@ function disposePreviewGroup(group: THREE.Group): void {
   group.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     if (child instanceof THREE.InstancedMesh) child.dispose();
-    child.geometry.dispose();
-    if (Array.isArray(child.material)) {
-      for (const m of child.material) m.dispose();
-    } else {
-      child.material.dispose();
+    if (!child.userData.sharedGeometry) child.geometry.dispose();
+    if (!child.userData.sharedMaterial) {
+      if (Array.isArray(child.material)) {
+        for (const m of child.material) m.dispose();
+      } else {
+        child.material.dispose();
+      }
     }
   });
 }
@@ -90,6 +93,7 @@ function disposePreviewGroup(group: THREE.Group): void {
 function isLineDragType(type: BuildingType): boolean {
   return (isRoad(type) && !replacesRoads(type))
     || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)
+    || isCityWall(type)
     || isUtilityConduit(type);
 }
 
@@ -137,6 +141,17 @@ function computeStraightLine(start: Position, end: Position, stepW: number, step
   }
 
   return positions;
+}
+
+/** The cells of a straight wall stroke. It leaves out the roads and railways it crosses, which get gates. */
+function computeWallLine(state: CityState | null, start: Position, end: Position): Position[] {
+  const line = computeStraightLine(start, end, 1, 1);
+  if (!state) return line;
+  const roads = new Set(state.buildings.filter(b => isRoad(b.type)).map(b => b.id));
+  return line.filter(({ x, z }) => {
+    const cell = state.grid[x]?.[z];
+    return !cell?.railId && !(cell?.buildingId && roads.has(cell.buildingId));
+  });
 }
 
 function getPowerRangeForType(type: BuildingType): number {
@@ -1536,8 +1551,10 @@ export class BuildMode {
           const { w, d } = getEffectiveSize(type, orientation);
           const positions = type === BuildingType.UTILITY_POWER_LINE
             ? computeSpacedPowerLinePositions(this.currentCityState, this.lineDragStart, this.currentHoverPos)
-            : computeStraightLine(this.lineDragStart, this.currentHoverPos, w, d);
-          this.onPaint?.({ positions, type, orientation });
+            : isCityWall(type)
+              ? computeWallLine(this.currentCityState, this.lineDragStart, this.currentHoverPos)
+              : computeStraightLine(this.lineDragStart, this.currentHoverPos, w, d);
+          if (positions.length) this.onPaint?.({ positions, type, orientation });
         }
       } else if (this.rectDragStart && isRectDragType(type)) {
         const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
@@ -1835,7 +1852,9 @@ export class BuildMode {
       ? wideStroke.positions
       : isPowerLine
         ? computeSpacedPowerLinePositions(state, this.lineDragStart, this.currentHoverPos)
-        : computeStraightLine(this.lineDragStart, this.currentHoverPos, effW, effD);
+        : isCityWall(type)
+          ? computeWallLine(state, this.lineDragStart, this.currentHoverPos)
+          : computeStraightLine(this.lineDragStart, this.currentHoverPos, effW, effD);
     const strokeCells = new Set(positions.map(p => `${p.x},${p.z}`));
     const conduit = isUtilityConduit(type);
 

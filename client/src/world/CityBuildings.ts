@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
-  isRailTrack, isRoad, isStuntPiece, isUtilityConduit, isZone,
+  isRailTrack, isRoad, isStuntPiece, isCityWall, isUtilityConduit, isZone,
   type CropSeason, type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
 import { FarmModels, isFarmModel } from './FarmModels.js';
@@ -1700,7 +1700,7 @@ export class CityBuildings {
       }
     }
     for (const b of buildings) {
-      if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type, cultureId)
+      if (isRoad(b.type) || isRailTrack(b.type) || isZone(b.type) || isCityWall(b.type) || isUtilityConduit(b.type) || hasServiceModel(b.type, cultureId)
         || b.type === BuildingType.PARK || b.type === BuildingType.PARKING || isStuntPiece(b.type)) continue;
       // Fleet depots and forecourts open onto the road, as do public doors drawn from a floor plan.
       const forecourt = b.type === BuildingType.AUTO_GARAGE || b.type === BuildingType.GAS_STATION;

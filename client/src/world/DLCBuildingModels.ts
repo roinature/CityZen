@@ -149,6 +149,12 @@ export function createDLCBuildingModel(
   if (!proto) return null;
 
   const clone = proto.clone(true);
+  clone.traverse(child => {
+    if (child instanceof THREE.Mesh) {
+      child.userData.sharedGeometry = true;
+      child.userData.sharedMaterial = true;
+    }
+  });
   clone.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(clone);
   const size = box.getSize(new THREE.Vector3());

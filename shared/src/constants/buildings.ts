@@ -230,6 +230,16 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     height: 0.2,
   },
 
+  [BuildingType.CITY_WALL]: {
+    type: BuildingType.CITY_WALL,
+    label: 'City Wall',
+    cost: BUILD_COST[BuildingType.CITY_WALL],
+    size: { w: 1, d: 1 },
+    effects: { maintenance: UPKEEP[BuildingType.CITY_WALL] },
+    color: '#a59c8a',
+    height: 0.6,
+  },
+
   [BuildingType.PARKING]: {
     type: BuildingType.PARKING,
     label: 'Parking Lot',
