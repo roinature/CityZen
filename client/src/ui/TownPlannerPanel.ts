@@ -4,6 +4,17 @@ import {
   type CityState, type Grid, type WorldState, type TownCharacter, type TownSettings,
 } from '@cityzen/shared';
 
+import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
+import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS } from './modernToolbarIcons.js';
+
+const CHARACTER_ART: Record<TownCharacter, { icon: string; tagline: string }> = {
+  city: { icon: MODERN_BUILDING_ICONS[BuildingType.ZONE_COMMERCIAL]!, tagline: 'Big city energy' },
+  crossroads: { icon: MODERN_CATEGORY_ICONS.Roads, tagline: 'Going places' },
+  hill: { icon: MODERN_CATEGORY_ICONS.Parks, tagline: 'Embrace the curves' },
+  river: { icon: MODERN_CATEGORY_ICONS.Waterfront, tagline: 'Go with the flow' },
+  village: { icon: MODERN_BUILDING_ICONS[BuildingType.ZONE_RESIDENTIAL]!, tagline: 'Small town charm' },
+};
+
 const SETTINGS_KEY = 'cityzen_town_settings';
 const SCALE = 5;
 
@@ -45,48 +56,82 @@ export class TownPlannerPanel {
     this.overlay = document.createElement('div');
     this.overlay.className = 'menu-overlay';
     this.overlay.style.display = 'none';
+    const sliders = (keys: SliderKey[]) => SLIDERS.filter(slider => keys.includes(slider.key)).map(({ key, label, hint, min, max, step }) => `
+      <div class="option-row" title="${hint}">
+        <label for="town-${key}">${label}</label>
+        <input type="range" id="town-${key}" min="${min}" max="${max}" step="${step}" />
+        <span class="option-value" id="town-${key}-val"></span>
+      </div>`).join('');
     this.overlay.innerHTML = `
-      <div class="town-planner" role="dialog" aria-modal="true" aria-labelledby="town-planner-title">
+      <div class="town-planner town-planner-game" role="dialog" aria-modal="true" aria-labelledby="town-planner-title">
+        <header class="town-planner-header">
+          <img src="${SECONDARY_ART_ICONS.planTown}" alt="" />
+          <div><span class="town-planner-eyebrow">A little urban ambition</span>
+            <h2 id="town-planner-title">Town Planner</h2>
+            <p>Big plans. Questionable zoning. Your call, Mayor.</p>
+          </div>
+          <button class="hud-button town-planner-close" id="town-close" aria-label="Close town planner">×</button>
+        </header>
         <div class="town-planner-preview">
-          <h2 id="town-planner-title">Town Planner</h2>
-          <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned town"></canvas>
+          <div class="town-planner-map">
+            <div class="town-planner-map-heading"><span>Your next big idea</span><span class="town-planner-live">Live preview</span></div>
+            <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned town"></canvas>
+            <span class="town-planner-compass" aria-hidden="true">↑ N</span>
+            <p class="town-planner-map-caption">A town in the making.</p>
+          </div>
           <div class="town-planner-stats" aria-live="polite"></div>
           <div class="town-planner-legend">
             <span style="--swatch:#33363b">Streets</span><span style="--swatch:#7a4a2a">Rail</span><span style="--swatch:#8fbf7f">Homes</span><span style="--swatch:#d99a5f">Shops</span>
             <span style="--swatch:#6f8fb5">Downtown</span><span style="--swatch:#a39a7c">Industry</span>
             <span style="--swatch:#4f8f3f">Parks</span><span style="--swatch:#c65f8f">Services</span>
           </div>
+          <p class="town-planner-warning" role="status" hidden></p>
         </div>
         <div class="town-planner-settings">
-          <div class="town-planner-characters" role="group" aria-label="Town character">
-            ${TOWN_CHARACTERS.map(name => `<button class="menu-btn" data-character="${name}">${title(name)}</button>`).join('')}
-          </div>
-          <div class="option-row">
-            <label for="town-seed">Seed</label>
-            <input type="number" id="town-seed" min="0" max="999999" step="1" />
-            <button class="menu-btn" id="town-dice">Shuffle</button>
-          </div>
-          <div class="option-row">
-            <label for="town-main">Main street</label>
-            <select id="town-main"><option value="EW">East – west</option><option value="NS">North – south</option></select>
-          </div>
-          ${SLIDERS.map(({ key, label, hint, min, max, step }) => `
-            <div class="option-row" title="${hint}">
-              <label for="town-${key}">${label}</label>
-              <input type="range" id="town-${key}" min="${min}" max="${max}" step="${step}" />
-              <span class="option-value" id="town-${key}-val"></span>
-            </div>`).join('')}
-          <div class="option-row"><label for="town-cross">Cross street</label><input type="checkbox" id="town-cross" /></div>
-          <div class="option-row"><label for="town-services">Public services</label><input type="checkbox" id="town-services" /></div>
-          <div class="option-row town-planner-exits"><span>Roads out</span>
-            ${EXITS.map(edge => `<label><input type="checkbox" data-exit="${edge}" /> ${title(edge)}</label>`).join('')}
-          </div>
-          <p class="town-planner-connection-hint">Neighbouring roads and rail lines connect automatically where terrain allows. Roads out applies to edges without a neighbouring town.</p>
+          <section class="town-planner-section">
+            <h3><span>01</span> Pick a personality</h3>
+            <div class="town-planner-characters" role="group" aria-label="Town character">
+              ${TOWN_CHARACTERS.map(name => `<button class="menu-btn" data-character="${name}">
+                <img src="${CHARACTER_ART[name].icon}" alt="" /><strong>${title(name)}</strong><small>${CHARACTER_ART[name].tagline}</small>
+              </button>`).join('')}
+            </div>
+          </section>
+          <section class="town-planner-section town-planner-shape">
+            <h3><span>02</span> Make room for life</h3>
+            ${sliders(['extent', 'lots', 'parks'])}
+          </section>
+          <details class="town-planner-details">
+            <summary>Fine-tune the town <span>A little mayoral meddling</span></summary>
+            <div class="town-planner-detail-controls">
+              <div class="option-row">
+                <label for="town-seed">Map seed</label>
+                <input type="number" id="town-seed" min="0" max="999999" step="1" />
+                <button class="menu-btn" id="town-dice">↻ Shuffle</button>
+              </div>
+              <div class="option-row">
+                <label for="town-main">Main street</label>
+                <select id="town-main"><option value="EW">East – west</option><option value="NS">North – south</option></select>
+              </div>
+              ${sliders(['block', 'core', 'irregular', 'curvy', 'culdesacs', 'density', 'downtown', 'parking', 'built'])}
+              <label class="town-planner-toggle"><input type="checkbox" id="town-cross" /><span>Cross street<small>Give the main street some company.</small></span></label>
+            </div>
+          </details>
+          <section class="town-planner-section">
+            <h3><span>03</span> Connect the dots</h3>
+            <label class="town-planner-toggle"><input type="checkbox" id="town-services" /><span>Public services<small>Power, water, and someone to call.</small></span></label>
+            <fieldset class="town-planner-exits"><legend>Roads out of town</legend>
+              ${EXITS.map((edge, i) => `<label><input type="checkbox" data-exit="${edge}" /><span><b aria-hidden="true">${['↑', '→', '↓', '←'][i]}</b> ${title(edge)}</span></label>`).join('')}
+            </fieldset>
+            <p class="town-planner-connection-hint">Neighbouring roads and rail connect automatically where terrain allows. Choose roads out for the remaining edges.</p>
+          </section>
         </div>
-        <div class="options-buttons">
-          <button class="menu-btn" id="town-cancel">Cancel</button>
-          <button class="menu-btn menu-btn-confirm" id="town-build">Build town</button>
-        </div>
+        <footer class="town-planner-footer">
+          <p id="town-build-hint">A fresh start. Building replaces your current city.</p>
+          <div class="options-buttons">
+            <button class="menu-btn" id="town-cancel">Back to town</button>
+            <button class="menu-btn town-planner-build" id="town-build" aria-describedby="town-build-hint">Build this town</button>
+          </div>
+        </footer>
       </div>`;
     parent.appendChild(this.overlay);
     this.canvas = this.overlay.querySelector('canvas')!;
@@ -95,6 +140,11 @@ export class TownPlannerPanel {
 
     this.overlay.addEventListener('click', (e) => {
       if (e.target === this.overlay) this.hide();
+    });
+    this.find('town-close').addEventListener('click', () => this.hide());
+    this.overlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') this.hide();
+      event.stopPropagation();
     });
     this.find('town-cancel').addEventListener('click', () => this.hide());
     this.buildButton.addEventListener('click', () => void this.build());
@@ -177,7 +227,9 @@ export class TownPlannerPanel {
     this.find<HTMLInputElement>('town-seed').value = String(s.seed);
     this.find<HTMLSelectElement>('town-main').value = s.mainStreet;
     for (const { key } of SLIDERS) {
-      this.find<HTMLInputElement>(`town-${key}`).value = String(s[key]);
+      const slider = this.find<HTMLInputElement>(`town-${key}`);
+      slider.value = String(s[key]);
+      slider.style.setProperty('--range-fill', `${(s[key] - Number(slider.min)) / (Number(slider.max) - Number(slider.min)) * 100}%`);
       this.find(`town-${key}-val`).textContent = key === 'block' ? String(s[key]) : `${Math.round(s[key] * 100)}%`;
     }
     this.find<HTMLInputElement>('town-cross').checked = s.crossStreet;
@@ -225,13 +277,16 @@ export class TownPlannerPanel {
         : isZone(b.type) ? '#8fbf7f' : '#c65f8f';
       ctx.fillRect(b.position.x * SCALE, b.position.z * SCALE, w * SCALE, d * SCALE);
     }
-    this.stats.textContent = `${streets} road tiles · ${lots} lots · ${parks} parks`
-      + (this.settings.built > 0.3 ? ' · Upkeep on this many buildings may bankrupt the town before people move in' : '');
+    this.stats.innerHTML = `<span><strong>${streets}</strong> road tiles</span><span><strong>${lots}</strong> lots</span><span><strong>${parks}</strong> parks</span>`;
+    const warning = this.overlay.querySelector<HTMLElement>('.town-planner-warning')!;
+    warning.hidden = this.settings.built <= 0.3;
+    warning.textContent = 'Easy there, Mayor. Upkeep on this many buildings may bankrupt the town before people move in.';
   }
 
   private setConfirming(confirming: boolean): void {
     this.confirming = confirming;
-    this.buildButton.textContent = confirming ? 'Replace the current city? Click again' : 'Build town';
+    this.buildButton.classList.toggle('is-confirming', confirming);
+    this.buildButton.textContent = confirming ? 'Replace city? Click to confirm' : 'Build this town';
   }
 
   private async build(): Promise<void> {

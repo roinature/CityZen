@@ -3513,6 +3513,105 @@ body.read-only-city .toolbar {
   }
 }
 
+/* The planner borrows the illustrated build menu's warm, green game furniture. */
+.town-planner-game {
+  width: min(970px, 100%);
+  grid-template: "header header" auto "preview settings" minmax(0, 1fr) "footer footer" auto / minmax(0, .95fr) minmax(0, 1.15fr);
+  gap: 22px 28px;
+  padding: 24px;
+  border: 1px solid #65775a;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at top left, #354536 0, transparent 55%), #172820;
+  color: #f4efda;
+  box-shadow: 0 24px 90px #0009, inset 0 1px #d9e6ba26;
+  overflow: hidden;
+}
+.town-planner-game .town-planner-header { grid-area: header; display: flex; align-items: center; gap: 14px; }
+.town-planner-header > img { width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 5px 7px #0005); }
+.town-planner-eyebrow { color: #c4b77e; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .16em; }
+.town-planner-game h2 { margin: 3px 0 4px; font-size: 29px; letter-spacing: -.03em; color: #fff4d5; }
+.town-planner-header p { margin: 0; color: #b6c4b3; font-size: 12px; }
+.town-planner-game .town-planner-close { margin-left: auto; align-self: flex-start; flex: 0 0 32px; height: 32px; border: 1px solid #71836a66; border-radius: 50%; background: #ffffff08; color: #dedcc8; font-size: 23px; }
+.town-planner-game .town-planner-preview { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.town-planner-map { position: relative; padding: 14px; border: 1px solid #d2d7ac; border-radius: 13px; background: #ddd9b7; box-shadow: 0 6px 0 #0a171a55, 0 12px 24px #0003; color: #3b4c38; }
+.town-planner-map-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-size: 11px; font-weight: 700; }
+.town-planner-live { display: flex; align-items: center; gap: 5px; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; }
+.town-planner-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #628c4c; }
+.town-planner-game canvas { width: 100%; max-width: 100%; margin: 0; image-rendering: pixelated; border: 1px solid #5d704a44; border-radius: 5px; }
+.town-planner-compass { position: absolute; right: 23px; bottom: 51px; padding: 5px 7px; border-radius: 4px; background: #ede7c9d9; font-size: 11px; font-weight: 700; }
+.town-planner-map-caption { margin: 12px 0 0; text-align: center; font-family: Georgia, serif; font-style: italic; font-size: 14px; }
+.town-planner-game .town-planner-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0 14px; opacity: 1; text-align: center; }
+.town-planner-stats > span { padding: 10px 4px; border: 1px solid #81967133; border-radius: 9px; background: #ffffff04; color: #abbca6; font-size: 11px; }
+.town-planner-stats strong { display: block; margin-bottom: 3px; color: #f2df9f; font-size: 21px; }
+.town-planner-game .town-planner-legend { justify-content: center; gap: 8px 12px; color: #b7c5b0; font-size: 10px; line-height: 1.4; }
+.town-planner-game .town-planner-legend span::before { width: 8px; height: 8px; }
+.town-planner-warning { margin-top: 14px; padding: 12px; border: 1px solid #c7984d80; border-radius: 8px; background: #b67b2022; color: #f4cf90; font-size: 12px; line-height: 1.5; }
+.town-planner-game .town-planner-settings { max-height: none; gap: 18px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: #617858 transparent; }
+.town-planner-game .town-planner-settings > * { flex-shrink: 0; }
+.town-planner-section h3 { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; font-size: 14px; font-weight: 650; }
+.town-planner-section h3 > span { color: #c2b67e; font-size: 10px; letter-spacing: .07em; }
+.town-planner-game .town-planner-characters { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.town-planner-game .town-planner-characters button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 9px 3px 10px; border: 1px solid #687a5859; border-radius: 10px; background: linear-gradient(#49543a44, #293c2e55); color: #dce1cb; box-shadow: 0 3px 0 #08180e66; transition: background .15s, border-color .15s, transform .15s; }
+.town-planner-characters img { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 3px 3px #0005); }
+.town-planner-characters strong { font-size: 11px; }
+.town-planner-characters small { min-height: 24px; color: #a9b7a0; font-size: 9px; line-height: 1.3; font-weight: 400; }
+.town-planner-game .town-planner-characters [aria-pressed="true"] { background: linear-gradient(#657747, #40572e); border-color: #d3bd73; color: #fff1bd; box-shadow: 0 3px 0 #111e0d, inset 0 1px #ffffff1a; }
+.town-planner-game .town-planner-characters button:hover { transform: translateY(-2px); border-color: #cec18c; }
+.town-planner-shape { padding: 14px; border: 1px solid #718b5e33; border-radius: 12px; background: #b5c38906; }
+.town-planner-game .option-row { gap: 10px; margin-top: 11px; }
+.town-planner-game .option-row > label:first-child { width: 102px; color: #c2cdb9; font-size: 12px; }
+.town-planner-game .option-value { min-width: 38px; color: #e6d597; font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.town-planner-game input[type="range"] { appearance: none; height: 7px; border: 1px solid #8b9b6844; border-radius: 10px; background: linear-gradient(to right, #a7bd71 var(--range-fill), #0e1d17 var(--range-fill)); cursor: pointer; }
+.town-planner-game input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 2px solid #efe3b0; border-radius: 50%; background: #b8c785; box-shadow: 0 2px 3px #0005; }
+.town-planner-game input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid #efe3b0; border-radius: 50%; background: #b8c785; }
+.town-planner-details { border-bottom: 1px solid #72865f40; padding-bottom: 16px; }
+.town-planner-details summary { color: #dacb92; cursor: pointer; font-size: 12px; font-weight: 600; }
+.town-planner-details summary > span { float: right; padding-top: 1px; color: #95a68e; font-size: 10px; font-weight: 400; }
+.town-planner-game :is(input[type="number"], select) { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid #768a6266; border-radius: 7px; background: #102219; color: #e6e8d3; color-scheme: dark; }
+.town-planner-game #town-dice { flex-shrink: 0; padding: 7px 9px; font-size: 11px; }
+.town-planner-toggle { display: flex; align-items: center; gap: 10px; margin: 12px 0 16px; cursor: pointer; font-size: 12px; color: #e3e5cc; }
+.town-planner-toggle small { display: block; margin-top: 4px; color: #9fb096; font-size: 11px; }
+.town-planner-game input[type="checkbox"] { width: 17px; height: 17px; accent-color: #b5c77b; cursor: pointer; }
+.town-planner-game .town-planner-exits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 10px; padding: 0; border: 0; }
+.town-planner-exits legend { margin-bottom: 9px; color: #adbea3; font-size: 11px; }
+.town-planner-game .town-planner-exits label { position: relative; cursor: pointer; font-size: 11px; }
+.town-planner-exits label input { position: absolute; opacity: 0; }
+.town-planner-exits label > span { display: block; padding: 8px 4px; border: 1px solid #61734f80; border-radius: 7px; background: #0f211c; color: #95aa8c; text-align: center; }
+.town-planner-exits b { margin-right: 3px; }
+.town-planner-exits input:checked + span { border-color: #b2b77c; background: #52613a; color: #f4e4b2; }
+.town-planner-exits input:disabled + span { opacity: .5; cursor: default; }
+.town-planner-game .town-planner-connection-hint { color: #9eb094; font-size: 10px; opacity: 1; }
+.town-planner-footer { grid-area: footer; display: flex; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid #81926840; }
+.town-planner-footer > p { flex: 1; color: #aeba9f; font-size: 11px; line-height: 1.5; }
+.town-planner-game .options-buttons { position: static; display: flex; flex-shrink: 0; gap: 8px; margin: 0; padding: 0; background: none; }
+.town-planner-game .menu-btn { border: 1px solid #6a7e5d88; border-radius: 8px; background: #ffffff08; color: #dbdfc9; font-family: inherit; }
+.town-planner-game .options-buttons .menu-btn { flex: auto; padding: 12px 17px; font-size: 12px; }
+.town-planner-game .options-buttons .town-planner-build { min-width: 165px; border-color: #f6d791; background: linear-gradient(#e9c77a, #cba052); box-shadow: 0 3px 0 #81652e, inset 0 1px #fff5; color: #352d1b; text-shadow: 0 1px #ffffff44; }
+.town-planner-game .options-buttons .town-planner-build:hover { background: #f3d78e; }
+.town-planner-game .options-buttons .is-confirming { border-color: #f4b799; background: #e2a16d; }
+.town-planner-game :is(button, input, select, summary):focus-visible,
+.town-planner-exits input:focus-visible + span { outline: 2px solid #f4d68e; outline-offset: 3px; }
+@media (max-width: 820px) {
+  .town-planner-game { display: flex; gap: 20px; padding: 18px; overflow: auto; }
+  .town-planner-game .town-planner-preview { overflow: visible; }
+  .town-planner-map { max-width: 380px; margin: auto; }
+  .town-planner-game .town-planner-settings { padding: 0; overflow: visible; }
+  .town-planner-footer { flex-wrap: wrap; position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 14px 18px 18px; background: #172820; box-shadow: 0 -8px 16px #172820cc; }
+  .town-planner-footer > p { flex-basis: 100%; }
+  .town-planner-game .options-buttons { width: 100%; }
+  .town-planner-game .options-buttons .menu-btn { flex: 1; }
+}
+@media (max-width: 440px) {
+  .town-planner-header > img { width: 52px; height: 52px; }
+  .town-planner-game h2 { font-size: 24px; }
+  .town-planner-header p { font-size: 11px; }
+  .town-planner-characters img { width: 42px; height: 42px; }
+  .town-planner-characters strong { font-size: 9px; }
+  .town-planner-characters small { font-size: 8px; }
+  .town-planner-details summary > span { display: none; }
+  .town-planner-game .option-row > label:first-child { width: 88px; font-size: 11px; }
+}
+
 /* Auto maintain (shares the town planner's layout) */
 .maintenance-list {
   display: flex;

@@ -180,6 +180,21 @@
         "treatment": "models/desalination-hydro-core.glb"
       },
       "buildingOverrides": {
+        "road_dirt": {
+          "icon": "icons/road-dirt.webp"
+        },
+        "road_street": {
+          "icon": "icons/road-street.webp"
+        },
+        "road_avenue": {
+          "icon": "icons/road-avenue.webp"
+        },
+        "road_highway": {
+          "icon": "icons/road-highway.webp"
+        },
+        "road_roundabout": {
+          "icon": "icons/road-roundabout.webp"
+        },
         "gov_city_hall": {
           "label": "Ocean Command Dome",
           "description": "Central titanium-and-glass colony command dome with sonar spire and glowing habitat rings.",
@@ -365,6 +380,10 @@
           "Parks": {
             "label": "Kelp Gardens",
             "icon": "icons/kelp-coral.webp"
+          },
+          "Stunts": {
+            "label": "Abyssal Stunts",
+            "icon": "icons/stunts.webp"
           },
           "Waterfront": {
             "label": "Sub Docks",

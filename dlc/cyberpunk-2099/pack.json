@@ -411,6 +411,10 @@
             "label": "Zen Plazas",
             "icon": "icons/zen-gate.webp"
           },
+          "Stunts": {
+            "label": "Neon Stunts",
+            "icon": "icons/stunts.webp"
+          },
           "Waterfront": {
             "label": "Hydrofoil Harbor",
             "icon": "icons/hydrofoil.webp",
