@@ -337,6 +337,7 @@ export class DLCManager {
         description: b.description || `${dlc.title} DLC building.`,
         url,
         dlcId: dlc.id,
+        dlcFile: b.file,
       });
     }
 
@@ -369,6 +370,7 @@ export class DLCManager {
           description: b.description || `${rawCulture.name} (${dlc.title}) building.`,
           url,
           dlcId: dlc.id,
+          dlcFile: b.file,
         });
       }
 
@@ -399,6 +401,7 @@ export class DLCManager {
           description: v.description || `${rawCulture.name} (${dlc.title}) vehicle.`,
           url,
           dlcId: dlc.id,
+          dlcFile: v.file,
         });
       }
 
@@ -417,6 +420,7 @@ export class DLCManager {
           description: b.description || `${rawCulture.name} (${dlc.title}) vessel.`,
           url,
           dlcId: dlc.id,
+          dlcFile: b.file,
         });
       }
 
@@ -555,6 +559,7 @@ export class DLCManager {
         category: g.category ?? 'DLC',
         description: g.description || `${dlc.title} DLC asset.`,
         url: resolveDLCUrl(dlc, g.file),
+        dlcFile: g.file,
         dlcId: dlc.id,
       });
     }
@@ -569,6 +574,7 @@ export class DLCManager {
           category: 'DLC',
           description: `3D asset from ${dlc.title}.`,
           url: resolveDLCUrl(dlc, file),
+          dlcFile: file,
           dlcId: dlc.id,
         });
       }

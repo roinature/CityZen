@@ -2,6 +2,7 @@ import type { GalleryModel } from './ModelGalleryCatalog.js';
 import { measuredLines, type ModelStats } from './bobPrompt.js';
 import { BOB_SOURCES } from './bobSources.js';
 import { FORMA_SOURCES } from './formaSources.js';
+import { dlcSource, modelGlb, modelPath } from './modelPath.js';
 
 /** Triangle limits of Tripo's low-poly tools. */
 const MIN_FACES = 500;
@@ -9,16 +10,18 @@ const MAX_FACES = 20000;
 
 /** A prompt for a coding agent, asking it to improve one gallery model with Tripo Studio. */
 export function tripoPrompt(model: GalleryModel, stats?: ModelStats): string {
-  const file = model.file && `client/public/${model.file}`;
+  const path = modelPath(model);
+  const file = modelGlb(model);
+  const asset = file?.replace('client/public/', '');
   const folder = file?.slice(0, file.lastIndexOf('/'));
   const script = model.dlcId ? undefined : FORMA_SOURCES[model.id]?.source ?? BOB_SOURCES[model.id]?.pipe;
   const source = file
     ? [
-      `The game loads it from \`${file}\`. Read the README and ATTRIBUTION in \`${folder}/\`, if there are any, and search the code for "${model.file}" to see how the game uses it.`,
+      `The game loads it from \`${file}\`. Read the README and ATTRIBUTION in \`${folder}/\`, if there are any, and search the code for "${asset}" to see how the game uses it.`,
       'Work on a copy outside the repository. Replace the GLB at the same path only once I agree the new one is better.',
     ]
     : model.dlcId
-      ? [`It comes from the DLC cart "${model.dlcId}", not from the game's own files. Find that cart's source first, in \`dlc/\`, and pack the cart again after the change; ask me where it is if it is not in the repository.`]
+      ? [dlcSource(model)]
       : [
         `It has no GLB file of its own in the gallery catalog. Find the entry with id "${model.id}" in \`client/src/ui/ModelGalleryCatalog.ts\` and follow it to the code that loads or builds the model.`,
         'Do not replace the current model or change how the game loads it until I agree the new one is better.',
@@ -36,12 +39,13 @@ export function tripoPrompt(model: GalleryModel, stats?: ModelStats): string {
   return [
     `Use Tripo Studio to improve the "${model.name}" model in CityZen (${model.category}, gallery id "${model.id}").`,
     `What it is: ${model.description}`,
+    ...(path ? [`File: \`${path}\``] : []),
     '',
     'Use the connected Tripo MCP tools (`tripo_*`) and the tripo-studio-mcp skill, if it is installed. If the tools are missing, stop and tell me.',
     ...source,
     ...scripted,
     ...moving,
-    ...measuredLines(stats, !!file),
+    ...measuredLines(stats, !!model.file),
     '',
     'First render the current model from the front, side, back and above, and list its three to five weakest points. Then recommend one route:',
     '- Shape is fine, surface is weak: import the GLB (`tripo_create_model_upload_grant`, upload, `tripo_import_model`) and give it new textures with `tripo_texture_model`.',

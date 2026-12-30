@@ -1,14 +1,17 @@
 import type { GalleryModel } from './ModelGalleryCatalog.js';
 import { measuredLines, type ModelStats } from './bobPrompt.js';
 import { FORMA_SOURCES } from './formaSources.js';
+import { dlcSource, modelGlb, modelPath } from './modelPath.js';
 
 /** A prompt for a coding agent, asking it to improve one gallery model with Forma. */
 export function formaPrompt(model: GalleryModel, stats?: ModelStats): string {
-  const file = model.file && `client/public/${model.file}`;
+  const path = modelPath(model);
+  const file = modelGlb(model);
+  const asset = file?.replace('client/public/', '');
   const folder = file?.slice(0, file.lastIndexOf('/'));
   const forma = model.dlcId ? undefined : FORMA_SOURCES[model.id];
   const usage = file
-    ? `The game loads it from \`${file}\`. Read the README and ATTRIBUTION in \`${folder}/\`, if there are any, and search the code for "${model.file}" to see how the game uses it.`
+    ? `The game loads it from \`${file}\`. Read the README and ATTRIBUTION in \`${folder}/\`, if there are any, and search the code for "${asset}" to see how the game uses it.`
     : `Find the entry with id "${model.id}" in \`client/src/ui/ModelGalleryCatalog.ts\` and follow it to the code that loads or builds the model.`;
   const remake = 'It has no Forma source yet. The installed Forma cannot open GLB files, so this is a remake from a new script, not an edit: measure the current model and look at it from several sides first.';
   const source = forma
@@ -21,7 +24,7 @@ export function formaPrompt(model: GalleryModel, stats?: ModelStats): string {
     ]
     : model.dlcId
       ? [
-        `It comes from the DLC cart "${model.dlcId}", not from the game's own files. Find that cart's source first, in \`dlc/\`, with the model's GLB and any script it is made from, and pack the cart again after the change; ask me where it is if it is not in the repository.`,
+        dlcSource(model),
         remake,
       ]
       : [
@@ -39,11 +42,12 @@ export function formaPrompt(model: GalleryModel, stats?: ModelStats): string {
   return [
     `Use Forma to improve the "${model.name}" model in CityZen (${model.category}, gallery id "${model.id}").`,
     `What it is: ${model.description}`,
+    ...(path ? [`File: \`${path}\``] : []),
     '',
     'Forma is the `forma-3d` package, already in this repository\'s dev dependencies (run `npm install` if it is missing). Run `npx forma spec` for the language, `npx forma spec --topic deform` (or curves, uv, scene) for more, and read `node_modules/forma-3d/SKILL.md`.',
     ...source,
     ...moving,
-    ...measuredLines(stats, !!file),
+    ...measuredLines(stats, !!model.file),
     '',
     'First render the current model and list its three to five weakest points, seen from the street and from above. Fix those, in this order: silhouette and proportions, then secondary shapes, then small detail.',
     'Working with Forma:',

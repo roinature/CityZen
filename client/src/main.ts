@@ -81,6 +81,7 @@ import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
 import { WeatherSystem, type WeatherUpdateContext } from './scene/WeatherSystem.js';
+import { SkyBirds, type SkyBirdsUpdateContext } from './scene/SkyBirds.js';
 import { setSnowCover } from './world/snowCover.js';
 import { landClimate, setLandClimate } from './world/landClimate.js';
 import { UnderwaterEnvironment } from './world/UnderwaterEnvironment.js';
@@ -277,6 +278,7 @@ const perfHud = new PerfHud(sceneManager.renderer, () => sceneManager.shadows.re
 const cameraController = new CameraController(sceneManager);
 const lighting = setupLighting(sceneManager.scene, sceneManager.renderer);
 const weatherSystem = new WeatherSystem(sceneManager.scene);
+const skyBirds = new SkyBirds(sceneManager.scene);
 const underwaterEnvironment = new UnderwaterEnvironment(sceneManager.scene);
 const { setSite, onHeightFieldChange, refreshHeightField, applyCityTerrain, getNaturalHeightField, setTerrainEdits, previewTerrainField, syncWaterFlooding, updateWater: updateTerrainWater, setTreesVisible, setBorderVisible, setGroundMoisture } = createTerrain(sceneManager.scene);
 const gridHelper = createGridOverlay(sceneManager.scene);
@@ -597,6 +599,18 @@ const weatherCtx: WeatherUpdateContext = {
   golden: 0,
   season: 'spring',
   indoors: false,
+};
+const skyBirdsCtx: SkyBirdsUpdateContext = {
+  camera: sceneManager.camera,
+  focusTarget: cameraController.getTarget(),
+  closeness: 0,
+  night: 0,
+  golden: 0,
+  indoors: false,
+  rainIntensity: 0,
+  dustIntensity: 0,
+  sunDir: new THREE.Vector3(0, 1, 0),
+  paused: false,
 };
 const zoomControl = new ZoomControl(cityHud, cameraController);
 const townNameDialog = new TownNameDialog(cityHud);
@@ -1023,7 +1037,7 @@ const cityAdvisor = new CityAdvisor(uiRoot, action => {
     toolbar.showBuilding(action.building);
   } else {
     toolbar.close();
-    if (cityState.resources.populationSummary) maslowPanel.update(cityState.resources.populationSummary);
+    maslowPanel.update(cityState.resources.populationSummary ?? null);
     maslowPanel.show();
   }
 });
@@ -2168,7 +2182,7 @@ connect({
       refreshCityAdvisor,
       city => {
         if (financePanel.isVisible()) financePanel.update(city);
-        if (maslowPanel.isVisible() && resources.populationSummary) maslowPanel.update(resources.populationSummary);
+        if (maslowPanel.isVisible()) maslowPanel.update(resources.populationSummary ?? null);
         if (buildingCard.isVisible()) buildingCard.refresh(city, cityRenderer.getUtilityReport());
       },
       // Generate messages based on resource changes
@@ -3762,6 +3776,18 @@ function gameLoop(now = performance.now()): void {
   const cultureUnderwater = resolveCultureEnvironment(activeCulture).mode === 'underwater';
   weatherCtx.indoors = weatherIndoors || underwater.active || cultureUnderwater;
   weatherSystem.update(deltaTime, weatherCtx, dayCycle.sunDir);
+  const weatherParams = weatherSystem.getParams();
+  skyBirdsCtx.camera = sceneManager.camera;
+  skyBirdsCtx.focusTarget = cameraController.getTarget();
+  skyBirdsCtx.closeness = weatherCtx.closeness;
+  skyBirdsCtx.night = weatherCtx.night;
+  skyBirdsCtx.golden = weatherCtx.golden;
+  skyBirdsCtx.indoors = weatherCtx.indoors;
+  skyBirdsCtx.rainIntensity = weatherParams.rainIntensity;
+  skyBirdsCtx.dustIntensity = weatherParams.dustIntensity;
+  skyBirdsCtx.sunDir = dayCycle.sunDir;
+  skyBirdsCtx.paused = cityState?.clock?.speed === 0;
+  skyBirds.update(deltaTime, skyBirdsCtx);
   setGroundMoisture(landClimate().moisture + weatherSystem.getParams().rainIntensity * 0.65);
   setRoadWetness(weatherSystem.getParams().rainIntensity);
   const surfaceAt = exploreMode.getPosition();
@@ -4071,6 +4097,7 @@ if (import.meta.env.DEV) {
       get camera() { return cameraController; },
       get scene() { return sceneManager; },
       get weather() { return weatherSystem; },
+      get skyBirds() { return skyBirds; },
     },
   });
 }

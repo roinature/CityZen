@@ -2,6 +2,7 @@ import { StreetSigns } from '../world/StreetSigns.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGalleryCatalog, disposeGalleryObject, type GalleryModel } from './ModelGalleryCatalog.js';
+import { modelPath } from './modelPath.js';
 import { bobPrompt, type ModelStats } from './bobPrompt.js';
 import { formaPrompt } from './formaPrompt.js';
 import { tripoPrompt } from './tripoPrompt.js';
@@ -70,7 +71,8 @@ export class ModelGallery {
             <div class="gallery-detail-heading"><h3 id="gallery-model-name"></h3><div class="gallery-navigation"><button type="button" class="gallery-button" data-action="previous" aria-label="Previous model">←</button><button type="button" class="gallery-button" data-action="next" aria-label="Next model">→</button></div></div>
             <p class="gallery-description"></p>
             <div class="gallery-credit"></div>
-            <div class="gallery-prompt"><button type="button" class="gallery-button" data-action="copy-bob">Copy Bob improve prompt</button><button type="button" class="gallery-button" data-action="copy-forma">Copy Forma improve prompt</button><button type="button" class="gallery-button" data-action="copy-tripo">Copy Tripo improve prompt</button><span role="status" aria-live="polite"></span><textarea readonly hidden rows="6" aria-label="Improve prompt"></textarea></div>
+            <div class="gallery-path"><span class="gallery-path-label">File</span><code></code><button type="button" class="gallery-button" data-action="copy-path">Copy file path</button></div>
+            <div class="gallery-prompt"><button type="button" class="gallery-button" data-action="copy-bob">Copy Bob improve prompt</button><button type="button" class="gallery-button" data-action="copy-forma">Copy Forma improve prompt</button><button type="button" class="gallery-button" data-action="copy-tripo">Copy Tripo improve prompt</button><span role="status" aria-live="polite"></span><textarea readonly hidden rows="6" aria-label="Text to copy"></textarea></div>
             <p class="gallery-hint">Drag to orbit · Scroll or pinch to zoom · Arrow keys to browse · Esc to close</p>
           </section>
         </main>
@@ -95,9 +97,10 @@ export class ModelGallery {
       if (action === 'zoom-out') this.zoom(1.25);
       if (action === 'next') this.browse(1);
       if (action === 'previous') this.browse(-1);
-      if (action === 'copy-bob') void this.copyPrompt(bobPrompt);
-      if (action === 'copy-forma') void this.copyPrompt(formaPrompt);
-      if (action === 'copy-tripo') void this.copyPrompt(tripoPrompt);
+      if (action === 'copy-path') void this.copyText(modelPath(this.selected) ?? '');
+      if (action === 'copy-bob') void this.copyText(bobPrompt(this.selected, this.stats));
+      if (action === 'copy-forma') void this.copyText(formaPrompt(this.selected, this.stats));
+      if (action === 'copy-tripo') void this.copyText(tripoPrompt(this.selected, this.stats));
       if (action === 'rotate') {
         this.autoRotate = !this.autoRotate;
         this.overlay.querySelector('[data-action="rotate"]')!.setAttribute('aria-pressed', String(this.autoRotate));
@@ -326,9 +329,8 @@ export class ModelGallery {
     this.list.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
-  private async copyPrompt(prompt: typeof bobPrompt): Promise<void> {
+  private async copyText(text: string): Promise<void> {
     const entry = this.selected;
-    const text = prompt(entry, this.stats);
     let copied = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -376,6 +378,9 @@ export class ModelGallery {
     this.overlay.querySelector('#gallery-model-name')!.textContent = entry.name;
     this.overlay.querySelector('.gallery-description')!.textContent = entry.description;
     this.overlay.querySelector('.gallery-stage-category')!.textContent = entry.category;
+    const path = modelPath(entry);
+    this.overlay.querySelector<HTMLElement>('.gallery-path')!.hidden = !path;
+    this.overlay.querySelector('.gallery-path code')!.textContent = path ?? '';
     const credit = this.overlay.querySelector('.gallery-credit')!;
     credit.replaceChildren();
     if (entry.file) {

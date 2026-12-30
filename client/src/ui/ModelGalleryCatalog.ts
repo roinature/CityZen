@@ -6,6 +6,7 @@ import { BuildingFactory } from '../world/BuildingFactory.js';
 import { FREIGHT_PORT_ASSETS } from '../world/FreightPortAssets.js';
 import { isBuildingModelReady, loadBuildingModel } from '../world/ImportedBuildings.js';
 import { CityBuildings, type CityBuildingsOptions } from '../world/CityBuildings.js';
+import { hasServiceModel } from '../world/ServiceModels.js';
 import { BASE_GAME_ONLY } from '../world/ResidentialModels.js';
 import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
@@ -48,6 +49,10 @@ export interface GalleryModel {
   dlcId?: string;
   /** That cart's readable name, for the gallery's DLC filter. */
   dlcTitle?: string;
+  /** The model's path inside that cart. */
+  dlcFile?: string;
+  /** For a model without `file`: the GLB it loads or the code that builds it, from the repository root. */
+  source?: string;
   /** The credits file, when it is not ATTRIBUTION.txt beside the model. */
   credit?: string;
   create?: () => GalleryObject | Promise<GalleryObject>;
@@ -136,6 +141,33 @@ function withoutContactShadows(object: THREE.Object3D): THREE.Object3D {
   return object;
 }
 
+const WORLD = 'client/src/world';
+const MODELS = 'client/public/models';
+const CARGO_SHIP = `${MODELS}/cargo-ship/cargo-ship.glb`;
+
+/** Buildings drawn from a GLB, or by a module of their own. */
+const BUILDING_SOURCES: Partial<Record<BuildingType, string>> = {
+  [BuildingType.TRANS_AIRPORT]: `${MODELS}/airport/airport.glb`,
+  [BuildingType.FIRE_HELICOPTER]: `${MODELS}/pubg-helicopter/helipad.glb`,
+  [BuildingType.TOUR_STADIUM]: `${WORLD}/Stadium.ts`,
+  [BuildingType.TRANS_HARBOR]: `${WORLD}/MaritimeModels.ts`,
+  [BuildingType.WATERFRONT_DOCK]: `${WORLD}/MaritimeModels.ts`,
+  [BuildingType.WATERFRONT_MARINA]: `${WORLD}/MaritimeModels.ts`,
+  [BuildingType.WATERFRONT_FERRY]: `${WORLD}/MaritimeModels.ts`,
+  [BuildingType.WATERFRONT_PORT]: `${WORLD}/MaritimeModels.ts`,
+  [BuildingType.STUNT_RAMP]: `${WORLD}/StuntRamps.ts`,
+  [BuildingType.CITY_WALL]: `${WORLD}/CityWalls.ts`,
+};
+
+/** Follows BuildingFactory.createGalleryModel. */
+function buildingSource(type: BuildingType): string {
+  const own = BUILDING_SOURCES[type];
+  if (own) return own;
+  if (type.startsWith('stunt_')) return `${WORLD}/StuntTrack.ts`;
+  if (/^(road_|rail_track|rail_electrified|rail_crossing|utility_|park$|parking$)/.test(type)) return `${WORLD}/BuildingFactory.ts`;
+  return `${WORLD}/${hasServiceModel(type) ? 'ServiceModels' : 'CityBuildings'}.ts`;
+}
+
 export function createGalleryCatalog(): GalleryModel[] {
   const factory = new BuildingFactory();
   const models: GalleryModel[] = imported.map(([file, name, category, description]) => ({
@@ -174,13 +206,13 @@ export function createGalleryCatalog(): GalleryModel[] {
       description: creature.description,
     });
   }
-  for (const { id, name, description, sites } of [
-    { id: 'new-york-corner', name: 'New York corner apartments', sites: [0, 9, 5],
+  for (const { id, name, description, source, sites } of [
+    { id: 'new-york-corner', name: 'New York corner apartments', source: `${WORLD}/NewYorkCorner.ts`, sites: [0, 9, 5],
       description: 'Street-level shops wrap the corner below projecting bay windows and iron fire escapes. Additional floors extend the same facade.' },
-    { id: 'chinese-corner', name: 'Chinese corner apartments', sites: [8, 10, 6],
+    { id: 'chinese-corner', name: 'Chinese corner apartments', source: `${WORLD}/ChineseCorner.ts`, sites: [8, 10, 6],
       description: 'Glazed balconies, striped awnings and rooftop signs rise above corner shops as each building develops.' },
   ]) models.push({
-    id, name, category: 'Buildings', description,
+    id, name, category: 'Buildings', description, source,
     create: () => {
       const object = new THREE.Group();
       const cities = sites.map((x, i) => {
@@ -212,7 +244,7 @@ export function createGalleryCatalog(): GalleryModel[] {
     },
   });
   models.push({
-    id: 'courtyard-apartments', name: 'Modern courtyard apartments', category: 'Buildings',
+    id: 'courtyard-apartments', name: 'Modern courtyard apartments', category: 'Buildings', source: `${WORLD}/CourtyardApartments.ts`,
     description: 'A street wing fronts a planted garden. New wings frame the courtyard as the site develops, and a penthouse steps back above the street.',
     create: () => {
       const object = new THREE.Group();
@@ -246,7 +278,7 @@ export function createGalleryCatalog(): GalleryModel[] {
     },
   });
   models.push({
-    id: 'garden-cottages', name: 'Garden cottages', category: 'Buildings',
+    id: 'garden-cottages', name: 'Garden cottages', category: 'Buildings', source: `${WORLD}/GardenCottage.ts`,
     description: 'Entry porch, veranda and pergola cottages. As each develops, it adds a side wing and then an attic dormer.',
     create: () => {
       const object = new THREE.Group();
@@ -276,7 +308,7 @@ export function createGalleryCatalog(): GalleryModel[] {
     },
   });
   models.push({
-    id: 'brick-rowhouse-street', name: 'Brick rowhouse street', category: 'Buildings',
+    id: 'brick-rowhouse-street', name: 'Brick rowhouse street', category: 'Buildings', source: `${WORLD}/BrickRowhouse.ts`,
     description: 'Zone adjoining low-density homes along a paved street. Each address has its own bays, entrance and roofline. A third floor and a setback studio or dormered mansard appear as the home develops.',
     create: () => {
       const city = new CityBuildings();
@@ -305,34 +337,34 @@ export function createGalleryCatalog(): GalleryModel[] {
       return { object, dispose: () => { city.clear(); disposeGalleryObject(street); } };
     },
   });
-  for (const [kind, name, description] of [
-    ['police', 'Police cruiser', 'Police interceptor sedan with push bumper, LED lightbar, prisoner cage backseat, and articulated front and rear doors.'],
-    ['fire', 'Fire engine', 'Travels from a fire station to emergencies around the city.'],
-    ['ambulance', 'Ambulance', 'Emergency medical vehicle with hollow patient bay, swinging rear double doors, and wheeled gurney.'],
-    ['garbage', 'Garbage truck', 'Cab-over sanitation truck with hollow rear compactor hopper, cycling packer blade, and side sewage vacuum ports.'],
-    ['bus', 'City bus', 'Carries passengers along the city road network.'],
+  for (const [kind, name, source, description] of [
+    ['police', 'Police cruiser', `${MODELS}/police-car/police-car.glb`, 'Police interceptor sedan with push bumper, LED lightbar, prisoner cage backseat, and articulated front and rear doors.'],
+    ['fire', 'Fire engine', `${MODELS}/fire-truck/fire-truck.glb`, 'Travels from a fire station to emergencies around the city.'],
+    ['ambulance', 'Ambulance', `${MODELS}/ambulance/ambulance.glb`, 'Emergency medical vehicle with hollow patient bay, swinging rear double doors, and wheeled gurney.'],
+    ['garbage', 'Garbage truck', `${MODELS}/garbage-truck/garbage-truck.glb`, 'Cab-over sanitation truck with hollow rear compactor hopper, cycling packer blade, and side sewage vacuum ports.'],
+    ['bus', 'City bus', `${WORLD}/ServiceVehicles.ts`, 'Carries passengers along the city road network.'],
   ] as const) {
-    models.push({ id: kind, name, category: 'Vehicles', description, create: () => {
+    models.push({ id: kind, name, category: 'Vehicles', description, source, create: () => {
       const object = withoutContactShadows(createServiceVehicleMesh(kind as ServiceKind).group);
       return { object, dispose: kind === 'police' || kind === 'fire' || kind === 'ambulance' || kind === 'garbage' ? () => object.userData.disposeVehicle() : undefined };
     } });
   }
-  models.push({ id: 'ambulance-gurney', name: 'Ambulance gurney', category: 'Vehicles', description: 'Articulated wheeled ambulance stretcher with folding undercarriage legs and restraint straps.', create: async () => {
+  models.push({ id: 'ambulance-gurney', name: 'Ambulance gurney', category: 'Vehicles', source: `${MODELS}/ambulance/gurney.glb`, description: 'Articulated wheeled ambulance stretcher with folding undercarriage legs and restraint straps.', create: async () => {
     const template = await loadGurney().catch(() => undefined);
     const { group, dispose } = createGurney(template);
     return { object: group, dispose };
   } });
-  models.push({ id: 'garbage-trash-cart', name: 'Sanitation trash cart', category: 'Vehicles', description: 'Wheeled curbside municipal trash cart with hinged lid and garbage bags for rear-hopper dumping.', create: async () => {
+  models.push({ id: 'garbage-trash-cart', name: 'Sanitation trash cart', category: 'Vehicles', source: `${MODELS}/garbage-truck/trash-cart.glb`, description: 'Wheeled curbside municipal trash cart with hinged lid and garbage bags for rear-hopper dumping.', create: async () => {
     const template = await loadTrashCart().catch(() => undefined);
     const { group, dispose } = createTrashCart(template);
     return { object: group, dispose };
   } });
-  models.push({ id: 'police-loot-bag', name: 'Robbery loot bag', category: 'Vehicles', description: 'Bulging canvas heist sack stuffed with cash and gold coins recovered during police robbery arrests.', create: async () => {
+  models.push({ id: 'police-loot-bag', name: 'Robbery loot bag', category: 'Vehicles', source: `${MODELS}/police-car/loot-bag.glb`, description: 'Bulging canvas heist sack stuffed with cash and gold coins recovered during police robbery arrests.', create: async () => {
     const template = await loadLootBag();
     const object = createLootBag(template);
     return { object };
   } });
-  models.push({ id: 'garbage-vacuum-wand', name: 'Sewage vacuum wand', category: 'Vehicles', description: 'Heavy-duty sanitation suction wand with flared intake nozzle and quick-connect hose coupling.', create: async () => {
+  models.push({ id: 'garbage-vacuum-wand', name: 'Sewage vacuum wand', category: 'Vehicles', source: `${MODELS}/garbage-truck/vacuum-wand.glb`, description: 'Heavy-duty sanitation suction wand with flared intake nozzle and quick-connect hose coupling.', create: async () => {
     const template = await loadVacuumWand().catch(() => undefined);
     const { group, dispose } = createVacuumWand(template);
     return { object: group, dispose };
@@ -351,16 +383,17 @@ export function createGalleryCatalog(): GalleryModel[] {
       return { object: group };
     };
     models.push({ id: kind, name, category: 'Boats', description, create,
+      source: kind === 'cargo' ? CARGO_SHIP : `${WORLD}/BoatManager.ts`,
       ...(kind === 'ferry' && { file: PASSENGER_FERRY_FILE }),
       ...(kind === 'sailboat' && { file: SAILBOAT_FILE }) });
     if (kind === 'cargo') models.push({ id: 'cargo-ship/cargo-ship', name: 'Cargo Ship 09 · Variant B',
-      category: 'Boats', description, credit: 'models/cargo-ship/ATTRIBUTION.txt', create });
+      category: 'Boats', description, credit: 'models/cargo-ship/ATTRIBUTION.txt', source: CARGO_SHIP, create });
   }
   for (const model of VESSEL_MODELS) {
     models.push({ id: model.id, name: model.name, category: 'Boats', description: model.description,
       file: `models/boats/${model.id}.glb` });
   }
-  models.push({ id: 'scout', name: 'Light helicopter', category: 'Aircraft', description: 'The original CityZen scout helicopter available in Explore mode, with a compact cabin and landing skids.', create: () => {
+  models.push({ id: 'scout', name: 'Light helicopter', category: 'Aircraft', source: `${WORLD}/explore/FlyTraveller.ts`, description: 'The original CityZen scout helicopter available in Explore mode, with a compact cabin and landing skids.', create: () => {
     const traveller = new FlyTraveller('scout');
     // The last child is the flight-only contact shadow.
     traveller.object.children.at(-1)!.visible = false;
@@ -370,7 +403,7 @@ export function createGalleryCatalog(): GalleryModel[] {
     if (isZone(def.type)) {
       for (const density of Object.values(ZoneDensity)) {
         ZONE_LEVELS[def.type as ZoneType][density].forEach((level, i) => {
-          models.push({ id: `${def.type}-${density}-${i + 1}`, name: `${def.label.replace(' Zone', '')} · ${density} · level ${i + 1}`, category: 'Buildings',
+          models.push({ id: `${def.type}-${density}-${i + 1}`, name: `${def.label.replace(' Zone', '')} · ${density} · level ${i + 1}`, category: 'Buildings', source: `${WORLD}/CityBuildings.ts`,
             description: `${density[0].toUpperCase() + density.slice(1)} density development at growth level ${i + 1}. ${level.populationCapacity} resident capacity and ${level.jobs} jobs.`,
             create: async () => {
               const buildings = new CityBuildings();
@@ -391,7 +424,7 @@ export function createGalleryCatalog(): GalleryModel[] {
     if (def.effects.waterSupplyM3) effects.push(`${formatFlow(def.effects.waterSupplyM3)} water supply`);
     if (def.effects.sewageCapacityM3) effects.push(`${formatFlow(def.effects.sewageCapacityM3)} sewage capacity`);
     if (def.effects.happiness) effects.push(`${def.effects.happiness > 0 ? '+' : ''}${def.effects.happiness} happiness`);
-    models.push({ id: def.type, name: def.label, category: infrastructure ? 'Infrastructure' : 'Buildings',
+    models.push({ id: def.type, name: def.label, category: infrastructure ? 'Infrastructure' : 'Buildings', source: buildingSource(def.type),
       // Worked out when shown: the era's money may have changed since.
       get description() { return `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs ${formatMoney(def.cost)} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`; },
       ...(def.type === BuildingType.WATER_PUMP_STATION
