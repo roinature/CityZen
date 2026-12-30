@@ -25,4 +25,5 @@ export const BOB_SOURCES: Readonly<Record<string, BobSource>> = {
   'pascal-items/basket-hoop': { pipe: `${MODELS}/pascal-items/basket-hoop/basket-hoop.pipe`, build: 'python3 scripts/build-basket-hoop.py' },
   ferry: { pipe: `${MODELS}/passenger-ferry/passenger-ferry.pipe` },
   sailboat: { pipe: `${MODELS}/sailboat/sailboat.pipe` },
+  'dlc/imperial-rome:insula': { pipe: 'dlc/roman-times/models/insula.pipe', build: 'npm run dlc:roman-insula' },
 };

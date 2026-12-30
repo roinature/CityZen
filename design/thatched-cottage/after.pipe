@@ -1,0 +1,3 @@
+load("dlc/medieval-europe/models/thatched-cottage.glb",parts=true)
+camera((25,-30,23),(0,0,4.3),fov=38)
+render(size=(1200,1000),spp=24,ground=true)

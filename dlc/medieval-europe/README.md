@@ -17,9 +17,21 @@ Self-contained High Middle Ages era & culture pack (`id: "medieval-europe"`, `st
 # Regenerate the travelling coach (needs Blender)
 npm run dlc:coach-models
 
-# Regenerate all 24 GLB models
+# Regenerate only the Thatched Peasant Cottage (Bob CLI required)
+bob eval -q --scene --out dlc/medieval-europe/models/thatched-cottage.glb dlc/medieval-europe/models/thatched-cottage.pipe
+
+# Regenerate all 24 GLB models (uses Bob for the cottage)
 node scripts/build-medieval-models.mjs
 
 # Pack into a distributable PNG cart (dlc/medieval-europe/cityzen-culture-medieval-europe.cart.png)
+npm run dlc:pack -- dlc/medieval-europe
+```
+
+## Half-Timbered Townhouse
+
+The townhouse is original CityZen procedural geometry, refined with Bob. Its editable source is `models/half-timber-house.pipe`. It retains the 19 × 19 plot, ground origin, +Z entrance, and `med-half-timber-house` parent. No external assets were added.
+
+```bash
+bob eval -q --scene --out dlc/medieval-europe/models/half-timber-house.glb dlc/medieval-europe/models/half-timber-house.pipe
 npm run dlc:pack -- dlc/medieval-europe
 ```

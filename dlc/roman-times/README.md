@@ -25,7 +25,8 @@ A complete Year & Culture DLC cart for CityZen set in **117 AD**.
 ## Commands
 
 ```bash
-npm run dlc:roman-models   # Regenerate procedural Roman .glb assets
+npm run dlc:roman-insula   # Build models/insula.glb from its Bob source
+npm run dlc:roman-models   # Regenerate the other procedural Roman .glb assets too
 npm run dlc:pack           # Pack dlc/roman-times/cityzen-culture-imperial-rome.cart.png
 npm run dev                # Auto-mounts dlc/roman-times in the New City Era / DLC picker
 ```

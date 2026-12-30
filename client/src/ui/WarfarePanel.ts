@@ -33,6 +33,8 @@ export interface WarfarePanelCallbacks {
   onSelectBuildTool?: (type: BuildingType) => void;
   /** Deploy a basic fortified starter base (for war campaigns / quick skirmish start). */
   onDeployStarterBase?: () => void;
+  onUnitTrained?: () => void;
+  onRtsToggled?: (active: boolean) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -470,7 +472,9 @@ export class WarfarePanel {
     `;
 
     this.drawer.querySelector('[data-act="toggle-cmd"]')?.addEventListener('click', () => {
-      cmd.setActive(!cmd.isActive());
+      const next = !cmd.isActive();
+      cmd.setActive(next);
+      this.cb.onRtsToggled?.(next);
       this.lastRenderKey = '';
       this.update();
     });
@@ -512,7 +516,10 @@ export class WarfarePanel {
         if (!b) return;
         const res = enqueueUnitTraining(city, b.id, ut);
         if (!res.success && res.error) this.cb.onToast?.(res.error);
-        else this.cb.onToast?.(`Training ${UNIT_DEFS[ut].label}...`);
+        else {
+          this.cb.onToast?.(`Training ${UNIT_DEFS[ut].label}...`);
+          this.cb.onUnitTrained?.();
+        }
         this.lastRenderKey = '';
         this.update();
       });

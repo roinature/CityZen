@@ -494,7 +494,16 @@ function revealWhenModelsReady(cityId: string): void {
     pendingFrame = null;
     frame?.();
     cityLoading.hide();
-    if (cityState?.ownerId === playerId && !isReadOnlyCity && !FirstCityGuide.hasCompleted()) firstCityGuide.start();
+    if (cityState?.ownerId === playerId && !isReadOnlyCity) {
+      const isWarCampaign = isWarfareEnabled(cityState) && Boolean(cityState.historyProgress?.scenarioId);
+      if (isWarCampaign) {
+        void deployWarStarterBase(cityState).then(() => {
+          if (!FirstCityGuide.hasCompletedWarGuide()) firstCityGuide.startWarfareCampaign();
+        });
+      } else if (!FirstCityGuide.hasCompleted()) {
+        firstCityGuide.start();
+      }
+    }
   });
 }
 
@@ -1104,7 +1113,7 @@ async function deployWarStarterBase(city: CityState): Promise<boolean> {
   }
   const latest = cityState ?? city;
   spawnStarterGarrison(latest);
-  focusFirstBuildingOfType(BuildingType.GOV_CITY_HALL);
+  focusFirstBuildingOfType(BuildingType.MIL_BARRACKS);
   footerIndicator.toast('Fortified starter base deployed with starting Militia & Supply Cart!', 3600);
   return true;
 }
@@ -1115,7 +1124,12 @@ const warfarePanel = new WarfarePanel({
   getCommandMode: () => commandMode,
   isExploreMode: () => exploreMode.isActive(),
   getExplorePosition: () => exploreMode.getPosition(),
-  onOpenChange: (open) => utilityLayerEditor.setWarfareActive(open),
+  onOpenChange: (open) => {
+    utilityLayerEditor.setWarfareActive(open);
+    if (open) firstCityGuide.warfarePanelOpened();
+  },
+  onUnitTrained: () => firstCityGuide.warfareUnitTrained(),
+  onRtsToggled: (active) => { if (active) firstCityGuide.warfareRtsToggled(); },
   onDeployStarterBase: () => {
     if (cityState) void deployWarStarterBase(cityState);
   },
@@ -1153,8 +1167,9 @@ const historyPanel = new HistoryPanel(uiRoot, {
     if (scenario.startYear !== undefined) cityState.startYear = scenario.startYear;
     gameClient.updateHistoryProgress?.(cityState.id, nextProgress, 0);
     if (isWarfareEnabled(cityState)) {
-      void deployWarStarterBase(cityState);
-      warfarePanel.setOpen(true);
+      void deployWarStarterBase(cityState).then(() => {
+        firstCityGuide.startWarfareCampaign();
+      });
     }
     footerIndicator.toast(`Scenario active: ${scenario.title} (${scenario.yearLabel})`, 3400);
     refreshCityHistory(cityState);

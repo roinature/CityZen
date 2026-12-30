@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -168,61 +169,20 @@ function addTimberFrameWall(g, x, y, z, w, h, d) {
 // RESIDENTIAL MODELS (4)
 // ---------------------------------------------------------------------------
 
-/** 1. Thatched Peasant Cottage (Residential 3x3). */
-function buildThatchedCottage() {
-  const g = new THREE.Group();
-  g.name = 'med-thatched-cottage';
-  addBox(g, 19.0, 0.25, 19.0, MAT.grass, 0, 0, 0);
-  addBox(g, 5.0, 0.28, 7.0, MAT.cobble, 0, 0.02, 5.6);
-  // Stone plinth + wattle-and-daub plaster cottage
-  addBox(g, 11.2, 0.85, 8.6, MAT.stoneDark, -0.5, 0.25, -1.0);
-  addBox(g, 10.8, 3.6, 8.2, MAT.plasterWarm, -0.5, 1.1, -1.0);
-  addTimberFrameWall(g, -0.5, 1.1, -1.0, 10.8, 3.6, 8.2);
-  // Steep golden thatched gable roof with overhanging eaves
-  addGableRoof(g, 12.2, 4.4, 9.8, MAT.thatch, -0.5, 4.55, -1.0);
-  addBox(g, 12.4, 0.35, 0.55, MAT.thatchDark, -0.5, 8.85, -1.0); // ridge cap
-  // Stone hearth chimney
-  addBox(g, 1.8, 6.2, 1.8, MAT.stoneDark, 5.2, 0.25, -1.6);
-  addBox(g, 1.25, 3.0, 1.25, MAT.limestone, 5.2, 6.45, -1.6);
-  // Oak doorway & warm shuttered windows
-  addBox(g, 1.5, 2.55, 0.25, MAT.oakDark, -0.5, 1.1, 3.15);
-  addBox(g, 1.55, 1.35, 0.22, MAT.warmGlow, -3.4, 2.1, 3.15);
-  addBox(g, 1.55, 1.35, 0.22, MAT.warmGlow, 2.4, 2.1, 3.15);
-  // Low stone garden wall & vegetable patch
-  addBox(g, 6.8, 0.9, 0.55, MAT.stoneDark, -5.8, 0.25, 8.4);
-  addBox(g, 6.8, 0.9, 0.55, MAT.stoneDark, 5.8, 0.25, 8.4);
-  addBarrel(g, 3.8, 0.25, 4.0, 0.95);
-  addTree(g, -6.8, 0.25, 4.6, 1.15);
-  return g;
+/** The cottage is maintained in Bob's editable source pipe in the DLC folder. */
+function buildThatchedCottageWithBob() {
+  const source = path.join(OUT_DIR, 'thatched-cottage.pipe');
+  const output = path.join(OUT_DIR, 'thatched-cottage.glb');
+  execFileSync('bob', ['eval', '-q', '--scene', '--out', output, source], { stdio: 'inherit' });
+  console.log(`Built ${path.relative(process.cwd(), output)} from ${path.relative(process.cwd(), source)} with Bob`);
 }
 
 /** 2. Half-Timbered Townhouse (Residential 3x3). */
-function buildHalfTimberHouse() {
-  const g = new THREE.Group();
-  g.name = 'med-half-timber-house';
-  addBox(g, 19.0, 0.25, 19.0, MAT.cobble, 0, 0, 0);
-  // Ground floor limestone + timber
-  addBox(g, 11.4, 3.8, 9.6, MAT.limestone, 0, 0.25, -0.6);
-  addBox(g, 1.75, 2.7, 0.3, MAT.oakDark, 0, 0.25, 4.25);
-  // Overhanging jettied upper floor
-  addBox(g, 12.6, 4.0, 10.8, MAT.plaster, 0, 4.05, -0.4);
-  addTimberFrameWall(g, 0, 4.05, -0.4, 12.6, 4.0, 10.8);
-  // Timber corbel brackets under overhang
-  for (const bx of [-5.2, -2.6, 0, 2.6, 5.2]) {
-    addBox(g, 0.38, 0.55, 0.9, MAT.oakDark, bx, 3.55, 4.55);
-  }
-  // Steep slate gable roof + dormer
-  addGableRoof(g, 13.4, 4.8, 11.8, MAT.slate, 0, 8.05, -0.4);
-  addBox(g, 1.4, 3.8, 1.4, MAT.stoneDark, -4.6, 9.2, -2.4);
-  // Glowing mullioned windows
-  for (const wx of [-3.4, 3.4]) {
-    addBox(g, 1.8, 1.45, 0.22, MAT.warmGlow, wx, 1.5, 4.25);
-    addBox(g, 1.9, 1.6, 0.24, MAT.warmGlow, wx, 5.3, 5.05);
-  }
-  addBox(g, 1.9, 1.6, 0.24, MAT.warmGlow, 0, 5.3, 5.05);
-  addBarrel(g, -4.6, 0.25, 5.4, 0.95);
-  addTree(g, 7.2, 0.25, 5.2, 1.05);
-  return g;
+function buildHalfTimberHouseWithBob() {
+  const source = path.join(OUT_DIR, 'half-timber-house.pipe');
+  const output = path.join(OUT_DIR, 'half-timber-house.glb');
+  execFileSync('bob', ['eval', '-q', '--scene', '--out', output, source], { stdio: 'inherit' });
+  console.log(`Built ${path.relative(process.cwd(), output)} from ${path.relative(process.cwd(), source)} with Bob`);
 }
 
 /** 3. Merchant Guildhouse (Residential 3x3). */
@@ -1067,8 +1027,8 @@ async function exportGlb(group, filename) {
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   // Residential (4)
-  await exportGlb(buildThatchedCottage(), 'thatched-cottage.glb');
-  await exportGlb(buildHalfTimberHouse(), 'half-timber-house.glb');
+  buildThatchedCottageWithBob();
+  buildHalfTimberHouseWithBob();
   await exportGlb(buildMerchantGuildhouse(), 'merchant-guildhouse.glb');
   await exportGlb(buildStoneManor(), 'stone-manor.glb');
   // Civic, Landmark, Waterworks & Park (12)

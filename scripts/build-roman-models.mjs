@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -19,6 +20,16 @@ if (typeof globalThis.FileReader === 'undefined') {
 }
 
 const OUT_DIR = path.resolve('dlc/roman-times/models');
+
+function buildBobInsula() {
+  const outPath = path.join(OUT_DIR, 'insula.glb');
+  const sourcePath = path.join(OUT_DIR, 'insula.pipe');
+  const result = spawnSync('bob', ['eval', '--scene', '-q', '--out', outPath, sourcePath], { encoding: 'utf8' });
+  if (result.error || result.status !== 0) {
+    throw new Error(result.stderr || result.stdout || result.error?.message || 'Bob failed to build the Roman Insula');
+  }
+  console.log(`Built ${path.relative(process.cwd(), outPath)} with Bob`);
+}
 
 // Shared Roman architectural palette
 const MAT = {
@@ -65,63 +76,6 @@ function addCypress(group, x, y, z, scale = 1) {
   const crown = new THREE.Mesh(new THREE.ConeGeometry(0.65 * scale, 3.6 * scale, 7), MAT.cypress);
   crown.position.set(x, y + 0.8 * scale + 1.8 * scale, z);
   group.add(crown);
-}
-
-/** 1. Roman Insula (4-story urban apartment block with ground-floor tabernae & courtyard). */
-function buildInsula() {
-  const g = new THREE.Group();
-  g.name = 'roman-insula';
-  // 20m x 20m footprint, ~15m tall
-  addBox(g, 20.6, 0.4, 20.6, MAT.travertineDark, 0, 0, 0);
-
-  // Ground-floor stone base (4 wings framing an inner courtyard)
-  addBox(g, 20, 3.6, 5.2, MAT.travertine, 0, 0.4, 7.4);
-  addBox(g, 20, 3.6, 5.2, MAT.travertine, 0, 0.4, -7.4);
-  addBox(g, 5.2, 3.6, 9.6, MAT.travertine, -7.4, 0.4, 0);
-  addBox(g, 5.2, 3.6, 9.6, MAT.travertine, 7.4, 0.4, 0);
-
-  // Ground-floor recessed shopfront arches (tabernae) on front & back
-  for (const sx of [-6.5, -2.2, 2.2, 6.5]) {
-    addBox(g, 2.4, 2.6, 0.25, MAT.archVoid, sx, 0.4, 10.02);
-    addBox(g, 2.8, 0.35, 0.35, MAT.travertineDark, sx, 3.0, 10.05);
-    addBox(g, 2.4, 2.6, 0.25, MAT.archVoid, sx, 0.4, -10.02);
-  }
-
-  // Cornice separating ground stone from upper ochre/plaster floors
-  addBox(g, 20.4, 0.45, 20.4, MAT.travertineDark, 0, 4.0, 0);
-
-  // Upper 3 stories (ochre plaster) around inner courtyard
-  const upperH = 9.2;
-  addBox(g, 19.6, upperH, 5.0, MAT.ochre, 0, 4.45, 7.3);
-  addBox(g, 19.6, upperH, 5.0, MAT.ochre, 0, 4.45, -7.3);
-  addBox(g, 5.0, upperH, 9.6, MAT.plaster, -7.3, 4.45, 0);
-  addBox(g, 5.0, upperH, 9.6, MAT.plaster, 7.3, 4.45, 0);
-
-  // Shuttered apartment windows across 3 upper stories
-  for (const wy of [5.6, 8.6, 11.4]) {
-    for (const wx of [-7.2, -3.6, 0, 3.6, 7.2]) {
-      addBox(g, 1.3, 1.6, 0.16, MAT.archVoid, wx, wy, 9.82);
-      addBox(g, 1.5, 0.18, 0.28, MAT.timber, wx, wy - 0.12, 9.88);
-      addBox(g, 1.3, 1.6, 0.16, MAT.archVoid, wx, wy, -9.82);
-    }
-    for (const wz of [-4.2, 0, 4.2]) {
-      addBox(g, 0.16, 1.6, 1.3, MAT.archVoid, 9.82, wy, wz);
-      addBox(g, 0.16, 1.6, 1.3, MAT.archVoid, -9.82, wy, wz);
-    }
-  }
-
-  // Terracotta pitched roof bands around the courtyard
-  addBox(g, 20.4, 0.9, 5.6, MAT.terracotta, 0, 13.65, 7.3);
-  addBox(g, 20.4, 0.9, 5.6, MAT.terracotta, 0, 13.65, -7.3);
-  addBox(g, 5.6, 0.9, 9.6, MAT.terracottaDark, -7.3, 13.65, 0);
-  addBox(g, 5.6, 0.9, 9.6, MAT.terracottaDark, 7.3, 13.65, 0);
-
-  // Inner courtyard garden & stone wellhead
-  addBox(g, 9.4, 0.25, 9.4, MAT.garden, 0, 0.4, 0);
-  addCyl(g, 0.9, 0.95, 0.85, MAT.travertine, 0, 0.65, 0, 12);
-  addCyl(g, 0.72, 0.72, 0.1, MAT.water, 0, 1.42, 0, 12);
-
-  return g;
 }
 
 /** 2. Roman Domus (peristyle courtyard townhouse with impluvium & terracotta roofs). */
@@ -1232,7 +1186,7 @@ async function exportGlb(group, filename) {
 
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
-  await exportGlb(buildInsula(), 'insula.glb');
+  buildBobInsula();
   await exportGlb(buildDomus(), 'domus.glb');
   await exportGlb(buildVilla(), 'villa.glb');
   await exportGlb(buildColosseum(), 'colosseum.glb');

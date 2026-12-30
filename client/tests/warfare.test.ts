@@ -278,8 +278,8 @@ describe('DLC Warfare & Army System', () => {
     const city = makeWarfareCity();
     city.buildings = [];
     const plan = planWarStarterBase(city);
-    assert.ok(plan.some(p => p.type === BuildingType.GOV_CITY_HALL), 'should place Keep');
     assert.ok(plan.some(p => p.type === BuildingType.MIL_BARRACKS), 'should place Barracks');
+    assert.ok(plan.some(p => p.type === BuildingType.MIL_ARCHERY_RANGE), 'should place Archery Range');
     assert.ok(plan.some(p => p.type === BuildingType.MIL_GRANARY), 'should place Granary');
     assert.ok(plan.some(p => p.type === BuildingType.MIL_MINE), 'should place Mine');
     assert.ok(plan.some(p => p.type === BuildingType.CITY_WALL), 'should place City Walls');

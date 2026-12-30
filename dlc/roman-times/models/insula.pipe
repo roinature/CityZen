@@ -1,0 +1,97 @@
+# Procedural source for the Imperial Rome Roman Insula.
+# Bob coordinates are metres, with Z up. The model keeps the original 20.6 m
+# square plinth, origin at ground level, and the street-facing side on -Y.
+
+# Base and four continuous wings leave a 10 m square open courtyard.
+plinth = box(20.6,20.6,0.42,at=(0,0,0.21)) | bevel(top_rim,0.045,segs=2) | mat("travertine",color="#d4c3a3",roughness=0.9,shader="noise",color2="#c7b692",scale=2.4,bump=0.035)
+ground_wings_ns = box(20,5,3.4,at=[(0,-7.5,2.12),(0,7.5,2.12)]) | mat("travertine",color="#d4c3a3",roughness=0.9,shader="noise",color2="#c7b692",scale=2.4,bump=0.035)
+ground_wings_ew = box(5,10,3.4,at=[(-7.5,0,2.12),(7.5,0,2.12)]) | mat("travertine",color="#c8b591",roughness=0.91,shader="noise",color2="#b8a581",scale=2.3,bump=0.03)
+
+# The three residential levels have a slightly irregular limewashed ochre finish.
+upper1_wings_ns = box(20,5,3,at=[(0,-7.5,5.5),(0,7.5,5.5)]) | mat("ochre plaster",color="#c8874c",roughness=0.94,shader="noise",color2="#b97842",scale=1.6,bump=0.035)
+upper1_wings_ew = box(5,10,3,at=[(-7.5,0,5.5),(7.5,0,5.5)]) | mat("sunlit limewash",color="#d39a5e",roughness=0.94,shader="noise",color2="#bd824b",scale=1.7,bump=0.03)
+upper2_wings_ns = box(20,5,3,at=[(0,-7.5,8.5),(0,7.5,8.5)]) | mat("ochre plaster",color="#c8874c",roughness=0.94,shader="noise",color2="#b97842",scale=1.6,bump=0.035)
+upper2_wings_ew = box(5,10,3,at=[(-7.5,0,8.5),(7.5,0,8.5)]) | mat("sunlit limewash",color="#d39a5e",roughness=0.94,shader="noise",color2="#bd824b",scale=1.7,bump=0.03)
+upper3_wings_ns = box(20,5,3,at=[(0,-7.5,11.5),(0,7.5,11.5)]) | mat("ochre plaster",color="#c8874c",roughness=0.94,shader="noise",color2="#b97842",scale=1.6,bump=0.035)
+upper3_wings_ew = box(5,10,3,at=[(-7.5,0,11.5),(7.5,0,11.5)]) | mat("sunlit limewash",color="#d39a5e",roughness=0.94,shader="noise",color2="#bd824b",scale=1.7,bump=0.03)
+
+# Travertine string courses make each of the four storeys read clearly.
+outer_courses_ns = box(20.4,0.42,0.22,at=[(0,y,z) for y in [-10.04,10.04] for z in [3.9,6.98,9.98,13.08]]) | mat("cut travertine",color="#e0d2b6",roughness=0.82,shader="noise",color2="#c8b999",scale=1.8,bump=0.025)
+outer_courses_ew = box(0.42,20.4,0.22,at=[(x,0,z) for x in [-10.04,10.04] for z in [3.9,6.98,9.98,13.08]]) | mat("cut travertine",color="#e0d2b6",roughness=0.82,shader="noise",color2="#c8b999",scale=1.8,bump=0.025)
+court_courses_ns = box(10.4,0.34,0.18,at=[(0,y,z) for y in [-5,5] for z in [3.9,6.98,9.98,13.08]]) | mat("cut travertine",color="#e0d2b6",roughness=0.82,shader="noise",color2="#c8b999",scale=1.8,bump=0.025)
+court_courses_ew = box(0.34,10.4,0.18,at=[(x,0,z) for x in [-5,5] for z in [3.9,6.98,9.98,13.08]]) | mat("cut travertine",color="#e0d2b6",roughness=0.82,shader="noise",color2="#c8b999",scale=1.8,bump=0.025)
+
+# Deep brown arched shop recesses and voussoir-like stone archivolts.
+_taberna_profile = [(-1.18,0),(1.18,0),(1.18,1.48),(1.12,1.85),(0.92,2.18),(0.58,2.43),(0,2.55),(-0.58,2.43),(-0.92,2.18),(-1.12,1.85),(-1.18,1.48)]
+_taberna_face = extrude2d(_taberna_profile,0,0.1) | rot(90,0,0)
+taberna_recesses = inst(_taberna_face | mat("taberna shadow",color="#39271d",roughness=0.96),at=[(x,y,0.48) for x in [-7.5,-2.5,2.5,7.5] for y in [-10.02,10.02]],name="taberna_recess")
+_arch_ring = arc_tube(center=(0,0,0),rx=1.34,rz=1.34,start=0,end=180,r=0.13,segs=6)
+taberna_archivolts = inst(_arch_ring | mat("warm travertine arch",color="#dfcfad",roughness=0.84,shader="noise",color2="#c5b38e",scale=1.2,bump=0.025),at=[(x,-10.12,1.93) for x in [-7.5,-2.5,2.5,7.5]],name="taberna_arch")
+taberna_jambs = box(0.24,0.26,1.95,at=[(x+dx,y,1.42) for x in [-7.5,-2.5,2.5,7.5] for y in [-10.12,10.12] for dx in [-1.34,1.34]]) | mat("warm travertine arch",color="#dfcfad",roughness=0.84,shader="noise",color2="#c5b38e",scale=1.2,bump=0.025)
+taberna_signboards = box(2.35,0.22,0.28,at=[(x,y,3.52) for x in [-7.5,-2.5,2.5,7.5] for y in [-10.12,10.12]]) | mat("shop timber",color="#65432b",roughness=0.88,shader="wood",scale=0.7,bump=0.025)
+taberna_sign_insets = box(1.72,0.035,0.11,at=[(x,y,3.52) for x in [-7.5,-2.5,2.5,7.5] for y in [-10.25,10.25]]) | mat("painted taberna fascia",color="#a64c32",roughness=0.86)
+
+# Inset dark window openings, pale stone sills and lintels on street facades.
+_res_levels = [5.5,8.5,11.5]
+_outer_long = [(x,y,z) for z in _res_levels for y in [-10.06,10.06] for x in [-7.35,-3.675,0,3.675,7.35]]
+_outer_side = [(x,y,z) for z in _res_levels for x in [-10.06,10.06] for y in [-7.35,-3.675,0,3.675,7.35]]
+outer_windows_long = box(1.16,0.1,1.48,at=_outer_long) | mat("window shadow",color="#322820",roughness=0.95)
+outer_windows_side = box(0.1,1.16,1.48,at=_outer_side) | mat("window shadow",color="#322820",roughness=0.95)
+outer_sills_long = box(1.52,0.28,0.2,at=[(x,y,z-0.84) for (x,y,z) in _outer_long]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+outer_sills_side = box(0.28,1.52,0.2,at=[(x,y,z-0.84) for (x,y,z) in _outer_side]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+outer_lintels_long = box(1.52,0.24,0.18,at=[(x,y,z+0.84) for (x,y,z) in _outer_long]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+outer_lintels_side = box(0.24,1.52,0.18,at=[(x,y,z+0.84) for (x,y,z) in _outer_side]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+outer_shutters_long = box(0.37,0.065,1.28,at=[(x+dx,y-0.075,z) for (x,y,z) in _outer_long if y<0 for dx in [-0.39,0.39]]) | mat("walnut shutters",color="#68452d",roughness=0.87,shader="wood",scale=0.48,bump=0.025)
+
+# Courtyard windows echo the street bays, with timber shutters and stone sills.
+_court_long = [(x,y,z) for z in _res_levels for y in [-4.94,4.94] for x in [-3.1,0,3.1]]
+_court_side = [(x,y,z) for z in _res_levels for x in [-4.94,4.94] for y in [-3.1,0,3.1]]
+court_windows_long = box(1.12,0.1,1.42,at=_court_long) | mat("window shadow",color="#322820",roughness=0.95)
+court_windows_side = box(0.1,1.12,1.42,at=_court_side) | mat("window shadow",color="#322820",roughness=0.95)
+court_sills_long = box(1.42,0.24,0.18,at=[(x,y,z-0.8) for (x,y,z) in _court_long]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+court_sills_side = box(0.24,1.42,0.18,at=[(x,y,z-0.8) for (x,y,z) in _court_side]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+court_lintels_long = box(1.42,0.22,0.17,at=[(x,y,z+0.8) for (x,y,z) in _court_long]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+court_lintels_side = box(0.22,1.42,0.17,at=[(x,y,z+0.8) for (x,y,z) in _court_side]) | mat("window travertine",color="#dfd1b3",roughness=0.84)
+
+# Shallow projecting balconies on the street-facing second storey.
+balcony_slabs = box(1.55,0.58,0.16,at=[(x,-10.01,4.88) for x in [-7.35,-3.675,0,3.675,7.35]]) | mat("balcony stone",color="#d8c8a8",roughness=0.86)
+balcony_rails = box(1.5,0.08,0.11,at=[(x,-10.25,5.46) for x in [-7.35,-3.675,0,3.675,7.35]]) | mat("wrought iron",color="#494238",metallic=0.62,roughness=0.58)
+balcony_balusters = box(0.065,0.07,0.5,at=[(x+dx,-10.25,5.19) for x in [-7.35,-3.675,0,3.675,7.35] for dx in [-0.55,-0.28,0,0.28,0.55]]) | mat("wrought iron",color="#494238",metallic=0.62,roughness=0.58)
+
+# A planted, paved court with a low wellhead and simple hoist.
+court_paving = box(9.65,9.65,0.16,at=(0,0,0.5)) | mat("courtyard paving",color="#bea984",roughness=0.93,shader="noise",color2="#a9916c",scale=1.8,bump=0.025)
+court_garden = box(6.9,6.9,0.12,at=(0,0,0.63)) | mat("courtyard earth",color="#75804e",roughness=0.94,shader="noise",color2="#4e6338",scale=0.9,bump=0.04)
+well_stone = cyl(0.92,0.82,segs=12,at=(0,0,1.1)) | mat("well travertine",color="#d3c19f",roughness=0.88,shader="noise",color2="#b9a580",scale=0.8,bump=0.025)
+well_water = cyl(0.73,0.055,segs=12,at=(0,0,1.52)) | mat("well water",color="#39747a",roughness=0.28,metallic=0.12)
+well_posts = box(0.12,0.12,1.05,at=[(-0.82,0,2.02),(0.82,0,2.02)]) | mat("well timber",color="#69482d",roughness=0.88,shader="wood",scale=0.5,bump=0.025)
+well_beam = box(1.85,0.13,0.14,at=(0,0,2.52)) | mat("well timber",color="#69482d",roughness=0.88,shader="wood",scale=0.5,bump=0.025)
+well_crank = cyl(0.055,1.25,axis=y,segs=8,at=(0,0,2.52)) | mat("well iron",color="#493d2c",metallic=0.55,roughness=0.58)
+
+# Small inner loggia columns support the open courtyard walkways.
+_court_post_points = [(-1.7,-4.68),(1.7,-4.68),(-1.7,4.68),(1.7,4.68),(-4.68,-1.7),(-4.68,1.7),(4.68,-1.7),(4.68,1.7)]
+court_columns = cyl(0.17,8.7,segs=8,at=[(x,y,8.5) for (x,y) in _court_post_points]) | mat("courtyard columns",color="#e0d0ae",roughness=0.82)
+court_column_bases = box(0.45,0.45,0.15,at=[(x,y,4.18) for (x,y) in _court_post_points]) | mat("courtyard column capitals",color="#dfcfad",roughness=0.82)
+court_column_caps = box(0.48,0.48,0.16,at=[(x,y,12.82) for (x,y) in _court_post_points]) | mat("courtyard column capitals",color="#dfcfad",roughness=0.82)
+
+# Four shallow gables make the roof profile readable while leaving the court open.
+roof_south_outer = box(20.6,3,0.16) | rot(17,0,0) | move(0,-8.8,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_south_inner = box(20.6,3,0.16) | rot(-17,0,0) | move(0,-6.2,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_north_inner = box(20.6,3,0.16) | rot(17,0,0) | move(0,6.2,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_north_outer = box(20.6,3,0.16) | rot(-17,0,0) | move(0,8.8,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_west_outer = box(3,20.6,0.16) | rot(0,-17,0) | move(-8.8,0,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_west_inner = box(3,20.6,0.16) | rot(0,17,0) | move(-6.2,0,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_east_inner = box(3,20.6,0.16) | rot(0,-17,0) | move(6.2,0,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_east_outer = box(3,20.6,0.16) | rot(0,17,0) | move(8.8,0,14.0) | mat("terracotta roof tiles",color="#a94e32",roughness=0.86,shader="brick",color2="#713d2c",scale=0.55,bump=0.045)
+roof_ridge_caps_ns = box(20.6,0.32,0.3,at=[(0,-7.5,14.4),(0,7.5,14.4)]) | mat("roof ridge terracotta",color="#843f2c",roughness=0.84)
+roof_ridge_caps_ew = box(0.32,20.6,0.3,at=[(-7.5,0,14.4),(7.5,0,14.4)]) | mat("roof ridge terracotta",color="#843f2c",roughness=0.84)
+
+# Preserve the loader-facing root name and give the GLB a useful hierarchy.
+group("roman-insula/base",["plinth","court_paving","court_garden","well_stone","well_water","well_posts","well_beam","well_crank"])
+group("roman-insula/storeys",["ground_wings_ns","ground_wings_ew","upper1_wings_ns","upper1_wings_ew","upper2_wings_ns","upper2_wings_ew","upper3_wings_ns","upper3_wings_ew"])
+group("roman-insula/stonework",["outer_courses_ns","outer_courses_ew","court_courses_ns","court_courses_ew","taberna_jambs","taberna_signboards","balcony_slabs"])
+group("roman-insula/facades",["taberna_recess_0","taberna_recess_1","taberna_recess_2","taberna_recess_3","taberna_recess_4","taberna_recess_5","taberna_recess_6","taberna_recess_7","taberna_arch_0","taberna_arch_1","taberna_arch_2","taberna_arch_3","taberna_sign_insets","outer_windows_long","outer_windows_side","outer_sills_long","outer_sills_side","outer_lintels_long","outer_lintels_side","outer_shutters_long","court_windows_long","court_windows_side","court_sills_long","court_sills_side","court_lintels_long","court_lintels_side","balcony_rails","balcony_balusters"])
+group("roman-insula/courtyard-loggia",["court_columns","court_column_bases","court_column_caps"])
+group("roman-insula/roof",["roof_south_outer","roof_south_inner","roof_north_inner","roof_north_outer","roof_west_outer","roof_west_inner","roof_east_inner","roof_east_outer","roof_ridge_caps_ns","roof_ridge_caps_ew"])
+
+camera((26,-34,24),(0,0,7.1),fov=38)
+render(size=(1200,900),spp=32,ground=true)

@@ -304,15 +304,44 @@
             "types": [
               "health_clinic",
               "health_hospital",
+              "health_cemetery",
               "fire_station",
               "fire_hq",
               "edu_elementary",
+              "edu_library",
               "edu_university"
             ]
           }
         ]
       },
       "buildingOverrides": {
+        "zone_agriculture": {
+          "icon": "icons/medieval-farm.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/water-conduit.webp"
+        },
+        "mil_watchtower": {
+          "icon": "icons/watchtower.webp"
+        },
+        "mil_blacksmith": {
+          "icon": "icons/blacksmith-forge.webp"
+        },
+        "mil_stables": {
+          "icon": "icons/knight-stables.webp"
+        },
+        "mil_archery_range": {
+          "icon": "icons/archery-range.webp"
+        },
+        "mil_barracks": {
+          "icon": "icons/barracks.webp"
+        },
+        "mil_granary": {
+          "icon": "icons/granary-storehouse.webp"
+        },
+        "mil_mine": {
+          "icon": "icons/iron-mine.webp"
+        },
         "city_wall": {
           "icon": "icons/city-wall.webp",
           "label": "Town Wall",
@@ -444,22 +473,27 @@
           "icon": "icons/wooden-cog.webp"
         },
         "police_jail": {
+          "icon": "icons/dungeon-keep.webp",
           "label": "Dungeon Keep",
           "description": "Battlemented limestone gaol tower."
         },
         "edu_library": {
+          "icon": "icons/abbey-scriptorium.webp",
           "label": "Abbey Scriptorium",
           "description": "Cloistered stone manuscript library."
         },
         "gov_parliament": {
+          "icon": "icons/estates-hall.webp",
           "label": "Royal Estates Hall",
           "description": "Gothic assembly hall and belfry."
         },
         "gov_monument": {
+          "icon": "icons/market-cross.webp",
           "label": "Market Cross",
           "description": "Stepped octagonal medieval market cross."
         },
         "health_cemetery": {
+          "icon": "icons/churchyard.webp",
           "label": "Churchyard",
           "description": "Stone-walled parish graveyard and chapel."
         }
@@ -1548,7 +1582,7 @@
           "description": "Gather food, iron, and stone, fortify your burgh with stone walls and watchtowers, forge steel weapons, and repel the Iron Baron's raiders in a story-driven medieval warfare campaign.",
           "difficulty": "standard",
           "startYear": 1200,
-          "startingMoney": 950000,
+          "startingMoney": 1500000,
           "missionIds": [
             "med-mission-feed-fortify",
             "med-mission-raise-levy",

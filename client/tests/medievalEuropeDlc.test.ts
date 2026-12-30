@@ -61,7 +61,7 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (37) and custom WebP toolbar icons (10)', async () => {
+  it('ships valid GLB models (41) and custom WebP toolbar icons (25)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
     assert.equal(models.length, 41, 'expected 41 Medieval Europe GLB models');
     for (const file of models) {
@@ -71,7 +71,7 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     }
 
     const icons = (await readdir(path.join(PACK_DIR, 'icons'))).filter(f => f.endsWith('.webp'));
-    assert.equal(icons.length, 11, 'expected 11 custom Medieval Europe WebP icons');
+    assert.equal(icons.length, 25, 'expected 25 custom Medieval Europe WebP icons');
     for (const file of icons) {
       const bytes = await readFile(path.join(PACK_DIR, 'icons', file));
       assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${file} RIFF signature`);

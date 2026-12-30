@@ -1,12 +1,19 @@
 import { BuildingType, isRoad, isZone } from '@cityzen/shared';
 
 const STORAGE_KEY = 'cityzen_first_city_guide_v1';
+const WAR_STORAGE_KEY = 'cityzen_war_campaign_guide_v1';
 const MODAL_SELECTOR = '.menu-overlay, .finance-overlay, .maslow-overlay, .share-overlay, .shop-overlay';
 
-type Step = 'welcome' | 'roads' | 'roadTool' | 'placeRoad' | 'zones' | 'zoneTool' | 'placeZone' | 'planner' | 'plannerTune' | 'done';
+type Step =
+  | 'welcome' | 'roads' | 'roadTool' | 'placeRoad' | 'zones' | 'zoneTool' | 'placeZone' | 'planner' | 'plannerTune' | 'done'
+  | 'war_welcome' | 'war_panel' | 'war_train' | 'war_rts' | 'war_battle' | 'war_done';
 
-const STEPS: readonly Step[] = [
+const CITY_STEPS: readonly Step[] = [
   'welcome', 'roads', 'roadTool', 'placeRoad', 'zones', 'zoneTool', 'placeZone', 'planner', 'plannerTune', 'done',
+];
+
+const WAR_STEPS: readonly Step[] = [
+  'war_welcome', 'war_panel', 'war_train', 'war_rts', 'war_battle', 'war_done',
 ];
 
 const COPY: Record<Step, { eyebrow: string; title: string; body: string; cue: string }> = {
@@ -20,12 +27,21 @@ const COPY: Record<Step, { eyebrow: string; title: string; body: string; cue: st
   planner: { eyebrow: '03 / THINK BIGGER', title: 'Meet the Town Planner', body: 'The Town Planner sketches whole neighbourhoods for you. Open it from the right dock to see a live preview.', cue: 'Tap the highlighted Town Planner button.' },
   plannerTune: { eyebrow: '03 / THINK BIGGER', title: 'Shape your town', body: 'Try a town character or move a slider. Watch the preview change. “Build town” replaces the current layout, so you can simply cancel when you’re done looking.', cue: 'Try a preset or adjust a setting.' },
   done: { eyebrow: 'YOUR CITY, YOUR WAY', title: 'You’re the mayor now', body: 'You’ve built a street, made room for a neighbourhood, and seen how to sketch an entire town. Keep growing from here!', cue: 'Need a refresher? Replay this guide from the Menu.' },
+
+  // Warfare Campaign Guided Tour
+  war_welcome: { eyebrow: 'WAR CAMPAIGN · THE BORDER KEEP', title: 'Your fortified base is deployed', body: 'We’ve raised your starter Keep, Barracks, Granary, Iron & Stone Mine, Fields, Walls, Watchtower, and a small starting garrison. Let’s take command in 4 quick steps.', cue: 'You can skip anytime or open the Chronicle for story missions.' },
+  war_panel: { eyebrow: '01 / ARMY & WAR RESOURCES', title: 'Open the War Command panel', body: 'Track Food, Iron, Stone, Manpower, training queues, Blacksmith upgrades, and wall defenses from the highlighted crossed-swords button.', cue: 'Tap the highlighted Army & War Resources button.' },
+  war_train: { eyebrow: '02 / MUSTER YOUR FORCES', title: 'Train soldiers or build facilities', body: 'Click Train on Town Militia in the Train tab — or click any underlined “Requires …” link to jump straight to that building in the toolbar.', cue: 'Queue a soldier (or click Next to continue).' },
+  war_rts: { eyebrow: '03 / COMMAND YOUR TROOPS', title: 'Direct your army (Overhead or Explore)', body: 'Toggle “⚔ RTS” to box-select troops and right-click to move, attack, or garrison walls. You can also enter Explore mode to lead nearby soldiers up close (G Follow, H Hold, J Charge, K Man Wall).', cue: 'Try RTS mode or continue to battle.' },
+  war_battle: { eyebrow: '04 / VICTORY OR DEFEAT', title: 'Defend the Keep & raze enemy camps', body: 'Open the 🔥 Battle tab to Declare War (or follow Chronicle missions). Destroy all enemy camps & raiders for Victory & war spoils — don’t let raiders destroy your Keep!', cue: 'Ready to lead the shire?' },
+  war_done: { eyebrow: 'COMMANDER READY', title: 'To arms, Lord Protector!', body: 'Expand your farms, mines, Archery Range, Stables, and Blacksmith to unlock Knights, Longbowmen, and Battering Rams.', cue: 'Good luck defending the shire!' },
 };
 
 /** A lightweight coach that observes real game actions without blocking the map. */
 export class FirstCityGuide {
   private root: HTMLDivElement;
   private step: Step = 'welcome';
+  private mode: 'city' | 'war' = 'city';
   private active = false;
   private highlighted: HTMLElement | null = null;
   private layoutQueued = false;
@@ -57,10 +73,34 @@ export class FirstCityGuide {
     try { return localStorage.getItem(STORAGE_KEY) === 'done'; } catch { return false; }
   }
 
+  static hasCompletedWarGuide(): boolean {
+    try { return localStorage.getItem(WAR_STORAGE_KEY) === 'done'; } catch { return false; }
+  }
+
   start(): void {
+    this.mode = 'city';
     this.step = 'welcome';
     this.active = true;
     this.render();
+  }
+
+  startWarfareCampaign(): void {
+    this.mode = 'war';
+    this.step = 'war_welcome';
+    this.active = true;
+    this.render();
+  }
+
+  warfarePanelOpened(): void {
+    if (this.active && this.step === 'war_panel') this.advance();
+  }
+
+  warfareUnitTrained(): void {
+    if (this.active && this.step === 'war_train') this.advance();
+  }
+
+  warfareRtsToggled(): void {
+    if (this.active && this.step === 'war_rts') this.advance();
   }
 
   stop(): void {
@@ -91,34 +131,52 @@ export class FirstCityGuide {
     if (this.active && this.step === 'plannerTune') this.advance();
   }
 
+  private currentSteps(): readonly Step[] {
+    return this.mode === 'war' ? WAR_STEPS : CITY_STEPS;
+  }
+
   private advance(): void {
-    this.step = STEPS[STEPS.indexOf(this.step) + 1] ?? 'done';
+    const steps = this.currentSteps();
+    this.step = steps[steps.indexOf(this.step) + 1] ?? steps[steps.length - 1];
     this.render();
   }
 
   private finish(): void {
-    try { localStorage.setItem(STORAGE_KEY, 'done'); } catch { /* Still works for this visit. */ }
+    try { localStorage.setItem(this.mode === 'war' ? WAR_STORAGE_KEY : STORAGE_KEY, 'done'); } catch { /* Still works for this visit. */ }
     this.stop();
   }
 
   private render(): void {
     this.root.hidden = false;
     const { eyebrow, title, body, cue } = COPY[this.step];
-    const index = STEPS.indexOf(this.step);
+    const steps = this.currentSteps();
+    const index = steps.indexOf(this.step);
+    const isHero = this.step === 'welcome' || this.step === 'done' || this.step === 'war_welcome' || this.step === 'war_done';
+    const isDone = this.step === 'done' || this.step === 'war_done';
+    const showNextBtn =
+      this.step === 'welcome' || this.step === 'done'
+      || this.step === 'war_welcome' || this.step === 'war_train' || this.step === 'war_rts' || this.step === 'war_battle' || this.step === 'war_done';
+    const primaryLabel =
+      this.step === 'welcome' ? 'Let’s build'
+      : this.step === 'done' ? 'Start creating'
+      : this.step === 'war_welcome' ? 'Begin briefing'
+      : this.step === 'war_done' ? 'Take command'
+      : 'Next step';
+
     this.root.innerHTML = `
-      <div class="guide-card ${this.step === 'welcome' || this.step === 'done' ? 'guide-card-hero' : ''}" role="status" aria-live="polite">
+      <div class="guide-card ${isHero ? 'guide-card-hero' : ''}" role="status" aria-live="polite">
         <div class="guide-top"><span class="guide-mark" aria-hidden="true">✦</span><span class="guide-eyebrow">${eyebrow}</span><button type="button" class="guide-skip">Skip guide</button></div>
-        <div class="guide-progress" aria-label="Guide progress">${STEPS.slice(1, -1).map((_, i) => `<span class="${i < index ? 'complete' : ''} ${i === index - 1 ? 'current' : ''}"></span>`).join('')}</div>
+        <div class="guide-progress" aria-label="Guide progress">${steps.slice(1, -1).map((_, i) => `<span class="${i < index ? 'complete' : ''} ${i === index - 1 ? 'current' : ''}"></span>`).join('')}</div>
         <h2>${title}</h2><p class="guide-body">${body}</p><p class="guide-cue">${cue}</p>
-        ${this.step === 'welcome' ? '<button type="button" class="guide-primary">Let’s build <span aria-hidden="true">→</span></button>' : ''}
-        ${this.step === 'done' ? '<button type="button" class="guide-primary">Start creating <span aria-hidden="true">→</span></button>' : ''}
+        ${showNextBtn ? `<button type="button" class="guide-primary">${primaryLabel} <span aria-hidden="true">→</span></button>` : ''}
       </div>`;
     this.root.querySelector('.guide-skip')?.addEventListener('click', () => this.finish());
-    this.root.querySelector('.guide-primary')?.addEventListener('click', () => this.step === 'done' ? this.finish() : this.advance());
+    this.root.querySelector('.guide-primary')?.addEventListener('click', () => isDone ? this.finish() : this.advance());
     this.highlighted?.classList.remove('guide-highlight');
     const selector = this.step === 'roads' ? '.build-categories button[aria-label="Roads"]'
       : this.step === 'zones' ? '.build-categories button[aria-label="Zones"]'
-        : this.step === 'planner' ? '.secondary-dock button[aria-label="Town Planner"]' : null;
+        : this.step === 'planner' ? '.secondary-dock button[aria-label="Town Planner"]'
+          : this.step === 'war_panel' ? '.utility-layer-bar button[data-layer="warfare"]' : null;
     this.highlighted = selector ? document.querySelector<HTMLElement>(selector) : null;
     this.highlighted?.classList.add('guide-highlight');
     this.queueLayout();

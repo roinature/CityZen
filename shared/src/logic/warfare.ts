@@ -701,23 +701,23 @@ export function planWarStarterBase(city: CityState): StarterBasePlacement[] {
     tryAdd(BuildingType.ROAD_DIRT, 6, i);
   }
 
-  // 2. Core Stronghold & Military Structures
-  tryAdd(BuildingType.GOV_CITY_HALL, 2, 2);     // Keep (3x3 or 2x2)
-  tryAdd(BuildingType.MIL_BARRACKS, 7, 3);      // Barracks (3x2)
-  tryAdd(BuildingType.MIL_GRANARY, 3, 7);       // Granary (2x2)
-  tryAdd(BuildingType.MIL_MINE, 7, 7);          // Iron & Stone Mine (2x2)
+  // 2. Core Military & Economic Structures (affordable on campaign start, all bordering x=6 or z=6)
+  tryAdd(BuildingType.MIL_BARRACKS, 7, 4);      // Barracks (3x2, borders x=6 & z=6)
+  tryAdd(BuildingType.MIL_GRANARY, 4, 7);       // Granary (2x2, borders x=6 & z=6)
+  tryAdd(BuildingType.MIL_MINE, 7, 7);          // Iron & Stone Mine (2x2, borders x=6 & z=6)
+  tryAdd(BuildingType.MIL_ARCHERY_RANGE, 3, 4); // Archery Range (3x2, borders x=6 & z=6)
 
-  // 3. Starter Farms & Cottages (food + manpower)
-  tryAdd(BuildingType.ZONE_AGRICULTURE, 1, 7);
-  tryAdd(BuildingType.ZONE_AGRICULTURE, 1, 9);
-  tryAdd(BuildingType.ZONE_RESIDENTIAL, 3, 9, ZoneDensity.LOW);
-  tryAdd(BuildingType.ZONE_RESIDENTIAL, 4, 9, ZoneDensity.LOW);
-  tryAdd(BuildingType.ZONE_RESIDENTIAL, 5, 9, ZoneDensity.LOW);
+  // 3. Starter Farms & Cottages (food + manpower, all bordering z=6 road)
+  tryAdd(BuildingType.ZONE_AGRICULTURE, 2, 7);
+  tryAdd(BuildingType.ZONE_AGRICULTURE, 3, 7);
+  tryAdd(BuildingType.ZONE_RESIDENTIAL, 9, 7, ZoneDensity.LOW);
+  tryAdd(BuildingType.ZONE_RESIDENTIAL, 10, 7, ZoneDensity.LOW);
+  tryAdd(BuildingType.ZONE_RESIDENTIAL, 10, 5, ZoneDensity.LOW);
 
   // 4. Northern defensive curtain wall & Watchtower (leaving gate gap at x=6)
   for (let wx = 1; wx <= 11; wx++) {
     if (wx === 6) continue;
-    if (wx === 10) tryAdd(BuildingType.MIL_WATCHTOWER, wx, 1);
+    if (wx === 7) tryAdd(BuildingType.MIL_WATCHTOWER, wx, 1);
     else tryAdd(BuildingType.CITY_WALL, wx, 1);
   }
 
