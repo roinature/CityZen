@@ -12,6 +12,11 @@ Build a Tokugawa-era Japanese castle town starting in **1603** with **両 (ryō)
 - **10 custom pack-supplied SVG toolbar icons** (`icons/*.svg`)
 - **Pack-defined Edo street names** (`-dōri`, `-chō`, `-machi`, `-bashi`, `-zaka`, `-kōji`)
 
+## Campaigns
+- **The Muddy Town (1603)**: five missions, from fresh water to the kabuki stage.
+- **After the Long-Sleeves Fire (1657)**: four missions about relief, firebreaks, remembrance and rebuilding.
+- 16 sourced facts and 12 story events. Each story choice has a consequence a year later.
+
 ## Rebuild & Pack
 ```bash
 npm run dlc:edo-models

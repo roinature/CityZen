@@ -990,6 +990,106 @@
             "zone_industrial"
           ],
           "unlockOnStart": true
+        },
+        {
+          "id": "edo-nihonbashi",
+          "title": "The Bridge Where Every Road Began",
+          "yearLabel": "1603",
+          "category": "economy",
+          "summary": "Nihonbashi bridge was built in 1603. Soon afterwards it became the starting point of Japan’s five great highways.",
+          "body": "The first bridge was an arch of wood. Fish markets and wholesalers grew up around it. A plaque in the middle of today’s bridge still marks where Japan’s road distances begin.",
+          "sourceUrl": "https://gov-online.go.jp/eng/publicity/book/hlj/html/202309/202309_02_en.html",
+          "relatedBuildings": [
+            "road_avenue"
+          ]
+        },
+        {
+          "id": "edo-hibiya",
+          "title": "A City Built on a Bay",
+          "yearLabel": "around 1592–1603",
+          "category": "engineering",
+          "summary": "Part of central Tokyo was once sea. Workers filled the Hibiya inlet with earth to make room for Edo.",
+          "body": "Earth dug from moats and cut from hills went into the shallow water near the castle. Sources disagree about the date: some say the filling began in 1592, others give 1603.",
+          "sourceUrl": "https://www.toshiseibi.metro.tokyo.lg.jp/keikaku_chousa_singikai/pdf/tokyotoshizukuri/en_0_01.pdf",
+          "relatedBuildings": [
+            "zone_commercial",
+            "city_wall"
+          ]
+        },
+        {
+          "id": "edo-tamagawa",
+          "title": "Forty-Three Kilometres of Water",
+          "yearLabel": "1653",
+          "category": "engineering",
+          "summary": "A channel 43 kilometres long brought river water from Hamura to thirsty Edo.",
+          "body": "The city had outgrown its older supply, the Kanda waterworks. Two brothers, Shōemon and Seiemon Tamagawa, are said to have finished the new channel in 1653. Stone and wooden pipes carried the water on under the streets.",
+          "sourceUrl": "https://www.toshiseibi.metro.tokyo.lg.jp/keikaku_chousa_singikai/pdf/tokyotoshizukuri/en_1_08.pdf",
+          "relatedBuildings": [
+            "water_tower",
+            "utility_water_pipe"
+          ]
+        },
+        {
+          "id": "edo-furisode",
+          "title": "The Long-Sleeves Fire",
+          "yearLabel": "1657",
+          "category": "society",
+          "summary": "People said that a burning kimono started Edo’s worst fire. The real cause is not known.",
+          "body": "In the legend, priests burned a robe that had belonged to girls who died young, and the wind carried it onto a roof. Another tradition says the fire began in a powerful lord’s house and that a temple was told to take the blame. The old calendar puts the fire in the first month, which is early March 1657 in ours.",
+          "sourceUrl": "https://www.ebsco.com/research-starters/history/meireki-fire",
+          "relatedBuildings": [
+            "health_cemetery"
+          ]
+        },
+        {
+          "id": "edo-firebreaks",
+          "title": "Empty Space Saves Lives",
+          "yearLabel": "after 1657",
+          "category": "engineering",
+          "summary": "After the great fire, Edo was rebuilt with wider streets, open ground and more bridges.",
+          "body": "The fire destroyed more than 60 percent of the city and killed an estimated 100,000 people. Many had been trapped by narrow lanes and rivers without bridges. The new plan moved crowded districts apart, and Ryōgoku Bridge opened a way across the Sumida.",
+          "sourceUrl": "https://www.ebsco.com/research-starters/history/meireki-fire",
+          "relatedBuildings": [
+            "park",
+            "fire_station"
+          ]
+        },
+        {
+          "id": "edo-empty-keep",
+          "title": "The Tower That Was Never Rebuilt",
+          "yearLabel": "1657–1658",
+          "category": "politics",
+          "summary": "Edo Castle’s great tower burned in 1657. Only its huge stone base was built again.",
+          "body": "The base was finished by 1658. Then the young shogun’s uncle argued that a country at peace no longer needed such an enormous tower, and the work stopped. The empty base still stands in Tokyo.",
+          "sourceUrl": "https://www.mlit.go.jp/tagengo-db/common/001544553.docx",
+          "relatedBuildings": [
+            "gov_city_hall"
+          ]
+        },
+        {
+          "id": "edo-town-brigades",
+          "title": "Firefighters Who Knocked Houses Down",
+          "yearLabel": "1658–1720s",
+          "category": "society",
+          "summary": "Edo’s firefighters had only small pumps. Mostly they stopped a fire by pulling down the houses in its path.",
+          "body": "The shogunate set up brigades under its own retainers in 1658. Town brigades followed around 1720, organised by the magistrate Ōoka Tadasuke. Many of the men were builders, who knew exactly how a house comes apart. Each group carried its own standard, called a matoi.",
+          "sourceUrl": "https://www.iz2.or.jp/english/fukusyoku/kosode/43anew.htm",
+          "relatedBuildings": [
+            "fire_station",
+            "fire_hq"
+          ]
+        },
+        {
+          "id": "edo-night-soil",
+          "title": "Vegetables for Night Soil",
+          "yearLabel": "Edo period",
+          "category": "economy",
+          "summary": "Farmers paid townspeople for the contents of their toilets, with money or with vegetables.",
+          "body": "The waste, politely called night soil, was stored until it was safe for the fields and then used as fertiliser. It fed the farms that fed the city.",
+          "sourceUrl": "https://www.env.go.jp/recycle/jokaso/en/pamph/pdf/wts_02.pdf",
+          "relatedBuildings": [
+            "zone_agriculture"
+          ]
         }
       ],
       "farmAnimals": {
@@ -1313,7 +1413,641 @@
             "mark": "🛞"
           }
         ]
-      }
+      },
+      "missions": [
+        {
+          "id": "edo-m1",
+          "title": "Water You Can Drink",
+          "subtitle": "A town beside a salt marsh",
+          "briefing": "The wells near the bay taste of salt. Find good water, lead it into town and mark out the first streets of houses.",
+          "completionText": "A child drinks, waits for the salty taste, and drinks again. By evening there is a queue.",
+          "factIds": [
+            "edo-water-bridge",
+            "edo-tamagawa"
+          ],
+          "objectives": [
+            {
+              "id": "edo-m1-o1",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1,
+              "description": "Build the Tamagawa Water Well"
+            },
+            {
+              "id": "edo-m1-o2",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4,
+              "description": "Lay 4 water pipes"
+            },
+            {
+              "id": "edo-m1-o3",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3,
+              "description": "Have 3 plots of residential land (townhouses)"
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Finder of Sweet Water"
+          }
+        },
+        {
+          "id": "edo-m2",
+          "title": "Start Counting Here",
+          "subtitle": "Nihonbashi, 1603",
+          "briefing": "The shogun wants roads to every corner of the country, and every road needs a first step. Lay a broad avenue and open shops beside it.",
+          "completionText": "“How far is Kyoto?” a traveller asks. For the first time there is an answer, and it is measured from your street.",
+          "factIds": [
+            "edo-nihonbashi",
+            "edo-tokaido"
+          ],
+          "prerequisiteMissionIds": [
+            "edo-m1"
+          ],
+          "objectives": [
+            {
+              "id": "edo-m2-o1",
+              "kind": "build",
+              "buildingType": "road_avenue",
+              "count": 6,
+              "description": "Lay 6 stretches of Ōdōri Boulevard"
+            },
+            {
+              "id": "edo-m2-o2",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 3,
+              "description": "Have 3 plots of commercial land (shops)"
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Master of the First Mile"
+          }
+        },
+        {
+          "id": "edo-m3",
+          "title": "Stones with Names",
+          "subtitle": "The shogun’s castle",
+          "briefing": "Lords from all over Japan are sending stone, timber and tired men. Raise the castle, start its wall and post a watch over the crowds.",
+          "completionText": "Look closely at the wall. Each lord’s masons have cut a small mark into their stones, so that nobody else can take the credit.",
+          "factIds": [
+            "edo-tokugawa",
+            "edo-hibiya"
+          ],
+          "prerequisiteMissionIds": [
+            "edo-m2"
+          ],
+          "objectives": [
+            {
+              "id": "edo-m3-o1",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1,
+              "description": "Build Edo Castle"
+            },
+            {
+              "id": "edo-m3-o2",
+              "kind": "build",
+              "buildingType": "city_wall",
+              "count": 8,
+              "description": "Raise 8 stretches of Castle Town Wall"
+            },
+            {
+              "id": "edo-m3-o3",
+              "kind": "build",
+              "buildingType": "police_station",
+              "count": 1,
+              "description": "Build the Watchpost"
+            }
+          ],
+          "reward": {
+            "money": 5000000,
+            "badge": "Keeper of the Marked Stones"
+          }
+        },
+        {
+          "id": "edo-m4",
+          "title": "Two Homes for Every Lord",
+          "subtitle": "Alternate attendance",
+          "briefing": "Every lord must now spend part of his life in Edo, with his guards, cooks and horses. Find room for them all, and somewhere quiet to drink tea.",
+          "completionText": "A thousand sandals come up the road in step. The innkeepers are smiling. The lords, who are paying, are not.",
+          "factIds": [
+            "edo-daimyo-residences",
+            "edo-night-soil"
+          ],
+          "prerequisiteMissionIds": [
+            "edo-m3"
+          ],
+          "objectives": [
+            {
+              "id": "edo-m4-o1",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 6,
+              "description": "Have 6 plots of residential land (townhouses)"
+            },
+            {
+              "id": "edo-m4-o2",
+              "kind": "build",
+              "buildingType": "art_sculpture_park",
+              "count": 1,
+              "description": "Build the Chaya Teahouse"
+            },
+            {
+              "id": "edo-m4-o3",
+              "kind": "population",
+              "target": 60,
+              "description": "Reach a population of 60"
+            }
+          ],
+          "reward": {
+            "money": 30000000,
+            "badge": "Host of the Lords"
+          }
+        },
+        {
+          "id": "edo-m5",
+          "title": "Drums from the Tower",
+          "subtitle": "The townspeople’s city",
+          "briefing": "The lords have their castle. The townspeople want a stage. Build a theatre, plant two gardens and give the city a reason to stay up late.",
+          "completionText": "The drum beats, and the shops empty. In the front row a rice merchant weeps loudly over a story he has seen nine times.",
+          "factIds": [
+            "edo-kabuki-women",
+            "edo-ukiyoe",
+            "edo-print-blocks"
+          ],
+          "prerequisiteMissionIds": [
+            "edo-m4"
+          ],
+          "objectives": [
+            {
+              "id": "edo-m5-o1",
+              "kind": "build",
+              "buildingType": "art_theater",
+              "count": 1,
+              "description": "Build the Kabuki-za Theater"
+            },
+            {
+              "id": "edo-m5-o2",
+              "kind": "build",
+              "buildingType": "park",
+              "count": 2,
+              "description": "Plant 2 Sakura & Bamboo Gardens"
+            },
+            {
+              "id": "edo-m5-o3",
+              "kind": "happiness",
+              "target": 65,
+              "description": "Reach 65% happiness"
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Patron of the Stage"
+          }
+        },
+        {
+          "id": "edo-m6",
+          "title": "Rice Before Roofs",
+          "subtitle": "The first days after the fire",
+          "briefing": "The ground is still warm. People need clean water, healers and shelter from the snow before anyone talks about plans.",
+          "completionText": "Steam rises from the porridge pots. Neighbours who thought each other dead stand in the same line and cannot speak.",
+          "factIds": [
+            "edo-furisode"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "objectives": [
+            {
+              "id": "edo-m6-o1",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1,
+              "description": "Build the Tamagawa Water Well"
+            },
+            {
+              "id": "edo-m6-o2",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1,
+              "description": "Build the Kampō Clinic"
+            },
+            {
+              "id": "edo-m6-o3",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 4,
+              "description": "Have 4 plots of residential land (shelters and homes)"
+            }
+          ],
+          "reward": {
+            "money": 8000000,
+            "badge": "Keeper of the Porridge Pots"
+          }
+        },
+        {
+          "id": "edo-m7",
+          "title": "Leave Room for Nothing",
+          "subtitle": "Firebreaks, 1657",
+          "briefing": "The old lanes were so narrow that fire could step across them. Lay a wide avenue, leave open ground and build a tower where someone is always awake.",
+          "completionText": "A shopkeeper grumbles that the best corner in town has been left empty. An old woman tells him why. He does not grumble again.",
+          "factIds": [
+            "edo-firebreaks",
+            "edo-town-brigades"
+          ],
+          "prerequisiteMissionIds": [
+            "edo-m6"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "objectives": [
+            {
+              "id": "edo-m7-o1",
+              "kind": "build",
+              "buildingType": "road_avenue",
+              "count": 8,
+              "description": "Lay 8 stretches of Ōdōri Boulevard"
+            },
+            {
+              "id": "edo-m7-o2",
+              "kind": "build",
+              "buildingType": "park",
+              "count": 3,
+              "description": "Leave 3 open spaces (Sakura & Bamboo Garden)"
+            },
+            {
+              "id": "edo-m7-o3",
+              "kind": "build",
+              "buildingType": "fire_station",
+              "count": 1,
+              "description": "Build the Hinomi-yagura Watchtower"
+            }
+          ],
+          "reward": {
+            "money": 16000000,
+            "badge": "Planner of Empty Spaces"
+          }
+        },
+        {
+          "id": "edo-m8",
+          "title": "For Those Without a Name",
+          "subtitle": "Across the Sumida",
+          "briefing": "Tens of thousands of the dead could not be recognised. The shogunate has set aside ground for them across the river. Make a graveyard and raise a pagoda above it.",
+          "completionText": "No family names are carved here. The bell is rung for everyone.",
+          "factIds": [
+            "edo-great-fire"
+          ],
+          "prerequisiteMissionIds": [
+            "edo-m7"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "objectives": [
+            {
+              "id": "edo-m8-o1",
+              "kind": "build",
+              "buildingType": "health_cemetery",
+              "count": 1,
+              "description": "Build the Temple Graveyard"
+            },
+            {
+              "id": "edo-m8-o2",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1,
+              "description": "Build the Five-Story Pagoda"
+            }
+          ],
+          "reward": {
+            "money": 25000000,
+            "badge": "Keeper of the Bell"
+          }
+        },
+        {
+          "id": "edo-m9",
+          "title": "White Walls, Open Shops",
+          "subtitle": "The city comes back",
+          "briefing": "Merchants are returning, and this time they want walls that do not burn. Build a plastered storehouse, reopen the market streets and bring people home.",
+          "completionText": "Hammers all day, and music at night. Edo smells of fresh cedar. It looks like the old city, but now you can see from one side of the street to the other.",
+          "factIds": [
+            "edo-empty-keep"
+          ],
+          "prerequisiteMissionIds": [
+            "edo-m8"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "objectives": [
+            {
+              "id": "edo-m9-o1",
+              "kind": "build",
+              "buildingType": "gov_courthouse",
+              "count": 1,
+              "description": "Build the Kura Treasury Storehouse"
+            },
+            {
+              "id": "edo-m9-o2",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 4,
+              "description": "Have 4 plots of commercial land (shops)"
+            },
+            {
+              "id": "edo-m9-o3",
+              "kind": "population",
+              "target": 80,
+              "description": "Reach a population of 80"
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Rebuilder of Edo"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "edo-ev-opening",
+          "title": "The Shogun’s Muddy Town",
+          "yearLabel": "1603",
+          "narrative": "Tokugawa Ieyasu has won the war, and now he rules Japan. He could rule it from anywhere. He has chosen this: reeds, mud, a worn old castle and a bay full of clams. His generals look at their boots. “Good,” he says. “Plenty of room.”",
+          "factIds": [
+            "edo-tokugawa"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "edo-ev-bay",
+          "title": "Where the Boats Used to Be",
+          "narrative": "The castle needs land, and the only place left is the bay. Cartloads of earth are already waiting. So are the fishing families, who are standing in the shallows and will not move.",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "settle",
+              "label": "Build Them a New Harbour Quarter",
+              "description": "Pay for homes and boat sheds further down the shore.",
+              "outcomeText": "They go slowly, carrying their nets. The oldest fisherman bows, and leaves you a very large fish.",
+              "moneyDelta": -6000000
+            },
+            {
+              "id": "sell",
+              "label": "Sell the New Land Quickly",
+              "description": "Merchants will pay well for a plot beside the castle.",
+              "outcomeText": "By sunset the bay is a street. The boats lie on their sides in the mud.",
+              "moneyDelta": 4000000
+            }
+          ]
+        },
+        {
+          "id": "edo-ev-bay-settle",
+          "title": "The Morning Catch",
+          "narrative": "The families you moved now bring in more fish than ever. Buyers shout over the baskets before sunrise, and the market’s fees bring you 5 million.",
+          "factIds": [
+            "edo-hibiya"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "edo-ev-bay",
+            "choiceId": "settle",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "edo-ev-bay-sell",
+          "title": "The Street That Sank",
+          "narrative": "The earth was tipped in too fast. After the summer storms, a row of new shops leans towards the castle as if it were bowing. Repairs cost 3 million, and nobody nearby will sell you fish.",
+          "factIds": [
+            "edo-hibiya"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "edo-ev-bay",
+            "choiceId": "sell",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "edo-ev-procession",
+          "title": "Make Way, Make Way",
+          "narrative": "First come the runners, then the spears, then the boxes. There are so many boxes! Somewhere in the middle, behind a small bamboo blind, sits a lord who would rather be at home. Next year he may go. The year after, he must come back.",
+          "factIds": [
+            "edo-daimyo-residences"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "edo-m4"
+          },
+          "cue": {
+            "animationCue": "parade"
+          }
+        },
+        {
+          "id": "edo-ev-finale",
+          "title": "The City That Stays Up Late",
+          "narrative": "From the castle you can hear it: drums, laughter, someone selling noodles. The old warriors built this town to keep the peace. They did not expect the peace to be so noisy. Paper lanterns come on along the canals, thousands of them, each with a small flame inside.",
+          "factIds": [
+            "edo-ukiyoe"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "edo-m5"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "edo-ev-ashes",
+          "title": "Eighty Days Without Rain",
+          "yearLabel": "1657",
+          "narrative": "For more than eighty days there was no rain. Then the wind came, and with it the fire. It burned for the better part of three days. Now snow is falling on black ground where the city was. People are already telling a story about a kimono with long sleeves, because a story is easier to hold than the truth. They look at you. Where do we begin?",
+          "factIds": [
+            "edo-furisode"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "trigger": {
+            "kind": "on_start"
+          }
+        },
+        {
+          "id": "edo-ev-keep",
+          "title": "The Empty Stone Base",
+          "yearLabel": "1658",
+          "narrative": "The castle’s great tower is gone, but its stone base has been repaired. The builders are ready to begin. The young shogun’s uncle looks out over the burned city. “Who is the tower for?” he asks.",
+          "scenarioId": "edo-great-fire-1657",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "town",
+              "label": "Leave the Base Empty",
+              "description": "Spend the money on the townspeople.",
+              "outcomeText": "The builders take their ladders down from the castle and carry them into the streets.",
+              "moneyDelta": -6000000
+            },
+            {
+              "id": "tower",
+              "label": "Rebuild the Tower",
+              "description": "The lords will pay a first share. It will be seen from every road.",
+              "outcomeText": "The gold arrives quickly. The best carpenters in Edo leave their half-built houses and climb the hill. In real life, the tower was never rebuilt.",
+              "moneyDelta": 4000000
+            }
+          ]
+        },
+        {
+          "id": "edo-ev-keep-town",
+          "title": "Carpenters in Every Street",
+          "narrative": "The shops you paid for are open again, and the first taxes bring in 5 million. In the castle grounds children ask what the big stone box is for. “For looking at,” says a guard.",
+          "factIds": [
+            "edo-empty-keep"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "edo-ev-keep",
+            "choiceId": "town",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": 5000000
+          }
+        },
+        {
+          "id": "edo-ev-keep-tower",
+          "title": "A Tower Above the Tents",
+          "narrative": "It is magnificent. From the top you can see everything, including the families still living under straw mats. The lords have stopped paying, and the last bills come to 3 million.",
+          "factIds": [
+            "edo-empty-keep"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "edo-ev-keep",
+            "choiceId": "tower",
+            "gameYear": 3
+          },
+          "cue": {
+            "moneyDelta": -3000000
+          }
+        },
+        {
+          "id": "edo-ev-bridge",
+          "title": "A Way Across",
+          "yearLabel": "around 1659",
+          "narrative": "On the night of the fire there was no bridge here. That is all anyone needs to say. Now a long wooden arch reaches over the Sumida. The first people to cross do not hurry. They stop in the middle, look at the water, and then go on.",
+          "factIds": [
+            "edo-firebreaks"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "edo-m8"
+          }
+        },
+        {
+          "id": "edo-ev-finale-2",
+          "title": "The Watcher on the Tower",
+          "narrative": "It is a windy night, the kind that used to keep everyone awake. High on the watchtower a young man looks over the dark roofs, the wide streets and the gaps you fought to keep empty. There will be other fires; this is Edo. But tonight he sees only lanterns. He pulls his coat tighter and leaves the bell alone.",
+          "factIds": [
+            "edo-town-brigades"
+          ],
+          "scenarioId": "edo-great-fire-1657",
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "edo-m9"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "edo-capital-1603",
+          "title": "The Muddy Town",
+          "yearLabel": "1603",
+          "startYear": 1603,
+          "siteId": "shonan-coast",
+          "cityName": "Edo",
+          "description": "Turn a marshy castle town into the busiest city in Japan.",
+          "historicalContext": "In 1603 Tokugawa Ieyasu became shogun and ruled from Edo, a modest castle town beside a shallow bay. His family stayed in power for more than 250 years. The later missions look ahead to the decades that followed.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "edo-m1",
+            "edo-m2",
+            "edo-m3",
+            "edo-m4",
+            "edo-m5"
+          ],
+          "eventIds": [
+            "edo-ev-opening",
+            "edo-ev-bay",
+            "edo-ev-bay-settle",
+            "edo-ev-bay-sell",
+            "edo-ev-procession",
+            "edo-ev-finale"
+          ],
+          "factIds": [
+            "edo-water-bridge",
+            "edo-tamagawa",
+            "edo-nihonbashi",
+            "edo-tokaido",
+            "edo-tokugawa",
+            "edo-hibiya",
+            "edo-daimyo-residences",
+            "edo-night-soil",
+            "edo-kabuki-women",
+            "edo-ukiyoe",
+            "edo-print-blocks"
+          ]
+        },
+        {
+          "id": "edo-great-fire-1657",
+          "title": "After the Long-Sleeves Fire",
+          "yearLabel": "1657",
+          "startYear": 1657,
+          "siteId": "shonan-coast",
+          "cityName": "Edo",
+          "description": "Feed the survivors, honour the dead and build a city that will not burn so easily.",
+          "historicalContext": "In early March 1657 a fire destroyed more than 60 percent of Edo and killed an estimated 100,000 people. The shogunate handed out food and silver, and then rebuilt the city with wider streets, open ground and new bridges.",
+          "startingMoney": 55000000,
+          "difficulty": "challenge",
+          "missionIds": [
+            "edo-m6",
+            "edo-m7",
+            "edo-m8",
+            "edo-m9"
+          ],
+          "eventIds": [
+            "edo-ev-ashes",
+            "edo-ev-keep",
+            "edo-ev-keep-town",
+            "edo-ev-keep-tower",
+            "edo-ev-bridge",
+            "edo-ev-finale-2"
+          ],
+          "factIds": [
+            "edo-furisode",
+            "edo-firebreaks",
+            "edo-town-brigades",
+            "edo-great-fire",
+            "edo-empty-keep"
+          ]
+        }
+      ]
     }
   ]
 }

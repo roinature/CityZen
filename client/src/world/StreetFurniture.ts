@@ -498,8 +498,10 @@ export class StreetFurniture {
 
   private hideProceduralStreetlights(): void {
     for (const child of this.group.children) {
-      if (child.name === 'procedural-streetlight') this.hideForGood(child);
+      if (child.name === 'procedural-streetlight' || child.name === 'era-lantern' || child.name === 'roman-brazier') this.hideForGood(child);
     }
+    const light = this.streetlights.light;
+    if (light) this.glow?.color.copy(light);
   }
 
   private hideProceduralBenches(): void {
@@ -593,6 +595,8 @@ export class StreetFurniture {
      */
     busStops: ReadonlyMap<string, number> = new Map(),
     eraRules?: CultureEraRules,
+    /** The era's own street lamp model, drawn instead of the built-in one of its style. */
+    lampModelUrl?: string,
   ): void {
     this.clear(true);
     const lots = new Map<string, PlacedBuilding>();
@@ -778,9 +782,11 @@ export class StreetFurniture {
       this.flora.rebuild([], style);
     }
     this.addLamps(lamps, sfConfig.style);
-    if (sfConfig.style !== 'modern') {
+    // Eras without a lamp model keep the simple lamps of their style.
+    const lampModel = sfConfig.style === 'none' || (sfConfig.style !== 'modern' && !lampModelUrl) ? null : lampModelUrl ?? '';
+    if (lampModel === null) {
       this.streetlights.rebuild([]);
-    } else if (this.streetlights.rebuild(lamps)) {
+    } else if (this.streetlights.rebuild(lamps, lampModel)) {
       this.hideProceduralStreetlights();
     }
     this.roads = roads;

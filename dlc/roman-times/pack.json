@@ -1190,7 +1190,7 @@
             }
           ],
           "reward": {
-            "money": 12000,
+            "money": 30000000,
             "badge": "Curator Aquarum"
           }
         },
@@ -1223,7 +1223,7 @@
             }
           ],
           "reward": {
-            "money": 15000
+            "money": 8000000
           }
         },
         {
@@ -1254,7 +1254,7 @@
             }
           ],
           "reward": {
-            "money": 15000,
+            "money": 200000000,
             "badge": "Praefectus Vigilum"
           }
         },
@@ -1288,7 +1288,7 @@
             }
           ],
           "reward": {
-            "money": 25000
+            "money": 108000000
           }
         },
         {
@@ -1319,7 +1319,7 @@
             }
           ],
           "reward": {
-            "money": 40000,
+            "money": 15000000,
             "badge": "Aedile of Rome",
             "triggerEventId": "rome-ev-inaugural-games"
           }
@@ -1359,7 +1359,7 @@
               "label": "Commission Emergency Cisterns",
               "description": "Pay Roman masons to reinforce the aqueduct castella and keep fountains flowing.",
               "outcomeText": "Masons seal the cisterns before the heat peaks—the citizens praise your foresight.",
-              "moneyDelta": -5000,
+              "moneyDelta": -5000000,
               "unlockFactIds": [
                 "rome-aqueducts"
               ],
@@ -1439,7 +1439,7 @@
           "cityName": "Ostia Nova",
           "description": "Restore a fire-safe Roman quarter with reliable aqueducts, Vigiles fire cohorts, and a stone civic heart.",
           "historicalContext": "After the Great Fire of Rome in July 64 AD destroyed much of the city, new urban codes demanded wider avenues, fireproof stone facades, accessible water cisterns, and strengthened Vigiles patrols.",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "difficulty": "challenge",
           "missionIds": [
             "rome-m1-aqueducts",

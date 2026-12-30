@@ -96,6 +96,19 @@ describe('Edo Japan (1603) DLC Pack', () => {
     assert.equal(EDO.boats?.length, 2);
   });
 
+  it('has two playable campaigns, and never asks for the castle tower after the 1657 fire', () => {
+    const [capital, fire] = EDO.scenarios!;
+    assert.equal(capital.startYear, 1603);
+    assert.equal(fire.startYear, 1657);
+    const shared = capital.missionIds.filter(id => fire.missionIds.includes(id));
+    assert.deepEqual(shared, []);
+    const fireMissions = EDO.missions!.filter(m => fire.missionIds.includes(m.id));
+    assert.equal(fireMissions.length, fire.missionIds.length);
+    assert.ok(fireMissions.every(m => m.scenarioId === fire.id));
+    assert.ok(fireMissions.every(m => m.objectives.every(o => o.kind !== 'build' || o.buildingType !== BuildingType.GOV_CITY_HALL)));
+    assert.ok(EDO.facts!.every(f => f.sourceUrl?.startsWith('https://')));
+  });
+
   it('generates authentic Edo street names from pack.json without core hardcoding', () => {
     assert.ok(EDO.streetNames?.roots.length);
     const xName = generatedStreetName('x:3:1', 'heritage', 1, EDO.streetNames);

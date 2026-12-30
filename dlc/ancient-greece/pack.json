@@ -1015,7 +1015,7 @@
             }
           ],
           "reward": {
-            "money": 12000,
+            "money": 44000000,
             "badge": "Oikistes (Founder)"
           }
         },
@@ -1055,7 +1055,7 @@
             }
           ],
           "reward": {
-            "money": 15000,
+            "money": 34000000,
             "badge": "Agoranomos"
           }
         },
@@ -1095,7 +1095,7 @@
             }
           ],
           "reward": {
-            "money": 18000,
+            "money": 14000000,
             "badge": "Prytanis"
           }
         },
@@ -1129,7 +1129,7 @@
             }
           ],
           "reward": {
-            "money": 25000,
+            "money": 250000000,
             "badge": "Friend of Athena"
           }
         },
@@ -1171,7 +1171,7 @@
             }
           ],
           "reward": {
-            "money": 25000,
+            "money": 130000000,
             "badge": "Choregos"
           }
         },
@@ -1220,7 +1220,7 @@
             }
           ],
           "reward": {
-            "money": 40000,
+            "money": 15000000,
             "badge": "Strategos",
             "triggerEventId": "greece-ev-panathenaia"
           }
@@ -1261,7 +1261,7 @@
               "label": "Buy the Pontic Grain",
               "description": "Spend from the treasury to fill the granaries and keep bread cheap in the agora.",
               "outcomeText": "The granaries are full and bread stays cheap—the citizens praise your foresight.",
-              "moneyDelta": -5000,
+              "moneyDelta": -5000000,
               "unlockFactIds": [
                 "greece-triremes-piraeus"
               ],
@@ -1340,7 +1340,7 @@
           "cityName": "Thourioi",
           "description": "Lead a colony of settlers: secure spring water and housing, open the agora and workshops, and raise the Bouleuterion council hall and Areopagus Court.",
           "historicalContext": "Greek cities founded colonies across the Mediterranean, from Sicily to the Black Sea. Around 444–443 BC Athens sponsored the pan-Hellenic colony of Thourioi in southern Italy, planned with a grid of streets attributed to the architect Hippodamus of Miletus.",
-          "startingMoney": 65000,
+          "startingMoney": 55000000,
           "difficulty": "challenge",
           "missionIds": [
             "greece-m1-springs",
