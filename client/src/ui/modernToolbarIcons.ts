@@ -115,6 +115,7 @@ export const MODERN_BUILDING_ICONS: Readonly<Partial<Record<BuildingType, string
   [BuildingType.GOV_PARLIAMENT]: icon('parliament'),
   [BuildingType.GOV_MONUMENT]: icon('monument'),
   [BuildingType.TOUR_LANDMARK]: icon('landmark'),
+  [BuildingType.TOUR_REICHSTAG]: icon('reichstag'),
   [BuildingType.TOUR_MUSEUM]: icon('museum'),
   [BuildingType.TOUR_STADIUM]: icon('stadium'),
   [BuildingType.TOUR_AMUSEMENT]: icon('amusement-park'),

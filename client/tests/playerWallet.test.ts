@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PAYCHECK, PAY_SECONDS, PlayerWallet, SHOP_ITEMS, SHOP_KINDS, STARTING_CASH, itemsOf, shopKindFor, shopOpenAt, shopOpensAt,
+  DEFAULT_BODY, PAYCHECK, PAY_SECONDS, PlayerWallet, SHOP_ITEMS, SHOP_KINDS, STARTING_CASH, itemsOf, shopKindFor, shopOpenAt, shopOpensAt,
 } from '../src/world/explore/PlayerWallet.ts';
 import { paintClothes, paintHair } from '../src/world/explore/PlayerAppearance.ts';
 
@@ -17,7 +17,7 @@ test('a new explorer starts with cash, their own clothes and a first car', () =>
   const wallet = new PlayerWallet('w', storage());
   assert.equal(wallet.cash, STARTING_CASH);
   assert.deepEqual(wallet.car(), { model: 'civic', paint: 0xf2f4f8 });
-  assert.deepEqual(wallet.getLook(), { outfit: null, hair: {}, tattoos: [], clean: 1, gun: null });
+  assert.deepEqual(wallet.getLook(), { outfit: null, hair: {}, tattoos: [], clean: 1, gun: null, scuba: false, modelUrl: DEFAULT_BODY });
 });
 
 test('every kind of shop has something to sell, and every item a unique id', () => {
@@ -117,7 +117,7 @@ test('the wallet survives a reload, apart for each world, and shrugs off a damag
   const mended = new PlayerWallet('world-a', disk);
   assert.equal(mended.cash, STARTING_CASH);
   assert.equal(mended.car().model, 'civic');
-  assert.deepEqual(mended.getLook(), { outfit: null, hair: {}, tattoos: [], clean: 1, gun: null });
+  assert.deepEqual(mended.getLook(), { outfit: null, hair: {}, tattoos: [], clean: 1, gun: null, scuba: false, modelUrl: DEFAULT_BODY });
 });
 
 /** A 1024 sheet, black but for one pixel, to ask what happens to that pixel. */

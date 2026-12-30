@@ -100,6 +100,7 @@ export enum BuildingType {
   TOUR_MUSEUM = 'tour_museum',
   TOUR_STADIUM = 'tour_stadium',
   TOUR_AMUSEMENT = 'tour_amusement',
+  TOUR_REICHSTAG = 'tour_reichstag',
 
   // Transport
   TRANS_BUS_DEPOT = 'trans_bus_depot',
@@ -228,7 +229,7 @@ export const INFRA_GOV_TYPES = [
 
 export const INFRA_TOUR_TYPES = [
   BuildingType.TOUR_LANDMARK, BuildingType.TOUR_MUSEUM,
-  BuildingType.TOUR_STADIUM, BuildingType.TOUR_AMUSEMENT,
+  BuildingType.TOUR_STADIUM, BuildingType.TOUR_AMUSEMENT, BuildingType.TOUR_REICHSTAG,
 ] as const;
 
 export const INFRA_TRANS_TYPES = [

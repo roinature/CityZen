@@ -14,3 +14,13 @@ export const SECONDARY_ART_ICONS = {
   day: icon('day'),
   menu: icon('menu'),
 } as const;
+
+export const EXPLORE_ART_ICONS: Partial<Record<string, string>> = {
+  drive: icon('explore-drive'),
+  horse: icon('explore-horse'),
+  walk: icon('explore-walk'),
+  fly: icon('explore-fly'),
+  boat: icon('explore-boat'),
+  ride: icon('explore-ride'),
+  train: icon('explore-train'),
+};

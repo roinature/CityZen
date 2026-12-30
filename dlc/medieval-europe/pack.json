@@ -214,6 +214,18 @@
         "art_sculpture_park"
       ],
       "toolbar": {
+        "tools": {
+          "pointer": "icons/tool-pointer.webp",
+          "bulldoze": "icons/tool-bulldoze.webp",
+          "terrain": "icons/tool-terrain.webp"
+        },
+        "layerIcons": {
+          "surface": "icons/layer-surface.webp",
+          "water": "icons/layer-water.webp",
+          "services": "icons/layer-services.webp",
+          "transport": "icons/layer-transport.webp",
+          "warfare": "icons/layer-warfare.webp"
+        },
         "categories": {
           "Walls": {
             "label": "Town Wall",

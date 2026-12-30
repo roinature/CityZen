@@ -6,7 +6,7 @@ import type { SwimPoseFrame } from './SwimStrokes.js';
 import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
 import { createScubaKit, disposeScubaKit, SCUBA_MOUNT_SPECS, type ScubaKit, type ScubaMountSlot } from './ScubaGear.js';
 import { createAccessory, disposeWearable } from './WearableAccessories.js';
-import type { PlayerLook } from './PlayerWallet.js';
+import { DEFAULT_BODY, type PlayerLook } from './PlayerWallet.js';
 import {
   gunHold, gunOrientation, GunRecoilSpring, isTwoHandedGun,
   PISTOL_AIM, TWO_HANDED_AIM, TWO_HANDED_CARRY,
@@ -38,13 +38,15 @@ interface Gait { action: THREE.AnimationAction; /** World units per loop. */ str
 let pending: Promise<Explorer> | undefined;
 const customBodies = new Map<string, Promise<THREE.Object3D>>();
 
+const baseUrl = (): string => (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+
 /** Loads a custom rigged Bip01 body GLB once; every avatar clones it and shares geometry/textures. */
 function loadCustomBody(url: string): Promise<THREE.Object3D> {
   let cached = customBodies.get(url);
   if (!cached) {
     cached = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
       const loader = new GLTFLoader();
-      const { scene } = await loader.loadAsync(url);
+      const { scene } = await loader.loadAsync(url === DEFAULT_BODY ? `${baseUrl()}${url}` : url);
       return scene;
     }).catch(error => {
       customBodies.delete(url);
@@ -58,7 +60,7 @@ function loadCustomBody(url: string): Promise<THREE.Object3D> {
 /** Loads the character once; every avatar clones it and shares its geometry and textures. */
 function loadExplorer(): Promise<Explorer> {
   return pending ??= import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+    const base = baseUrl();
     const loader = new GLTFLoader();
     const optionalClip = (file: string) =>
       loader.loadAsync(`${base}models/explorer/${file}`).catch(() => ({ animations: [] as THREE.AnimationClip[] }));
@@ -78,7 +80,10 @@ function loadExplorer(): Promise<Explorer> {
 
 /** Fetches the character (and the cloning code) ahead of the first trip, so it is there when the trip starts. */
 export function preloadExplorer(): Promise<unknown> {
-  return Promise.all([loadExplorer(), import('three/addons/utils/SkeletonUtils.js')]);
+  return Promise.all([
+    loadExplorer(), import('three/addons/utils/SkeletonUtils.js'),
+    loadCustomBody(DEFAULT_BODY).catch(() => undefined), // Without it the player walks in explorer.glb's own body.
+  ]);
 }
 
 /**

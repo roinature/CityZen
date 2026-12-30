@@ -488,11 +488,20 @@ export class DLCManager {
             }
           }
         }
+        const nextLayerIcons = resolvedToolbar.layerIcons ? { ...resolvedToolbar.layerIcons } : undefined;
+        if (nextLayerIcons) {
+          for (const [layer, icon] of Object.entries(nextLayerIcons)) {
+            if (isPackIcon(icon)) {
+              nextLayerIcons[layer as keyof typeof nextLayerIcons] = await resolveIcon(icon);
+            }
+          }
+        }
         resolvedToolbar = {
           ...resolvedToolbar,
           ...(nextCategories ? { categories: nextCategories } : {}),
           ...(nextServices ? { services: nextServices } : {}),
           ...(nextTools ? { tools: nextTools } : {}),
+          ...(nextLayerIcons ? { layerIcons: nextLayerIcons } : {}),
         };
       }
 

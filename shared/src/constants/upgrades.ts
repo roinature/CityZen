@@ -292,6 +292,11 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'Nighttime Light Show', description: 'Architectural illumination boosts evening attendance.', happinessBonus: 4 },
     { name: 'World Heritage Visitor Center', description: 'Guided tours and plaza pavilions maximize visitor capacity.', happinessBonus: 7 },
   ]),
+  [BuildingType.TOUR_REICHSTAG]: makeTiers([
+    { name: 'Rooftop Terrace Tours', description: 'Visitors book a walk on the roof around the dome.', happinessBonus: 2 },
+    { name: 'Dome Audio Guides', description: 'A spiral ramp and guided listening welcome larger crowds.', happinessBonus: 4 },
+    { name: 'Parliament History Exhibition', description: 'Permanent galleries make the building a national destination.', happinessBonus: 7 },
+  ]),
   [BuildingType.TOUR_MUSEUM]: makeTiers([
     { name: 'Natural History Wing', description: 'New exhibition halls accommodate many more visitors.' },
     { name: 'Interactive Planetarium', description: 'Immersive dome shows raise cultural prestige and reach.' },

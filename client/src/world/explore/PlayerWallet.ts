@@ -273,9 +273,13 @@ export function isGunWeaponItem(item: ShopItem | undefined): item is GunShopWeap
   return !!item && item.shop === 'guns' && 'gun' in item;
 }
 
+/** The body the player arrives in (scripts/build-explorer-man.py), under the client's base URL. */
+export const DEFAULT_BODY = 'models/explorer/explorer-man.glb';
+
 export const SHOP_ITEMS: readonly ShopItem[] = [
   // Clothes: bought once, worn whenever.
-  { id: 'outfit-original', shop: 'clothes', name: 'Tweed and denim', price: 0, note: 'What you arrived in', outfit: null },
+  { id: 'outfit-original', shop: 'clothes', name: 'Olive tee and jeans', price: 0, note: 'What you arrived in', outfit: null, modelUrl: DEFAULT_BODY },
+  { id: 'outfit-tweed', shop: 'clothes', name: 'Tweed and denim', price: 0, note: 'Brown shirt, blue jeans', outfit: null },
   { id: 'outfit-navy', shop: 'clothes', name: 'Navy blazer', price: 180, note: 'White shirt, grey trousers', outfit: { jacket: 0x24365e, shirt: 0xe9e6dc, trousers: 0x6b6f76 } },
   { id: 'outfit-bomber', shop: 'clothes', name: 'Olive bomber', price: 140, note: 'Black tee, dark jeans', outfit: { jacket: 0x55613a, shirt: 0x26282b, trousers: 0x2b3340 } },
   { id: 'outfit-leather', shop: 'clothes', name: 'Black leather', price: 420, note: 'Red shirt, black jeans', outfit: { jacket: 0x1c1b1d, shirt: 0xb3312c, trousers: 0x202226 } },

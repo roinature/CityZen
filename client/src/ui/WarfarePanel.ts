@@ -42,6 +42,8 @@ export interface WarfarePanelCallbacks {
   onClaimRivalCity?: () => void;
   onUnitTrained?: () => void;
   onRtsToggled?: (active: boolean) => void;
+  /** Switch back to the arrow/pointer tool before activating troop command actions. */
+  onEnsurePointerTool?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -555,6 +557,7 @@ export class WarfarePanel {
 
     this.drawer.querySelector('[data-act="toggle-cmd"]')?.addEventListener('click', () => {
       const next = !cmd.isActive();
+      if (next) this.cb.onEnsurePointerTool?.();
       cmd.setActive(next);
       this.cb.onRtsToggled?.(next);
       this.lastRenderKey = '';
@@ -717,6 +720,7 @@ export class WarfarePanel {
 
     this.drawer.querySelectorAll('[data-battle="select-all"], [data-sq="select-all"]').forEach(el => {
       el.addEventListener('click', () => {
+        this.cb.onEnsurePointerTool?.();
         cmd.setActive(true);
         cmd.selectAllCombatUnits();
         this.lastRenderKey = '';
@@ -731,6 +735,7 @@ export class WarfarePanel {
     });
 
     this.drawer.querySelector('[data-sq="rally-flag"]')?.addEventListener('click', () => {
+      this.cb.onEnsurePointerTool?.();
       cmd.beginSetRallyPoint('__all__');
       this.cb.onToast?.('🚩 Click anywhere on the map to plant your Rally Flag');
       this.lastRenderKey = '';
@@ -753,6 +758,7 @@ export class WarfarePanel {
     });
 
     this.drawer.querySelector('[data-sq="attack-move"]')?.addEventListener('click', () => {
+      this.cb.onEnsurePointerTool?.();
       cmd.setActive(true);
       cmd.setAttackMovePending();
       this.cb.onToast?.('Click a destination on the map to Attack-Move');

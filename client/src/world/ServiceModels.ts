@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
 import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
+import { createReichstag, hasReichstag } from './Reichstag.js';
 import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.js';
 import { createStadium, STADIUM_FLOOR_Y, type StadiumCollisionPart } from './Stadium.js';
 import { createSculpturePark } from './SculpturePark.js';
@@ -246,6 +247,11 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.cylinder(0.44, 0.44, 0.12, 0x263238, 0, 2.31);
     kit.cylinder(0.26, 0.4, 0.12, WHITE, 0, 2.43);
     kit.cylinder(0.015, 0.04, 0.65, METAL, 0, 2.55);
+  },
+  [BuildingType.TOUR_REICHSTAG]: (kit, w, d) => {
+    if (!hasReichstag()) return;
+    kit.box(w, 0.03, d, kit.style.lawn);
+    kit.group.add(createReichstag());
   },
   [BuildingType.TOUR_STADIUM]: (kit, _w, _d, level) => {
     kit.group.add(createStadium(kit.style, kit.accent, level ?? 0));
@@ -780,6 +786,7 @@ const GREEN = new Set<BuildingType>([
 /** Imported or full-lot models that bring their own ground. */
 const OWN_GROUND = new Set<BuildingType>([
   BuildingType.WATER_PUMP_STATION, BuildingType.ENERGY_NUCLEAR_PLANT, BuildingType.TRANS_AIRPORT, BuildingType.TOUR_STADIUM,
+  BuildingType.TOUR_REICHSTAG,
 ]);
 
 export function facingToYaw(facing: WaterfrontFacing): number {
@@ -791,6 +798,10 @@ export function facingToYaw(facing: WaterfrontFacing): number {
   }
 }
 
+/** Oblong models built for their unturned lot, and turned as a whole with it. */
+const turnsWithLot = (type: BuildingType): boolean =>
+  isAirport(type) || type === BuildingType.TOUR_STADIUM || type === BuildingType.TOUR_REICHSTAG;
+
 /** How far a service model is turned from its plan, which fronts +z: to its water, track or driveway. */
 function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, facing?: WaterfrontFacing, drivewayFacing?: DrivewayFacing, flipped = false): number {
   const waterfront = isWaterfront(type) || type === BuildingType.TRANS_HARBOR;
@@ -799,7 +810,7 @@ function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, faci
     return (orientation === 'NS' ? Math.PI / 2 : 0) + (flipped ? Math.PI : 0);
   }
   if (resolvedFacing) return facingToYaw(resolvedFacing);
-  if ((isAirport(type) || type === BuildingType.TOUR_STADIUM) && orientation === 'NS') return Math.PI / 2;
+  if (turnsWithLot(type) && orientation === 'NS') return Math.PI / 2;
   // Square fleet buildings rotate freely
   if (drivewayFacing && isFleetBuilding(type)) return drivewayFacingToYaw(drivewayFacing);
   return 0;
@@ -987,7 +998,7 @@ export function buildServiceModelMesh(
     || type === BuildingType.RAIL_DEPOT
     || type === BuildingType.RAIL_FREIGHT_YARD;
   const def = BUILDING_DEFS[type];
-  const { w, d } = (resolvedFacing || railStation || isAirport(type) || type === BuildingType.TOUR_STADIUM)
+  const { w, d } = (resolvedFacing || railStation || turnsWithLot(type))
     ? def.size : getEffectiveSize(type, orientation);
   const kit = new Kit(style, new THREE.Color(def.color).getHex());
   const dlcModel = createDLCBuildingModel(type, w, d, cultureId);

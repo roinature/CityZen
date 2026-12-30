@@ -139,6 +139,8 @@ export interface CultureToolbar {
   services?: Array<CultureToolbarGroup & { id: string }>;
   /** Names of the utility layers. */
   layers?: Partial<Record<'power' | 'water' | 'sewage', string>>;
+  /** Custom icons for the utility layer tabs and warfare toggle. */
+  layerIcons?: Partial<Record<'surface' | 'power' | 'water' | 'sewage' | 'services' | 'transport' | 'warfare', string>>;
   /** Custom icons for the core build tools (pointer, bulldoze, terrain). */
   tools?: Partial<Record<'pointer' | 'bulldoze' | 'terrain', string>>;
 }
@@ -620,14 +622,20 @@ export function formatCalendarYear(gameYear: number, startYear?: number): string
   return String(year);
 }
 
+/** Landmarks of today's city. A culture pack has landmarks of its own, so its towns do without these. */
+function isModernOnlyLandmark(type: BuildingType, cultureId?: string): boolean {
+  return type === BuildingType.TOUR_REICHSTAG && normalizeCultureId(cultureId) !== DEFAULT_CULTURE_ID;
+}
+
 /** Returns whether a BuildingType is enabled under the given culture config. */
 export function isBuildingAllowedInCulture(
   type: BuildingType,
-  culture?: Pick<CultureConfig, 'disabledBuildings' | 'buildingOverrides' | 'rules'> | null,
+  culture?: Pick<CultureConfig, 'disabledBuildings' | 'buildingOverrides' | 'rules'> & { id?: string } | null,
 ): boolean {
   if (type === BuildingType.UTILITY_WATER_CANAL && !culture?.rules?.aqueducts) return false;
   if (isCityWall(type) && !culture?.rules?.cityWalls) return false;
   if (!culture) return true;
+  if (isModernOnlyLandmark(type, culture.id)) return false;
   if (culture.disabledBuildings?.includes(type)) return false;
   if (culture.buildingOverrides?.[type]?.disabled) return false;
   return true;
@@ -661,10 +669,11 @@ export function applyCultureToCity(city: CityEra, culture: CultureConfig): void 
 }
 
 /** Whether a town's era has this building. */
-export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'disabledBuildings' | 'eraRules'> | null): boolean {
+export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'cultureId' | 'disabledBuildings' | 'eraRules'> | null): boolean {
   if (type === BuildingType.UTILITY_WATER_CANAL && !era?.eraRules?.aqueducts) return false;
   if (isCityWall(type) && !era?.eraRules?.cityWalls) return false;
   if (isMilitaryBuilding(type) && !era?.eraRules?.warfare?.enabled) return false;
+  if (isModernOnlyLandmark(type, era?.cultureId)) return false;
   return !era?.disabledBuildings?.includes(type);
 }
 
@@ -984,6 +993,9 @@ export function validateCultureConfig(
   }
   for (const [tool, icon] of Object.entries(culture.toolbar?.tools ?? {})) {
     if (isIconAssetFile(icon)) checkFile(icon, `toolbar.tools["${tool}"]`);
+  }
+  for (const [layer, icon] of Object.entries(culture.toolbar?.layerIcons ?? {})) {
+    if (isIconAssetFile(icon)) checkFile(icon, `toolbar.layerIcons["${layer}"]`);
   }
 
   // Validate historical facts, missions, scenarios, and story events cross-references.

@@ -4,16 +4,25 @@ import {
   BuildingType,
   type ArmyUnit,
   type CityState,
-  type EnemyCamp,
   type RealTimeCombatEvent,
   type RivalFacility,
   type UnitType,
 } from '@cityzen/shared';
 import { groundAt } from './ground.js';
+import { EXPLORE_HUMAN_HEIGHT } from './HumanScale.js';
+import { HORSE_HEIGHT } from './GrazingAnimals.js';
+import { HORSE, HorseFigure, standing as standingHorsePose, type HorsePose } from './explore/HorseFigure.js';
+import { gaitIndex } from './explore/HorseGait.js';
+import { PlayerFigure } from './explore/PlayerFigure.js';
+import type { PlayerLook } from './explore/PlayerWallet.js';
+import { riderRig } from './KawasakiNinja.js';
 
 interface UnitVisual {
   group: THREE.Group;
   body: THREE.Group;
+  figure?: PlayerFigure;
+  horse?: HorseFigure;
+  horsePose?: HorsePose;
   ring: THREE.Mesh;
   hpBarBg: THREE.Mesh;
   hpBarFill: THREE.Mesh;
@@ -21,6 +30,10 @@ interface UnitVisual {
   type: UnitType;
   faction: 'player' | 'enemy';
   walkPhase: number;
+  stride: number;
+  prevX: number;
+  prevZ: number;
+  speedSmooth: number;
 }
 
 interface CampVisual {
@@ -41,6 +54,7 @@ interface ArrowVisual {
   mesh: THREE.Mesh;
   from: THREE.Vector3;
   to: THREE.Vector3;
+  arcHeight: number;
   elapsed: number;
   duration: number;
 }
@@ -51,34 +65,231 @@ interface OrderPingVisual {
   duration: number;
 }
 
+const H = EXPLORE_HUMAN_HEIGHT;
 const PLAYER_PRIMARY = 0x2563eb;
 const PLAYER_GOLD = 0xf59e0b;
 const ENEMY_PRIMARY = 0xdc2626;
 const ENEMY_DARK = 0x3b1212;
 const STEEL_COLOR = 0xcbd5e1;
 const WOOD_COLOR = 0x7c5432;
-const HORSE_PLAYER = 0x7a4e2d;
-const HORSE_ENEMY = 0x2e2522;
+const HORSE_PLAYER = 0x8b5a34;
+const HORSE_ENEMY = 0x3a2c26;
+
+const HP_BAR_W = 0.168;
+const HP_BAR_H = 0.018;
+
+const _seat = new THREE.Vector3();
+const _stirrupL = new THREE.Vector3();
+const _stirrupR = new THREE.Vector3();
+const _gripL = new THREE.Vector3();
+const _gripR = new THREE.Vector3();
 
 function mat(color: number, roughness = 0.75, metalness = 0.1): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
 }
 
-function buildUnitMesh(type: UnitType, faction: 'player' | 'enemy'): THREE.Group {
+interface MedievalKitCache {
+  helmCap: THREE.Group;
+  helmKettle: THREE.Group;
+  helmGreatPlayer: THREE.Group;
+  helmGreatEnemy: THREE.Group;
+  spear: THREE.Group;
+  sword: THREE.Group;
+  bow: THREE.Group;
+  lancePlayer: THREE.Group;
+  lanceEnemy: THREE.Group;
+  shieldPlayer: THREE.Group;
+  shieldEnemy: THREE.Group;
+}
+
+let cachedKit: MedievalKitCache | null = null;
+
+function medievalKit(): MedievalKitCache {
+  if (cachedKit) return cachedKit;
+  const steel = new THREE.MeshStandardMaterial({ color: 0xbec7d5, roughness: 0.35, metalness: 0.75 });
+  const darkIron = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.65 });
+  const leather = new THREE.MeshStandardMaterial({ color: 0x5c3d24, roughness: 0.85 });
+  const wood = new THREE.MeshStandardMaterial({ color: WOOD_COLOR, roughness: 0.8 });
+  const playerCloth = new THREE.MeshStandardMaterial({ color: PLAYER_PRIMARY, roughness: 0.7 });
+  const enemyCloth = new THREE.MeshStandardMaterial({ color: ENEMY_PRIMARY, roughness: 0.7 });
+  const goldTrim = new THREE.MeshStandardMaterial({ color: PLAYER_GOLD, roughness: 0.35, metalness: 0.7 });
+  const darkTrim = new THREE.MeshStandardMaterial({ color: ENEMY_DARK, roughness: 0.55, metalness: 0.35 });
+
+  // Simple leather/iron cap (militia)
+  const helmCap = new THREE.Group();
+  const capDome = new THREE.Mesh(new THREE.SphereGeometry(0.068 * H, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), leather);
+  capDome.scale.set(1.12, 0.95, 1.0);
+  helmCap.add(capDome);
+
+  // Steel kettle / nasal helmet (footman, archers, scout)
+  const helmKettle = new THREE.Group();
+  const kettleDome = new THREE.Mesh(new THREE.SphereGeometry(0.07 * H, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), steel);
+  kettleDome.scale.set(1.12, 1.0, 1.0);
+  const kettleBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.088 * H, 0.098 * H, 0.012 * H, 16), darkIron);
+  kettleBrim.position.y = -0.004 * H;
+  kettleBrim.scale.set(1.12, 1, 1);
+  helmKettle.add(kettleDome, kettleBrim);
+
+  // Full medieval great helm with faction plume (man_at_arms, knight)
+  const makeGreatHelm = (plumeMat: THREE.Material) => {
+    const g = new THREE.Group();
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.072 * H, 0.074 * H, 0.125 * H, 14), steel);
+    bucket.position.y = -0.025 * H;
+    bucket.scale.set(1.12, 1, 1);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.016 * H, 0.014 * H, 0.1 * H), darkIron);
+    visor.position.set(0.072 * H, -0.015 * H, 0);
+    const plume = new THREE.Mesh(new THREE.BoxGeometry(0.11 * H, 0.055 * H, 0.022 * H), plumeMat);
+    plume.position.set(-0.01 * H, 0.062 * H, 0);
+    g.add(bucket, visor, plume);
+    return g;
+  };
+
+  // Wooden spear with steel tip (militia)
+  const spear = new THREE.Group();
+  const spearShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011 * H, 0.012 * H, 1.15 * H, 6), wood);
+  spearShaft.position.y = 0.25 * H;
+  const spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.024 * H, 0.14 * H, 4), steel);
+  spearTip.position.y = 0.88 * H;
+  spear.add(spearShaft, spearTip);
+  spear.rotation.z = -0.25;
+
+  // Steel broadsword (footman, man_at_arms)
+  const sword = new THREE.Group();
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.011 * H, 0.011 * H, 0.12 * H, 6), leather);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.02 * H, 0.018 * H, 0.11 * H), darkIron);
+  guard.position.y = 0.065 * H;
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.024 * H, 0.42 * H, 0.01 * H), steel);
+  blade.position.y = 0.28 * H;
+  sword.add(grip, guard, blade);
+  sword.rotation.z = -0.45;
+
+  // Wooden bow (bowman, longbowman)
+  const bow = new THREE.Group();
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.28 * H, 0.012 * H, 6, 14, Math.PI * 0.92), wood);
+  arc.rotation.z = -Math.PI * 0.46;
+  arc.position.x = -0.14 * H;
+  const bowString = new THREE.Mesh(new THREE.CylinderGeometry(0.003 * H, 0.003 * H, 0.54 * H, 4), steel);
+  bowString.position.x = -0.12 * H;
+  bow.add(arc, bowString);
+
+  // Cavalry lance with small faction pennant (scout_rider, knight)
+  const makeLance = (pennantMat: THREE.Material) => {
+    const g = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01 * H, 0.016 * H, 1.55 * H, 6), wood);
+    shaft.rotation.z = -Math.PI / 2;
+    shaft.position.x = 0.48 * H;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.024 * H, 0.16 * H, 4), steel);
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.x = 1.32 * H;
+    const pennant = new THREE.Mesh(new THREE.BoxGeometry(0.24 * H, 0.09 * H, 0.008 * H), pennantMat);
+    pennant.position.set(1.06 * H, -0.055 * H, 0);
+    g.add(shaft, tip, pennant);
+    g.rotation.z = 0.18;
+    return g;
+  };
+
+  // Heraldic heater shield
+  const makeShield = (faceMat: THREE.Material) => {
+    const g = new THREE.Group();
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.02 * H, 0.34 * H, 0.24 * H), faceMat);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(0.014 * H, 0.36 * H, 0.26 * H), darkIron);
+    rim.position.x = -0.005 * H;
+    g.add(plate, rim);
+    return g;
+  };
+
+  return cachedKit = {
+    helmCap,
+    helmKettle,
+    helmGreatPlayer: makeGreatHelm(goldTrim),
+    helmGreatEnemy: makeGreatHelm(darkTrim),
+    spear,
+    sword,
+    bow,
+    lancePlayer: makeLance(playerCloth),
+    lanceEnemy: makeLance(enemyCloth),
+    shieldPlayer: makeShield(playerCloth),
+    shieldEnemy: makeShield(enemyCloth),
+  };
+}
+
+function unitLook(type: UnitType, faction: 'player' | 'enemy'): PlayerLook {
+  const isHeavy = type === 'knight' || type === 'man_at_arms';
+  if (faction === 'player') {
+    return {
+      outfit: {
+        jacket: isHeavy ? 0x64748b : 0x1d4ed8,
+        shirt: 0x2563eb,
+        trousers: isHeavy ? 0x334155 : 0x1e293b,
+      },
+      hair: { crop: 0.8 },
+      tattoos: [],
+      clean: 1,
+      gun: null,
+    };
+  }
+  return {
+    outfit: {
+      jacket: isHeavy ? 0x3f3f46 : 0x991b1b,
+      shirt: 0xdc2626,
+      trousers: 0x18181b,
+    },
+    hair: { crop: 0.8 },
+    tattoos: [],
+    clean: 1,
+    gun: null,
+  };
+}
+
+function dressUnitAvatar(figure: PlayerFigure, type: UnitType, faction: 'player' | 'enemy'): void {
+  const kit = medievalKit();
+  const avatar = figure.avatar;
+  avatar.setLook(unitLook(type, faction));
+
+  const isHeavy = type === 'knight' || type === 'man_at_arms';
+  const isArcher = type === 'bowman' || type === 'longbowman';
+  const isCavalry = type === 'scout_rider' || type === 'knight';
+
+  // Helmet on head
+  const helm = isHeavy
+    ? (faction === 'player' ? kit.helmGreatPlayer : kit.helmGreatEnemy)
+    : type === 'militia'
+      ? kit.helmCap
+      : kit.helmKettle;
+  avatar.attach('Bip01_Head', helm.clone(), head => new THREE.Vector3(head.x + 0.015 * H, 0.935 * H, head.z));
+
+  // Weapon in right hand
+  if (isArcher) {
+    avatar.attach('Bip01_L_Hand', kit.bow.clone(), hand => new THREE.Vector3(hand.x + 0.04 * H, hand.y, hand.z));
+  } else if (isCavalry) {
+    const lance = faction === 'player' ? kit.lancePlayer : kit.lanceEnemy;
+    avatar.attach('Bip01_R_Hand', lance.clone(), hand => new THREE.Vector3(hand.x, hand.y, hand.z + 0.02 * H));
+  } else if (type === 'militia') {
+    avatar.attach('Bip01_R_Hand', kit.spear.clone(), hand => new THREE.Vector3(hand.x + 0.02 * H, hand.y, hand.z));
+  } else {
+    avatar.attach('Bip01_R_Hand', kit.sword.clone(), hand => new THREE.Vector3(hand.x + 0.02 * H, hand.y, hand.z));
+  }
+
+  // Shield on left forearm (melee & cavalry)
+  if (!isArcher) {
+    const shield = faction === 'player' ? kit.shieldPlayer : kit.shieldEnemy;
+    avatar.attach('Bip01_L_Forearm', shield.clone(), arm => new THREE.Vector3(arm.x + 0.03 * H, arm.y, arm.z - 0.045 * H));
+  }
+}
+
+function buildSiegeOrCartMesh(type: 'battering_ram' | 'harvester', faction: 'player' | 'enemy'): THREE.Group {
   const g = new THREE.Group();
   const teamColor = faction === 'player' ? PLAYER_PRIMARY : ENEMY_PRIMARY;
-  const trimColor = faction === 'player' ? PLAYER_GOLD : ENEMY_DARK;
-  const s = CELL_SIZE * 0.28; // Clearly visible miniature C&C scale relative to 1 cell
+  // Scaled to explore human height (ram ~2.9m tall, cart ~1.6m tall)
+  const s = H * 0.65;
 
   if (type === 'battering_ram') {
-    // Covered medieval timber siege ram on 4 heavy wheels
     const roof = new THREE.Mesh(new THREE.BoxGeometry(s * 2.1, s * 1.4, s * 3.1), mat(WOOD_COLOR));
     roof.position.y = s * 1.35;
     g.add(roof);
     const crest = new THREE.Mesh(new THREE.BoxGeometry(s * 1.5, s * 0.45, s * 3.2), mat(0x523720));
     crest.position.y = s * 2.2;
     g.add(crest);
-    // Iron-capped battering beam protruding forward
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.28, s * 0.28, s * 3.8, 8), mat(0x4a3520));
     beam.rotation.x = Math.PI / 2;
     beam.position.set(0, s * 0.95, s * 0.65);
@@ -101,127 +312,22 @@ function buildUnitMesh(type: UnitType, faction: 'player' | 'enemy'): THREE.Group
     return g;
   }
 
-  if (type === 'harvester') {
-    // Wooden supply cart + sacks
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(s * 1.4, s * 0.55, s * 2.1), mat(WOOD_COLOR));
-    bed.position.y = s * 0.65;
-    g.add(bed);
-    const load = new THREE.Mesh(new THREE.BoxGeometry(s * 1.15, s * 0.5, s * 1.5), mat(0xd4b06a));
-    load.position.y = s * 1.1;
-    g.add(load);
-    const wheelGeo = new THREE.CylinderGeometry(s * 0.42, s * 0.42, s * 0.18, 10);
-    wheelGeo.rotateZ(Math.PI / 2);
-    for (const wx of [-s * 0.78, s * 0.78]) {
-      for (const wz of [-s * 0.65, s * 0.65]) {
-        const w = new THREE.Mesh(wheelGeo, mat(0x4a321d));
-        w.position.set(wx, s * 0.42, wz);
-        g.add(w);
-      }
-    }
-    return g;
-  }
-
-  const isCavalry = type === 'scout_rider' || type === 'knight';
-  const isKnight = type === 'knight' || type === 'man_at_arms';
-  const isArcher = type === 'bowman' || type === 'longbowman';
-  let riderY = 0;
-
-  if (isCavalry) {
-    // Stylized medieval warhorse
-    const horseColor = faction === 'player' ? HORSE_PLAYER : HORSE_ENEMY;
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(s * 0.9, s * 0.85, s * 2.2), mat(horseColor));
-    torso.position.y = s * 1.15;
-    g.add(torso);
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(s * 0.5, s * 0.9, s * 0.55), mat(horseColor));
-    neck.position.set(0, s * 1.65, s * 0.95);
-    neck.rotation.x = 0.35;
-    g.add(neck);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(s * 0.42, s * 0.42, s * 0.75), mat(horseColor));
-    head.position.set(0, s * 2.0, s * 1.32);
-    g.add(head);
-    // Caparison / armor barding for Knights
-    if (type === 'knight') {
-      const barding = new THREE.Mesh(new THREE.BoxGeometry(s * 1.0, s * 0.65, s * 1.85), mat(teamColor, 0.5, 0.25));
-      barding.position.y = s * 1.05;
-      g.add(barding);
-    }
-    for (const lx of [-s * 0.3, s * 0.3]) {
-      for (const lz of [-s * 0.75, s * 0.75]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(s * 0.22, s * 0.9, s * 0.22), mat(horseColor));
-        leg.position.set(lx, s * 0.45, lz);
-        g.add(leg);
-      }
-    }
-    riderY = s * 1.45;
-  }
-
-  // Human torso + legs + head
-  const armorColor = isKnight ? STEEL_COLOR : teamColor;
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(s * 0.72, s * 0.95, s * 0.48),
-    mat(armorColor, isKnight ? 0.4 : 0.75, isKnight ? 0.65 : 0.1),
-  );
-  body.position.y = riderY + s * 1.05;
-  g.add(body);
-
-  // Heraldic surcoat sash
-  const sash = new THREE.Mesh(new THREE.BoxGeometry(s * 0.75, s * 0.38, s * 0.51), mat(teamColor));
-  sash.position.y = riderY + s * 0.9;
-  g.add(sash);
-
-  if (!isCavalry) {
-    for (const lx of [-s * 0.18, s * 0.18]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(s * 0.24, s * 0.62, s * 0.26), mat(0x3a332b));
-      leg.position.set(lx, s * 0.31, 0);
-      g.add(leg);
+  // Wooden supply cart + sacks
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(s * 1.4, s * 0.55, s * 2.1), mat(WOOD_COLOR));
+  bed.position.y = s * 0.65;
+  g.add(bed);
+  const load = new THREE.Mesh(new THREE.BoxGeometry(s * 1.15, s * 0.5, s * 1.5), mat(0xd4b06a));
+  load.position.y = s * 1.1;
+  g.add(load);
+  const wheelGeo = new THREE.CylinderGeometry(s * 0.42, s * 0.42, s * 0.18, 10);
+  wheelGeo.rotateZ(Math.PI / 2);
+  for (const wx of [-s * 0.78, s * 0.78]) {
+    for (const wz of [-s * 0.65, s * 0.65]) {
+      const w = new THREE.Mesh(wheelGeo, mat(0x4a321d));
+      w.position.set(wx, s * 0.42, wz);
+      g.add(w);
     }
   }
-
-  // Head & helmet
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(s * 0.46, s * 0.46, s * 0.46),
-    mat(isKnight || type === 'footman' ? STEEL_COLOR : 0xe8c4a0, 0.5, isKnight ? 0.6 : 0.05),
-  );
-  head.position.y = riderY + s * 1.78;
-  g.add(head);
-
-  // Rank plume/crest on Rank II/III units
-  if (type === 'footman' || type === 'man_at_arms' || type === 'longbowman' || type === 'knight') {
-    const plume = new THREE.Mesh(new THREE.BoxGeometry(s * 0.14, s * 0.36, s * 0.46), mat(trimColor));
-    plume.position.set(0, riderY + s * 2.15, -s * 0.05);
-    g.add(plume);
-  }
-
-  // Weapons & shields
-  if (isArcher) {
-    const bow = new THREE.Mesh(new THREE.BoxGeometry(s * 0.1, s * 1.35, s * 0.12), mat(WOOD_COLOR));
-    bow.position.set(s * 0.48, riderY + s * 1.25, s * 0.35);
-    g.add(bow);
-  } else if (type === 'knight' || type === 'scout_rider') {
-    // Cavalry lance
-    const lance = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.04, s * 0.07, s * 3.1, 6), mat(WOOD_COLOR));
-    lance.rotation.x = Math.PI * 0.44;
-    lance.position.set(s * 0.55, riderY + s * 1.35, s * 1.15);
-    g.add(lance);
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(s * 0.12, s * 0.78, s * 0.62), mat(teamColor));
-    shield.position.set(-s * 0.52, riderY + s * 1.1, s * 0.25);
-    g.add(shield);
-  } else {
-    // Infantry spear / broadsword + shield
-    const spearLen = type === 'militia' ? s * 2.4 : s * 1.65;
-    const weapon = new THREE.Mesh(
-      new THREE.CylinderGeometry(s * 0.045, s * 0.045, spearLen, 6),
-      mat(type === 'militia' ? WOOD_COLOR : STEEL_COLOR, 0.4, 0.6),
-    );
-    weapon.rotation.x = 0.25;
-    weapon.position.set(s * 0.48, riderY + s * 1.35, s * 0.32);
-    g.add(weapon);
-
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(s * 0.12, s * 0.82, s * 0.64), mat(teamColor));
-    shield.position.set(-s * 0.48, riderY + s * 1.02, s * 0.2);
-    g.add(shield);
-  }
-
   return g;
 }
 
@@ -437,21 +543,23 @@ export class ArmyRenderer {
       if (ev.kind !== 'arrow') continue;
       const from = new THREE.Vector3(
         ev.fromX * CELL_SIZE,
-        this.sampleGround(ev.fromX, ev.fromZ) + 0.85,
+        this.sampleGround(ev.fromX, ev.fromZ) + H * 0.78,
         ev.fromZ * CELL_SIZE,
       );
       const to = new THREE.Vector3(
         ev.toX * CELL_SIZE,
-        this.sampleGround(ev.toX, ev.toZ) + 0.55,
+        this.sampleGround(ev.toX, ev.toZ) + H * 0.55,
         ev.toZ * CELL_SIZE,
       );
+      const dist = from.distanceTo(to);
+      const arcHeight = THREE.MathUtils.clamp(dist * 0.18, 0.12, 0.45);
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.025, 0.65, 5),
+        new THREE.CylinderGeometry(0.004, 0.004, H * 0.65, 5),
         new THREE.MeshBasicMaterial({ color: ev.faction === 'player' ? 0xfef08a : 0xfca5a5 }),
       );
       mesh.position.copy(from);
       this.group.add(mesh);
-      this.arrows.push({ mesh, from, to, elapsed: 0, duration: 0.38 });
+      this.arrows.push({ mesh, from, to, arcHeight, elapsed: 0, duration: 0.38 });
     }
   }
 
@@ -487,13 +595,54 @@ export class ArmyRenderer {
         }
       }
 
-      // Subtle marching bob when moving
-      const moving = u.order.kind === 'move' || u.order.kind === 'attack_move' || u.order.kind === 'follow_player' || u.role === 'harvester';
-      if (moving && !u.garrisonedBuildingId) {
-        vis.walkPhase += dt * (u.role === 'cavalry' ? 14 : 10);
-        vis.body.position.y = Math.abs(Math.sin(vis.walkPhase)) * 0.1;
-      } else {
+      const dx = u.x - vis.prevX;
+      const dz = u.z - vis.prevZ;
+      const movedCells = Math.hypot(dx, dz);
+      vis.prevX = u.x;
+      vis.prevZ = u.z;
+
+      const orderMoving =
+        u.order.kind === 'move' ||
+        u.order.kind === 'attack_move' ||
+        u.order.kind === 'follow_player' ||
+        u.role === 'harvester';
+      if (dt > 1e-4) {
+        const instSpeed = movedCells / dt;
+        const targetSpeed = instSpeed > 1e-3 ? instSpeed : orderMoving && !u.garrisonedBuildingId ? 0.35 : 0;
+        const blend = 1 - Math.exp(-dt * 8);
+        vis.speedSmooth += (targetSpeed - vis.speedSmooth) * blend;
+      }
+
+      if (vis.horse && vis.figure && vis.horsePose) {
+        // Cavalry: pose explore-scale HorseFigure & seat PlayerFigure in the saddle
+        const pose = vis.horsePose;
+        pose.time += dt;
+        const activeMove = vis.speedSmooth > 0.04 && !u.garrisonedBuildingId;
+        if (activeMove) {
+          pose.moving = Math.min(1, pose.moving + dt * 5);
+          pose.speed = THREE.MathUtils.clamp(vis.speedSmooth, 0.25, 1.5);
+          pose.phase += dt * (1.2 + pose.speed * 1.15);
+        } else {
+          pose.moving = Math.max(0, pose.moving - dt * 5);
+          pose.speed = 0;
+        }
+        vis.horse.pose(pose);
+        this.poseCavalryRider(vis.horse, vis.figure, pose);
         vis.body.position.y = 0;
+      } else if (vis.figure) {
+        // Infantry / Archers: explore-scale PlayerFigure walk cycle
+        const movedWorld = u.garrisonedBuildingId ? 0 : vis.speedSmooth * CELL_SIZE * dt;
+        vis.stride += movedWorld * 21;
+        vis.figure.walk(dt, movedWorld, null, movedWorld > 1e-5 ? Math.sin(vis.stride) * 0.6 : 0);
+        vis.body.position.y = 0;
+      } else {
+        // Siege / Harvester: subtle rolling rumble when moving
+        if (vis.speedSmooth > 0.04 && !u.garrisonedBuildingId) {
+          vis.walkPhase += dt * 10;
+          vis.body.position.y = Math.abs(Math.sin(vis.walkPhase)) * 0.008;
+        } else {
+          vis.body.position.y = 0;
+        }
       }
 
       vis.group.position.set(wx, wy, wz);
@@ -508,7 +657,7 @@ export class ArmyRenderer {
       vis.hpBarFill.visible = showHp;
       if (showHp) {
         vis.hpBarFill.scale.x = Math.max(0.01, hpRatio);
-        vis.hpBarFill.position.x = -(1 - hpRatio) * 0.36;
+        vis.hpBarFill.position.x = -(1 - hpRatio) * (HP_BAR_W * 0.5);
         const fillMat = vis.hpBarFill.material as THREE.MeshBasicMaterial;
         fillMat.color.setHex(
           u.faction === 'enemy' ? 0xef4444 : hpRatio > 0.5 ? 0x22c55e : hpRatio > 0.25 ? 0xf59e0b : 0xef4444,
@@ -527,7 +676,7 @@ export class ArmyRenderer {
 
     for (const [id, vis] of this.unitVisuals) {
       if (!aliveIds.has(id)) {
-        this.group.remove(vis.group);
+        this.disposeUnitVisual(vis);
         this.unitVisuals.delete(id);
       }
     }
@@ -651,23 +800,88 @@ export class ArmyRenderer {
         continue;
       }
       const pos = new THREE.Vector3().lerpVectors(a.from, a.to, t);
-      pos.y += Math.sin(t * Math.PI) * 1.35;
+      pos.y += Math.sin(t * Math.PI) * a.arcHeight;
       a.mesh.position.copy(pos);
       const nextT = Math.min(1, t + 0.05);
       const nextPos = new THREE.Vector3().lerpVectors(a.from, a.to, nextT);
-      nextPos.y += Math.sin(nextT * Math.PI) * 1.35;
+      nextPos.y += Math.sin(nextT * Math.PI) * a.arcHeight;
       a.mesh.lookAt(nextPos);
       a.mesh.rotateX(Math.PI / 2);
     }
   }
 
+  private poseCavalryRider(horse: HorseFigure, rider: PlayerFigure, pose: HorsePose): void {
+    const seat = horse.seat(_seat);
+    const index = gaitIndex(pose.speed);
+    const trotting = pose.moving * Math.max(0, 1 - Math.abs(index - 1));
+    const post = trotting * Math.max(0, Math.sin(pose.phase * Math.PI * 2)) * 0.013;
+    const forward = THREE.MathUtils.smoothstep(index, 2, 3) * pose.moving;
+    seat.y += post + forward * 0.006 - rider.hipHeight;
+    seat.x += forward * 0.004;
+
+    rider.group.position.copy(seat);
+    rider.group.rotation.set(0, 0, 0);
+
+    const feet: [THREE.Vector3, THREE.Vector3] = [
+      horse.stirrup(-1, _stirrupL),
+      horse.stirrup(1, _stirrupR),
+    ];
+    const hands: [THREE.Vector3, THREE.Vector3] = [
+      horse.grip(-1, _gripL),
+      horse.grip(1, _gripR),
+    ];
+    const rig = riderRig({ feet, hands }, seat, 0);
+    rider.bikePose(
+      1,
+      0,
+      -1,
+      0,
+      { ...rig, saddle: true },
+      { stand: forward, wheelie: 0, stoppie: 0, airborne: 0, compress: 0 },
+    );
+    horse.hold(hands[0], hands[1]);
+  }
+
   private createUnitVisual(u: ArmyUnit): UnitVisual {
     const group = new THREE.Group();
-    const body = buildUnitMesh(u.type, u.faction);
+    const body = new THREE.Group();
     group.add(body);
 
-    // Subtle team-colored base disc so friendly (blue) and enemy (red) units pop from overhead view
-    const discRadius = u.role === 'siege' ? 0.52 : u.role === 'cavalry' ? 0.44 : 0.34;
+    let figure: PlayerFigure | undefined;
+    let horse: HorseFigure | undefined;
+    let horsePose: HorsePose | undefined;
+
+    if (u.type === 'battering_ram' || u.type === 'harvester') {
+      body.add(buildSiegeOrCartMesh(u.type, u.faction));
+    } else if (u.type === 'scout_rider' || u.type === 'knight') {
+      // HorseFigure & PlayerFigure face +X; rotate -PI/2 around Y so +X maps to +Z (u.heading convention)
+      const facing = new THREE.Group();
+      facing.rotation.y = -Math.PI / 2;
+      const coat = u.faction === 'player' ? HORSE_PLAYER : HORSE_ENEMY;
+      horse = new HorseFigure(coat, undefined, HORSE);
+      horse.setSaddle(u.type === 'knight' ? 'royal' : 'english');
+      figure = new PlayerFigure();
+      dressUnitAvatar(figure, u.type, u.faction);
+      facing.add(horse.group, figure.group);
+      body.add(facing);
+      horsePose = standingHorsePose();
+      horse.pose(horsePose);
+      this.poseCavalryRider(horse, figure, horsePose);
+    } else {
+      const facing = new THREE.Group();
+      facing.rotation.y = -Math.PI / 2;
+      figure = new PlayerFigure();
+      dressUnitAvatar(figure, u.type, u.faction);
+      facing.add(figure.group);
+      body.add(facing);
+    }
+
+    // Team-colored base disc sized to explore human/horse footprints
+    const discRadius =
+      u.role === 'siege' ? H * 1.15 :
+      u.role === 'harvester' ? H * 0.85 :
+      u.role === 'cavalry' ? H * 0.72 :
+      H * 0.42;
     const discGeo = new THREE.CircleGeometry(discRadius, 18);
     discGeo.rotateX(-Math.PI / 2);
     const disc = new THREE.Mesh(
@@ -675,26 +889,30 @@ export class ArmyRenderer {
       new THREE.MeshBasicMaterial({
         color: u.faction === 'player' ? PLAYER_PRIMARY : ENEMY_PRIMARY,
         transparent: true,
-        opacity: u.faction === 'enemy' ? 0.45 : 0.32,
+        opacity: u.faction === 'enemy' ? 0.35 : 0.25,
         side: THREE.DoubleSide,
       }),
     );
-    disc.position.y = 0.04;
+    disc.position.y = 0.012;
     group.add(disc);
 
-    const ringGeo = new THREE.RingGeometry(discRadius + 0.06, discRadius + 0.2, 22);
+    const ringGeo = new THREE.RingGeometry(discRadius + 0.014, discRadius + 0.042, 22);
     ringGeo.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(
       ringGeo,
       new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide }),
     );
-    ring.position.y = 0.07;
+    ring.position.y = 0.018;
     ring.visible = false;
     group.add(ring);
 
-    const hpY = u.role === 'cavalry' ? 1.55 : u.role === 'siege' ? 1.35 : 1.15;
+    const hpY =
+      u.role === 'cavalry' ? HORSE_HEIGHT + H * 0.72 :
+      u.role === 'siege' ? H * 1.75 :
+      u.role === 'harvester' ? H * 1.2 :
+      H * 1.28;
     const hpBarBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.76, 0.1),
+      new THREE.PlaneGeometry(HP_BAR_W + 0.012, HP_BAR_H + 0.006),
       new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide }),
     );
     hpBarBg.position.set(0, hpY, 0);
@@ -702,24 +920,27 @@ export class ArmyRenderer {
     group.add(hpBarBg);
 
     const hpBarFill = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.72, 0.075),
+      new THREE.PlaneGeometry(HP_BAR_W, HP_BAR_H),
       new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide }),
     );
-    hpBarFill.position.set(0, hpY, 0.01);
+    hpBarFill.position.set(0, hpY, 0.004);
     hpBarFill.visible = false;
     group.add(hpBarFill);
 
     const vetPip = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.11),
+      new THREE.OctahedronGeometry(0.022),
       new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
     );
-    vetPip.position.set(0, hpY + 0.22, 0);
+    vetPip.position.set(0, hpY + 0.045, 0);
     vetPip.visible = false;
     group.add(vetPip);
 
     return {
       group,
       body,
+      figure,
+      horse,
+      horsePose,
       ring,
       hpBarBg,
       hpBarFill,
@@ -727,11 +948,21 @@ export class ArmyRenderer {
       type: u.type,
       faction: u.faction,
       walkPhase: Math.random() * Math.PI * 2,
+      stride: 0,
+      prevX: u.x,
+      prevZ: u.z,
+      speedSmooth: 0,
     };
   }
 
+  private disposeUnitVisual(vis: UnitVisual): void {
+    vis.figure?.dispose();
+    vis.horse?.dispose();
+    this.group.remove(vis.group);
+  }
+
   private clearAll(): void {
-    for (const vis of this.unitVisuals.values()) this.group.remove(vis.group);
+    for (const vis of this.unitVisuals.values()) this.disposeUnitVisual(vis);
     this.unitVisuals.clear();
     for (const cvis of this.campVisuals.values()) this.group.remove(cvis.group);
     this.campVisuals.clear();

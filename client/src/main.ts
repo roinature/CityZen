@@ -869,18 +869,26 @@ function beginMoveBuilding(building: PlacedBuilding): void {
   buildMode.startMove(building);
 }
 
+let activeToolMode: ToolMode = 'pointer';
+let commandModeRef: CommandMode | null = null;
+let warfarePanelRef: WarfarePanel | null = null;
+
 function setToolMode(mode: ToolMode): void {
   if (mode === 'terrain' && isReadOnlyCity) {
     footerIndicator.toast('Read-only view — owner is offline', 2500);
     return;
   }
+  activeToolMode = mode;
   if (buildMode.isMoving()) {
     finishMoveMode(null);
   }
   if (mode !== 'pointer') {
+    commandModeRef?.setActive(false);
     setExplorePicking(null);
     buildingCard.hide();
     cityRenderer.setSelectedBuilding(null);
+  } else if (warfarePanelRef?.isOpen() && !exploreMode.isActive()) {
+    commandModeRef?.setActive(true);
   }
   // Never bulldoze buildings that are hidden, and edit terrain on the surface layer.
   if ((mode === 'bulldoze' || mode === 'terrain') && utilityLayerEditor.getLayer() !== 'surface') {
@@ -1104,12 +1112,18 @@ const commandMode = new CommandMode({
   getCamera: () => sceneManager.camera,
   getCanvas: () => sceneManager.renderer.domElement,
   getWorldGround: (x, z) => regionView.groundAtCell(x, z),
+  canHandleInput: () =>
+    activeToolMode === 'pointer' &&
+    !buildMode.isMoving() &&
+    !terrainEditor.isActive() &&
+    !exploreMode.isActive(),
   onSelectionChange: (ids) => {
     armyRenderer.setSelectedUnits(ids);
   },
   onOrderIssued: (summary) => footerIndicator.toast(summary, 2200),
   onOrderPing: (x, z, kind) => armyRenderer.spawnOrderPing(x, z, kind),
 });
+commandModeRef = commandMode;
 async function deployWarStarterBase(city: CityState): Promise<boolean> {
   if (isReadOnlyCity || !isWarfareEnabled(city)) return false;
   if (city.buildings.some(b => b.type === BuildingType.MIL_BARRACKS)) return false;
@@ -1134,7 +1148,9 @@ const warfarePanel = new WarfarePanel({
   onOpenChange: (open) => {
     utilityLayerEditor.setWarfareActive(open);
     if (open) {
-      commandMode.setActive(true);
+      if (activeToolMode === 'pointer' && !buildMode.isMoving() && !exploreMode.isActive()) {
+        commandMode.setActive(true);
+      }
       firstCityGuide.warfarePanelOpened();
     } else {
       commandMode.setActive(false);
@@ -1142,6 +1158,11 @@ const warfarePanel = new WarfarePanel({
   },
   onUnitTrained: () => firstCityGuide.warfareUnitTrained(),
   onRtsToggled: (active) => { if (active) firstCityGuide.warfareRtsToggled(); },
+  onEnsurePointerTool: () => {
+    if (activeToolMode !== 'pointer' || buildMode.isMoving()) {
+      setToolMode('pointer');
+    }
+  },
   onDeployStarterBase: () => {
     if (cityState) void deployWarStarterBase(cityState);
   },
@@ -1176,6 +1197,7 @@ const warfarePanel = new WarfarePanel({
   },
   onToast: (msg) => footerIndicator.toast(msg, 2600),
 });
+warfarePanelRef = warfarePanel;
 
 const historyPanel = new HistoryPanel(uiRoot, {
   onFocusBuildingType: (buildingType) => focusFirstBuildingOfType(buildingType),

@@ -860,6 +860,20 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     color: '#FF8A65',
     height: 6,
   },
+  [BuildingType.TOUR_REICHSTAG]: {
+    type: BuildingType.TOUR_REICHSTAG,
+    label: 'Reichstag',
+    cost: BUILD_COST[BuildingType.TOUR_REICHSTAG],
+    size: { w: 5, d: 4 },
+    effects: {
+      maintenance: UPKEEP[BuildingType.TOUR_REICHSTAG], happiness: 28,
+      maslowContributions: [
+        { need: MaslowNeed.ESTEEM, value: 24, capacityServed: RESIDENTS_SERVED[BuildingType.TOUR_REICHSTAG] },
+      ],
+    },
+    color: '#C9B79C',
+    height: 6,
+  },
   [BuildingType.TOUR_MUSEUM]: {
     type: BuildingType.TOUR_MUSEUM,
     label: 'Museum',

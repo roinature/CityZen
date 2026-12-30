@@ -764,7 +764,7 @@ export function canPlaceBuilding(
   density?: ZoneDensity,
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
-  era?: Pick<CityEra, 'disabledBuildings' | 'eraRules'> | null,
+  era?: Pick<CityEra, 'cultureId' | 'disabledBuildings' | 'eraRules'> | null,
 ): PlacementResult {
   if (era && !isBuildingAllowedInEra(type, era)) {
     return { valid: false, reason: 'Not available in this era' };

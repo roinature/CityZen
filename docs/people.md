@@ -127,6 +127,14 @@ All Rocketbox adults share a skeleton, so another person only needs `CHARACTER` 
 `TEXTURES` changed in `scripts/build-explorer.py`. Gaits are baked on the spot, all
 starting on the same footfall, with the metres per loop in the scene's extras.
 
+### The player's default body
+
+`explorer-man.glb` (`npm run models:explorer-man`) is a Tripo model, kept in
+`client/assets-src/explorer-man/muscular-man.glb` (git-ignored), moved bone by bone onto the
+Rocketbox skeleton so it plays the clips of `explorer.glb`. The wallet's `outfit-original`
+wears it through `modelUrl`. It has one texture for skin, hair and clothes, so dirt, haircuts
+and tattoos do not show on it; the other outfits are painted on the Rocketbox body.
+
 ## Worker crews
 
 Construction, fire, police and medical staff and farmhands use five additional

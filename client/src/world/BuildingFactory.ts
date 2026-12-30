@@ -428,6 +428,7 @@ export class BuildingFactory {
     [BuildingType.GOV_PARLIAMENT]: 'parliament_facade.webp',
     [BuildingType.GOV_MONUMENT]: 'monument_facade.webp',
     [BuildingType.TOUR_LANDMARK]: 'landmark_facade.webp',
+    [BuildingType.TOUR_REICHSTAG]: 'reichstag_facade.webp',
     [BuildingType.TOUR_MUSEUM]: 'museum_facade.webp',
     [BuildingType.TOUR_STADIUM]: 'stadium_facade.webp',
     [BuildingType.TOUR_AMUSEMENT]: 'amusement_park_facade.webp',

@@ -1,7 +1,7 @@
 import { EXPLORE_MODES, type ExploreKind } from '../world/explore/ExploreMode.js';
 import { EXPLORE_ICONS } from './ToolbarIcons.js';
 import { applyToolbarIcon } from './cultureToolbar.js';
-import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
+import { EXPLORE_ART_ICONS, SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
 
 export interface SecondaryToolbarCallbacks {
   onFinance: () => void;
@@ -50,7 +50,7 @@ export class SecondaryToolbar {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'tool-round-btn';
-      item.innerHTML = EXPLORE_ICONS[kind] ?? '';
+      applyToolbarIcon(item, EXPLORE_ART_ICONS[kind] ?? EXPLORE_ICONS[kind] ?? '');
       item.setAttribute('role', 'menuitem');
       item.setAttribute('aria-label', `${label} (${key})`);
       item.setAttribute('aria-pressed', 'false');

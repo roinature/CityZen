@@ -38,7 +38,7 @@ import { isTransportType } from '../world/transportView.js';
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
 import { LAYER_ICONS } from './ToolbarIcons.js';
-import { applyToolbarIcon, getCultureBuildingIcon, getCultureToolIcon, isRasterIconUrl } from './cultureToolbar.js';
+import { applyToolbarIcon, getCultureBuildingIcon, getCultureLayerIcon, getCultureToolIcon, isRasterIconUrl } from './cultureToolbar.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
@@ -60,6 +60,12 @@ export interface UtilityLayerCallbacks {
   /** Toggle the era warfare / army command & resources panel. */
   onToggleWarfare?: () => void;
 }
+
+const WARFARE_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/>' +
+  '<path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 21l2-2"/>' +
+  '</svg>';
 
 const LAYER_META: ReadonlyArray<{
   id: MapLayer;
@@ -285,11 +291,7 @@ export class UtilityLayerEditor {
     this.warfareBtn.setAttribute('aria-pressed', 'false');
     this.warfareBtn.dataset.tooltipTitle = 'Army & War Resources';
     this.warfareBtn.dataset.tooltipSub = 'Toggle troops, war resources, forge & RTS command';
-    this.warfareBtn.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/>' +
-      '<path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 21l2-2"/>' +
-      '</svg>';
+    this.warfareBtn.innerHTML = WARFARE_ICON;
     this.warfareBtn.hidden = true;
 
     this.warfareDot = document.createElement('span');
@@ -464,7 +466,9 @@ export class UtilityLayerEditor {
       const btn = this.tabButtons.get(meta.id)!;
       btn.hidden = !this.hasLayer(meta.id);
       btn.dataset.tooltipTitle = this.layerTitle(meta.id);
+      this.applyLayerTabIcon(btn, getCultureLayerIcon(meta.id, culture, meta.icon), this.tabDots.get(meta.id));
     }
+    this.applyLayerTabIcon(this.warfareBtn, getCultureLayerIcon('warfare', culture, WARFARE_ICON), this.warfareDot);
     if (!this.hasLayer(this.activeLayer)) {
       this.callbacks.onSelectLayer('surface');
     } else if (this.activeLayer === 'services') {
@@ -478,6 +482,11 @@ export class UtilityLayerEditor {
       this.renderLayerTools(this.activeLayer);
     }
     if (!this.serviceFilters().includes(this.serviceFilter)) this.serviceFilter = 'happiness';
+  }
+
+  private applyLayerTabIcon(btn: HTMLButtonElement, icon: string, dot?: HTMLSpanElement): void {
+    applyToolbarIcon(btn, icon);
+    if (dot) btn.appendChild(dot);
   }
 
   /** Whether the era has anything to build on a utility layer; the others are always there. */

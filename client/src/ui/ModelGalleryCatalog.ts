@@ -394,6 +394,8 @@ export function createGalleryCatalog(): GalleryModel[] {
       get description() { return `${def.label} occupies ${def.size.w} × ${def.size.d} city cells and costs ${formatMoney(def.cost)} to build.${effects.length ? ` Provides ${effects.join(', ')}.` : ''}`; },
       ...(def.type === BuildingType.WATER_PUMP_STATION
         ? { file: 'models/pumping-station/pumping-station.glb' }
+        : def.type === BuildingType.TOUR_REICHSTAG
+          ? { file: 'models/reichstag/reichstag.glb', credit: 'models/reichstag/ATTRIBUTION.txt' }
         : def.type === BuildingType.ENERGY_NUCLEAR_PLANT
           ? { file: 'models/nuclear-plant/nuclear-plant.glb' }
           : def.type === BuildingType.UTILITY_WATER_PIPE

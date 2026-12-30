@@ -23,6 +23,8 @@ export interface CommandModeCallbacks {
   getCamera: () => THREE.Camera;
   getCanvas: () => HTMLCanvasElement;
   getWorldGround?: (cellX: number, cellZ: number) => number | null;
+  /** Return false when another tool (build, bulldoze, terrain, explore, etc.) owns pointer input. */
+  canHandleInput?: () => boolean;
   onSelectionChange: (unitIds: string[]) => void;
   onOrderIssued?: (summary: string) => void;
   onOrderPing?: (x: number, z: number, kind: 'move' | 'attack' | 'rally') => void;
@@ -134,10 +136,14 @@ export class CommandMode {
     return groundAt(cellX, cellZ);
   }
 
+  private canAcceptInput(): boolean {
+    return this.active && (this.cb.canHandleInput ? this.cb.canHandleInput() : true);
+  }
+
   private unitToScreen(u: ArmyUnit): { x: number; y: number } {
     const canvas = this.cb.getCanvas();
     const rect = canvas.getBoundingClientRect();
-    const pos = new THREE.Vector3(u.x * CELL_SIZE, this.sampleGround(u.x, u.z) + 0.6, u.z * CELL_SIZE);
+    const pos = new THREE.Vector3(u.x * CELL_SIZE, this.sampleGround(u.x, u.z) + 0.1, u.z * CELL_SIZE);
     pos.project(this.cb.getCamera());
     return {
       x: rect.left + (pos.x * 0.5 + 0.5) * rect.width,
@@ -146,7 +152,7 @@ export class CommandMode {
   }
 
   private onPointerDown = (e: PointerEvent): void => {
-    if (!this.active) return;
+    if (!this.canAcceptInput()) return;
     const city = this.cb.getCityState();
     if (!city?.warfare) return;
 
@@ -269,7 +275,7 @@ export class CommandMode {
   };
 
   private onContextMenu = (e: MouseEvent): void => {
-    if (this.active) e.preventDefault();
+    if (this.canAcceptInput()) e.preventDefault();
   };
 
   private handleOrderClick(city: CityState, clientX: number, clientY: number, forceAttackMove: boolean): void {
@@ -347,7 +353,7 @@ export class CommandMode {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (!this.active) return;
+    if (!this.canAcceptInput()) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 

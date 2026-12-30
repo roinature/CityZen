@@ -47,7 +47,7 @@ test('the list is names with a price, Owned or Wearing pill', () => {
   assert.equal(rows['outfit-bomber'], 'Owned');
   assert.equal(rows['outfit-track'], 'Wearing');
   assert.equal(rows['outfit-summer'], formatCash(220));
-  assert.equal(model.rows().length, 9);
+  assert.equal(model.rows().length, 10);
   assert.equal(rows['outfit-scuba'], formatCash(650));
   assert.deepEqual(model.rows().find(row => row.id === 'outfit-summer')!.swatch, [0xc9b48d, 0x8fc0e0, 0xd9cfb8]);
 });
@@ -98,6 +98,7 @@ test('the preview turns freely all the way round, both ways', () => {
 test('arrow keys walk the selection through the list and stop at its ends', () => {
   const { model } = store();
   assert.equal(model.step(-1), 'outfit-original');
+  assert.equal(model.step(1), 'outfit-tweed');
   assert.equal(model.step(1), 'outfit-navy');
   for (let i = 0; i < 20; i++) model.step(1);
   assert.equal(model.selected.id, 'outfit-white');
@@ -122,7 +123,7 @@ test('the action button buys, wears, or says why it cannot', () => {
   assert.equal(model.action().label, 'Wear');
   assert.equal(model.action().disabled, false);
   assert.equal(model.status(), 'Owned');
-  assert.deepEqual(model.confirm(), { ok: true, message: 'Wearing Tweed and denim' });
+  assert.deepEqual(model.confirm(), { ok: true, message: 'Wearing Olive tee and jeans' });
   assert.equal(wallet.cash, STARTING_CASH - 220);
 
   model.select('outfit-white');

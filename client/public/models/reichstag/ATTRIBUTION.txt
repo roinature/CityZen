@@ -1,0 +1,17 @@
+Reichstag building, Berlin.
+
+The facades were generated with Tripo Studio (HD v3.5, multiview) from edited versions of the
+photos below: cropped, with the background, trees, poles and flags removed. The dome and the roof
+were rebuilt in Blender, and the mesh was reduced with its detail baked into the textures.
+
+Front (west): Norbert Nagel, CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Bundestag_Berlin_Deutschland_Reichstagsgeb%C3%A4ude_-_01.jpg
+
+Back (east): Arnold Paul / Ralf Roletschek, CC BY-SA 2.5
+https://commons.wikimedia.org/w/index.php?curid=2482789
+
+North, also used for the south side: Arnoldius, CC BY-SA 2.5
+https://commons.wikimedia.org/wiki/File:Reichstag_Berlin_north_side.jpg
+
+These licences ask for credit and share-alike: https://creativecommons.org/licenses/by-sa/3.0/
+and https://creativecommons.org/licenses/by-sa/2.5/

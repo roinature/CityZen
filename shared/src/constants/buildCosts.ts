@@ -176,6 +176,7 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.GOV_MONUMENT]: B.monument.value,
 
   [T.TOUR_LANDMARK]: floorCost(T.TOUR_LANDMARK, culture),
+  [T.TOUR_REICHSTAG]: floorCost(T.TOUR_REICHSTAG, culture),
   [T.TOUR_MUSEUM]: floorCost(T.TOUR_MUSEUM, culture),
   [T.TOUR_STADIUM]: dollars2025(leisure.stadiumBuild),
   [T.TOUR_AMUSEMENT]: B.amusementPark.value,

@@ -9,6 +9,8 @@ Universal Animation Library 2 (Standard) by Quaternius, CC0 1.0,
 baked by scripts/build-hurt.py
 Jump and landing: Universal Animation Library (Standard) by Quaternius, CC0 1.0
 https://quaternius.com  ·  https://creativecommons.org/publicdomain/zero/1.0/
+The player's default body (explorer-man.glb): generated with Tripo (AI), fitted to the
+Rocketbox skeleton by scripts/build-explorer-man.py
 Baked for CityZen by scripts/build-explorer.py (one GLB, gaits in place, shrunk textures).
 
 MIT License

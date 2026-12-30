@@ -59,6 +59,7 @@ export const CAPACITY_ESTIMATES = {
   parliament: est(1_000_000, 'residents', 'One per state.'),
   monument: est(20_000, 'residents', 'One per town.'),
   landmark: est(20_000, 'residents', 'One per town.'),
+  reichstag: est(100_000, 'residents', 'A national landmark that draws the whole city.'),
   museum: est(30_000, 'residents', 'A town museum.'),
   stadium: est(100_000, 'residents', 'Fills 11,500 seats from about a tenth of the city.'),
   amusement: est(250_000, 'residents', 'Draws on a region.'),
@@ -217,6 +218,7 @@ export const RESIDENTS_SERVED = {
   [BuildingType.GOV_MONUMENT]: E.monument.value,
 
   [BuildingType.TOUR_LANDMARK]: E.landmark.value,
+  [BuildingType.TOUR_REICHSTAG]: E.reichstag.value,
   [BuildingType.TOUR_MUSEUM]: E.museum.value,
   [BuildingType.TOUR_STADIUM]: E.stadium.value,
   [BuildingType.TOUR_AMUSEMENT]: E.amusement.value,
@@ -288,6 +290,7 @@ export const PUBLIC_FLOOR_SPACE = {
   [BuildingType.GOV_PARLIAMENT]: floor(300_000, 'estimate', power.officeIntensity),
 
   [BuildingType.TOUR_LANDMARK]: floor(18_600, 'sourced', power.cultureIntensity),
+  [BuildingType.TOUR_REICHSTAG]: floor(120_000, 'estimate', power.cultureIntensity),
   [BuildingType.TOUR_MUSEUM]: floor(60_000, 'estimate', power.cultureIntensity),
   [BuildingType.TOUR_STADIUM]: floor(400_000, 'estimate', power.recreationIntensity),
   [BuildingType.TOUR_AMUSEMENT]: floor(300_000, 'estimate', power.recreationIntensity),

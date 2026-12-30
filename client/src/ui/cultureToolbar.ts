@@ -7,6 +7,7 @@ import { CATEGORY_ICONS, SERVICE_CATEGORY_ICONS, TOOL_ICONS, getBuildingSvgIcon 
 import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
 
 export type CultureToolKey = 'pointer' | 'bulldoze' | 'terrain';
+export type CultureLayerIconKey = 'surface' | 'power' | 'water' | 'sewage' | 'services' | 'transport' | 'warfare';
 
 export interface ToolbarGroup {
   id: string;
@@ -71,6 +72,11 @@ export function getCultureBuildingIcon(type: BuildingType, culture: CultureConfi
 export function getCultureToolIcon(tool: CultureToolKey, culture: CultureConfig | null): string {
   const fallback = usesModernToolbarIcons(culture) ? MODERN_TOOL_ICONS[tool] : TOOL_ICONS[tool];
   return eraIcon(culture?.toolbar?.tools?.[tool], fallback);
+}
+
+/** The icon of a utility layer tab or warfare toggle in this era. */
+export function getCultureLayerIcon(layer: CultureLayerIconKey, culture: CultureConfig | null, fallback: string): string {
+  return eraIcon(culture?.toolbar?.layerIcons?.[layer], fallback);
 }
 
 /** What the main build rail offers besides Services, without what the era lacks. A group may come out empty. */
