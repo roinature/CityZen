@@ -7,12 +7,15 @@ import {
   UNIT_DEFS,
   createEmptyGrid,
   createInitialHistoryProgress,
+  declareWar,
   enqueueUnitTraining,
   ensureWarfareState,
   evaluateAllMissions,
+  evaluateWarOutcome,
   isBuildingAllowedInEra,
   issueUnitsOrder,
   repairFortification,
+  resolveWarAftermath,
   simulateWarfareTick,
   spawnEnemyCamp,
   spawnRaidWave,
@@ -212,5 +215,60 @@ describe('DLC Warfare & Army System', () => {
     const evals = evaluateAllMissions(city, med, city.historyProgress);
     assert.equal(evals.length, 4);
     assert.equal(evals[0].mission.id, 'med-mission-feed-fortify');
+  });
+
+  it('resolves a full War to Victory with war spoils when camps & enemies are eliminated', () => {
+    const city = makeWarfareCity();
+    for (let i = 0; i < 6; i++) simulateWarfareTick(city);
+    const startMoney = city.resources.money;
+
+    // Train a Battering Ram at the Blacksmith
+    assert.equal(enqueueUnitTraining(city, 'b-smith', 'battering_ram').success, true);
+    for (let i = 0; i < UNIT_DEFS.battering_ram.trainTicks; i++) simulateWarfareTick(city);
+    const ram = city.warfare!.units.find(u => u.type === 'battering_ram');
+    assert.ok(ram, 'Battering Ram should train at Blacksmith');
+
+    const war = declareWar(city, { campCount: 1, difficulty: 1 });
+    assert.equal(war.status, 'active');
+    assert.equal(war.targetCampIds.length, 1);
+
+    // Clear enemy units and let Battering Ram raze the enemy camp
+    city.warfare!.units = city.warfare!.units.filter(u => u.faction === 'player');
+    const campId = war.targetCampIds[0];
+    issueUnitsOrder(city, [ram.id], { kind: 'attack_camp', campId });
+    for (let i = 0; i < 200; i++) stepWarfareRealTime(city, 0.25);
+
+    assert.equal(city.warfare!.activeWar?.status, 'victory');
+    assert.ok(city.warfare!.activeWar?.victorySpoils);
+    assert.ok(city.resources.money > startMoney, 'victory should award war spoils');
+    assert.equal(city.warfare!.stats.warsWon, 1);
+
+    const endRes = resolveWarAftermath(city, 'continue');
+    assert.equal(endRes.success, true);
+    assert.equal(city.warfare!.activeWar, undefined);
+  });
+
+  it('resolves a War to Defeat when raiders destroy the Keep and allows paying tribute for peace', () => {
+    const city = makeWarfareCity();
+    const war = declareWar(city, { campCount: 1, difficulty: 1 });
+    war.strongholdHp = 35;
+
+    // Place an enemy right at the Keep and step combat until the Keep falls
+    const raider = city.warfare!.units.find(u => u.faction === 'enemy')!;
+    raider.x = war.strongholdX;
+    raider.z = war.strongholdZ;
+    raider.order = { kind: 'idle' };
+
+    for (let i = 0; i < 30; i++) stepWarfareRealTime(city, 0.25);
+    evaluateWarOutcome(city);
+
+    assert.equal(city.warfare!.activeWar?.status, 'defeat');
+    assert.equal(city.warfare!.stats.warsLost, 1);
+
+    // Pay tribute to restore peace and clear raiders
+    const trib = resolveWarAftermath(city, 'pay_tribute');
+    assert.equal(trib.success, true);
+    assert.equal(city.warfare!.activeWar, undefined);
+    assert.equal(city.warfare!.units.filter(u => u.faction === 'enemy').length, 0);
   });
 });

@@ -155,6 +155,8 @@ export type {
   FortificationState,
   EnemyCamp,
   ActiveRaid,
+  WarStatus,
+  ActiveWar,
   WarProjectile,
   WarfareStats,
   CityWarfareState,
@@ -195,6 +197,9 @@ export {
   issueUnitsOrder,
   spawnEnemyCamp,
   spawnRaidWave,
+  declareWar,
+  evaluateWarOutcome,
+  resolveWarAftermath,
   simulateWarfareTick,
   stepWarfareRealTime,
 } from './logic/warfare.js';

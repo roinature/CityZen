@@ -187,6 +187,23 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     bonusVs: { archer: 1.5, infantry: 1.15 },
     description: 'Rank III armored charger — devastating shock cavalry for breaking enemy camps.',
   },
+  battering_ram: {
+    type: 'battering_ram',
+    label: 'Battering Ram',
+    role: 'siege',
+    rank: 2,
+    trainedAt: BuildingType.MIL_BLACKSMITH,
+    cost: { money: 115_000, food: 20, iron: 35, stone: 25, manpower: 4 },
+    trainTicks: 6,
+    foodUpkeepPerTick: 0.35,
+    maxHp: 340,
+    attack: 42,
+    defense: 16,
+    range: 1.15,
+    speed: 1.05,
+    attackInterval: 1.8,
+    description: 'Covered timber siege ram — deals 2.5× damage to walls, gates, and enemy outposts.',
+  },
   harvester: {
     type: 'harvester',
     label: 'Supply Cart',
@@ -214,6 +231,7 @@ export const TRAINABLE_UNIT_TYPES: readonly UnitType[] = [
   'longbowman',
   'scout_rider',
   'knight',
+  'battering_ram',
   'harvester',
 ];
 

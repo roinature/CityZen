@@ -54,6 +54,37 @@ function buildUnitMesh(type: UnitType, faction: 'player' | 'enemy'): THREE.Group
   const trimColor = faction === 'player' ? PLAYER_GOLD : ENEMY_DARK;
   const s = CELL_SIZE * 0.12; // Scale relative to 1 cell
 
+  if (type === 'battering_ram') {
+    // Covered medieval timber siege ram on 4 heavy wheels
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(s * 2.1, s * 1.4, s * 3.1), mat(WOOD_COLOR));
+    roof.position.y = s * 1.35;
+    g.add(roof);
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(s * 1.5, s * 0.45, s * 3.2), mat(0x523720));
+    crest.position.y = s * 2.2;
+    g.add(crest);
+    // Iron-capped battering beam protruding forward
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.28, s * 0.28, s * 3.8, 8), mat(0x4a3520));
+    beam.rotation.x = Math.PI / 2;
+    beam.position.set(0, s * 0.95, s * 0.65);
+    g.add(beam);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(s * 0.62, s * 0.62, s * 0.62), mat(STEEL_COLOR, 0.35, 0.75));
+    head.position.set(0, s * 0.95, s * 2.55);
+    g.add(head);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(s * 2.15, s * 0.42, s * 1.2), mat(teamColor));
+    banner.position.set(0, s * 1.55, 0);
+    g.add(banner);
+    const wheelGeo = new THREE.CylinderGeometry(s * 0.52, s * 0.52, s * 0.24, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    for (const wx of [-s * 1.12, s * 1.12]) {
+      for (const wz of [-s * 1.0, s * 1.0]) {
+        const w = new THREE.Mesh(wheelGeo, mat(0x3a2818));
+        w.position.set(wx, s * 0.52, wz);
+        g.add(w);
+      }
+    }
+    return g;
+  }
+
   if (type === 'harvester') {
     // Wooden supply cart + sacks
     const bed = new THREE.Mesh(new THREE.BoxGeometry(s * 1.4, s * 0.55, s * 2.1), mat(WOOD_COLOR));

@@ -8,9 +8,10 @@ export type UnitType =
   | 'longbowman'
   | 'scout_rider'
   | 'knight'
+  | 'battering_ram'
   | 'harvester';
 
-export type UnitRole = 'infantry' | 'archer' | 'cavalry' | 'harvester';
+export type UnitRole = 'infantry' | 'archer' | 'cavalry' | 'siege' | 'harvester';
 
 export type UnitFaction = 'player' | 'enemy';
 
@@ -163,12 +164,39 @@ export interface WarProjectile {
   faction: UnitFaction;
 }
 
+export type WarStatus = 'active' | 'victory' | 'defeat';
+
+export interface ActiveWar {
+  id: string;
+  title: string;
+  enemyFactionName: string;
+  status: WarStatus;
+  startedAtTick: number;
+  endedAtTick?: number;
+  /** Building id representing the city's Keep / Stronghold (City Hall, Barracks, or fallback). */
+  strongholdBuildingId?: string;
+  strongholdX: number;
+  strongholdZ: number;
+  strongholdHp: number;
+  strongholdMaxHp: number;
+  /** Camp IDs that must be destroyed to win the war. */
+  targetCampIds: string[];
+  /** Snapshot of stats when war began so we can show per-war battle summary. */
+  startEnemiesDefeated: number;
+  startCasualties: number;
+  startCampsDestroyed: number;
+  /** Spoils granted on victory. */
+  victorySpoils?: { money: number; iron: number; stone: number };
+}
+
 export interface WarfareStats {
   unitsTrained: number;
   enemiesDefeated: number;
   raidsRepelled: number;
   campsDestroyed: number;
   casualties: number;
+  warsWon?: number;
+  warsLost?: number;
 }
 
 export interface CityWarfareState {
@@ -181,6 +209,8 @@ export interface CityWarfareState {
   fortifications: Record<string, FortificationState>;
   enemyCamps: EnemyCamp[];
   activeRaids: ActiveRaid[];
+  /** Current declared war or pending Victory/Defeat aftermath screen. */
+  activeWar?: ActiveWar;
   stats: WarfareStats;
   /** Last tick a periodic AI raid was evaluated. */
   lastAutoRaidTick?: number;

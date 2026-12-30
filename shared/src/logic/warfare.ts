@@ -2,6 +2,7 @@ import { BuildingType, isCityWall, type PlacedBuilding } from '../types/building
 import type { CityState } from '../types/city.js';
 import type {
   ActiveRaid,
+  ActiveWar,
   ArmyUnit,
   CityWarfareState,
   EnemyCamp,
@@ -53,6 +54,8 @@ export function createInitialWarfareState(): CityWarfareState {
       raidsRepelled: 0,
       campsDestroyed: 0,
       casualties: 0,
+      warsWon: 0,
+      warsLost: 0,
     },
   };
 }
@@ -476,6 +479,161 @@ export function spawnRaidWave(
 }
 
 /**
+ * Declare a full War with explicit Victory (destroy all enemy camps & forces)
+ * and Defeat (enemy destroys the city's Keep / Stronghold) conditions.
+ */
+export function declareWar(
+  city: CityState,
+  opts?: { title?: string; campCount?: number; difficulty?: 1 | 2 | 3 },
+): ActiveWar {
+  const w = ensureWarfareState(city);
+  const gridH = city.grid.length || 64;
+  const gridW = city.grid[0]?.length || 64;
+  const difficulty = opts?.difficulty ?? 1;
+  const campCount = Math.max(1, Math.min(3, opts?.campCount ?? (difficulty >= 2 ? 2 : 1)));
+  const factionName = city.eraRules?.warfare?.enemyFactionName ?? "Iron Baron's Raiders";
+
+  // Pick city stronghold: City Hall -> Barracks -> Granary -> first building -> map center
+  const stronghold =
+    city.buildings.find(b => b.type === BuildingType.GOV_CITY_HALL) ??
+    city.buildings.find(b => b.type === BuildingType.MIL_BARRACKS) ??
+    city.buildings.find(b => b.type === BuildingType.MIL_GRANARY) ??
+    city.buildings[0];
+  const sc = stronghold ? getBuildingCenter(stronghold) : { x: gridW * 0.5, z: gridH * 0.5 };
+  const strongholdMaxHp = 900 + (w.researchedTechs.includes('fortified_masonry') ? 350 : 0);
+
+  // Spawn target enemy camps around the perimeter
+  const corners: Array<[number, number]> = [
+    [gridW - 7, 7],
+    [7, gridH - 7],
+    [gridW - 7, gridH - 7],
+  ];
+  const targetCampIds: string[] = [];
+  for (let i = 0; i < campCount; i++) {
+    const [cx, cz] = corners[i % corners.length];
+    const camp = spawnEnemyCamp(city, {
+      name: campCount > 1 ? `${factionName} Camp ${i + 1}` : `${factionName} Stronghold`,
+      x: cx,
+      z: cz,
+      level: difficulty,
+    });
+    targetCampIds.push(camp.id);
+  }
+
+  // Launch opening vanguard raid (includes a Battering Ram on difficulty >= 2)
+  const openingComp: UnitType[] = difficulty >= 2
+    ? ['militia', 'bowman', 'footman', 'battering_ram', 'scout_rider']
+    : ['militia', 'bowman', 'footman', 'militia'];
+  spawnRaidWave(city, {
+    title: `${factionName} Vanguard`,
+    strength: 3 + difficulty * 2,
+    fromCampId: targetCampIds[0],
+    composition: openingComp,
+  });
+
+  const war: ActiveWar = {
+    id: nextWarId('war'),
+    title: opts?.title ?? `War Against ${factionName}`,
+    enemyFactionName: factionName,
+    status: 'active',
+    startedAtTick: city.tick,
+    strongholdBuildingId: stronghold?.id,
+    strongholdX: sc.x,
+    strongholdZ: sc.z,
+    strongholdHp: strongholdMaxHp,
+    strongholdMaxHp,
+    targetCampIds,
+    startEnemiesDefeated: w.stats.enemiesDefeated,
+    startCasualties: w.stats.casualties,
+    startCampsDestroyed: w.stats.campsDestroyed,
+  };
+  w.activeWar = war;
+  return war;
+}
+
+/** Check Victory / Defeat conditions for an active war. */
+export function evaluateWarOutcome(city: CityState): ActiveWar | null {
+  const w = city.warfare;
+  if (!w?.activeWar || w.activeWar.status !== 'active') return null;
+  const war = w.activeWar;
+
+  // Defeat: city Keep / Stronghold fell
+  if (war.strongholdHp <= 0) {
+    war.strongholdHp = 0;
+    war.status = 'defeat';
+    war.endedAtTick = city.tick;
+    w.stats.warsLost = (w.stats.warsLost ?? 0) + 1;
+    return war;
+  }
+
+  // Victory: all target enemy camps destroyed AND no enemy units left
+  const campsRemaining = war.targetCampIds.some(cid => w.enemyCamps.some(c => c.id === cid && c.active));
+  const enemiesRemaining = w.units.some(u => u.faction === 'enemy' && u.hp > 0);
+  if (!campsRemaining && !enemiesRemaining) {
+    war.status = 'victory';
+    war.endedAtTick = city.tick;
+    const spoils = {
+      money: 250_000 + war.targetCampIds.length * 125_000,
+      iron: 60 + war.targetCampIds.length * 30,
+      stone: 80 + war.targetCampIds.length * 40,
+    };
+    war.victorySpoils = spoils;
+    if (Number.isFinite(city.resources.money)) {
+      city.resources.money += spoils.money;
+    }
+    w.resources.iron = Math.min(w.resources.ironCap, w.resources.iron + spoils.iron);
+    w.resources.stone = Math.min(w.resources.stoneCap, w.resources.stone + spoils.stone);
+    w.stats.warsWon = (w.stats.warsWon ?? 0) + 1;
+    return war;
+  }
+
+  return null;
+}
+
+/** Resolve the aftermath of a completed war (continue in peace, pay tribute on defeat, or retry). */
+export function resolveWarAftermath(
+  city: CityState,
+  action: 'continue' | 'pay_tribute' | 'retry',
+): { success: boolean; message: string } {
+  const w = ensureWarfareState(city);
+  const prevWar = w.activeWar;
+  if (!prevWar) return { success: false, message: 'No active war' };
+
+  if (action === 'continue') {
+    w.activeWar = undefined;
+    return { success: true, message: 'Peace restored across the shire!' };
+  }
+
+  if (action === 'pay_tribute') {
+    const tributeMoney = Number.isFinite(city.resources.money)
+      ? Math.min(250_000, Math.round(city.resources.money * 0.2))
+      : 0;
+    if (Number.isFinite(city.resources.money)) {
+      city.resources.money = Math.max(0, city.resources.money - tributeMoney);
+    }
+    w.resources.food = Math.round(w.resources.food * 0.6);
+    w.resources.iron = Math.round(w.resources.iron * 0.6);
+    // Clear hostile forces & camps so the city can rebuild in peace
+    w.units = w.units.filter(u => u.faction === 'player');
+    for (const c of w.enemyCamps) c.active = false;
+    for (const r of w.activeRaids) r.active = false;
+    w.activeWar = undefined;
+    return { success: true, message: 'Tribute paid — enemy forces withdraw and peace is restored.' };
+  }
+
+  // Retry: clear old enemies/camps and declare a fresh war
+  w.units = w.units.filter(u => u.faction === 'player');
+  w.enemyCamps = [];
+  w.activeRaids = [];
+  declareWar(city, {
+    title: prevWar.title,
+    campCount: prevWar.targetCampIds.length,
+    difficulty: prevWar.targetCampIds.length >= 2 ? 2 : 1,
+  });
+  return { success: true, message: 'The war horns sound anew — rally your defenders!' };
+}
+
+/**
  * Simulation tick update (runs every world tick, ~2s at 1× speed):
  * - Updates Food, Iron, Stone rates & stockpiles
  * - Updates Manpower from city population
@@ -546,7 +704,7 @@ export function simulateWarfareTick(city: CityState): {
     if (!activeBuildings.has(item.buildingId)) {
       activeBuildings.add(item.buildingId);
       item.progress += 1 / Math.max(1, item.durationTicks);
-      if (item.progress >= 1) {
+      if (item.progress >= 0.9999) {
         const center = getBuildingCenter(b);
         const def = BUILDING_DEFS[b.type];
         const spawnX = center.x;
@@ -574,7 +732,7 @@ export function simulateWarfareTick(city: CityState): {
       w.researchingTech = undefined;
     } else {
       w.researchingTech.progress += 1 / Math.max(1, w.researchingTech.durationTicks);
-      if (w.researchingTech.progress >= 1) {
+      if (w.researchingTech.progress >= 0.9999) {
         completedTech = w.researchingTech.techId;
         w.researchedTechs.push(completedTech);
         w.researchingTech = undefined;
@@ -625,6 +783,7 @@ export function simulateWarfareTick(city: CityState): {
     }
   }
 
+  evaluateWarOutcome(city);
   return { completedUnits, completedTech, raidSpawned };
 }
 
@@ -889,7 +1048,7 @@ export function stepWarfareRealTime(
         if (dist <= Math.max(1.4, effectiveRange)) {
           u.heading = Math.atan2(camp.x - u.x, camp.z - u.z);
           if (u.attackCooldown <= 0) {
-            camp.hp -= Math.max(8, u.attack);
+            camp.hp -= Math.max(8, Math.round(u.attack * (u.role === 'siege' ? 2.5 : 1)));
             u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
             events.push({
               kind: u.role === 'archer' ? 'arrow' : 'hit',
@@ -934,7 +1093,8 @@ export function stepWarfareRealTime(
         if (dist <= Math.max(1.1, effectiveRange)) {
           u.heading = Math.atan2(c.x - u.x, c.z - u.z);
           if (u.attackCooldown <= 0) {
-            fort.hp = Math.max(0, fort.hp - Math.max(6, Math.round(u.attack * 0.85)));
+            const siegeMult = u.role === 'siege' ? 2.5 : 0.85;
+            fort.hp = Math.max(0, fort.hp - Math.max(6, Math.round(u.attack * siegeMult)));
             u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
             events.push({
               kind: u.role === 'archer' ? 'arrow' : 'hit',
@@ -1008,6 +1168,30 @@ export function stepWarfareRealTime(
         u.order = { kind: 'idle' };
       }
     }
+
+    // 10. During an active war, idle enemy raiders march on and besiege the city's Stronghold / Keep!
+    if (u.faction === 'enemy' && u.order.kind === 'idle' && w.activeWar?.status === 'active') {
+      const war = w.activeWar;
+      const dist = Math.hypot(war.strongholdX - u.x, war.strongholdZ - u.z);
+      if (dist <= Math.max(1.5, effectiveRange)) {
+        u.heading = Math.atan2(war.strongholdX - u.x, war.strongholdZ - u.z);
+        if (u.attackCooldown <= 0) {
+          const siegeMult = u.role === 'siege' ? 2.5 : 1.0;
+          war.strongholdHp = Math.max(0, war.strongholdHp - Math.max(8, Math.round(u.attack * siegeMult)));
+          u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+          events.push({
+            kind: u.role === 'archer' ? 'arrow' : 'hit',
+            fromX: u.x,
+            fromZ: u.z,
+            toX: war.strongholdX,
+            toZ: war.strongholdZ,
+            faction: 'enemy',
+          });
+        }
+      } else {
+        moveToward(u, war.strongholdX, war.strongholdZ);
+      }
+    }
   }
 
   // Remove dead units and clean up garrison references
@@ -1020,5 +1204,6 @@ export function stepWarfareRealTime(
     }
   }
 
+  evaluateWarOutcome(city);
   return events;
 }
