@@ -7,11 +7,11 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `
-  const [{ StreetFurniture }, { FireHydrants }, { CITY_STYLES }, roads, { ModelGallery }] = await Promise.all([
+  const [{ StreetFurniture }, { FireHydrants }, { CITY_STYLES }, roads, { ModelGallery }, { CELL_SIZE }] = await Promise.all([
     import('/src/world/StreetFurniture.ts'), import('/src/world/FireHydrants.ts'),
-    import('/src/world/CityStyle.ts'), import('/src/world/RoadSurface.ts'), import('/src/ui/ModelGallery.ts')
+    import('/src/world/CityStyle.ts'), import('/src/world/RoadSurface.ts'), import('/src/ui/ModelGallery.ts'), import('/@id/@cityzen/shared')
   ]);
-  window.qa = { StreetFurniture, FireHydrants, CITY_STYLES, ...roads, ModelGallery };
+  window.qa = { StreetFurniture, FireHydrants, CITY_STYLES, ...roads, ModelGallery, CELL_SIZE };
 ` }));
 try {
   await page.route('**/models/fire-hydrant/fire-hydrant.glb', route => route.abort());
@@ -32,7 +32,7 @@ try {
   await page.waitForFunction(() => !window.qa.furniture.hydrants.loading && !window.qa.furniture.nvidia.loading);
   assert.equal(await page.evaluate(() => window.qa.furniture.hydrants.group.children.length), 0, 'Failed load keeps fallback');
   assert.ok(await page.evaluate(() => window.qa.furniture.group.children.filter(c => c.name === 'procedural-fire-hydrant').every(c => c.visible)));
-  const logistics = await page.evaluate(() => window.qa.furniture.nvidia.group.children.map(mesh => mesh.name).sort());
+  const logistics = await page.evaluate(() => [...new Set(window.qa.furniture.nvidia.group.children.map(mesh => mesh.name))].sort());
   assert.deepEqual(logistics, ['nvidia-storage-crate', 'nvidia-wood-pallet'], 'Crates and pallets still load while hydrants are unavailable');
   await page.unroute('**/models/fire-hydrant/fire-hydrant.glb');
   // Hold the retry so a city rebuild occurs while loading.
@@ -64,10 +64,12 @@ try {
     while (q.hydrants.loading) await new Promise(resolve => setTimeout(resolve, 10));
     return q.hydrants.group.children.map(m => ({ count: m.count, matrix: Array.from(m.instanceMatrix.array) }));
   });
-  assert.ok(placements.every(p => p.count === 4 && p.matrix[12] === 4 && p.matrix[14] === 5 && Math.abs(p.matrix[13] - 0.06) < 1e-6), 'Latest placements, sidewalk grounding and orientation survive async load');
-  assert.ok(placements.every(p => Math.abs(p.matrix[8] - 0.057 / 0.82) < 1e-6), 'Forward axis rotates toward the road');
+  const { cell, walkY } = await page.evaluate(() => ({ cell: window.qa.CELL_SIZE, walkY: window.qa.WALK_Y }));
+  const scale = 0.057 * cell / 0.82;
+  assert.ok(placements.every(p => p.count === 4 && Math.abs(p.matrix[12] - 4 * cell) < 1e-5 && Math.abs(p.matrix[14] - 5 * cell) < 1e-5 && Math.abs(p.matrix[13] - walkY) < 1e-6), 'Latest placements, sidewalk grounding and orientation survive async load');
+  assert.ok(placements.every(p => Math.abs(p.matrix[8] - scale) < 1e-6), 'Forward axis rotates toward the road');
   for (const p of placements) for (const [i, fx, fz] of [[0, 1, 0], [1, 0, -1], [2, -1, 0], [3, 0, 1]]) {
-    assert.ok(Math.abs(p.matrix[i * 16 + 8] - fx * 0.057 / 0.82) < 1e-6 && Math.abs(p.matrix[i * 16 + 10] - fz * 0.057 / 0.82) < 1e-6, 'All four street directions orient correctly');
+    assert.ok(Math.abs(p.matrix[i * 16 + 8] - fx * scale) < 1e-6 && Math.abs(p.matrix[i * 16 + 10] - fz * scale) < 1e-6, 'All four street directions orient correctly');
   }
   await page.evaluate(() => {
     const q = window.qa;
@@ -85,7 +87,7 @@ try {
     q.gallery.update(0);
     return { triangles, cleared: q.furniture.hydrants.group.children.length === 0 && q.hydrants.group.children.length === 0 };
   });
-  assert.equal(gallery.triangles, 652, 'Gallery loads the complete fire hydrant GLB');
+  assert.equal(gallery.triangles, 1540, 'Gallery loads the complete fire hydrant GLB');
   assert.ok(gallery.cleared, 'Clearing releases instance batches');
   const credits = await page.locator('.gallery-credit a').getAttribute('href');
   const creditsResponse = await page.request.get(new URL(credits, page.url()).href);

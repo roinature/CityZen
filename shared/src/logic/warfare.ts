@@ -814,12 +814,25 @@ export function simulateWarfareTick(city: CityState): {
       if (item.progress >= 0.9999) {
         const center = getBuildingCenter(b);
         const def = BUILDING_DEFS[b.type];
-        const spawnX = center.x;
-        const spawnZ = b.position.z + (def?.size.d ?? 2) + 0.45;
-        const unit = createArmyUnit(item.unitType, 'player', spawnX, spawnZ, w.researchedTechs, b.id);
+        // Spread trained soldiers in a neat muster formation in front of the barracks
+        // (or around the rally flag) so they stand visibly side-by-side instead of stacking.
         const rally = w.rallyPoints[b.id];
+        const baseX = center.x;
+        const baseZ = b.position.z + (def?.size.d ?? 2) + 0.6;
+        const nearbyFromBuilding = w.units.filter(
+          u => u.faction === 'player' && u.sourceBuildingId === b.id,
+        ).length;
+        const col = (nearbyFromBuilding % 4) - 1.5;
+        const row = Math.floor(nearbyFromBuilding / 4);
+        const spawnX = baseX + col * 0.75;
+        const spawnZ = baseZ + row * 0.75;
+        const unit = createArmyUnit(item.unitType, 'player', spawnX, spawnZ, w.researchedTechs, b.id);
         if (rally) {
-          unit.order = { kind: 'attack_move', x: rally.x, z: rally.z };
+          unit.order = {
+            kind: 'attack_move',
+            x: rally.x + col * 0.8,
+            z: rally.z + row * 0.8,
+          };
         }
         w.units.push(unit);
         w.stats.unitsTrained++;

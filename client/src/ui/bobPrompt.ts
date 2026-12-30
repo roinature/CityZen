@@ -20,6 +20,21 @@ function names(list: string[]): string {
   return list.slice(0, MAX_NAMES).join(', ') + (extra > 0 ? `, and ${extra} more` : '');
 }
 
+/** What was measured on the model, as prompt lines. */
+export function measuredLines(stats: ModelStats | undefined, inMetres: boolean): string[] {
+  if (!stats) return [];
+  return [
+    '',
+    `Current model, as loaded in the gallery${inMetres ? '' : ' (game units, not necessarily metres)'}:`,
+    `- Size (X width, Y height, Z depth): ${stats.size.map(value => Number(value.toFixed(3))).join(' x ')}`,
+    `- Triangles: ${stats.triangles}`,
+    `- Materials: ${names(stats.materials)}`,
+    `- Named nodes: ${names(stats.nodes)}`,
+    ...(stats.animations.length ? [`- Animations: ${names(stats.animations)}`] : []),
+    ...(stats.skinned ? ['- It has a skinned skeleton.'] : []),
+  ];
+}
+
 /** A prompt for a coding agent, asking it to improve one gallery model with Bob. */
 export function bobPrompt(model: GalleryModel, stats?: ModelStats): string {
   const file = model.file && `client/public/${model.file}`;
@@ -48,26 +63,13 @@ export function bobPrompt(model: GalleryModel, stats?: ModelStats): string {
         'Show me renders of the Bob version before you replace the code-built one or change how the game loads it.',
       ];
 
-  const measured = stats
-    ? [
-      '',
-      `Current model, as loaded in the gallery${file ? '' : ' (game units, not necessarily metres)'}:`,
-      `- Size (X width, Y height, Z depth): ${stats.size.map(value => Number(value.toFixed(3))).join(' x ')}`,
-      `- Triangles: ${stats.triangles}`,
-      `- Materials: ${names(stats.materials)}`,
-      `- Named nodes: ${names(stats.nodes)}`,
-      ...(stats.animations.length ? [`- Animations: ${names(stats.animations)}`] : []),
-      ...(stats.skinned ? ['- It has a skinned skeleton.'] : []),
-    ]
-    : [];
-
   return [
     `Use Bob to improve the "${model.name}" model in CityZen (${model.category}, gallery id "${model.id}").`,
     `What it is: ${model.description}`,
     '',
     'If Bob is not installed, install it from github.com/bndrwe/bob. Run `bob spec` to learn the language.',
     ...source,
-    ...measured,
+    ...measuredLines(stats, !!file),
     '',
     'Improve its silhouette, proportions, close-up detail and materials, while keeping it recognisably the same object.',
     'Keep:',

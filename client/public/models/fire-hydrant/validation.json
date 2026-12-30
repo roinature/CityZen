@@ -1,9 +1,9 @@
 {
   "generator": "forma-3d@0.4.4",
-  "triangles": 652,
-  "meshes": 13,
+  "triangles": 1540,
+  "meshes": 14,
   "materials": 3,
-  "bytes": 50700,
+  "bytes": 86848,
   "dimensionsMetres": [
     0.5849999785423279,
     0.8199999928474426,

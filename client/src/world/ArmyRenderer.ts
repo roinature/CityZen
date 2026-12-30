@@ -35,6 +35,12 @@ interface ArrowVisual {
   duration: number;
 }
 
+interface OrderPingVisual {
+  mesh: THREE.Mesh;
+  elapsed: number;
+  duration: number;
+}
+
 const PLAYER_PRIMARY = 0x2563eb;
 const PLAYER_GOLD = 0xf59e0b;
 const ENEMY_PRIMARY = 0xdc2626;
@@ -52,7 +58,7 @@ function buildUnitMesh(type: UnitType, faction: 'player' | 'enemy'): THREE.Group
   const g = new THREE.Group();
   const teamColor = faction === 'player' ? PLAYER_PRIMARY : ENEMY_PRIMARY;
   const trimColor = faction === 'player' ? PLAYER_GOLD : ENEMY_DARK;
-  const s = CELL_SIZE * 0.12; // Scale relative to 1 cell
+  const s = CELL_SIZE * 0.28; // Clearly visible miniature C&C scale relative to 1 cell
 
   if (type === 'battering_ram') {
     // Covered medieval timber siege ram on 4 heavy wheels
@@ -261,6 +267,7 @@ export class ArmyRenderer {
   private readonly unitVisuals = new Map<string, UnitVisual>();
   private readonly campVisuals = new Map<string, CampVisual>();
   private readonly arrows: ArrowVisual[] = [];
+  private readonly orderPings: OrderPingVisual[] = [];
   private readonly rallyMarkers = new THREE.Group();
   private selectedUnitIds = new Set<string>();
 
@@ -272,6 +279,23 @@ export class ArmyRenderer {
 
   setSelectedUnits(ids: Iterable<string>): void {
     this.selectedUnitIds = new Set(ids);
+  }
+
+  /** Spawn an animated C&C ground ring where the player clicked an order or rally flag. */
+  spawnOrderPing(x: number, z: number, kind: 'move' | 'attack' | 'rally'): void {
+    const color = kind === 'attack' ? 0xef4444 : kind === 'rally' ? 0xfacc15 : 0x4ade80;
+    const geo = new THREE.RingGeometry(0.28, 0.44, 24);
+    geo.rotateX(-Math.PI / 2);
+    const matRing = new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.95,
+    });
+    const mesh = new THREE.Mesh(geo, matRing);
+    mesh.position.set(x * CELL_SIZE, groundAt(x, z) + 0.08, z * CELL_SIZE);
+    this.group.add(mesh);
+    this.orderPings.push({ mesh, elapsed: 0, duration: 0.65 });
   }
 
   spawnCombatEvents(events: readonly RealTimeCombatEvent[]): void {
@@ -401,22 +425,50 @@ export class ArmyRenderer {
       }
     }
 
-    // 3. Sync rally point flags
+    // 3. Sync rally point flags (deduplicated when multiple buildings share one flag)
     while (this.rallyMarkers.children.length > 0) {
       this.rallyMarkers.remove(this.rallyMarkers.children[0]);
     }
+    const seenRally = new Set<string>();
     for (const pt of Object.values(warfare.rallyPoints)) {
+      const rKey = `${pt.x.toFixed(1)},${pt.z.toFixed(1)}`;
+      if (seenRally.has(rKey)) continue;
+      seenRally.add(rKey);
       const flagGroup = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), mat(0x22c55e));
-      pole.position.y = 0.7;
-      const pennant = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.04), mat(0x4ade80));
-      pennant.position.set(0.28, 1.22, 0);
-      flagGroup.add(pole, pennant);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.2, 6), mat(0xe2e8f0, 0.4, 0.5));
+      pole.position.y = 1.1;
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), mat(0xfacc15, 0.3, 0.6));
+      finial.position.y = 2.24;
+      const pennant = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.48, 0.05), mat(0x22c55e));
+      pennant.position.set(0.48, 1.9, 0);
+      const baseRingGeo = new THREE.RingGeometry(0.45, 0.62, 24);
+      baseRingGeo.rotateX(-Math.PI / 2);
+      const baseRing = new THREE.Mesh(
+        baseRingGeo,
+        new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }),
+      );
+      baseRing.position.y = 0.07;
+      flagGroup.add(pole, finial, pennant, baseRing);
       flagGroup.position.set(pt.x * CELL_SIZE, groundAt(pt.x, pt.z), pt.z * CELL_SIZE);
       this.rallyMarkers.add(flagGroup);
     }
 
-    // 4. Animate arrows
+    // 4. Animate order pings
+    for (let i = this.orderPings.length - 1; i >= 0; i--) {
+      const p = this.orderPings[i];
+      p.elapsed += dt;
+      const t = p.elapsed / p.duration;
+      if (t >= 1) {
+        this.group.remove(p.mesh);
+        this.orderPings.splice(i, 1);
+        continue;
+      }
+      const scale = 0.7 + t * 1.45;
+      p.mesh.scale.set(scale, 1, scale);
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t);
+    }
+
+    // 5. Animate arrows
     for (let i = this.arrows.length - 1; i >= 0; i--) {
       const a = this.arrows[i];
       a.elapsed += dt;
@@ -442,17 +494,33 @@ export class ArmyRenderer {
     const body = buildUnitMesh(u.type, u.faction);
     group.add(body);
 
-    const ringGeo = new THREE.RingGeometry(0.38, 0.52, 20);
+    // Subtle team-colored base disc so friendly (blue) and enemy (red) units pop from overhead view
+    const discRadius = u.role === 'siege' ? 0.52 : u.role === 'cavalry' ? 0.44 : 0.34;
+    const discGeo = new THREE.CircleGeometry(discRadius, 18);
+    discGeo.rotateX(-Math.PI / 2);
+    const disc = new THREE.Mesh(
+      discGeo,
+      new THREE.MeshBasicMaterial({
+        color: u.faction === 'player' ? PLAYER_PRIMARY : ENEMY_PRIMARY,
+        transparent: true,
+        opacity: u.faction === 'enemy' ? 0.45 : 0.32,
+        side: THREE.DoubleSide,
+      }),
+    );
+    disc.position.y = 0.04;
+    group.add(disc);
+
+    const ringGeo = new THREE.RingGeometry(discRadius + 0.06, discRadius + 0.2, 22);
     ringGeo.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(
       ringGeo,
       new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide }),
     );
-    ring.position.y = 0.06;
+    ring.position.y = 0.07;
     ring.visible = false;
     group.add(ring);
 
-    const hpY = u.role === 'cavalry' ? 2.4 : 1.75;
+    const hpY = u.role === 'cavalry' ? 1.55 : u.role === 'siege' ? 1.35 : 1.15;
     const hpBarBg = new THREE.Mesh(
       new THREE.PlaneGeometry(0.76, 0.1),
       new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide }),
@@ -497,6 +565,8 @@ export class ArmyRenderer {
     this.campVisuals.clear();
     for (const a of this.arrows) this.group.remove(a.mesh);
     this.arrows.length = 0;
+    for (const p of this.orderPings) this.group.remove(p.mesh);
+    this.orderPings.length = 0;
     while (this.rallyMarkers.children.length > 0) this.rallyMarkers.remove(this.rallyMarkers.children[0]);
   }
 }

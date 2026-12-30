@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  BuildingType,
   CELL_SIZE,
   isFortificationBuilding,
   issueUnitsOrder,
@@ -9,12 +10,21 @@ import {
 } from '@cityzen/shared';
 import { groundAt } from '../world/ground.js';
 
+const RALLY_BUILDING_TYPES = new Set<BuildingType>([
+  BuildingType.MIL_BARRACKS,
+  BuildingType.MIL_ARCHERY_RANGE,
+  BuildingType.MIL_STABLES,
+  BuildingType.MIL_BLACKSMITH,
+  BuildingType.MIL_GRANARY,
+]);
+
 export interface CommandModeCallbacks {
   getCityState: () => CityState | null;
   getCamera: () => THREE.Camera;
   getCanvas: () => HTMLCanvasElement;
   onSelectionChange: (unitIds: string[]) => void;
   onOrderIssued?: (summary: string) => void;
+  onOrderPing?: (x: number, z: number, kind: 'move' | 'attack' | 'rally') => void;
 }
 
 /**
@@ -70,8 +80,19 @@ export class CommandMode {
 
   beginSetRallyPoint(buildingId: string): void {
     this.active = true;
+    this.attackMovePending = false;
     this.rallyBuildingId = buildingId;
     this.cb.getCanvas().style.cursor = 'copy';
+  }
+
+  isSettingRallyPoint(): boolean {
+    return this.rallyBuildingId !== null;
+  }
+
+  clearSelection(): void {
+    this.selectedIds = [];
+    this.attackMovePending = false;
+    this.cb.onSelectionChange([]);
   }
 
   getSelectedUnitIds(): string[] {
@@ -138,8 +159,18 @@ export class CommandMode {
       e.stopPropagation();
       const cell = this.screenToCell(e.clientX, e.clientY);
       if (cell) {
-        setRallyPoint(city, this.rallyBuildingId, cell.x, cell.z);
-        this.cb.onOrderIssued?.('Rally point updated');
+        if (this.rallyBuildingId === '__all__') {
+          const prodBuildings = city.buildings.filter(b => RALLY_BUILDING_TYPES.has(b.type));
+          if (prodBuildings.length > 0) {
+            for (const b of prodBuildings) setRallyPoint(city, b.id, cell.x, cell.z);
+          } else {
+            setRallyPoint(city, '__all__', cell.x, cell.z);
+          }
+        } else {
+          setRallyPoint(city, this.rallyBuildingId, cell.x, cell.z);
+        }
+        this.cb.onOrderPing?.(cell.x, cell.z, 'rally');
+        this.cb.onOrderIssued?.('🚩 Rally flag planted — new soldiers will muster here!');
       }
       this.rallyBuildingId = null;
       this.cb.getCanvas().style.cursor = 'crosshair';
@@ -192,9 +223,10 @@ export class CommandMode {
     const friendly = city.warfare.units.filter(u => u.faction === 'player');
 
     if (dx < 8 && dy < 8) {
-      // Single click selection (nearest friendly unit within 28px)
+      // Classic C&C "Select and Point":
+      // 1. Clicking a friendly soldier selects (or shift-adds) them
       let best: ArmyUnit | null = null;
-      let bestDist = 30;
+      let bestDist = 36;
       for (const u of friendly) {
         const sc = this.unitToScreen(u);
         const d = Math.hypot(sc.x - e.clientX, sc.y - e.clientY);
@@ -207,6 +239,10 @@ export class CommandMode {
         this.selectedIds = e.shiftKey
           ? [...new Set([...this.selectedIds, best.id])]
           : [best.id];
+      } else if (this.selectedIds.length > 0 && !e.shiftKey) {
+        // 2. With soldiers selected, left-clicking an enemy, camp, wall, or ground sends them there!
+        this.handleOrderClick(city, e.clientX, e.clientY, true);
+        return;
       } else if (!e.shiftKey) {
         this.selectedIds = [];
       }
@@ -236,7 +272,7 @@ export class CommandMode {
 
     // 1. Check enemy unit under cursor
     let targetEnemy: ArmyUnit | null = null;
-    let bestEnemyDist = 32;
+    let bestEnemyDist = 42;
     for (const u of city.warfare.units) {
       if (u.faction !== 'enemy') continue;
       const sc = this.unitToScreen(u);
@@ -248,15 +284,17 @@ export class CommandMode {
     }
     if (targetEnemy) {
       issueUnitsOrder(city, this.selectedIds, { kind: 'attack_unit', targetId: targetEnemy.id });
-      this.cb.onOrderIssued?.('Attacking enemy unit');
+      this.cb.onOrderPing?.(targetEnemy.x, targetEnemy.z, 'attack');
+      this.cb.onOrderIssued?.('⚔ Attacking enemy unit!');
       return;
     }
 
     // 2. Check enemy camp near clicked cell
-    const camp = city.warfare.enemyCamps.find(c => c.active && Math.hypot(c.x - cell.x, c.z - cell.z) < 2.2);
+    const camp = city.warfare.enemyCamps.find(c => c.active && Math.hypot(c.x - cell.x, c.z - cell.z) < 2.6);
     if (camp) {
       issueUnitsOrder(city, this.selectedIds, { kind: 'attack_camp', campId: camp.id });
-      this.cb.onOrderIssued?.(`Assaulting ${camp.name}`);
+      this.cb.onOrderPing?.(camp.x, camp.z, 'attack');
+      this.cb.onOrderIssued?.(`⚔ Assaulting ${camp.name}!`);
       return;
     }
 
@@ -268,7 +306,8 @@ export class CommandMode {
     );
     if (fort && !forceAttackMove) {
       issueUnitsOrder(city, this.selectedIds, { kind: 'garrison', buildingId: fort.id });
-      this.cb.onOrderIssued?.('Garrisoning fortification');
+      this.cb.onOrderPing?.(fort.position.x + 0.5, fort.position.z + 0.5, 'move');
+      this.cb.onOrderIssued?.('🏹 Garrisoning fortification');
       return;
     }
 
@@ -278,7 +317,8 @@ export class CommandMode {
       x: cell.x,
       z: cell.z,
     });
-    this.cb.onOrderIssued?.(forceAttackMove ? 'Attack-moving to position' : 'Moving squad');
+    this.cb.onOrderPing?.(cell.x, cell.z, 'move');
+    this.cb.onOrderIssued?.(forceAttackMove ? '⚔ Marching to engage!' : 'Moving squad');
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {

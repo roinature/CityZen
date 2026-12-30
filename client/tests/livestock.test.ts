@@ -44,9 +44,11 @@ test('the historical packs name the animals of their era', async () => {
       herds[entry.name] = culture.farmAnimals;
     }
   }
-  assert.ok(herds['age-of-pyramids'].horse.includes('camel'));
+  const camelLands = ['age-of-pyramids', 'before-the-kings', 'early-israel-1933-1950', 'hasmonean-crossroads', 'islamic-golden-age',
+    'kingdom-of-israel', 'second-temple-days'];
   for (const [pack, herd] of Object.entries(herds)) {
-    if (pack !== 'age-of-pyramids') assert.ok(!herd?.horse?.includes('camel'), `no camels in ${pack}`);
+    assert.equal(!!herd?.horse?.includes('camel'), camelLands.includes(pack), `camels in ${pack}`);
+    if (camelLands.includes(pack)) assert.ok(herd.horse.includes('horse'), `horses in ${pack}`);
   }
   assert.deepEqual(herds['polynesian-island'].cattle, ['pig']);
   assert.equal(herds['cyberpunk-2099'], undefined);

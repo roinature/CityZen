@@ -1105,6 +1105,7 @@ const commandMode = new CommandMode({
     armyRenderer.setSelectedUnits(ids);
   },
   onOrderIssued: (summary) => footerIndicator.toast(summary, 2200),
+  onOrderPing: (x, z, kind) => armyRenderer.spawnOrderPing(x, z, kind),
 });
 async function deployWarStarterBase(city: CityState): Promise<boolean> {
   if (isReadOnlyCity || !isWarfareEnabled(city)) return false;
@@ -1129,12 +1130,20 @@ const warfarePanel = new WarfarePanel({
   getExplorePosition: () => exploreMode.getPosition(),
   onOpenChange: (open) => {
     utilityLayerEditor.setWarfareActive(open);
-    if (open) firstCityGuide.warfarePanelOpened();
+    if (open) {
+      commandMode.setActive(true);
+      firstCityGuide.warfarePanelOpened();
+    } else {
+      commandMode.setActive(false);
+    }
   },
   onUnitTrained: () => firstCityGuide.warfareUnitTrained(),
   onRtsToggled: (active) => { if (active) firstCityGuide.warfareRtsToggled(); },
   onDeployStarterBase: () => {
     if (cityState) void deployWarStarterBase(cityState);
+  },
+  onFocusPoint: (x, z) => {
+    cameraController.lookAt(x * CELL_SIZE, z * CELL_SIZE);
   },
   onSelectBuildTool: (type) => {
     if (isReadOnlyCity) {

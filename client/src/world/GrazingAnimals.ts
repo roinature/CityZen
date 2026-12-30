@@ -69,7 +69,7 @@ const MODELS: Record<AnimalModelKind, ModelSpec> = {
   },
   camel: {
     title: 'Camel',
-    about: 'A camel that shares the horse farms of the Age of Pyramids pack with donkeys and horses. An explorer can ride it, and it draws the caravan wagon.',
+    about: 'A camel that an explorer can ride. It shares the horse farms of the Egyptian, Israelite and Islamic packs with horses and donkeys. An explorer can ride it, and it draws the caravan wagon.',
     name: 'farm-camels', file: 'livestock/camel.glb', height: CAMEL_HEIGHT, stride: 0.55,
     coats: ['#ffffff', '#ffeeda', '#dcc6ac'],
   },

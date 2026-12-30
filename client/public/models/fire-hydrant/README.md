@@ -1,9 +1,9 @@
 # CityZen fire hydrant
 
-Original procedural asset authored with Forma 0.4.4. A faceted red enamel barrel and bonnet keep the hydrant recognizable; charcoal metal caps and warm brass fittings match the existing street-furniture palette. It has two side outlets, a larger front outlet, hexagonal cap nuts, a top operating nut and four flange bolts.
+Original procedural asset authored with Forma 0.4.4. A tapered red enamel barrel, flared base and domed bonnet keep the hydrant recognizable; charcoal metal caps and warm brass fittings match the existing street-furniture palette. It has two side outlets, a larger front outlet, hexagonal cap nuts, a top operating nut and eight bolts on each of the base and bonnet flanges.
 
 - `fire-hydrant.forma`: editable parametric source, metres and Z-up.
-- `fire-hydrant.glb`: all 13 named parts in one Y-up scene; **652 triangles**, three PBR materials and no textures.
+- `fire-hydrant.glb`: all 14 named parts in one Y-up scene; **1,540 triangles**, three PBR materials and no textures.
 - `preview.png`: complete four-view Forma scene render.
 - `validation.json`: actual exported geometry measurements checked with Three.js GLTFLoader.
 - `ATTRIBUTION.txt`: original asset provenance, linked from Model Gallery.

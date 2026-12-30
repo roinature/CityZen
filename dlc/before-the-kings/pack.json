@@ -150,6 +150,18 @@
           "#d6c2a0"
         ]
       },
+      "farmAnimals": {
+        "cattle": [
+          "sheep",
+          "brown-cow",
+          "sheep"
+        ],
+        "horse": [
+          "camel",
+          "horse",
+          "donkey"
+        ]
+      },
       "waterworksModels": {
         "pump": "models/well.glb",
         "tower": "models/well.glb"

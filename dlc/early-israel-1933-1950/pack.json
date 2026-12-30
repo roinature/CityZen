@@ -123,6 +123,18 @@
           "#ddd1bc"
         ]
       },
+      "farmAnimals": {
+        "cattle": [
+          "dairy-cow",
+          "brown-cow",
+          "sheep"
+        ],
+        "horse": [
+          "horse",
+          "camel",
+          "donkey"
+        ]
+      },
       "buildings": [
         {
           "id": "early-israel-1933-1950-modern-hall",

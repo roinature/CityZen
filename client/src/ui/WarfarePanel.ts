@@ -34,6 +34,8 @@ export interface WarfarePanelCallbacks {
   onSelectBuildTool?: (type: BuildingType) => void;
   /** Deploy a basic fortified starter base (for war campaigns / quick skirmish start). */
   onDeployStarterBase?: () => void;
+  /** Pan the camera to a grid cell (e.g. enemy camp or squad). */
+  onFocusPoint?: (x: number, z: number) => void;
   onUnitTrained?: () => void;
   onRtsToggled?: (active: boolean) => void;
   onToast?: (msg: string) => void;
@@ -211,6 +213,8 @@ export class WarfarePanel {
       this.drawerOpen ? 1 : 0,
       this.activeTab,
       cmd.isActive() ? 1 : 0,
+      cmd.isSettingRallyPoint() ? 1 : 0,
+      Object.keys(w.rallyPoints).length,
       selectedCount,
       explore ? 1 : 0,
       city.buildings.length,
@@ -435,13 +439,24 @@ export class WarfarePanel {
       `;
     }
 
+    const hasRally = Object.keys(w.rallyPoints).length > 0;
+    const settingRally = cmd.isSettingRallyPoint();
+    const enemyTarget = w.units.find(u => u.faction === 'enemy') ?? w.enemyCamps.find(c => c.active);
+
     const squadFooter = `
-      <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:8px;margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:4px;">
-        <span style="font-size:11px;">Selected: <b>${selectedIds.length}</b></span>
-        <div style="display:flex;gap:4px;">
-          <button data-sq="select-all" style="${btnStyle('#2b4a2f')}">All</button>
-          <button data-sq="attack-move" style="${btnStyle('#7a2323')}">Attack-Move</button>
-          <button data-sq="hold" style="${btnStyle('#3b352c')}">Hold</button>
+      <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:8px;margin-top:4px;display:flex;flex-direction:column;gap:5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;">
+          <span style="font-size:11px;">Selected: <b>${selectedIds.length}</b>${selectedIds.length > 0 ? ` <button data-sq="clear" style="${linkStyle('#9ca3af')}margin-top:0;margin-left:4px;">Clear</button>` : ''}</span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button data-sq="select-all" style="${btnStyle('#2b4a2f')}">All</button>
+            <button data-sq="rally-flag" title="Click map to plant a muster flag for newly trained soldiers" style="${btnStyle(settingRally ? '#a16207' : hasRally ? '#1f4d36' : '#3b352c')}">🚩 ${settingRally ? 'Click Map…' : 'Rally'}</button>
+            <button data-sq="attack-move" style="${btnStyle('#7a2323')}">Attack</button>
+            <button data-sq="hold" style="${btnStyle('#3b352c')}">Hold</button>
+            ${enemyTarget ? `<button data-sq="focus-enemy" title="Pan camera to visible enemy forces" style="${btnStyle('#991b1b')}">🎯 Enemy</button>` : ''}
+          </div>
+        </div>
+        <div style="font-size:10px;color:#a89c86;line-height:1.25;">
+          Click or drag-box soldiers to select · Click ground or enemy to send
         </div>
       </div>
     `;
@@ -605,13 +620,17 @@ export class WarfarePanel {
 
     this.drawer.querySelector('[data-battle="declare-war"]')?.addEventListener('click', () => {
       const war = declareWar(city, { campCount: 1, difficulty: 1 });
-      this.cb.onToast?.(`⚔️ ${war.title} has begun! Destroy the enemy camp to win!`);
+      const firstCamp = w.enemyCamps.find(c => c.id === war.targetCampIds[0]);
+      if (firstCamp) this.cb.onFocusPoint?.(firstCamp.x, firstCamp.z);
+      this.cb.onToast?.(`⚔️ ${war.title} has begun! Select your soldiers and click the enemy camp or raiders to attack!`);
       this.lastRenderKey = '';
       this.update();
     });
 
     this.drawer.querySelector('[data-battle="declare-siege"]')?.addEventListener('click', () => {
       const war = declareWar(city, { title: 'Grand Siege of the Shire', campCount: 2, difficulty: 2 });
+      const firstCamp = w.enemyCamps.find(c => c.id === war.targetCampIds[0]);
+      if (firstCamp) this.cb.onFocusPoint?.(firstCamp.x, firstCamp.z);
       this.cb.onToast?.(`⚔️ ${war.title} has begun! Watch for Battering Rams!`);
       this.lastRenderKey = '';
       this.update();
@@ -619,6 +638,7 @@ export class WarfarePanel {
 
     this.drawer.querySelector('[data-battle="spawn-camp"]')?.addEventListener('click', () => {
       const camp = spawnEnemyCamp(city);
+      this.cb.onFocusPoint?.(camp.x, camp.z);
       this.cb.onToast?.(`${camp.name} established on the outskirts!`);
       this.lastRenderKey = '';
       this.update();
@@ -626,6 +646,8 @@ export class WarfarePanel {
 
     this.drawer.querySelector('[data-battle="spawn-raid"]')?.addEventListener('click', () => {
       const raid = spawnRaidWave(city, { title: "Iron Baron's Raiders", strength: 4 });
+      const enemy = w.units.find(u => u.faction === 'enemy');
+      if (enemy) this.cb.onFocusPoint?.(enemy.x, enemy.z);
       this.cb.onToast?.(`Raid incoming: ${raid.totalSpawned} enemies marching on your city!`);
       this.lastRenderKey = '';
       this.update();
@@ -638,6 +660,24 @@ export class WarfarePanel {
         this.lastRenderKey = '';
         this.update();
       });
+    });
+
+    this.drawer.querySelector('[data-sq="clear"]')?.addEventListener('click', () => {
+      cmd.clearSelection();
+      this.lastRenderKey = '';
+      this.update();
+    });
+
+    this.drawer.querySelector('[data-sq="rally-flag"]')?.addEventListener('click', () => {
+      cmd.beginSetRallyPoint('__all__');
+      this.cb.onToast?.('🚩 Click anywhere on the map to plant your Rally Flag');
+      this.lastRenderKey = '';
+      this.update();
+    });
+
+    this.drawer.querySelector('[data-sq="focus-enemy"]')?.addEventListener('click', () => {
+      const target = w.units.find(u => u.faction === 'enemy') ?? w.enemyCamps.find(c => c.active);
+      if (target) this.cb.onFocusPoint?.(target.x, target.z);
     });
 
     this.drawer.querySelector('[data-sq="attack-move"]')?.addEventListener('click', () => {
