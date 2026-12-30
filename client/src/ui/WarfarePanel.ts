@@ -22,21 +22,23 @@ import {
 import type { CommandMode } from '../input/CommandMode.js';
 
 export interface WarfarePanelCallbacks {
+  dockParent?: HTMLElement;
   getCityState: () => CityState | null;
   getCommandMode: () => CommandMode;
   isExploreMode: () => boolean;
   getExplorePosition: () => { x: number; z: number } | null;
+  onOpenChange?: (open: boolean) => void;
   onToast?: (msg: string) => void;
 }
 
 /**
- * C&C-inspired Warfare HUD:
- * - War Resources bar (Food, Iron, Stone, Manpower, Army)
- * - Command Mode toggle & collapsible Production / Blacksmith / Defenses sidebar
+ * C&C-inspired Warfare Panel consolidated into CityZen's `.utility-layer-dock` toolbar design:
+ * - Toggled from the round Army & War Resources button in the layer/resources rail (never covers other bars)
+ * - Displays War Resources (Food, Iron, Stone, Manpower, Army) + RTS Command toggle + Train / Forge / Walls / Battle tabs
+ * - Live War Banner & Victory/Defeat aftermath modal
  * - Explore-mode close-up Squad Command bar (Follow, Hold, Charge, Man Wall)
  */
 export class WarfarePanel {
-  private readonly strip: HTMLDivElement;
   private readonly drawer: HTMLDivElement;
   private readonly exploreBar: HTMLDivElement;
   private readonly warBanner: HTMLDivElement;
@@ -46,53 +48,36 @@ export class WarfarePanel {
   private lastRenderKey = '';
 
   constructor(private readonly cb: WarfarePanelCallbacks) {
-    // 1. Compact war resources strip (top-left below ResourceBar)
-    this.strip = document.createElement('div');
-    this.strip.id = 'warfare-resource-strip';
-    this.strip.style.cssText = [
-      'position:fixed;top:54px;left:12px;z-index:85;display:none;align-items:center;gap:8px;',
-      'padding:6px 10px;border-radius:10px;background:rgba(20,18,16,0.86);color:#f3ede0;',
-      'border:1px solid rgba(212,175,95,0.45);backdrop-filter:blur(8px);',
-      'font:600 12px/1.2 system-ui,-apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.35);',
-    ].join('');
-    document.body.appendChild(this.strip);
-
-    // 2. C&C-style command & production drawer (right side)
+    // 1. Docked panel using CityZen's `.utility-layer-panel` style (flows cleanly below the layer switcher rail)
     this.drawer = document.createElement('div');
     this.drawer.id = 'warfare-command-drawer';
-    this.drawer.style.cssText = [
-      'position:fixed;top:98px;right:14px;width:300px;max-height:calc(100vh - 180px);overflow-y:auto;',
-      'z-index:90;display:none;flex-direction:column;gap:8px;padding:12px;border-radius:12px;',
-      'background:rgba(22,19,17,0.92);color:#f3ede0;border:1px solid rgba(212,175,95,0.5);',
-      'backdrop-filter:blur(10px);font:500 12px/1.35 system-ui,-apple-system,sans-serif;',
-      'box-shadow:0 10px 28px rgba(0,0,0,0.45);',
-    ].join('');
-    document.body.appendChild(this.drawer);
+    this.drawer.className = 'utility-layer-panel warfare-panel';
+    this.drawer.hidden = true;
+    this.drawer.style.cssText = 'pointer-events:auto;width:320px;max-height:calc(100dvh - 210px);overflow-y:auto;';
+    (this.cb.dockParent ?? document.body).appendChild(this.drawer);
 
-    // 3. Explore-mode close-up squad bar (bottom-center)
+    // 2. Explore-mode close-up squad bar (bottom-center)
     this.exploreBar = document.createElement('div');
     this.exploreBar.id = 'warfare-explore-squad-bar';
+    this.exploreBar.className = 'build-rail';
     this.exploreBar.style.cssText = [
       'position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:95;display:none;',
-      'align-items:center;gap:6px;padding:6px 10px;border-radius:999px;',
-      'background:rgba(22,19,17,0.88);color:#f3ede0;border:1px solid rgba(212,175,95,0.55);',
-      'backdrop-filter:blur(8px);font:600 12px/1 system-ui,-apple-system,sans-serif;',
+      'flex-direction:row;align-items:center;gap:6px;padding:6px 10px;',
     ].join('');
     document.body.appendChild(this.exploreBar);
 
-    // 4. Live Active War Banner (top-center)
+    // 3. Live Active War Banner (cleanly below the top resource bar, centered)
     this.warBanner = document.createElement('div');
     this.warBanner.id = 'warfare-active-war-banner';
+    this.warBanner.className = 'build-rail';
     this.warBanner.style.cssText = [
-      'position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:88;display:none;',
-      'align-items:center;gap:12px;padding:7px 14px;border-radius:10px;',
-      'background:linear-gradient(135deg,rgba(90,22,22,0.92),rgba(28,20,18,0.92));color:#fef3c7;',
-      'border:1px solid rgba(239,68,68,0.65);backdrop-filter:blur(8px);',
-      'font:600 12px/1.2 system-ui,-apple-system,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,0.45);',
+      'position:fixed;top:82px;left:50%;transform:translateX(-50%);z-index:88;display:none;',
+      'flex-direction:row;align-items:center;gap:12px;padding:6px 14px;',
+      'border:1px solid rgba(239,68,68,0.6);color:#fef3c7;font:600 12px/1.2 system-ui,-apple-system,sans-serif;',
     ].join('');
     document.body.appendChild(this.warBanner);
 
-    // 5. Victory / Defeat After-Action Modal (centered overlay)
+    // 4. Victory / Defeat After-Action Modal (centered overlay)
     this.outcomeModal = document.createElement('div');
     this.outcomeModal.id = 'warfare-outcome-modal';
     this.outcomeModal.style.cssText = [
@@ -103,6 +88,25 @@ export class WarfarePanel {
     document.body.appendChild(this.outcomeModal);
 
     window.addEventListener('keydown', this.onKeyDown);
+  }
+
+  isOpen(): boolean {
+    return this.drawerOpen;
+  }
+
+  setOpen(open: boolean): void {
+    if (this.drawerOpen === open) return;
+    this.drawerOpen = open;
+    if (!open && this.cb.getCommandMode().isActive()) {
+      this.cb.getCommandMode().setActive(false);
+    }
+    this.cb.onOpenChange?.(open);
+    this.lastRenderKey = '';
+    this.update();
+  }
+
+  toggle(): void {
+    this.setOpen(!this.drawerOpen);
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -168,8 +172,7 @@ export class WarfarePanel {
   update(): void {
     const city = this.cb.getCityState();
     if (!city || !isWarfareEnabled(city)) {
-      this.strip.style.display = 'none';
-      this.drawer.style.display = 'none';
+      this.drawer.hidden = true;
       this.exploreBar.style.display = 'none';
       this.warBanner.style.display = 'none';
       this.outcomeModal.style.display = 'none';
@@ -210,34 +213,7 @@ export class WarfarePanel {
     if (key === this.lastRenderKey) return;
     this.lastRenderKey = key;
 
-    // 1. Render top strip
-    this.strip.style.display = 'flex';
-    this.strip.innerHTML = `
-      <span title="Food (Fields & Granaries)">🌾 ${Math.floor(w.resources.food)}/${w.resources.foodCap}</span>
-      <span title="Iron Ore (Mines)">⛏️ ${Math.floor(w.resources.iron)}/${w.resources.ironCap}</span>
-      <span title="Stone (Mines)">🪨 ${Math.floor(w.resources.stone)}/${w.resources.stoneCap}</span>
-      <span title="Manpower from City Population">🛡️ ${w.resources.manpowerAvailable}/${w.resources.manpowerCap}</span>
-      <span title="Active Soldiers">⚔️ ${playerArmyCount}${enemyCount > 0 ? ` <b style="color:#f87171">vs ${enemyCount}</b>` : ''}</span>
-      <button data-act="toggle-cmd" style="margin-left:4px;padding:4px 9px;border-radius:6px;border:1px solid ${cmd.isActive() ? '#4ade80' : '#d4af5f'};background:${cmd.isActive() ? '#166534' : '#3a2d21'};color:#fff;cursor:pointer;font-weight:700;">
-        ${cmd.isActive() ? '✓ RTS Command' : '⚔ Command'}
-      </button>
-      <button data-act="toggle-drawer" style="padding:4px 9px;border-radius:6px;border:1px solid #d4af5f;background:${this.drawerOpen ? '#5c4328' : '#2b241d'};color:#f8ecd1;cursor:pointer;font-weight:700;">
-        ${this.drawerOpen ? 'Close Army' : '🏰 Army & Forge'}
-      </button>
-    `;
-    this.strip.querySelector('[data-act="toggle-cmd"]')?.addEventListener('click', () => {
-      cmd.setActive(!cmd.isActive());
-      if (cmd.isActive()) this.drawerOpen = true;
-      this.lastRenderKey = '';
-      this.update();
-    });
-    this.strip.querySelector('[data-act="toggle-drawer"]')?.addEventListener('click', () => {
-      this.drawerOpen = !this.drawerOpen;
-      this.lastRenderKey = '';
-      this.update();
-    });
-
-    // 2. Render Explore Mode Squad Bar
+    // 1. Render Explore Mode Squad Bar
     if (explore) {
       this.exploreBar.style.display = 'flex';
       this.exploreBar.innerHTML = `
@@ -256,15 +232,15 @@ export class WarfarePanel {
       this.exploreBar.style.display = 'none';
     }
 
-    // 3. Live Active War Banner & Victory/Defeat Outcome Modal
+    // 2. Live Active War Banner & Victory/Defeat Outcome Modal
     this.renderWarOverlay(city);
 
-    // 4. Render Command Drawer
+    // 3. Render Docked Warfare Panel (only when toggled on from the layer/resources rail)
     if (!this.drawerOpen || explore) {
-      this.drawer.style.display = 'none';
+      this.drawer.hidden = true;
       return;
     }
-    this.drawer.style.display = 'flex';
+    this.drawer.hidden = false;
     this.renderDrawer(city);
   }
 
@@ -455,13 +431,41 @@ export class WarfarePanel {
       </div>
     `;
 
+    const playerArmyCount = w.units.filter(u => u.faction === 'player' && u.role !== 'harvester').length;
+    const enemyCount = w.units.filter(u => u.faction === 'enemy').length;
+
     this.drawer.innerHTML = `
-      <div style="display:flex;gap:4px;margin-bottom:4px;">
-        ${tabs.map(t => `<button data-tab="${t.id}" style="flex:1;padding:5px 4px;border-radius:6px;border:1px solid ${this.activeTab === t.id ? '#e7c873' : 'rgba(255,255,255,0.15)'};background:${this.activeTab === t.id ? '#523c24' : 'transparent'};color:#f3ede0;cursor:pointer;font-size:11px;font-weight:700;">${t.label}</button>`).join('')}
+      <div class="utility-layer-header" style="margin-bottom:6px;">
+        <h3 style="margin:0;font-size:13px;color:#e7c873;">⚔️ Army & War Resources</h3>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button data-act="toggle-cmd" style="${btnStyle(cmd.isActive() ? '#166534' : '#3a2d21')}border-color:${cmd.isActive() ? '#4ade80' : 'rgba(255,255,255,0.22)'};">
+            ${cmd.isActive() ? '✓ RTS On' : '⚔ RTS'}
+          </button>
+          <button data-act="close-panel" class="tool-round-btn tool-round-btn-sm utility-layer-close" aria-label="Close warfare panel" style="width:24px;height:24px;font-size:13px;">✕</button>
+        </div>
+      </div>
+      <div class="utility-layer-stats" style="display:flex;flex-wrap:wrap;gap:6px 10px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.05);margin-bottom:8px;font-size:11.5px;font-weight:600;">
+        <span title="Food (Fields & Granaries)">🌾 ${Math.floor(w.resources.food)}/${w.resources.foodCap}</span>
+        <span title="Iron Ore (Mines)">⛏️ ${Math.floor(w.resources.iron)}/${w.resources.ironCap}</span>
+        <span title="Stone (Mines)">🪨 ${Math.floor(w.resources.stone)}/${w.resources.stoneCap}</span>
+        <span title="Manpower from City Population">🛡️ ${w.resources.manpowerAvailable}/${w.resources.manpowerCap}</span>
+        <span title="Active Soldiers">⚔️ ${playerArmyCount}${enemyCount > 0 ? ` <b style="color:#f87171">vs ${enemyCount}</b>` : ''}</span>
+      </div>
+      <div style="display:flex;gap:4px;margin-bottom:6px;">
+        ${tabs.map(t => `<button data-tab="${t.id}" style="flex:1;padding:5px 4px;border-radius:6px;border:1px solid ${this.activeTab === t.id ? '#e7c873' : 'rgba(255,255,255,0.15)'};background:${this.activeTab === t.id ? 'rgba(231,200,115,0.18)' : 'transparent'};color:var(--hud-text,#f3ede0);cursor:pointer;font-size:11px;font-weight:700;">${t.label}</button>`).join('')}
       </div>
       <div>${bodyHtml}</div>
       ${squadFooter}
     `;
+
+    this.drawer.querySelector('[data-act="toggle-cmd"]')?.addEventListener('click', () => {
+      cmd.setActive(!cmd.isActive());
+      this.lastRenderKey = '';
+      this.update();
+    });
+    this.drawer.querySelector('[data-act="close-panel"]')?.addEventListener('click', () => {
+      this.setOpen(false);
+    });
 
     this.drawer.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(btn => {
       btn.addEventListener('click', () => {

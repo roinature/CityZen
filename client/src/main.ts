@@ -717,11 +717,22 @@ const isTouchScreen = window.matchMedia('(pointer: coarse)').matches;
 
 const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   onSelectLayer: (layer) => {
+    if (layer !== 'surface' && warfarePanel.isOpen()) {
+      warfarePanel.setOpen(false);
+    }
     setActiveLayer(layer);
     const selected = buildMode.getSelectedType();
     if (selected && getBuildingUtilityLayer(selected) !== placementLayer(layer)) {
       setToolMode('pointer');
     }
+  },
+  onToggleWarfare: () => {
+    const nextOpen = !warfarePanel.isOpen();
+    if (nextOpen) {
+      setActiveLayer('surface');
+      setToolMode('pointer');
+    }
+    warfarePanel.setOpen(nextOpen);
   },
   onServiceFilter: (filter) => {
     cityRenderer.setServiceView(true, filter);
@@ -1082,10 +1093,12 @@ const commandMode = new CommandMode({
   onOrderIssued: (summary) => footerIndicator.toast(summary, 2200),
 });
 const warfarePanel = new WarfarePanel({
+  dockParent: utilityLayerEditor.getDockElement(),
   getCityState: () => cityState,
   getCommandMode: () => commandMode,
   isExploreMode: () => exploreMode.isActive(),
   getExplorePosition: () => exploreMode.getPosition(),
+  onOpenChange: (open) => utilityLayerEditor.setWarfareActive(open),
   onToast: (msg) => footerIndicator.toast(msg, 2600),
 });
 
@@ -3638,6 +3651,13 @@ function gameLoop(now = performance.now()): void {
     }
   }
   armyRenderer.sync(cityState, paused ? 0 : deltaTime, sceneManager.camera);
+  const warEnabled = Boolean(cityState && isWarfareEnabled(cityState));
+  utilityLayerEditor.setWarfareVisible(warEnabled);
+  if (warEnabled && cityState?.warfare) {
+    const hasEnemy = cityState.warfare.units.some(u => u.faction === 'enemy') || cityState.warfare.activeWar?.status === 'active';
+    const hasCamp = cityState.warfare.enemyCamps.some(c => c.active);
+    utilityLayerEditor.setWarfareAlert(hasEnemy ? 'alert' : hasCamp ? 'warn' : 'ok');
+  }
   warfarePanel.update();
   // Region terrain and traffic must be available before placing the saved traveller.
   if (cityState && pendingExploreSession) exploreRestoreElapsed += deltaTime;

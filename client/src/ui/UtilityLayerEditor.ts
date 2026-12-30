@@ -57,6 +57,8 @@ export interface UtilityLayerCallbacks {
   onSelectBulldoze: (layer: UtilityLayer) => void;
   /** Pan the camera to a facility listed in the inspector and select it. */
   onFocusBuilding: (building: PlacedBuilding, center: { x: number; z: number }) => void;
+  /** Toggle the era warfare / army command & resources panel. */
+  onToggleWarfare?: () => void;
 }
 
 const LAYER_META: ReadonlyArray<{
@@ -208,6 +210,10 @@ export class UtilityLayerEditor {
   private bulldozeBtn: HTMLButtonElement | null = null;
   private inspectorBtn: HTMLButtonElement | null = null;
   private inspectorDot: HTMLSpanElement | null = null;
+  private readonly warfareSep: HTMLDivElement;
+  private readonly warfareBtn: HTMLButtonElement;
+  private readonly warfareDot: HTMLSpanElement;
+  private warfareActive = false;
 
   /** What the city can spend; Infinity with unlimited money. */
   private funds = Infinity;
@@ -263,6 +269,38 @@ export class UtilityLayerEditor {
       this.switcher.appendChild(btn);
       this.tabButtons.set(meta.id, btn);
     }
+
+    // Optional Warfare / Army toggle (shown only in eras with rules.warfare.enabled)
+    this.warfareSep = document.createElement('div');
+    this.warfareSep.className = 'utility-rail-sep';
+    this.warfareSep.hidden = true;
+
+    this.warfareBtn = document.createElement('button');
+    this.warfareBtn.type = 'button';
+    this.warfareBtn.className = 'tool-round-btn utility-layer-tab';
+    this.warfareBtn.dataset.layer = 'warfare';
+    this.warfareBtn.setAttribute('role', 'tab');
+    this.warfareBtn.setAttribute('aria-label', 'Army & War Resources');
+    this.warfareBtn.setAttribute('aria-selected', 'false');
+    this.warfareBtn.setAttribute('aria-pressed', 'false');
+    this.warfareBtn.dataset.tooltipTitle = 'Army & War Resources';
+    this.warfareBtn.dataset.tooltipSub = 'Toggle troops, war resources, forge & RTS command';
+    this.warfareBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/>' +
+      '<path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 21l2-2"/>' +
+      '</svg>';
+    this.warfareBtn.hidden = true;
+
+    this.warfareDot = document.createElement('span');
+    this.warfareDot.className = 'utility-layer-dot';
+    this.warfareDot.dataset.status = 'idle';
+    this.warfareBtn.appendChild(this.warfareDot);
+
+    this.warfareBtn.addEventListener('click', () => {
+      this.callbacks.onToggleWarfare?.();
+    });
+    this.switcher.append(this.warfareSep, this.warfareBtn);
 
     // Level 2: Horizontal utility build tools rail
     this.toolsRail = document.createElement('div');
@@ -324,6 +362,29 @@ export class UtilityLayerEditor {
 
     this.bindTooltips();
     window.addEventListener('resize', () => this.alignToolsToActiveTab());
+  }
+
+  /** The vertical dock container below the layer switcher rail, for era-specific resource panels. */
+  getDockElement(): HTMLDivElement {
+    return this.root;
+  }
+
+  setWarfareVisible(visible: boolean): void {
+    this.warfareSep.hidden = !visible;
+    this.warfareBtn.hidden = !visible;
+  }
+
+  setWarfareActive(active: boolean): void {
+    if (this.warfareActive === active) return;
+    this.warfareActive = active;
+    this.warfareBtn.classList.toggle('active', active);
+    this.warfareBtn.setAttribute('aria-selected', String(active));
+    this.warfareBtn.setAttribute('aria-pressed', String(active));
+  }
+
+  setWarfareAlert(status: 'idle' | 'ok' | 'warn' | 'alert'): void {
+    this.warfareDot.dataset.status = status;
+    this.warfareBtn.dataset.status = status;
   }
 
   private bindTooltips(): void {
