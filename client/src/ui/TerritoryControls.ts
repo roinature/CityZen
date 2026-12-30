@@ -23,8 +23,6 @@ export interface TerritoryControlsOptions {
   onExpand(direction: EdgeDirection, name: string): void;
   /** Open the town already across this edge. */
   onTravel(town: WorldCityEntry): void;
-  /** Expanding across this edge waits for a road or rail to reach it. */
-  onRoadNeeded(direction: EdgeDirection): void;
 }
 
 const DIRECTIONS: readonly EdgeDirection[] = ['north', 'east', 'south', 'west'];
@@ -69,11 +67,12 @@ export function stepAside(box: Box, points: ReadonlyArray<{ x: number; y: number
   return box.x > covered.x ? covered.x + reach : covered.x - reach;
 }
 
-type EdgeState = { kind: 'expand'; road: boolean; byAir: boolean } | { kind: 'travel'; town: WorldCityEntry } | { kind: 'none' };
+type EdgeState = { kind: 'expand'; byAir: boolean } | { kind: 'travel'; town: WorldCityEntry } | { kind: 'none' };
 
 /**
  * One button at the middle of each edge of the town on screen: "Expand" where
- * the neighbouring tile is free, or "Go to" the town already there.
+ * the neighbouring tile is free and can be reached, or "Go to" the town already
+ * there. An edge that can't be expanded across yet has no button.
  */
 export class TerritoryControls {
   private container = document.createElement('div');
@@ -105,7 +104,7 @@ export class TerritoryControls {
   }
 
   /**
-   * Work out what lies across each edge, and whether a road reaches the free ones. `enabled` is false wherever the player
+   * Work out what lies across each edge, and whether a road or rail reaches the free ones. `enabled` is false wherever the player
    * can't expand: someone else's town, a read-only view, or a mode without it. When `hasAirport` is true, unconnected edges
    * can still be expanded by air (starting with a ferry terminal on coastline or a small airport inland).
    */
@@ -124,12 +123,11 @@ export class TerritoryControls {
       const town = towns.get(tileKey(city.siteId, tile));
       const hasRoad = roads.has(direction);
       const state: EdgeState = town ? { kind: 'travel', town }
-        : isTileInRegion(tile) ? { kind: 'expand', road: hasRoad, byAir: !hasRoad && hasAirport } : { kind: 'none' };
+        : isTileInRegion(tile) && (hasRoad || hasAirport) ? { kind: 'expand', byAir: !hasRoad } : { kind: 'none' };
       this.states.set(direction, state);
       const button = this.buttons.get(direction)!;
       button.hidden = state.kind === 'none';
       button.classList.toggle('is-travel', state.kind === 'travel');
-      button.classList.toggle('needs-road', state.kind === 'expand' && !state.road && !state.byAir);
       if (state.kind === 'travel') {
         button.textContent = `${ARROW[direction]} ${state.town.name}`;
         button.title = `Go to ${state.town.name}`;
@@ -138,9 +136,7 @@ export class TerritoryControls {
         button.title = `Found a new town to the ${direction} by air (starts with a ferry terminal on coastline or a small airport inland)`;
       } else {
         button.textContent = `＋ Expand ${direction}`;
-        button.title = state.kind === 'expand' && !state.road
-          ? `Build a road, rail, or airport to found a town to the ${direction}`
-          : `Found a new town to the ${direction}`;
+        button.title = `Found a new town to the ${direction}`;
       }
     }
     this.sizes.clear();
@@ -200,8 +196,6 @@ export class TerritoryControls {
     if (!this.enabled || !state) return;
     if (state.kind === 'travel') {
       this.options.onTravel(state.town);
-    } else if (state.kind === 'expand' && !state.road && !state.byAir) {
-      this.options.onRoadNeeded(direction);
     } else if (state.kind === 'expand') {
       const taken = (this.world?.cities ?? []).map(town => town.name);
       this.nameDialog.open({

@@ -8,9 +8,15 @@ export const CAR_WHEELBASE = 0.34 * CAR_SCALE;
 export const MOTORCYCLE_WHEELBASE = CAR_WHEELBASE * 0.62;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'default';
+export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'adventure-motorcycle' | 'ducati-motorcycle' | 'race-car' | 'sports-car' | 'police-station-wagon' | 'haunted-carriage' | 'default';
 interface Handling { topSpeed: number; acceleration: number; brake: number; handbrake: number; grip: number; steering: number }
 const HANDLING: Record<DriveModel, Handling> = {
+  'adventure-motorcycle': { topSpeed: 210, acceleration: .85, brake: 1.4, handbrake: 1.1, grip: 1.15, steering: 1.1 },
+  'ducati-motorcycle': { topSpeed: 290, acceleration: 1, brake: 1.55, handbrake: 1.2, grip: 1.18, steering: 1.16 },
+  'race-car': { topSpeed: 300, acceleration: .95, brake: 1.55, handbrake: 1.15, grip: 1.2, steering: 1.12 },
+  'sports-car': { topSpeed: 280, acceleration: .88, brake: 1.45, handbrake: 1.15, grip: 1.12, steering: 1.08 },
+  'police-station-wagon': { topSpeed: 220, acceleration: .78, brake: 1.4, handbrake: 1.1, grip: 1.02, steering: 1 },
+  'haunted-carriage': { topSpeed: 45, acceleration: .25, brake: .8, handbrake: .85, grip: .85, steering: .8 },
   pickup:   { topSpeed: 145, acceleration: 0.48, brake: 1.1, handbrake: 0.9, grip: 0.88, steering: 0.88 },
   cheetah:  { topSpeed: 280, acceleration: 0.88, brake: 1.45, handbrake: 1.15, grip: 1.12, steering: 1.08 },
   mini:     { topSpeed: 190, acceleration: 0.64, brake: 1.25, handbrake: 1.0, grip: 1.08, steering: 1.12 },
@@ -92,6 +98,8 @@ const REDLINE_RPM = 6500;
 /** Sportbike (Kawasaki ZX-10R) inline-4 rev range and quickshifter cadence. */
 const MOTO_REVS: Partial<Record<DriveModel, { idle: number; redline: number }>> = {
   kawasaki: { idle: 1250, redline: 13500 },
+  'adventure-motorcycle': { idle: 1100, redline: 10000 },
+  'ducati-motorcycle': { idle: 1250, redline: 14000 },
   // A big V-twin: a slow idle and an early redline.
   ridgeback: { idle: 900, redline: 5800 },
   longhaul: { idle: 850, redline: 5600 },

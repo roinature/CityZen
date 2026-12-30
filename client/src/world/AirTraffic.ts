@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTripoVehicle, loadTripoVehicle } from './TripoVehicles.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { AIRPORT_LIFT, METRES_TO_TILES, type AircraftKind, createAircraft, createTruck, hasAirport, setAirportNight, showParkedAircraft, standCount } from './Airport.js';
 import { createContactShadow } from './CarManager.js';
@@ -278,6 +279,8 @@ export class AirTraffic {
   private opacity = 1;
   private time = 0;
   private night = 0;
+  private airship: THREE.Group | null = null;
+  private airshipLoad: Promise<void> | null = null;
 
   /** `topNear` gives the highest thing, ground included, within a radius of a point in the town's cells. */
   constructor(private topNear: (x: number, z: number, radius: number) => number) {
@@ -286,6 +289,19 @@ export class AirTraffic {
 
   /** Fly from these airports. Flights under way carry on unless their airport was moved or removed. */
   sync(sites: readonly AirportSite[]): void {
+    if (sites.length && !this.airship && !this.airshipLoad) {
+      this.airshipLoad = loadTripoVehicle('steampunk-airship').then(() => {
+        // The airport may have disappeared while the asset was loading.
+        if (!this.airports.size) return;
+        this.airship = createTripoVehicle('steampunk-airship');
+        if (this.airship) this.group.add(this.airship);
+      }).catch(error => console.warn('Could not load steampunk airship', error))
+        .finally(() => { this.airshipLoad = null; });
+    }
+    if (!sites.length && this.airship) {
+      this.group.remove(this.airship);
+      this.airship = null;
+    }
     const current = new Set(sites.map(site => site.id));
     for (const [id, airport] of this.airports) if (!current.has(id)) this.remove(id, airport);
     for (const { id, model, level } of sites) {
@@ -322,6 +338,18 @@ export class AirTraffic {
   update(deltaTime: number): void {
     const dt = Math.min(deltaTime, 0.1);
     this.time += dt;
+    if (this.airship) {
+      const airport = this.airports.values().next().value;
+      this.airship.visible = !!airport && this.opacity > .5;
+      if (airport) {
+        const centre = airport.model.position;
+        const angle = this.time * .025;
+        const x = centre.x + Math.cos(angle) * 9;
+        const z = centre.z + Math.sin(angle) * 9;
+        this.airship.position.set(x, this.topNear(x, z, 2) + 4 + Math.sin(this.time * .3) * .08, z);
+        this.airship.rotation.y = -angle - Math.PI / 2;
+      }
+    }
     const linked = !!this.routes?.linked();
     for (const airport of this.airports.values()) {
       if (linked && !airport.linked) {

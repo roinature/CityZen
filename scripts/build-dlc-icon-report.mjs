@@ -130,6 +130,7 @@ const auditInPage = async () => {
     ['Zones', sh.ZONE_TYPES],
     ['Parks', [BT.PARK, BT.PARKING, BT.AUTO_GARAGE, BT.GAS_STATION]],
     ['Stunts', types.filter(t => t.startsWith('stunt_'))],
+    ['Walls', [BT.CITY_WALL]],
     ['Waterfront', sh.INFRA_WATERFRONT_TYPES],
     ['Services', []],
   ].map(([label, types]) => ({ label, types }));
@@ -229,6 +230,7 @@ const drawSheet = async T => {
 
 // ── Runs in the browser: median corner colours of a set of icons ──
 const cornerColours = async L => {
+  if (!L.length) return ['#1d4b57', '#f2a84b'];
   const A = [[], []];
   const c = document.createElement('canvas');
   c.width = c.height = 160;
@@ -351,7 +353,9 @@ try {
     ['Tourism', /^tour/],
     ['Transport', /^trans/],
     ['Art & culture', /^art/],
+    ['Military & walls', /^(mil_|city_wall$)/],
   ];
+  const MAIN_GROUPS = ['Roads', 'Rail', 'Zones', 'Parks', 'Stunts', 'Walls', 'Waterfront', 'Services'];
   const missing = new Set();
   const out = { dlcs: [], rows: [] },
     sheets = {};
@@ -361,10 +365,11 @@ try {
       k,
       { pointer: 'Pointer', bulldoze: 'Bulldoze', terrain: 'Terrain' }[k],
     ]),
-    ...['Roads', 'Rail', 'Zones', 'Parks', 'Stunts', 'Waterfront', 'Services'].map(k => ['Main groups', k, k]),
+    ...MAIN_GROUPS.map(k => ['Main groups', k, k]),
     ...GROUPS.flatMap(([g, r]) => o.types.filter(t => r.test(t.t)).map(t => [g, t.t, t.label])),
   ];
-  if (rows.length - 10 !== o.types.length) throw Error('row mismatch ' + rows.length + ' ' + o.types.length);
+  if (rows.length - (3 + MAIN_GROUPS.length) !== o.types.length)
+    throw Error('row mismatch ' + rows.length + ' ' + o.types.length);
   out.rows = rows;
   for (const [d, c] of Object.entries(o.cult)) {
     const pack = d === 'modern' ? null : JSON.parse(fs.readFileSync(R + `dlc/${d}/pack.json`)).cultures[0];
@@ -380,7 +385,7 @@ try {
     const rawIcon = k =>
       pack &&
       (pack.buildingOverrides?.[k]?.icon ??
-        (['Roads', 'Rail', 'Zones', 'Parks', 'Stunts', 'Waterfront', 'Services'].includes(k)
+        (MAIN_GROUPS.includes(k)
           ? pack.toolbar?.categories?.[k]?.icon
           : undefined));
     const mk = (ic, raw, ph) => {
@@ -594,6 +599,191 @@ try {
     if (d.id !== 'modern') {
       const v = JSON.parse(fs.readFileSync(R + `dlc/${d.id}/pack.json`)).cultures[0].buildingOverrides || {};
       for (const [t, e] of Object.entries(d.cells)) if (v[t]?.description) e.d = v[t].description;
+    }
+  }
+
+  // ── Ready-to-paste Tripo Web UI prompts for every cell and service group ──
+  const ERA_STYLE = {
+    'abyssal-reef': {
+      era: 'bioluminescent deep-sea reef colony',
+      plinth: 'a compact volcanic sea-floor rock diorama plinth with glowing turquoise coral polyps and drifting bubbles',
+      palette: 'Deep ocean teal, bioluminescent cyan, brushed titanium, and glowing coral amber palette',
+      light: 'Cool underwater cyan key light from above with soft glowing aquamarine rim light',
+    },
+    'age-of-pyramids': {
+      era: 'Old Kingdom Ancient Egypt',
+      plinth: 'a compact sunlit sandstone diorama plinth with wind-rippled golden desert sand and tiny date-palm fronds',
+      palette: 'Warm sandstone ochre, lapis lazuli blue, turquoise faience, and gleaming hammered gold palette',
+      light: 'Warm golden desert sun key light from the right, cool sky-blue rim light from the top-left',
+    },
+    'ancient-greece': {
+      era: 'classical Ancient Greece',
+      plinth: 'a compact sunlit white-limestone diorama plinth with tiny olive sprigs and terracotta tiles',
+      palette: 'Sun-bleached white marble, vibrant terracotta red, Aegean cobalt blue, olive green, and polished bronze-gold palette',
+      light: 'Warm sunlit Aegean golden-hour key light from the right, soft cool cobalt rim light from the top-left',
+    },
+    'art-deco-1920s': {
+      era: '1920s Art Deco metropolis',
+      plinth: 'a compact geometric dark-granite and brass-inlaid sidewalk diorama plinth with tiny vintage street lamps',
+      palette: 'Polished brass gold, deep emerald green, ivory limestone, obsidian black, and warm amber glow palette',
+      light: 'Warm gilded evening city key light from the right, cool midnight-teal rim light from the top-left',
+    },
+    'before-the-kings': {
+      era: 'Iron Age I hill-country villages of Canaan and early Israel',
+      plinth: 'a compact terraced Judean limestone-and-earth diorama plinth with dry-stone walls, olive shrubs, and wildflowers',
+      palette: 'Warm fieldstone cream, terracotta clay, weathered olive wood, sun-baked ochre, and dusty sage green palette',
+      light: 'Warm late-afternoon Mediterranean hillside key light from the right, soft cool sky rim light from the top-left',
+    },
+    'cyberpunk-2099': {
+      era: 'neon cyberpunk megacity of 2099',
+      plinth: 'a compact rain-slicked dark carbon-slate urban diorama plinth with glowing neon circuit trim',
+      palette: 'Gunmetal dark slate, electric cyan, hot magenta neon, chrome silver, and warm amber hologram palette',
+      light: 'Vibrant cyan and magenta neon key light with crisp glowing rim highlights',
+    },
+    'early-israel-1933-1950': {
+      era: '1930s–1950s Mandatory Palestine and early Israel (Bauhaus white-city plaster, stone, and eucalyptus)',
+      plinth: 'a compact sunlit coastal sand-and-paver diorama plinth with a tiny eucalyptus or citrus sapling',
+      palette: 'Sunlit whitewashed Bauhaus stucco, warm Jerusalem limestone, terracotta roof tiles, eucalyptus green, and Mediterranean sky blue palette',
+      light: 'Bright warm Mediterranean golden-hour key light from the right, crisp cool coastal rim light from the top-left',
+    },
+    'edo-japan': {
+      era: 'Edo-period Japan',
+      plinth: 'a compact mossy stone-garden diorama plinth with warm timber edging, tiny stepping stones, and cherry blossom sprigs',
+      palette: 'Weathered cedar wood, dark slate kawara tiles, warm shoji cream, vermilion lacquer, pine green, and brushed gold palette',
+      light: 'Soft golden-hour key light from the right, cool misty indigo-teal rim light from the top-left',
+    },
+    'hasmonean-crossroads': {
+      era: 'Hasmonean Judaea at the crossroads of Hellenistic and Judean architecture',
+      plinth: 'a compact carved-ashlar limestone diorama plinth with mossy paving stones and tiny Mediterranean shrubs',
+      palette: 'Warm honey-gold Jerusalem stone, terracotta clay, deep royal crimson, olive green, and burnished bronze palette',
+      light: 'Warm golden Mediterranean afternoon key light from the right, cool slate-blue rim light from the top-left',
+    },
+    'islamic-golden-age': {
+      era: 'Abbasid Islamic Golden Age river city',
+      plinth: 'a compact carved-sandstone courtyard diorama plinth with geometric turquoise zellige tile trim and a tiny palm or fountain',
+      palette: 'Warm baked sandstone, vibrant turquoise and cobalt glazed tile, polished brass gold, ivory plaster, and lush garden green palette',
+      light: 'Warm golden-amber desert afternoon key light from the right, cool turquoise rim light from the top-left',
+    },
+    'kingdom-of-israel': {
+      era: 'Iron Age II Kingdom of Israel (Samaria royal masonry and hill-country towns)',
+      plinth: 'a compact dressed-limestone terrace diorama plinth with dusty earth, olive twigs, and carved stone edging',
+      palette: 'Warm golden ashlar limestone, cedar timber, terracotta pottery red, royal purple-crimson accents, and olive green palette',
+      light: 'Warm late-afternoon Levantine sun key light from the right, cool blue-slate rim light from the top-left',
+    },
+    'medieval-europe': {
+      era: 'medieval Europe',
+      plinth: 'a compact mossy cobblestone diorama plinth with tiny tufts of grass and wildflowers',
+      palette: 'Weathered grey limestone, warm oak timber, crimson and slate roof tiles, lush moss green, and heraldic royal blue-and-gold palette',
+      light: 'Warm golden-hour key light from the bottom-right, cool slate-teal rim light from the top-left',
+    },
+    'polynesian-island': {
+      era: 'traditional Polynesian island village',
+      plinth: 'a compact sunlit coral-sand and volcanic-basalt diorama plinth with turquoise lagoon ripples and tiny palm fronds',
+      palette: 'Warm woven palm thatch, carved dark koa wood, turquoise lagoon water, lush tropical green, and hibiscus coral accents palette',
+      light: 'Bright warm tropical sunlight key light from the right, cool ocean-turquoise rim light from the top-left',
+    },
+    'roman-times': {
+      era: 'Imperial Rome',
+      plinth: 'a compact travertine-and-cobblestone Roman plaza diorama plinth with tiny cypress sprigs',
+      palette: 'Cream travertine marble, bold terracotta roof tiles, imperial crimson, polished bronze gold, and cypress green palette',
+      light: 'Warm Mediterranean golden-hour key light from the right, cool azure-slate rim light from the top-left',
+    },
+    'second-temple-days': {
+      era: 'early Second Temple Jerusalem',
+      plinth: 'a compact dressed-limestone stepped courtyard diorama plinth with tiny olive branches and stone pavers',
+      palette: 'Warm cream-and-gold Jerusalem limestone, cedar wood, terracotta clay, deep indigo, burnished bronze, and olive green palette',
+      light: 'Warm sunlit Judean golden-hour key light from the right, soft cool slate-blue rim light from the top-left',
+    },
+    'tibetan-plateau': {
+      era: '17th-century Tibetan Plateau high-valley town',
+      plinth: 'a compact rugged alpine slate-stone diorama plinth with tiny tufts of highland grass and fluttering colorful prayer flags',
+      palette: 'Crisp whitewashed stone, deep Himalayan crimson-ochre, gleaming gilded copper roofs, turquoise accents, and alpine slate palette',
+      light: 'Crisp golden high-altitude mountain sunlight key light from the right, cool glacial-blue rim light from the top-left',
+    },
+    'viking-norse': {
+      era: 'Viking Age Norse coastal settlement',
+      plinth: 'a compact mossy dark-granite fjord diorama plinth with patches of crisp grass, pebbles, and tiny pine tufts',
+      palette: 'Carved dark pine timber, weathered fjord slate, moss green, iron-grey, warm hearth amber, and burnished bronze-gold palette',
+      light: 'Low golden northern sun key light from the right, cool icy fjord-teal rim light from the top-left',
+    },
+    'wild-west': {
+      era: 'American Wild West frontier town',
+      plinth: 'a compact dusty red-earth and weathered-boardwalk diorama plinth with tiny desert sagebrush and pebbles',
+      palette: 'Sun-bleached frontier timber, dusty red canyon clay, warm leather brown, tarnished brass, and sagebrush green palette',
+      light: 'Warm dusty sunset key light from the right, cool twilight-indigo rim light from the top-left',
+    },
+    'ww2-times': {
+      era: '1940s wartime Britain',
+      plinth: 'a compact weathered cobblestone-and-brick street diorama plinth with tiny sandbags or wrought-iron railings',
+      palette: 'Warm red brick, weathered slate grey, olive drab, cream masonry, brass accents, and muted wartime green palette',
+      light: 'Warm late-afternoon golden key light from the right, cool overcast slate-blue rim light from the top-left',
+    },
+    modern: {
+      era: 'contemporary vibrant city',
+      plinth: 'a compact rounded-square paved city-block diorama plinth with tiny lush green trees and warm streetlights',
+      palette: 'Rich emerald-teal, polished brushed gold, warm ivory cream, crisp slate glass, and vibrant park green palette',
+      light: 'Warm golden-amber key light from the right, cool deep-teal rim light from the top-left',
+    },
+  };
+  const DONE_SUBJ = {
+    'marble-fountain':
+      'Sculpted white-marble tiered classical fountain basin with a gleaming golden-bronze lion-head spout pouring a turquoise arc of clear water into a brimming circular pool, framed by two small fluted pillars and tiny laurel shrubs',
+    'olive-laurel':
+      'A lush miniature Mediterranean olive tree with a gnarled warm-brown trunk, silvery-green foliage and plump green olives, intertwined with a gleaming golden laurel wreath',
+    'parthenon-pediment':
+      'An iconic miniature Doric marble temple inspired by the Parthenon, with crisp white fluted columns, a sculpted pediment with gold and cobalt frieze accents and a terracotta-tiled roof, flanked by two tiny cypress trees',
+    'tripod-flame':
+      'An ornate cast-bronze three-legged tripod cauldron with gold filigree rims and lion-paw feet, holding a glowing orange-and-gold sacred flame on a round carved white-marble pedestal',
+    trireme:
+      'A charming miniature wooden trireme galley with a gleaming bronze battering ram at the prow, a painted eye on the bow, a billowing cream square sail with a bold cobalt-blue Greek key stripe and neat rows of oars on sparkling turquoise Aegean waves',
+  };
+  const TOOL_SUBJ = {
+    pointer: 'A stylized chunky select-and-inspect pointer arrow crafted from ornate materials of the era',
+    bulldoze: 'A stylized chunky demolition tool or clearing machine fitting the era, representing clearing tiles',
+    terrain: 'A sculpted miniature terraced hill and hollow with tiny trees and earth layers, representing shaping land',
+  };
+  const rowMap = Object.fromEntries(out.rows.map(r => [r[1], r]));
+  const tripoPrompt = (d, label, slotKey, e, isSvc = false) => {
+    const st = ERA_STYLE[d.id] || {
+      era: d.name,
+      plinth: 'a compact sculpted stone-and-earth diorama plinth',
+      palette: 'Rich warm saturated architectural materials with polished metal accents',
+      light: 'Warm golden-hour key light from the right, cool slate-teal rim light from the top-left',
+    };
+    const [bg0, bg1] = d.bg || ['#1d4b57', '#f2a84b'];
+    const row = rowMap[slotKey];
+    const baseStem = (e?.f || '').split('/').pop().replace(/\.\w+$/, '');
+    const ms = (e?.mfs || []).map(f => out.models[f]).filter(Boolean);
+    let subj;
+    if (TOOL_SUBJ[slotKey]) {
+      subj = `${TOOL_SUBJ[slotKey]} in ${st.era}, resting on ${st.plinth}.`;
+    } else if (e?.k === 'flat' && !e?.w && DONE_SUBJ[baseStem]) {
+      subj = `${DONE_SUBJ[baseStem]}, resting on ${st.plinth}.`;
+    } else if (isSvc || row?.[0] === 'Main groups') {
+      subj = `An iconic miniature ${st.era} architectural vignette representing "${label}" (${isSvc ? 'civic services category' : row[2] + ' build category'}), resting on ${st.plinth}.`;
+    } else {
+      const detail = ms.length
+        ? ms.map(m => m.name + (m.desc ? ` — ${m.desc.replace(/\.$/, '')}` : '')).join('; ')
+        : (e?.d || '').replace(/\.$/, '');
+      subj = `A charming chunky miniature ${st.era} ${label}${detail ? ` (${detail})` : ''}, resting on ${st.plinth}.`;
+    }
+    return [
+      'High-craft stylized 3D miniature game UI icon, isometric three-quarter view.',
+      subj,
+      `${st.palette}.`,
+      `${st.light}.`,
+      `Smooth diagonal background gradient from ${bg0} top-left to ${bg1} bottom-right, full-bleed.`,
+      'Square 1:1 composition, centered with 15% margin on all sides for circular crop, bold clean silhouette readable at 42px.',
+      'No text, no letters, no numbers, no UI borders or frames, no watermark.',
+    ].join(' ');
+  };
+  for (const d of out.dlcs) {
+    for (const [t, e] of Object.entries(d.cells)) {
+      const label = e.l || rowMap[t]?.[2] || t;
+      e.tp = tripoPrompt(d, label, t, e, false);
+    }
+    for (const s of d.svc) {
+      s.tp = tripoPrompt(d, s.l, s.l, s, true);
     }
   }
 

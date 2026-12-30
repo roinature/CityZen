@@ -43,7 +43,7 @@ Two things already work in our favour:
 
 ## Phase 2: Found a town next door (done)
 
-- **Buttons:** in build mode, a button sits beside the middle of each edge of the town. A free tile shows **＋ Expand north** (or east, south, west), which asks for a name (suggested: "Afula East") and founds the town. A tile that already has a town shows **← Afula** and takes you there. Buttons don't show past the edge of the region, in someone else's town, in read-only views, or in explore mode ([TerritoryControls.ts](../client/src/ui/TerritoryControls.ts)).
+- **Buttons:** in build mode, a button sits beside the middle of each edge of the town. A free tile that a road or rail reaches (or any free tile once the region has an airport) shows **＋ Expand north** (or east, south, west), which asks for a name (suggested: "Afula East") and founds the town. A tile that already has a town shows **← Afula** and takes you there. Buttons don't show on an edge that can't be expanded across yet, past the edge of the region, in someone else's town, in read-only views, or in explore mode ([TerritoryControls.ts](../client/src/ui/TerritoryControls.ts)).
 - **Founding:** `LocalCityHost.expandTerritory` checks the tile is in the region and free, loads its terrain, and refuses tiles that are all open sea. The new town is then opened, and if founding fails the player is returned to the town they were in.
 - **Starting layout:** the new town's starter street comes in from the edge it shares with the town it was founded from, level with that town's border road if it has one, so the two are joined at once. A town that is reset gets its street on the edge facing home (`createStarterLayout`).
 - Tests: [territory.test.ts](../client/tests/territory.test.ts).

@@ -602,7 +602,6 @@ const townNameDialog = new TownNameDialog(cityHud);
 const territoryControls = new TerritoryControls(cityHud, townNameDialog, {
   onExpand: (direction, name) => expandTerritory(direction, name),
   onTravel: town => travelToCity(town.cityId, town.name),
-  onRoadNeeded: direction => footerIndicator.toast(`Build a road or rail to the ${direction} edge first: the new town carries it on`, 4000),
 });
 const townLabels = new TownLabels(cityHud, {
   onTravel: town => travelToCity(town.cityId, town.name),

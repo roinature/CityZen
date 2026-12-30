@@ -254,6 +254,12 @@ const PITCH_PER_ACCEL = 0.09;
 const ROLL_PER_LATERAL = 0.1;
 /** Per-model suspension weight transfer: agile hatchbacks, taut sports cars, balanced sedans, heavy trucks. */
 const SUSPENSION_FEEL: Record<DriveModel, { pitch: number; roll: number; rate: number }> = {
+  'adventure-motorcycle': { pitch: 1.1, roll: 1, rate: 9 },
+  'ducati-motorcycle': { pitch: 1, roll: 1, rate: 10 },
+  'race-car': { pitch: .75, roll: .65, rate: 12 },
+  'sports-car': { pitch: .82, roll: .72, rate: 11.5 },
+  'police-station-wagon': { pitch: .96, roll: .95, rate: 9 },
+  'haunted-carriage': { pitch: 1.2, roll: 1.3, rate: 6 },
   mini:     { pitch: 0.92, roll: 0.85, rate: 10 },
   fiesta:   { pitch: 0.92, roll: 0.85, rate: 10 },
   cheetah:  { pitch: 0.82, roll: 0.72, rate: 11.5 },

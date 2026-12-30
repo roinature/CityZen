@@ -1,3 +1,4 @@
+import { TRIPO_VEHICLES } from '../world/TripoVehicles.js';
 import * as THREE from 'three';
 import {
   formatMoney, BUILDING_DEFS, BuildingType, ZONE_LEVELS, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '@cityzen/shared';
@@ -55,6 +56,7 @@ export interface GalleryModel {
 }
 
 const imported: Array<[string, string, GalleryModel['category'], string]> = [
+  ...TRIPO_VEHICLES.map(spec => [`tripo-vehicles/${spec.id}`, spec.name, 'aircraft' in spec ? 'Aircraft' : 'Vehicles', `User-supplied Tripo model. ${'aircraft' in spec ? 'Cruises above city airports.' : 'Available in city traffic and parking lots.'}`] as [string, string, GalleryModel['category'], string]),
   ['explorer/explorer', 'Explorer', 'People', 'The character you walk as in Explore, from the Microsoft Rocketbox avatar library.'],
   ['workers/construction', 'Construction worker', 'People', 'Microsoft Rocketbox crew assigned to active construction sites.'],
   ['workers/fire', 'Firefighter', 'People', 'Microsoft Rocketbox crew deployed when a fire engine reaches an incident.'],

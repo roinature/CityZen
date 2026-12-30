@@ -1,3 +1,4 @@
+import { TRIPO_ROAD_VEHICLES, createTripoVehicle, loadTripoVehicle, type TripoVehicleId } from './TripoVehicles.js';
 import { disposeVehicleDoors, vehicleDoorsInUse } from './VehicleDoors.js';
 import type { Obstacles } from './explore/ObstacleMap.js';
 import * as THREE from 'three';
@@ -20,7 +21,7 @@ import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
 import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
-import { createKawasakiNinja, createLonghaul, createRidgeback, loadKawasakiNinja, loadLonghaul, loadRidgeback } from './KawasakiNinja.js';
+import { createTripoBike, loadTripoBike, isMotorcycleModel, createKawasakiNinja, createLonghaul, createRidgeback, loadKawasakiNinja, loadLonghaul, loadRidgeback } from './KawasakiNinja.js';
 import {
   BuildingType,
   type CityState,
@@ -233,7 +234,7 @@ interface AmbientModel {
 }
 
 /** Models in the ambient rotation (see createAmbientMesh). */
-const AMBIENT_MODELS = 10;
+const AMBIENT_MODELS = 10 + TRIPO_ROAD_VEHICLES.length;
 const RIDGEBACK_SLOT = 8;
 const LONGHAUL_SLOT = 9;
 
@@ -604,6 +605,7 @@ export class CarManager {
   private maxCarLimit = 20;
   private nextId = 1;
   private ambientSpawnCount = 0;
+  private tripoStatus = new Map<TripoVehicleId, 'loading' | 'ready' | 'failed'>();
   private kawasakiStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private ridgebackStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private longhaulStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
@@ -1353,6 +1355,7 @@ export class CarManager {
     if (this.kawasakiStatus === 'failed') this.kawasakiStatus = 'idle';
     if (this.ridgebackStatus === 'failed') this.ridgebackStatus = 'idle';
     if (this.longhaulStatus === 'failed') this.longhaulStatus = 'idle';
+    for (const [id, status] of this.tripoStatus) if (status === 'failed') this.tripoStatus.delete(id);
     if (this.kansaiStatus === 'failed') this.kansaiStatus = 'idle';
     if (this.fiestaStatus === 'failed') this.fiestaStatus = 'idle';
     if (this.civicStatus === 'failed') this.civicStatus = 'idle';
@@ -1518,7 +1521,7 @@ export class CarManager {
       if (car.manual === 'driving') {
         // The player's controller holds the mesh.
         this.batches.release(car.mesh);
-      } else if (!car.service && !car.kawasaki && !((car.ridgeback || car.longhaul) && car.mesh.userData.hasRider?.()) && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
+      } else if (!car.service && !car.kawasaki && !(isMotorcycleModel(car.mesh.userData.vehicleModel) && car.mesh.userData.hasRider?.()) && car.mesh.userData.vehicleModel && car.mesh.userData.vehicleModel !== 'police'
         && !car.mesh.userData.damage && !vehicleDoorsInUse(car.mesh)) {
         this.batches.add(car.mesh);
       } else {
@@ -1532,7 +1535,7 @@ export class CarManager {
     for (const car of this.cars) {
       if (car.handedOff || car.leaving >= 0 || car.manual === 'parked') continue;
       const state = car.manual === 'driving' ? (car.mesh.userData.lamps as LampState | undefined) : car.lamps;
-      this.lamps.add(car.mesh, state ?? LAMPS_OFF, !!(car.kawasaki || car.ridgeback || car.longhaul));
+      this.lamps.add(car.mesh, state ?? LAMPS_OFF, isMotorcycleModel(car.mesh.userData.vehicleModel));
     }
     this.lamps.end();
   }
@@ -1924,9 +1927,10 @@ export class CarManager {
   }
 
   private createParkedCar(slot: ParkingSlot): Car | null {
-    // The six passenger cars, and in two bays of eight a cruiser or tourer on its stand; no lorries.
+    // Passenger cars and motorcycles, including the imported Tripo fleet; no lorries.
     const color = CAR_COLORS[Math.floor(slot.roll * CAR_COLORS.length)];
-    const first = Math.floor(slot.roll * 8);
+    const parkedModels = [0, 1, 2, 3, 4, 5, RIDGEBACK_SLOT, LONGHAUL_SLOT, ...TRIPO_ROAD_VEHICLES.map((_, i) => 10 + i)];
+    const first = Math.floor(slot.roll * parkedModels.length);
     let model = -1;
     let mesh: THREE.Group | null = null;
     if (slot.tractor) {
@@ -1936,10 +1940,8 @@ export class CarManager {
       // The same cruiser the station sends out, which swaps in its detailed body once loaded.
       mesh = createServiceVehicleMesh('police').group;
     }
-    for (let i = 0; i < 8 && !mesh && !slot.tractor; i++) {
-      model = (first + i) % 8;
-      if (model === 6) model = RIDGEBACK_SLOT;
-      else if (model === 7) model = LONGHAUL_SLOT;
+    for (let i = 0; i < parkedModels.length && !mesh && !slot.tractor; i++) {
+      model = parkedModels[(first + i) % parkedModels.length];
       mesh = this.createAmbientMesh(model, color, true);
     }
     // Models still loading: try again on the next refresh.
@@ -1997,6 +1999,21 @@ export class CarManager {
       const dlcSpecs = getActiveDLCVehicleSpecs();
       if (!dlcSpecs.length) return null;
       return createDLCVehicleMesh(dlcSpecs[slot % dlcSpecs.length], createContactShadow);
+    }
+    const tripo = TRIPO_ROAD_VEHICLES[slot - 10];
+    if (tripo) {
+      const bike = tripo.id === 'adventure-motorcycle' || tripo.id === 'ducati-motorcycle' ? tripo.id : null;
+      if (!this.tripoStatus.has(tripo.id)) {
+        this.tripoStatus.set(tripo.id, 'loading');
+        void (bike ? loadTripoBike(bike) : loadTripoVehicle(tripo.id)).then(() => {
+          this.tripoStatus.set(tripo.id, 'ready');
+        }).catch(error => {
+          this.tripoStatus.set(tripo.id, 'failed');
+          console.warn(`Could not load ${tripo.name}`, error);
+        });
+      }
+      return bike ? createTripoBike(bike, createContactShadow, { riderless: parked, onStand: parked })
+        : createTripoVehicle(tripo.id, createContactShadow);
     }
     switch (slot) {
       case 0: this.ensurePickupModel(); return createPickupTruck(color, createContactShadow);
