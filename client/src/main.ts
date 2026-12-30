@@ -149,6 +149,7 @@ import { BuildTools, type ToolMode } from './ui/BuildTools.js';
 import { TerrainBrushMarker } from './world/TerrainBrushMarker.js';
 import { TerrainEditorController } from './input/TerrainEditorController.js';
 import { TerrainEditorBar } from './ui/TerrainEditorBar.js';
+import { RoadElevationBar } from './ui/RoadElevationBar.js';
 import { FinancePanel } from './ui/FinancePanel.js';
 import { MaslowPanel } from './ui/MaslowPanel.js';
 import { ShareModal } from './ui/ShareModal.js';
@@ -717,6 +718,7 @@ const terrainEditor = new TerrainEditorController(terrainRaycaster, terrainBrush
   onStateChange: () => terrainEditorBar.sync(),
 });
 const terrainEditorBar = new TerrainEditorBar(uiRoot, terrainEditor, () => setToolMode('pointer'));
+const roadElevationBar = new RoadElevationBar(uiRoot, (level) => buildMode.setRoadElevation(level));
 mapInput.terrainEditor = terrainEditor;
 const touchConfirmBar = new TouchConfirmBar(uiRoot, {
   onConfirm: () => buildMode.confirmTouch(),
@@ -2402,9 +2404,13 @@ resourceBar.onGameSpeedChange = (speed) => {
   gameClient.setGameSpeed(speed, playerId);
 };
 
-buildMode.onPlace = (pos, type, density, orientation, heading) => {
+buildMode.onRoadElevationChange = (elevation, visible) => {
+  roadElevationBar.setState(elevation, visible && !isReadOnlyCity);
+};
+
+buildMode.onPlace = (pos, type, density, orientation, heading, elevation) => {
   if (isReadOnlyCity) return;
-  gameClient.placeBuilding(pos, type, playerId, density, orientation, heading);
+  gameClient.placeBuilding(pos, type, playerId, density, orientation, heading, elevation);
 };
 
 buildMode.onMoveBuilding = (building, pos, orientation, heading) => {
@@ -3658,6 +3664,17 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyB') {
     if (isReadOnlyCity) return;
     setToolMode(buildMode.getToolMode() === 'bulldoze' ? 'pointer' : 'bulldoze');
+  } else if (buildMode.supportsActiveRoadElevation() && !isReadOnlyCity) {
+    if (e.code === 'PageUp' || e.code === 'BracketRight') {
+      e.preventDefault();
+      buildMode.stepRoadElevation(1);
+    } else if (e.code === 'PageDown' || e.code === 'BracketLeft') {
+      e.preventDefault();
+      buildMode.stepRoadElevation(-1);
+    } else if (e.code === 'Digit0' || e.code === 'Home') {
+      e.preventDefault();
+      buildMode.setRoadElevation(0);
+    }
   } else if (e.code === 'KeyL') {
     const next = utilityLayerEditor.cycleLayer();
     footerIndicator.toast(`${next === 'surface' ? 'Surface' : next[0].toUpperCase() + next.slice(1)} layer`);

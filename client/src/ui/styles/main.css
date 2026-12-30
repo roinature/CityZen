@@ -8555,6 +8555,99 @@ body:not(.in-city) .back-to-street {
   display: none;
 }
 
+/* ============================================================================
+   Road Elevation Bar
+   ============================================================================ */
+.road-elevation-bar {
+  position: fixed;
+  bottom: max(54px, calc(env(safe-area-inset-bottom, 0px) + 50px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 14px;
+  background: rgba(15, 23, 34, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #e8eef5;
+  font-family: inherit;
+  font-size: 12px;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.road-elevation-bar[hidden] {
+  display: none;
+}
+
+.road-elevation-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(232, 238, 245, 0.68);
+  margin-right: 2px;
+}
+
+.road-elev-levels {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.road-elev-step-btn,
+.road-elev-level-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8eef5;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.road-elev-step-btn {
+  min-width: 26px;
+  padding: 4px 6px;
+}
+
+.road-elev-step-btn:hover:not(:disabled),
+.road-elev-level-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.road-elev-step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.road-elev-level-btn[aria-pressed='true'] {
+  background: rgba(74, 222, 128, 0.22);
+  border-color: rgba(74, 222, 128, 0.65);
+  color: #dcfce7;
+}
+
+.road-elevation-hint {
+  font-size: 11px;
+  color: rgba(232, 238, 245, 0.5);
+  margin-left: 2px;
+}
+
+@media (max-width: 720px) {
+  .road-elevation-hint {
+    display: none;
+  }
+}
+
 .terrain-editor-group {
   display: flex;
   align-items: center;

@@ -738,7 +738,8 @@ try {
       'A charming miniature wooden trireme galley with a gleaming bronze battering ram at the prow, a painted eye on the bow, a billowing cream square sail with a bold cobalt-blue Greek key stripe and neat rows of oars on sparkling turquoise Aegean waves',
   };
   const TOOL_SUBJ = {
-    pointer: 'A stylized chunky select-and-inspect pointer arrow crafted from ornate materials of the era',
+    pointer:
+      'A stylized chunky upright mouse-cursor pointer arrow pointing diagonally toward the upper-left corner (sharp tip aiming up-left at 10-11 o\'clock, short tail at bottom-right, like a classic desktop select cursor), crafted from ornate materials of the era',
     bulldoze: 'A stylized chunky demolition tool or clearing machine fitting the era, representing clearing tiles',
     terrain: 'A sculpted miniature terraced hill and hollow with tiny trees and earth layers, representing shaping land',
   };
@@ -756,7 +757,8 @@ try {
     const ms = (e?.mfs || []).map(f => out.models[f]).filter(Boolean);
     let subj;
     if (TOOL_SUBJ[slotKey]) {
-      subj = `${TOOL_SUBJ[slotKey]} in ${st.era}, resting on ${st.plinth}.`;
+      const verb = slotKey === 'pointer' ? 'hovering upright above' : 'resting on';
+      subj = `${TOOL_SUBJ[slotKey]} in ${st.era}, ${verb} ${st.plinth}.`;
     } else if (e?.k === 'flat' && !e?.w && DONE_SUBJ[baseStem]) {
       subj = `${DONE_SUBJ[baseStem]}, resting on ${st.plinth}.`;
     } else if (isSvc || row?.[0] === 'Main groups') {

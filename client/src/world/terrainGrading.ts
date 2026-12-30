@@ -10,7 +10,7 @@ import {
 } from '@cityzen/shared';
 
 /** Maximum vertical earthwork adjustment (in world units) for city auto-leveling. */
-export const MAX_GRADING_DELTA = 0.45;
+export const MAX_GRADING_DELTA = 0.52;
 /** Number of transition skirt cells around graded footprints. */
 export const DEFAULT_SKIRT_CELLS = 2;
 
@@ -105,10 +105,11 @@ export function gradeCityTerrain(
     }
   }
 
-  // Smooth gentle longitudinal ripples along connected road/rail runs.
+  // Smooth gentle longitudinal ripples along connected road/rail runs so roads follow
+  // hills with realistic, gradual angles instead of choppy undulations.
   const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
   const nextRoadY = new Float32Array(roadY);
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 6; pass++) {
     for (let x = 0; x < n; x++) {
       for (let z = 0; z < n; z++) {
         const idx = cellIdx(x, z);
@@ -120,8 +121,8 @@ export function gradeCityTerrain(
           if (!inside(nx, nz)) continue;
           const nIdx = cellIdx(nx, nz);
           if (!roadCell[nIdx]) continue;
-          // Only smooth across gentle steps; don't drag across steep terrain cliffs.
-          if (Math.abs(roadY[nIdx] - roadY[idx]) <= maxDelta * 1.5) {
+          // Only smooth across gentle-to-moderate steps; don't drag across steep terrain cliffs.
+          if (Math.abs(roadY[nIdx] - roadY[idx]) <= maxDelta * 1.6) {
             sum += roadY[nIdx];
             weight += 1;
           }

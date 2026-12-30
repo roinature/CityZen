@@ -30,6 +30,9 @@ import {
   ZONE_DENSITY_COSTS,
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
+  MAX_ROAD_ELEVATION,
+  ROAD_ELEVATION_STEP,
+  normalizeRoadElevation,
   POWER_GENERATOR_RADIUS,
   POWER_LINE_RADIUS,
   POWER_MAX_SPAN,
@@ -95,6 +98,37 @@ function isLineDragType(type: BuildingType): boolean {
     || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)
     || isCityWall(type)
     || isUtilityConduit(type);
+}
+
+function supportsRoadElevationType(type: BuildingType | null): boolean {
+  return Boolean(type && ((isRoad(type) && !replacesRoads(type))
+    || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING)));
+}
+
+function addElevationPreviewPiers(
+  parent: THREE.Object3D,
+  w: number,
+  d: number,
+  lift: number,
+  valid: boolean,
+): void {
+  if (lift <= 0.02) return;
+  const mat = new THREE.MeshBasicMaterial({
+    color: valid ? 0x94a3b8 : 0xf87171,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+  const pierH = lift;
+  const colGeo = new THREE.CylinderGeometry(0.07 * CELL_SIZE, 0.09 * CELL_SIZE, pierH, 8);
+  const offsets: Array<[number, number]> = w > CELL_SIZE || d > CELL_SIZE
+    ? [[-w * 0.28, -d * 0.28], [w * 0.28, -d * 0.28], [-w * 0.28, d * 0.28], [w * 0.28, d * 0.28]]
+    : [[-0.26 * CELL_SIZE, 0], [0.26 * CELL_SIZE, 0]];
+  for (const [ox, oz] of offsets) {
+    const col = new THREE.Mesh(colGeo, mat);
+    col.position.set(ox, -pierH / 2, oz);
+    parent.add(col);
+  }
 }
 
 function isRectDragType(type: BuildingType): boolean {
@@ -402,6 +436,7 @@ export class BuildMode {
   private toolMode: ToolMode = 'pointer';
   private activeLayer: UtilityLayer = 'surface';
   private brushSize = 1;
+  private roadElevation = 0;
 
   // Drag state (shared by line and rect drag)
   private isDragging = false;
@@ -429,7 +464,9 @@ export class BuildMode {
   private touchDragAnchor: { finger: { x: number; z: number }; target: { x: number; z: number } } | null = null;
 
   onPaint: ((stroke: PlaceBuildingsPayload) => void) | null = null;
-  onPlace: ((pos: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading) => void) | null = null;
+  onPlace: ((pos: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading, elevation?: number) => void) | null = null;
+  /** Fired whenever the road/rail elevation tier or its visibility changes. */
+  onRoadElevationChange: ((elevation: number, visible: boolean) => void) | null = null;
   /** Fired when the player finishes dragging a rectangle in Auto Stunt area-select mode. */
   onAreaSelected: ((rect: GridRect) => void) | null = null;
   /** Live status while hovering or dragging an Auto Stunt area (`w === 0` while hovering before drag). */
@@ -482,6 +519,7 @@ export class BuildMode {
     this.lastPreviewKey = null;
     this.clearPreview();
     this.clearRectPreview();
+    this.onRoadElevationChange?.(this.roadElevation, supportsRoadElevationType(type));
   }
 
   /** Enters drag-a-rectangle mode to pick the zone where Auto Stunt will build. */
@@ -589,6 +627,28 @@ export class BuildMode {
     this.manualOrientationOverride = null;
     this.cancelInteraction();
     this.clearHover();
+    this.onRoadElevationChange?.(this.roadElevation, false);
+  }
+
+  getRoadElevation(): number {
+    return this.roadElevation;
+  }
+
+  supportsActiveRoadElevation(): boolean {
+    return !this.movingBuilding && this.toolMode === 'build' && supportsRoadElevationType(this.selectedType);
+  }
+
+  setRoadElevation(level: number): void {
+    const next = normalizeRoadElevation(level);
+    if (next === this.roadElevation) return;
+    this.roadElevation = next;
+    this.lastPreviewKey = null;
+    this.onRoadElevationChange?.(this.roadElevation, this.supportsActiveRoadElevation());
+    if (this.currentCityState) this.updatePreview(this.currentCityState);
+  }
+
+  stepRoadElevation(delta: number): void {
+    this.setRoadElevation(Math.max(0, Math.min(MAX_ROAD_ELEVATION, this.roadElevation + delta)));
   }
 
   getSelectedType(): BuildingType | null {
@@ -652,7 +712,7 @@ export class BuildMode {
       this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity, this.farmUse, this.areaSelectActive,
       previewed === BuildingType.ZONE_AGRICULTURE ? state?.updatedAt : undefined,
       this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
-      this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.styleId,
+      this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.roadElevation, this.styleId,
       pos(this.currentHoverPos), this.stationSideKey(), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
       previewed && isBuildingModelReady(previewed),
@@ -1162,10 +1222,13 @@ export class BuildMode {
     const redrawId = occupant?.farm && occupant.farm.use !== this.farmUse ? occupant.id : undefined;
     const farmProblem = farm && (getFarmTileProblem(state.grid, hoverPos, redrawId)
       ?? (!redrawId && !this.canAfford(state, farm.cost) ? 'Not enough money' : undefined));
+    const activeElevation = !this.movingBuilding && supportsRoadElevationType(activeType)
+      ? this.roadElevation
+      : undefined;
     const result = farm ? { valid: !farmProblem, reason: farmProblem } : canPlaceBuilding(
       state.grid, hoverPos, activeType,
       state.resources, this.movingBuilding ? true : this.unlimitedMoney, state.buildings,
-      activeDensity, orientation, ignoreBuildingId,
+      activeDensity, orientation, ignoreBuildingId, undefined, activeElevation,
     );
     const flipped = isRailStationFlipped(
       state.grid, hoverPos, activeType, orientation, state.buildings, ignoreBuildingId,
@@ -1177,7 +1240,11 @@ export class BuildMode {
     const stuntLevel = isStuntPiece(activeType) && facing
       ? this.previewStuntLevel(state, hoverPos, activeType, ({ N: 'S', S: 'N', E: 'W', W: 'E' } as const)[facing], ignoreBuildingId)
       : undefined;
-    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}|${isBuildingModelReady(activeType)}|${stuntLevel ?? ''}`;
+    const meshKey = `${activeType}|${result.valid}|${this.styleId}|${orientation ?? ''}|${facing ?? ''}|${connKey}|${crossingAxis ?? ''}|${zoneKey}|${flipped}|${isBuildingModelReady(activeType)}|${stuntLevel ?? ''}|${activeElevation ?? ''}`;
+    const { w: effW, d: effD } = getEffectiveSize(activeType, orientation);
+    const w = effW * CELL_SIZE;
+    const d = effD * CELL_SIZE;
+    const elevLift = activeElevation ? activeElevation * ROAD_ELEVATION_STEP * CELL_SIZE : 0;
     if (!this.previewMesh || this.previewMeshKey !== meshKey) {
       this.disposePreviewOnly();
       this.previewMesh = this.factory.createPreview(
@@ -1192,16 +1259,19 @@ export class BuildMode {
         flipped,
         stuntLevel,
       );
+      if (elevLift > 0) {
+        addElevationPreviewPiers(this.previewMesh, w, d, elevLift, result.valid);
+      }
       this.previewMeshKey = meshKey;
       this.scene.add(this.previewMesh);
     }
 
-    const { w: effW, d: effD } = getEffectiveSize(activeType, orientation);
-    const w = effW * CELL_SIZE;
-    const d = effD * CELL_SIZE;
+    const baseGroundY = activeElevation
+      ? groundAt(hoverPos.x + effW / 2, hoverPos.z + effD / 2)
+      : groundPad(activeType, orientation, hoverPos.x, hoverPos.z);
     this.previewMesh.position.set(
       hoverPos.x * CELL_SIZE + w / 2,
-      groundPad(activeType, orientation, hoverPos.x, hoverPos.z),
+      baseGroundY + elevLift,
       hoverPos.z * CELL_SIZE + d / 2,
     );
     if (activeType === BuildingType.UTILITY_POWER_LINE) {
@@ -1285,7 +1355,7 @@ export class BuildMode {
     const { gradingCost } = quote;
     // Building over a smaller road costs only the difference.
     const totalCost = farm?.cost ?? Math.max(
-      0, quote.totalCost - getRoadUpgradeCredit(state.grid, hoverPos, activeType, state.buildings, orientation).credit,
+      0, quote.totalCost - getRoadUpgradeCredit(state.grid, hoverPos, activeType, state.buildings, orientation, activeElevation).credit,
     );
     const invalidHint = !result.valid && result.reason && result.reason !== 'Cell occupied' && result.reason !== 'Not enough money'
       ? result.reason
@@ -1545,7 +1615,12 @@ export class BuildMode {
             this.cursorPoint(this.dragStartWorld),
             this.cursorPoint(this.currentHoverWorld),
           );
-          this.onPaint?.({ positions: stroke.positions, type, orientation: stroke.orientation });
+          this.onPaint?.({
+            positions: stroke.positions,
+            type,
+            orientation: stroke.orientation,
+            ...(supportsRoadElevationType(type) ? { elevation: this.roadElevation } : {}),
+          });
         } else {
           const orientation = this.computeActiveLineDragOrientation(this.currentCityState);
           const { w, d } = getEffectiveSize(type, orientation);
@@ -1554,7 +1629,14 @@ export class BuildMode {
             : isCityWall(type)
               ? computeWallLine(this.currentCityState, this.lineDragStart, this.currentHoverPos)
               : computeStraightLine(this.lineDragStart, this.currentHoverPos, w, d);
-          if (positions.length) this.onPaint?.({ positions, type, orientation });
+          if (positions.length) {
+            this.onPaint?.({
+              positions,
+              type,
+              orientation,
+              ...(supportsRoadElevationType(type) ? { elevation: this.roadElevation } : {}),
+            });
+          }
         }
       } else if (this.rectDragStart && isRectDragType(type)) {
         const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
@@ -1638,7 +1720,8 @@ export class BuildMode {
         this.manualOrientationOverride ?? undefined,
         this.cursorPoint(this.currentHoverWorld),
       );
-      this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation);
+      const elev = supportsRoadElevationType(this.selectedType) ? this.roadElevation : undefined;
+      this.onPlace?.(aligned.pos, this.selectedType, this.selectedDensity ?? undefined, aligned.orientation, undefined, elev);
     } else if (this.currentCityState && isRailStation(this.selectedType)) {
       const aligned = this.resolveStationPlacement(this.currentCityState, pos, this.selectedType);
       this.onPlace?.(aligned.pos, this.selectedType, undefined, aligned.orientation);
@@ -1651,7 +1734,8 @@ export class BuildMode {
       const heading = this.heading
         ?? (stunt ? this.snapStuntHeading(this.currentCityState, pos)
           ?? (this.selectedType === BuildingType.STUNT_RAMP ? null : this.roadHeading(this.currentCityState, pos)) : null);
-      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation, heading ?? undefined);
+      const elev = supportsRoadElevationType(this.selectedType) ? this.roadElevation : undefined;
+      this.onPlace?.(pos, this.selectedType, this.selectedDensity ?? undefined, orientation, heading ?? undefined, elev);
       // The next piece snaps on to this one rather than keeping this one's turn.
       if (stunt) {
         this.heading = null;
@@ -1866,15 +1950,18 @@ export class BuildMode {
     let totalCost = 0;
     let gradingCost = 0;
 
+    const activeElevation = supportsRoadElevationType(type) ? this.roadElevation : undefined;
+    const elevLift = activeElevation ? activeElevation * ROAD_ELEVATION_STEP * CELL_SIZE : 0;
+
     for (let idx = 0; idx < positions.length; idx++) {
       const pos = positions[idx];
       const placeable = canPlaceBuilding(
-        state.grid, pos, type, state.resources, true, state.buildings, undefined, orientation,
+        state.grid, pos, type, state.resources, true, state.buildings, undefined, orientation, undefined, undefined, activeElevation,
       ).valid;
       let segValid = false;
       if (placeable) {
         const quote = getPlacementCost(state.grid, pos, type, undefined, orientation, leveled);
-        const { credit } = getRoadUpgradeCredit(state.grid, pos, type, state.buildings, orientation);
+        const { credit } = getRoadUpgradeCredit(state.grid, pos, type, state.buildings, orientation, activeElevation);
         const nextTotal = totalCost + Math.max(0, quote.totalCost - credit);
         segValid = this.canAfford(state, nextTotal);
         totalCost = nextTotal;
@@ -1934,11 +2021,17 @@ export class BuildMode {
           }
         }
       }
+      const baseY = activeElevation
+        ? groundAt(pos.x + effW / 2, pos.z + effD / 2)
+        : groundPad(type, orientation, pos.x, pos.z);
       ghost.position.set(
         pos.x * CELL_SIZE + w / 2,
-        groundPad(type, orientation, pos.x, pos.z),
+        baseY + elevLift,
         pos.z * CELL_SIZE + d / 2,
       );
+      if (elevLift > 0) {
+        addElevationPreviewPiers(ghost, w, d, elevLift, segValid);
+      }
       this.lineDragPreviewGroup.add(ghost);
     }
 

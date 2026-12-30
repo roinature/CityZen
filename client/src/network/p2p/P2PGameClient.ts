@@ -967,8 +967,9 @@ export class P2PGameClient implements CityConnection {
     density?: ZoneDensity,
     orientation?: RoadOrientation,
     heading?: Heading,
+    elevation?: number,
   ): Promise<void> {
-    const result = await this.sendCityCommand('place', { position, type, density, orientation, heading }, playerId);
+    const result = await this.sendCityCommand('place', { position, type, density, orientation, heading, elevation }, playerId);
     if (!result.success) {
       this.callbacks.onError({ message: result.error || 'Placement failed', code: 'PLACEMENT_FAILED' });
     }

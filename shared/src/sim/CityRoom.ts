@@ -12,7 +12,7 @@ import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
 import type { GameClock } from '../types/time.js';
 import type { PopulationSummary, TaxRates, UtilityContract, UtilityEntry, UtilityExportKind, ZonePopulationEntry } from '../types/resources.js';
-import { isRoundabout, isHeading, type Heading, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
+import { isRoundabout, isHeading, normalizeRoadElevation, type Heading, type PlacedBuilding, type RoadOrientation, BuildingType, SERVICE_BUILDING_FLEETS, UTILITY_PUMP_LEVELS, ZoneDensity, isRailStation, isRailTrack, isRoad, isUpgradableBuilding, isUtilityConduit, isWaterfront, isZone } from '../types/building.js';
 import { type PlaceBuildingsPayload, S2C } from '../types/events.js';
 import { INITIAL_RESOURCES, MIN_TAX_RATE, MAX_TAX_RATE, DEFAULT_GAME_SPEED, ZONE_SUMMARY_TICKS } from '../constants/simulation.js';
 import { getAdjacentZone, summarizeZoning } from '../logic/zoning.js';
@@ -622,8 +622,8 @@ export class CityRoom {
     this.broadcast(S2C.PLAYER_LEFT, { playerId });
   }
 
-  placeBuilding(playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading): { success: boolean; error?: string } {
-    const result = this.addBuilding(playerId, position, type, density, orientation, heading);
+  placeBuilding(playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading, elevation?: number): { success: boolean; error?: string } {
+    const result = this.addBuilding(playerId, position, type, density, orientation, heading, elevation);
     if (!result.success) return result;
 
     scheduleConstruction([result.building], this.state.clock.gameTimeMs);
@@ -633,7 +633,7 @@ export class CityRoom {
     return { success: true };
   }
 
-  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse }: PlaceBuildingsPayload): {
+  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse, elevation }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
     if (!isBuildingAllowedInEra(type, this.state)) {
@@ -681,7 +681,7 @@ export class CityRoom {
     const placed: PlacedBuilding[] = [];
     for (const position of positions) {
       if (streetCells.has(`${position.x},${position.z}`)) continue;
-      const result = this.addBuilding(playerId, position, type, density, orientation);
+      const result = this.addBuilding(playerId, position, type, density, orientation, undefined, elevation);
       if (result.success) {
         placed.push(result.building);
       } else if (result.error === 'Not enough money') {
@@ -710,7 +710,7 @@ export class CityRoom {
 
   protected addBuilding(
     playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation,
-    heading?: Heading,
+    heading?: Heading, elevation?: number,
   ): { success: true; building: PlacedBuilding } | { success: false; error?: string } {
     if (isRoundabout(type)) {
       const resolved = resolveRoundaboutPlacement(position, this.state.buildings);
@@ -720,10 +720,13 @@ export class CityRoom {
     const effOrientation = !orientation && isWaterfront(type)
       ? resolveWaterfrontOrientation(this.state.grid, position, type, this.state.buildings)
       : orientation;
+    const supportsElevation = (isRoad(type) && !isRoundabout(type))
+      || (isRailTrack(type) && type !== BuildingType.RAIL_CROSSING);
+    const normElevation = supportsElevation && elevation !== undefined ? normalizeRoadElevation(elevation) : undefined;
     const result = canPlaceBuilding(
       this.state.grid, position, type, this.state.resources,
       this.unlimitedMoney, this.state.buildings, density, effOrientation,
-      undefined, this.state,
+      undefined, this.state, normElevation,
     );
     if (!result.valid) {
       return { success: false, error: result.reason };
@@ -734,7 +737,7 @@ export class CityRoom {
     const { totalCost } = getPlacementCost(
       this.state.grid, position, type, density, effOrientation,
     );
-    const upgrade = getRoadUpgradeCredit(this.state.grid, position, type, this.state.buildings, effOrientation);
+    const upgrade = getRoadUpgradeCredit(this.state.grid, position, type, this.state.buildings, effOrientation, normElevation);
     const cost = Math.max(0, totalCost - upgrade.credit);
     const upgradedIds = new Set(upgrade.roads.map(b => b.id));
     const oldLook = upgrade.roads.find(b => b.bridgeStyle || b.bridgePaint);
@@ -744,7 +747,7 @@ export class CityRoom {
     // A roundabout replaces the roads under it; non-zone surface buildings replace zoned tiles; a different zone
     // type/density rezones a tile; electrified rail upgrades standard rail in-place.
     const replacedBuildings = getReplacedBuildings(
-      this.state.grid, position, type, this.state.buildings, effOrientation, undefined, density,
+      this.state.grid, position, type, this.state.buildings, effOrientation, undefined, density, normElevation,
     );
     for (const replaced of replacedBuildings) {
       this.demolishBuildingByEntity(replaced, replaced.position, !upgradedIds.has(replaced.id));
@@ -764,6 +767,7 @@ export class CityRoom {
       // An upgraded bridge keeps the style and paint it had.
       ...(oldLook?.bridgeStyle ? { bridgeStyle: oldLook.bridgeStyle } : {}),
       ...(oldLook?.bridgePaint ? { bridgePaint: oldLook.bridgePaint } : {}),
+      ...(normElevation && normElevation > 0 ? { elevation: normElevation } : {}),
     };
 
     // Grade steep terrain under and 1 tile alongside roads & rail tracks so corridors never break

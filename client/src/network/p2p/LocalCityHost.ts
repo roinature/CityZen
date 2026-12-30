@@ -1095,7 +1095,8 @@ export class LocalCityHost {
         return { success: true };
       }
       case 'place': {
-        const result = room.placeBuilding(playerId, args.position, args.type, args.density, args.orientation, isHeading(args.heading) ? args.heading : undefined);
+        const elev = typeof args.elevation === 'number' && Number.isFinite(args.elevation) ? args.elevation : undefined;
+        const result = room.placeBuilding(playerId, args.position, args.type, args.density, args.orientation, isHeading(args.heading) ? args.heading : undefined, elev);
         if (result.success) {
           this.markDirty();
           if (isRoad(args.type) || isRailTrack(args.type)) this.publishEdges();
@@ -1363,11 +1364,12 @@ export class LocalCityHost {
   }
 }
 
-function isValidStroke({ positions, type, density, orientation, farmUse }: PlaceBuildingsPayload): boolean {
+function isValidStroke({ positions, type, density, orientation, farmUse, elevation }: PlaceBuildingsPayload): boolean {
   return (isRoad(type) || isRailTrack(type) || isZone(type) || isCityWall(type) || isUtilityConduit(type))
     && (farmUse === undefined || (type === BuildingType.ZONE_AGRICULTURE && isFarmUse(farmUse)))
     && (density === undefined || Object.values(ZoneDensity).includes(density))
     && (orientation === undefined || orientation === 'NS' || orientation === 'EW')
+    && (elevation === undefined || (typeof elevation === 'number' && Number.isFinite(elevation) && elevation >= 0 && elevation <= 3))
     && Array.isArray(positions) && positions.length > 0 && positions.length <= DEFAULT_GRID_SIZE ** 2
     && positions.every(pos => Number.isInteger(pos?.x) && Number.isInteger(pos?.z)
       && pos.x >= 0 && pos.z >= 0 && pos.x < DEFAULT_GRID_SIZE && pos.z < DEFAULT_GRID_SIZE);

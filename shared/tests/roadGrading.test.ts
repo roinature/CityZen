@@ -170,3 +170,44 @@ test('road placement enforces base + grading cost when funds are tight', () => {
   assert.equal(room.state.resources.money, 0);
   assert.equal(room.state.grid[10][10].terrain, undefined);
 });
+
+test('roads can be elevated in-place and dropped back to ground without double-charging', () => {
+  const room = new CityRoom('elev-city', 'Skyway', 'player-1', 'Builder');
+  room.state.resources.money = 100e6;
+
+  // Build a ground street stretch.
+  const positions: Position[] = [{ x: 10, z: 10 }, { x: 11, z: 10 }, { x: 12, z: 10 }];
+  const groundRes = room.placeBuildings('player-1', {
+    positions,
+    type: BuildingType.ROAD_STREET,
+    orientation: 'EW',
+    elevation: 0,
+  });
+  assert.equal(groundRes.success, true);
+  assert.equal(groundRes.buildings.length, 3);
+  for (const b of groundRes.buildings) assert.equal(b.elevation, undefined);
+
+  const moneyAfterGround = room.state.resources.money;
+
+  // Lift the middle segment to elevation +2 in-place.
+  const liftRes = room.placeBuildings('player-1', {
+    positions: [{ x: 11, z: 10 }],
+    type: BuildingType.ROAD_STREET,
+    orientation: 'EW',
+    elevation: 2,
+  });
+  assert.equal(liftRes.success, true);
+  assert.equal(liftRes.buildings.length, 1);
+  assert.equal(liftRes.buildings[0].elevation, 2);
+  assert.equal(room.state.resources.money, moneyAfterGround, 're-elevating existing street should credit full base cost');
+
+  // Drop it back to ground (elevation 0).
+  const dropRes = room.placeBuildings('player-1', {
+    positions: [{ x: 11, z: 10 }],
+    type: BuildingType.ROAD_STREET,
+    orientation: 'EW',
+    elevation: 0,
+  });
+  assert.equal(dropRes.success, true);
+  assert.equal(dropRes.buildings[0].elevation, undefined);
+});

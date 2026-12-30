@@ -868,7 +868,7 @@ export class CityRenderer {
     let furnitureKey = `${commonPrefix}:${townCulture.lampModelUrl ?? ''}`;
     let key = commonPrefix;
     for (const b of state.buildings) {
-      const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}`;
+      const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}${b.elevation ?? ''}`;
       const dev = b.developmentLevel ? 1 : 0;
       layoutKey += base;
       // StreetFurniture only depends on developmentLevel for low-density residential yards.

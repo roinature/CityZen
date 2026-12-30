@@ -1,8 +1,11 @@
 import {
+  BuildingType,
+  ROAD_ELEVATION_STEP,
   canDockBoats,
   getEffectiveSize,
   isRailTrack,
   isRoadDrivable,
+  normalizeRoadElevation,
   SCULPT_SUBDIVISIONS,
   type HeightField,
   type PlacedBuilding,
@@ -35,9 +38,17 @@ const WATER_Y = 0;
 
 /**
  * Valley drop below a smooth road/rail span (in world units) that triggers a
- * land viaduct instead of simple terrain grading (~4.5 m).
+ * land viaduct instead of simple terrain grading (~8.2 m). Gentle dips stay on
+ * graded, sloped ground.
  */
-export const VIADUCT_DROP_THRESHOLD = 0.38;
+export const VIADUCT_DROP_THRESHOLD = 0.68;
+/**
+ * Minimum natural terrain slope (world units per cell) inside a valley before an
+ * auto-viaduct is created (~16% grade). Gentler slopes are driven directly.
+ */
+export const MAX_GROUND_ROAD_GRADE = 0.16;
+/** Maximum ramp grade (world units per cell) for approach ramps up to viaducts (~15%). */
+export const MAX_RAMP_GRADE = 0.15;
 /**
  * Hill rise above a smooth road/rail grade (in world units) that triggers a
  * hill tunnel instead of simple terrain grading (~6.0 m).
@@ -63,7 +74,9 @@ export function tunnelVaultAt(run: TunnelRun, along: number, across: number): nu
 
 /** Maximum longitudinal slope across an auto-detected viaduct or tunnel span. */
 const MAX_SPAN_GRADE = 0.22;
-/** Maximum length (in cells) of an auto-detected viaduct or tunnel span. */
+/** Maximum length (in cells) of an auto-detected land viaduct span. */
+const MAX_VIADUCT_SPAN_LENGTH = 14;
+/** Maximum length (in cells) of an auto-detected tunnel span. */
 const MAX_SPAN_LENGTH = 24;
 
 /**
@@ -221,6 +234,8 @@ function runElevationAnalysis(
   const way = new Uint8Array(n * n);
   const railWay = new Uint8Array(n * n);
   const roadWay = new Uint8Array(n * n);
+  const dirtOnlyWay = new Uint8Array(n * n);
+  const explicitElevation = new Uint8Array(n * n);
   // A wide road has a single grade across its built cross section.
   const wideRoads = new Map<number, PlacedBuilding>();
 
@@ -228,17 +243,22 @@ function runElevationAnalysis(
     const rail = isRailTrack(b.type);
     const road = isRoadDrivable(b.type);
     if (!rail && !road) continue;
+    const elev = normalizeRoadElevation(b.elevation);
+    const isDirt = b.type === BuildingType.ROAD_DIRT;
     const { w, d } = getEffectiveSize(b.type, b.orientation);
     for (let x = b.position.x; x < b.position.x + w; x++) {
       for (let z = b.position.z; z < b.position.z + d; z++) {
         if (!inside(x, z)) continue;
         const i = index(x, z);
+        if (!way[i] && isDirt) dirtOnlyWay[i] = 1;
+        else if (!isDirt) dirtOnlyWay[i] = 0;
         way[i] = 1;
         if (rail) railWay[i] = 1;
         if (road) {
           roadWay[i] = 1;
           if ((w === 1) !== (d === 1)) wideRoads.set(i, b);
         }
+        if (elev > explicitElevation[i]) explicitElevation[i] = elev;
       }
     }
   }
@@ -247,6 +267,55 @@ function runElevationAnalysis(
   const viaductCells = new Set<string>();
   const tunnelCells = new Set<string>();
   const tunnelRuns: TunnelRun[] = [];
+
+  // Apply explicit player-chosen road/rail elevations first (works on flat maps too).
+  let hasExplicitElevation = false;
+  const elevTarget = new Float32Array(n * n).fill(NaN);
+  for (let x = 0; x < n; x++) {
+    for (let z = 0; z < n; z++) {
+      const i = index(x, z);
+      const elev = explicitElevation[i];
+      if (!elev || isWater(x, z)) continue;
+      hasExplicitElevation = true;
+      elevTarget[i] = baseAt(x + 0.5, z + 0.5) + elev * ROAD_ELEVATION_STEP;
+    }
+  }
+  if (hasExplicitElevation) {
+    // Gently smooth adjacent player-elevated cells of the same tier so overpasses
+    // stay level over minor ground bumps beneath them.
+    const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+    const nextElev = new Float32Array(elevTarget);
+    for (let pass = 0; pass < 4; pass++) {
+      for (let x = 0; x < n; x++) {
+        for (let z = 0; z < n; z++) {
+          const i = index(x, z);
+          if (Number.isNaN(elevTarget[i])) continue;
+          let sum = elevTarget[i] * 2;
+          let weight = 2;
+          for (const [dx, dz] of sides) {
+            const nx = x + dx, nz = z + dz;
+            if (!inside(nx, nz)) continue;
+            const ni = index(nx, nz);
+            if (explicitElevation[ni] === explicitElevation[i] && !Number.isNaN(elevTarget[ni])) {
+              sum += elevTarget[ni];
+              weight += 1;
+            }
+          }
+          const minDeck = baseAt(x + 0.5, z + 0.5) + 0.18;
+          nextElev[i] = Math.max(minDeck, sum / weight);
+        }
+      }
+      elevTarget.set(nextElev);
+    }
+    for (let x = 0; x < n; x++) {
+      for (let z = 0; z < n; z++) {
+        const i = index(x, z);
+        if (Number.isNaN(elevTarget[i])) continue;
+        viaductDeck[i] = elevTarget[i];
+        viaductCells.add(`${x},${z}`);
+      }
+    }
+  }
 
   if (!base || base.scale === 0) {
     return { way, railWay, roadWay, viaductDeck, tunnelRuns, viaductCells, tunnelCells };
@@ -282,19 +351,34 @@ function runElevationAnalysis(
         h[k] = baseAt(ax + 0.5, az + 0.5);
       }
 
-      // 1. Detect land viaducts over valleys/dips.
+      // 1. Detect land viaducts only over deep, steep ravines (gentle dips stay on graded sloped roads).
       let a = 0;
       while (a <= len - 3) {
+        if (a > 0 && h[a - 1] - h[a] > MAX_SPAN_GRADE) {
+          a++;
+          continue;
+        }
         let bestB = -1;
         let bestDrop = 0;
-        const maxB = Math.min(len - 1, a + MAX_SPAN_LENGTH + 1);
+        const maxB = Math.min(len - 1, a + MAX_VIADUCT_SPAN_LENGTH + 1);
         for (let b = a + 2; b <= maxB; b++) {
+          if (b < len - 1 && h[b + 1] - h[b] > MAX_SPAN_GRADE) continue;
+          // Once we've found a valid span reaching the far rim, stop extending past it onto flat/falling ground.
+          if (bestB !== -1 && h[b] <= h[b - 1]) break;
           const span = b - a;
           if (Math.abs(h[b] - h[a]) / span > MAX_SPAN_GRADE) continue;
           let valid = true;
           let maxDrop = 0;
           let minInterior = Infinity;
+          let maxNaturalStep = 0;
           for (let k = a + 1; k < b; k++) {
+            const ax = alongX ? runStart + k : fixed;
+            const az = alongX ? fixed : runStart + k;
+            const idx = index(ax, az);
+            if (dirtOnlyWay[idx] || explicitElevation[idx] > 0) {
+              valid = false;
+              break;
+            }
             const chord = h[a] + ((h[b] - h[a]) * (k - a)) / span;
             const drop = chord - h[k];
             if (drop < 0.04) {
@@ -304,12 +388,19 @@ function runElevationAnalysis(
             if (drop > maxDrop) maxDrop = drop;
             if (h[k] < minInterior) minInterior = h[k];
           }
+          if (valid) {
+            for (let k = a + 1; k <= b; k++) {
+              const step = Math.abs(h[k] - h[k - 1]);
+              if (step > maxNaturalStep) maxNaturalStep = step;
+            }
+          }
           const lowerBankDrop = Math.min(h[a], h[b]) - minInterior;
           if (
             valid
             && maxDrop >= VIADUCT_DROP_THRESHOLD
-            && lowerBankDrop >= VIADUCT_DROP_THRESHOLD * 0.75
-            && maxDrop >= bestDrop
+            && lowerBankDrop >= VIADUCT_DROP_THRESHOLD * 0.5
+            && maxNaturalStep >= MAX_GROUND_ROAD_GRADE
+            && maxDrop > bestDrop + 0.08
           ) {
             bestDrop = maxDrop;
             bestB = b;
@@ -358,6 +449,11 @@ function runElevationAnalysis(
         const maxB = Math.min(len - 1, a + MAX_SPAN_LENGTH + 1);
         for (let b = a + 2; b <= maxB; b++) {
           if (transverse[a] || transverse[b]) continue;
+          const axA = alongX ? runStart + a : fixed;
+          const azA = alongX ? fixed : runStart + a;
+          const axB = alongX ? runStart + b : fixed;
+          const azB = alongX ? fixed : runStart + b;
+          if (!Number.isNaN(viaductDeck[index(axA, azA)]) || !Number.isNaN(viaductDeck[index(axB, azB)])) continue;
           const span = b - a;
           if (Math.abs(h[b] - h[a]) / span > MAX_SPAN_GRADE) continue;
           let valid = true;
@@ -600,6 +696,55 @@ export function raiseBridgeDecks(
     }
   }
 
+  // Ramps from land viaducts & player-elevated roads: smoothly taper down to connected
+  // ground roads at <= MAX_RAMP_GRADE instead of dropping off a steep 1-cell cliff.
+  if (anyViaduct) {
+    const viaductRampCells = new Uint8Array(n * n);
+    const activeBuckets = new Set<number>();
+    for (let x = 0; x < n; x++) {
+      for (let z = 0; z < n; z++) {
+        const i = index(x, z);
+        if (Number.isNaN(viaductDeck[i]) || !Number.isNaN(waterDeck[i])) continue;
+        const liftHere = viaductDeck[i] - baseAt(x + 0.5, z + 0.5);
+        if (liftHere <= 0.14) continue;
+        const cellsUp = Math.max(2, Math.min(8, Math.ceil(liftHere / MAX_RAMP_GRADE)));
+        viaductRampCells[i] = cellsUp;
+        activeBuckets.add(cellsUp);
+      }
+    }
+    for (const cellsUp of activeBuckets) {
+      const reach = new Float32Array(n * n);
+      const distance = new Int16Array(n * n).fill(-1);
+      const queue: number[] = [];
+      for (let i = 0; i < n * n; i++) {
+        if (viaductRampCells[i] !== cellsUp) continue;
+        distance[i] = 0;
+        reach[i] = viaductDeck[i];
+        queue.push(i);
+      }
+      for (let q = 0; q < queue.length; q++) {
+        const i = queue[q];
+        const x = Math.floor(i / n), z = i % n;
+        if (distance[i] >= cellsUp) continue;
+        for (const [dx, dz] of sides) {
+          const nx = x + dx, nz = z + dz;
+          if (!inside(nx, nz)) continue;
+          const j = index(nx, nz);
+          if (!way[j] || distance[j] >= 0 || !Number.isNaN(waterDeck[j]) || !Number.isNaN(viaductDeck[j])) continue;
+          if (tunnelCells.has(`${nx},${nz}`)) continue;
+          distance[j] = distance[i] + 1;
+          reach[j] = reach[i];
+          const up = Math.max(0, reach[j] - baseAt(nx + 0.5, nz + 0.5)) * (1 - distance[j] / (cellsUp + 1));
+          if (up > 0.005) {
+            ramp[j] = Math.max(ramp[j], up);
+            onRamp[j] = 1;
+            queue.push(j);
+          }
+        }
+      }
+    }
+  }
+
   const tunnelCutouts = new Set<string>();
   const tunnelByCell = new Map<number, TunnelRun>();
   const corners = n + 1;
@@ -655,6 +800,8 @@ export function raiseBridgeDecks(
       const ground = baseAt(cx, cz);
       let up = 0;
       let hasPositive = false;
+      let viaductSum = 0;
+      let viaductCount = 0;
       for (let x = cx - 1; x <= cx; x++) {
         for (let z = cz - 1; z <= cz; z++) {
           if (!inside(x, z)) continue;
@@ -663,13 +810,17 @@ export function raiseBridgeDecks(
             up = Math.max(up, waterDeck[i] - ground);
             hasPositive = true;
           } else if (!Number.isNaN(viaductDeck[i])) {
-            up = Math.max(up, viaductDeck[i] - ground);
-            hasPositive = true;
+            viaductSum += viaductDeck[i];
+            viaductCount++;
           } else if (onRamp[i]) {
             up = Math.max(up, ramp[i]);
             hasPositive = true;
           }
         }
+      }
+      if (viaductCount > 0) {
+        up = Math.max(up, viaductSum / viaductCount - ground);
+        hasPositive = true;
       }
       const delta = hasPositive ? up : 0;
       lift[cz * corners + cx] = delta;

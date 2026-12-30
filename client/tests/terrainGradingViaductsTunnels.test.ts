@@ -332,3 +332,57 @@ test('existing water bridges and flat cities remain unaffected', () => {
   assert.ok(Math.abs(deck.heightAt(20.5, 30.5) - DECK_HEIGHT) < 1e-6);
   assert.equal(deck.isTunnel?.(20.5, 30.5), false);
 });
+
+test('moderate rolling dip stays on graded sloped terrain instead of creating a viaduct', () => {
+  const n = 64;
+  // Moderate dip (drop = 0.50 over 12 cells, max natural slope ~0.12 < MAX_GROUND_ROAD_GRADE).
+  const base = makeField(n, (cx) => {
+    if (cx >= 20 && cx <= 32) {
+      const t = Math.sin(((cx - 20) / 12) * Math.PI);
+      return 1.0 - 0.50 * t;
+    }
+    return 1.0;
+  });
+  const buildings: PlacedBuilding[] = [];
+  for (let x = 14; x < 40; x++) {
+    buildings.push({ id: `r-${x}`, type: BuildingType.ROAD_STREET, position: { x, z: 30 }, orientation: 'EW', ownerId: 'p1' } as PlacedBuilding);
+  }
+  const plan = analyzeRoadElevation(base, buildings, n, () => false);
+  assert.equal(plan.viaductCells.size, 0, 'gentle rolling dip should stay on sloped terrain');
+});
+
+test('player-elevated roads stand on viaduct piers and ramp smoothly onto connected ground roads', () => {
+  const n = 64;
+  const base = makeField(n, () => 0.4);
+  const buildings: PlacedBuilding[] = [];
+  // Ground approaches on x=10..15 and x=24..29, elevated tier +2 on x=16..23, plus a perpendicular ground street at x=20, z=31..38.
+  for (let x = 10; x < 30; x++) {
+    const elevation = x >= 16 && x <= 23 ? 2 : 0;
+    buildings.push({
+      id: `r-${x}`, type: BuildingType.ROAD_STREET, position: { x, z: 30 }, orientation: 'EW',
+      ...(elevation ? { elevation } : {}),
+    } as PlacedBuilding);
+  }
+  for (let z = 31; z < 39; z++) {
+    buildings.push({
+      id: `side-${z}`, type: BuildingType.ROAD_STREET, position: { x: 20, z }, orientation: 'NS',
+    } as PlacedBuilding);
+  }
+
+  const deck = raiseBridgeDecks(base, buildings, n, () => false);
+  assert.ok(isDeckGround(deck));
+  assert.ok(deck.isViaductCell?.(20, 30), 'player-elevated cell should be marked as viaduct');
+  assert.ok(deck.liftAt(20.5, 30.5) > 0.65, `expected tier +2 lift ~0.72, got ${deck.liftAt(20.5, 30.5)}`);
+
+  // Approach ramp on x=11..15 and side street on z=31..36 should climb gradually (no steep 1-cell cliff).
+  for (let x = 11; x <= 15; x++) {
+    const step = Math.abs(deck.heightAt(x + 1, 30.5) - deck.heightAt(x, 30.5));
+    assert.ok(step < 0.22, `approach ramp step at x=${x} too steep: ${step.toFixed(3)}`);
+  }
+  for (let z = 31; z <= 36; z++) {
+    const step = Math.abs(deck.heightAt(20.5, z + 1) - deck.heightAt(20.5, z));
+    assert.ok(step < 0.22, `side-street ramp step at z=${z} too steep: ${step.toFixed(3)}`);
+  }
+  // Far end of side street returns smoothly to ground level.
+  assert.ok(deck.liftAt(20.5, 38.5) < 0.01, `expected far side street at ground, got ${deck.liftAt(20.5, 38.5)}`);
+});

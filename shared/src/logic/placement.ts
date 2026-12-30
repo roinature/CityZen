@@ -19,6 +19,7 @@ import {
   isWaterConduit,
   isWaterfront,
   isZone,
+  normalizeRoadElevation,
   upgradesRoad,
 } from '../types/building.js';
 import { BRIDGE_COST_PER_CELL, BUILDING_DEFS, ROAD_GRADING_COST, ROAD_GRADING_MARGIN, ZONE_DENSITY_COSTS } from '../constants/buildings.js';
@@ -202,6 +203,28 @@ export function canUpgradeRoad(
 }
 
 /**
+ * Whether a `type` road or rail track at `pos` may replace an identical `occupant` strictly
+ * to change its elevation tier (lifting a ground road onto piers or dropping an elevated road).
+ */
+export function canReelevateRoad(
+  pos: Position,
+  type: BuildingType,
+  orientation: RoadOrientation | undefined,
+  occupant: PlacedBuilding,
+  elevation?: number,
+): boolean {
+  if (elevation === undefined) return false;
+  const isLinearRoad = isRoad(type) && !isRoundabout(type);
+  const isLinearRail = isRailTrack(type) && type !== BuildingType.RAIL_CROSSING;
+  if (!isLinearRoad && !isLinearRail) return false;
+  if (occupant.type !== type) return false;
+  if (occupant.position.x !== pos.x || occupant.position.z !== pos.z) return false;
+  const { w, d } = getEffectiveSize(type, orientation);
+  if ((w > 1 || d > 1) && (occupant.orientation ?? 'EW') !== (orientation ?? 'EW')) return false;
+  return normalizeRoadElevation(elevation) !== normalizeRoadElevation(occupant.elevation);
+}
+
+/**
  * The smaller roads a `type` road at `pos` is built over, and what was paid for them: an
  * upgrade costs only the difference, so this comes off the price of the new road.
  */
@@ -211,17 +234,22 @@ export function getRoadUpgradeCredit(
   type: BuildingType,
   buildings: readonly PlacedBuilding[] | undefined,
   orientation?: RoadOrientation,
+  elevation?: number,
 ): { roads: PlacedBuilding[]; credit: number } {
-  if (!buildings || !isRoad(type) || isRoundabout(type)) return { roads: [], credit: 0 };
+  if (!buildings || (!isRoad(type) && !isRailTrack(type)) || isRoundabout(type)) return { roads: [], credit: 0 };
   const { w, d } = getEffectiveSize(type, orientation);
   const ids = new Set<string>();
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
-      const id = grid[pos.x + dx]?.[pos.z + dz]?.buildingId;
+      const cell = grid[pos.x + dx]?.[pos.z + dz];
+      const id = isRailTrack(type) ? cell?.railId : cell?.buildingId;
       if (id) ids.add(id);
     }
   }
-  const roads = buildings.filter(b => ids.has(b.id) && canUpgradeRoad(pos, type, orientation, b));
+  const roads = buildings.filter(b =>
+    ids.has(b.id)
+    && (canUpgradeRoad(pos, type, orientation, b) || canReelevateRoad(pos, type, orientation, b, elevation)),
+  );
   const credit = roads.reduce(
     (sum, b) => sum + getBuildingTotalInvestedCost(b) + getBridgeUpgradeSpend(grid, b), 0,
   );
@@ -362,6 +390,7 @@ export function getReplacedBuildings(
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
   density?: ZoneDensity,
+  elevation?: number,
 ): PlacedBuilding[] {
   if (type === BuildingType.ROAD_ROUNDABOUT && !ignoreBuildingId) {
     const resolved = resolveRoundaboutPlacement(pos, buildings);
@@ -398,8 +427,10 @@ export function getReplacedBuildings(
     if (stationRails.has(b.id)) return true;
     if (surfaceIds.has(b.id) && canReplace(type, b.type)) return true;
     if (surfaceIds.has(b.id) && canUpgradeRoad(pos, type, orientation, b)) return true;
+    if (surfaceIds.has(b.id) && canReelevateRoad(pos, type, orientation, b, elevation)) return true;
     if (railIds.has(b.id)) {
       if (canReplace(type, b.type)) return true;
+      if (canReelevateRoad(pos, type, orientation, b, elevation)) return true;
       if (
         type === BuildingType.RAIL_ELECTRIFIED
         && b.type === BuildingType.RAIL_CROSSING
@@ -765,6 +796,7 @@ export function canPlaceBuilding(
   orientation?: RoadOrientation,
   ignoreBuildingId?: string,
   era?: Pick<CityEra, 'cultureId' | 'disabledBuildings' | 'eraRules'> | null,
+  elevation?: number,
 ): PlacementResult {
   if (era && !isBuildingAllowedInEra(type, era)) {
     return { valid: false, reason: 'Not available in this era' };
@@ -853,7 +885,12 @@ export function canPlaceBuilding(
           const canUpgradeCrossing = type === BuildingType.RAIL_ELECTRIFIED
             && railOccupant?.type === BuildingType.RAIL_CROSSING
             && occupantId !== null;
-          if (!railOccupant || (!canReplace(type, railOccupant.type) && !canUpgradeCrossing)) {
+          if (
+            !railOccupant
+            || (!canReplace(type, railOccupant.type)
+              && !canUpgradeCrossing
+              && !canReelevateRoad(pos, type, resolvedOrientation, railOccupant, elevation))
+          ) {
             return { valid: false, reason: 'Cell occupied' };
           }
         }
@@ -876,7 +913,12 @@ export function canPlaceBuilding(
         }
         if (occupantId !== null) {
           const occupant = rawSurface;
-          if (!occupant || (!canReplace(type, occupant.type) && !canUpgradeRoad(pos, type, resolvedOrientation, occupant))) {
+          if (
+            !occupant
+            || (!canReplace(type, occupant.type)
+              && !canUpgradeRoad(pos, type, resolvedOrientation, occupant)
+              && !canReelevateRoad(pos, type, resolvedOrientation, occupant, elevation))
+          ) {
             if (occupant && upgradesRoad(type, occupant.type)) {
               return { valid: false, reason: 'Cover the whole road to upgrade it' };
             }
@@ -931,7 +973,7 @@ export function canPlaceBuilding(
   }
 
   const { totalCost } = getPlacementCost(grid, pos, type, density, resolvedOrientation);
-  const { credit } = getRoadUpgradeCredit(grid, pos, type, buildings, resolvedOrientation);
+  const { credit } = getRoadUpgradeCredit(grid, pos, type, buildings, resolvedOrientation, elevation);
   if (!unlimitedMoney && resources.money < Math.max(0, totalCost - credit)) {
     return { valid: false, reason: 'Not enough money' };
   }
