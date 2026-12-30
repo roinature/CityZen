@@ -2,14 +2,14 @@
   "source": "steampunk airship 3d model.glb",
   "sourceBytes": 17061336,
   "sourceTriangles": 467392,
-  "triangles": 61998,
-  "fileBytes": 5176960,
+  "triangles": 44632,
+  "fileBytes": 4124772,
   "forward": "+X",
   "up": "+Y",
   "length": 1,
   "size": [
     1,
-    0.6814864793272881,
-    0.3595123642893723
+    0.6817698755367961,
+    0.35071459360690493
   ]
 }

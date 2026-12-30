@@ -47,6 +47,7 @@ try {
   ` }));
   await page.goto(process.env.QA_URL || 'http://127.0.0.1:5173');
   await page.waitForFunction(() => window.qa?.ready, { timeout: 180000 });
+  await page.screenshot({ path: process.env.QA_SCREENSHOT || '/tmp/cityzen-tripo-vehicles.png' });
   const result = await page.evaluate(async () => {
     const q = window.qa, { THREE } = q;
     const catalog = q.createGalleryCatalog();
@@ -59,10 +60,14 @@ try {
     });
     const manager = new q.CarManager(new THREE.Scene());
     for (let i = 0; i < q.TRIPO_ROAD_VEHICLES.length; i++) manager.createAmbientMesh(10 + i, 0xffffff);
-    await new Promise(resolve => setTimeout(resolve, 100));
+    const deadline = performance.now() + 30000;
+    while ([...manager.tripoStatus.values()].some(status => status === 'loading')) {
+      if (performance.now() > deadline) throw new Error('Traffic models did not finish loading');
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
     const roadModels = q.TRIPO_ROAD_VEHICLES.map((spec, i) => {
       const mesh = manager.createAmbientMesh(10 + i, 0xffffff, true);
-      if (mesh?.name !== spec.id) throw new Error('Missing traffic model ' + spec.id);
+      if (mesh?.name !== spec.id) throw new Error('Missing traffic model ' + spec.id + ': ' + mesh?.name + ' status ' + JSON.stringify([...manager.tripoStatus]));
       if ('bike' in spec && (mesh.userData.hasRider() || !mesh.userData.bikeRig())) throw new Error('Invalid parked motorcycle');
       // Boarding follows the real player path, including handling and motorcycle pose.
       const driver = new q.CarTraveller();
@@ -86,7 +91,6 @@ try {
   });
   assert.deepEqual(errors, []);
   assert.equal(result.roadModels.length, 6);
-  await page.screenshot({ path: process.env.QA_SCREENSHOT || '/tmp/cityzen-tripo-vehicles.png' });
   console.log(JSON.stringify(result, null, 2));
 } finally {
   await browser.close();

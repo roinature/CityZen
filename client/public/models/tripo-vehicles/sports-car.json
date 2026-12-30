@@ -2,14 +2,14 @@
   "source": "sports car 3d model.glb",
   "sourceBytes": 60501192,
   "sourceTriangles": 1891905,
-  "triangles": 302893,
-  "fileBytes": 14389072,
+  "triangles": 206061,
+  "fileBytes": 8501484,
   "forward": "+X",
   "up": "+Y",
   "length": 1,
   "size": [
     1,
-    0.28221313400320175,
-    0.4752122693629544
+    0.2820540417064515,
+    0.47529635239306145
   ]
 }

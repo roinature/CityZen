@@ -203,6 +203,11 @@
         "police_jail"
       ],
       "toolbar": {
+        "tools": {
+          "pointer": "icons/tool-pointer.webp",
+          "bulldoze": "icons/tool-bulldoze.webp",
+          "terrain": "icons/tool-terrain.webp"
+        },
         "categories": {
           "Walls": {
             "label": "Polis Wall",

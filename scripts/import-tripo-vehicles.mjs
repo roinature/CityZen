@@ -12,7 +12,7 @@ const models = [
   ['sports-car', 'sports car', Math.PI / 2],
   ['police-station-wagon', 'realistic police station wagon', Math.PI / 2],
   ['haunted-carriage', 'haunted carriage', Math.PI],
-  ['steampunk-airship', 'steampunk airship', 0],
+  ['steampunk-airship', 'steampunk airship', Math.PI],
 ];
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const TYPES = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
@@ -28,8 +28,9 @@ for (const [id, sourceName, angle] of models) {
   const binary = data.subarray(28 + jsonLength);
 function read(index) {
   const accessor = gltf.accessors[index], view = gltf.bufferViews[accessor.bufferView];
-  const Type = TYPES[accessor.componentType], width = WIDTH[accessor.type], size = width * Type.BYTES_PER_ELEMENT;
-  if (!Type || accessor.sparse) throw new Error('Unsupported Tripo vehicle accessor');
+  const Type = TYPES[accessor.componentType], width = WIDTH[accessor.type];
+  if (!Type || !width || accessor.sparse) throw new Error('Unsupported Tripo vehicle accessor');
+  const size = width * Type.BYTES_PER_ELEMENT;
   const bytes = new Uint8Array(accessor.count * size);
   const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
   for (let i = 0; i < accessor.count; i++) {
