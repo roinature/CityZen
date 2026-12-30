@@ -200,6 +200,8 @@ export {
   declareWar,
   evaluateWarOutcome,
   resolveWarAftermath,
+  planWarStarterBase,
+  spawnStarterGarrison,
   simulateWarfareTick,
   stepWarfareRealTime,
 } from './logic/warfare.js';

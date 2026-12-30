@@ -1,0 +1,5 @@
+# Current generated Edo machiya shop, shown without changing game assets.
+load("design/zone-commercial-low-1/original.glb", parts=true)
+camera((15,-19,13), (0,0,3.6), fov=38)
+light("area", at=(-9,-12,17), look=(0,0,3), power=4200, size=9)
+render(size=(960,720), spp=24)

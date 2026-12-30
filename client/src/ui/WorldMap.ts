@@ -490,7 +490,7 @@ export class WorldMap {
     }
     this.scenarioSelect.add(new Option('Free Play (Sandbox + Era Missions)', ''));
     for (const sc of scenarios) {
-      this.scenarioSelect.add(new Option(`${sc.title} (${sc.yearLabel})`, sc.id));
+      this.scenarioSelect.add(new Option(sc.yearLabel ? `${sc.title} (${sc.yearLabel})` : sc.title, sc.id));
     }
     this.scenarioWrap.hidden = false;
     this.updateScenarioDesc();

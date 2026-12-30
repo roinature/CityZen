@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
  * Renders the toolbar icons of the Tibetan Plateau DLC from its own models, one 160×160 .webp per icon that pack.json names.
- * Also renders a view of a whole town, for the cart's cover.png and the catalog's preview.
+ * Optionally renders a view of a whole town for the cart cover and catalog preview.
  * The town wall has no model in the pack (the game builds it), so its icon is modelled here.
  *
  * Usage: npm run dlc:tibet-art   (needs Google Chrome and cwebp; run dlc:tibet-models first)
+ *        npm run dlc:tibet-art -- --render-town   (also replaces the curated cover and preview)
  */
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -13,6 +14,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 const DLC = path.resolve('dlc/tibetan-plateau');
+const renderTownArt = process.argv.includes('--render-town');
 const culture = JSON.parse(await readFile(path.join(DLC, 'pack.json'), 'utf8')).cultures[0];
 const entries = [...Object.values(culture.buildingOverrides), ...Object.values(culture.toolbar.categories), ...culture.toolbar.services];
 const ids = [...new Set(entries.map(e => e.icon).filter(Boolean))].map(file => path.basename(file, '.webp'));
@@ -160,21 +162,21 @@ try {
     execFileSync('cwebp', ['-quiet', '-resize', '160', '160', '-q', '90', png, '-o', path.join(DLC, 'icons', `${id}.webp`)]);
   }
 
-  const view = await page.evaluate(renderTown);
-  const png = path.join(temp, 'town.png');
-  await writeFile(png, Buffer.from(view, 'base64'));
-  // The browser scales and encodes, so that nothing else has to be installed.
-  const [cover, preview] = await page.evaluate(async source => {
-    const image = new Image(); image.src = `data:image/png;base64,${source}`; await image.decode();
-    return [[640, 360, 'image/png'], [1024, 576, 'image/jpeg']].map(([w, h, type]) => {
-      const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d');
-      x.imageSmoothingQuality = 'high'; x.drawImage(image, 0, 0, w, h);
-      return c.toDataURL(type, 0.92).split(',')[1];
-    });
-  }, view);
-  await writeFile(path.join(DLC, 'cover.png'), Buffer.from(cover, 'base64'));
-  await writeFile(path.resolve('client/public/dlc-previews/tibetan-plateau.jpg'), Buffer.from(preview, 'base64'));
-  console.log(`Rendered ${ids.length} icons, the cover and the preview`);
+  if (renderTownArt) {
+    const view = await page.evaluate(renderTown);
+    // The browser scales and encodes, so that nothing else has to be installed.
+    const [cover, preview] = await page.evaluate(async source => {
+      const image = new Image(); image.src = `data:image/png;base64,${source}`; await image.decode();
+      return [[640, 360, 'image/png'], [1024, 576, 'image/jpeg']].map(([w, h, type]) => {
+        const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d');
+        x.imageSmoothingQuality = 'high'; x.drawImage(image, 0, 0, w, h);
+        return c.toDataURL(type, 0.92).split(',')[1];
+      });
+    }, view);
+    await writeFile(path.join(DLC, 'cover.png'), Buffer.from(cover, 'base64'));
+    await writeFile(path.resolve('client/public/dlc-previews/tibetan-plateau.jpg'), Buffer.from(preview, 'base64'));
+  }
+  console.log(`Rendered ${ids.length} icons${renderTownArt ? ', the cover and the preview' : ''}`);
 } finally {
   await browser.close();
   await server.close();

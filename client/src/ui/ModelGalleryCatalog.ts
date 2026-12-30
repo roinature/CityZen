@@ -4,7 +4,8 @@ import {
 import { BuildingFactory } from '../world/BuildingFactory.js';
 import { FREIGHT_PORT_ASSETS } from '../world/FreightPortAssets.js';
 import { isBuildingModelReady, loadBuildingModel } from '../world/ImportedBuildings.js';
-import { CityBuildings } from '../world/CityBuildings.js';
+import { CityBuildings, type CityBuildingsOptions } from '../world/CityBuildings.js';
+import { BASE_GAME_ONLY } from '../world/ResidentialModels.js';
 import { indexRoads, SIDEWALK, WALK_Y } from '../world/RoadSurface.js';
 import { CITY_STYLES } from '../world/CityStyle.js';
 import { createBoatMesh } from '../world/BoatManager.js';
@@ -23,6 +24,14 @@ import { ANIMAL_CATALOG, createAnimalPreview } from '../world/GrazingAnimals.js'
 import { MARINE_LIFE_MODELS } from '../world/explore/MarineLife.js';
 import { PASCAL_ITEMS } from '../world/explore/PascalItemCatalog.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
+
+/**
+ * The base game's own buildings, whichever culture is played: DLC models have entries of their own.
+ * Without the hidden zone overlay, which would count towards a model's size and triangles.
+ */
+const BASE_GAME_CITY: CityBuildingsOptions = {
+  style: CITY_STYLES.classic, skyline: 1, cultureId: BASE_GAME_ONLY, eraRules: {}, zoneTints: false,
+};
 
 interface GalleryObject { object: THREE.Object3D; dispose?: () => void }
 
@@ -183,7 +192,7 @@ export function createGalleryCatalog(): GalleryModel[] {
           lots.push({ ...address, id: `street-${dx}`, type: BuildingType.ROAD_STREET, position: { x: x + dx, z: 2 } });
           lots.push({ ...address, id: `avenue-${dx}`, type: BuildingType.ROAD_STREET, position: { x: x + 2, z: dx } });
         }
-        city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+        city.rebuild(lots, indexRoads(lots), BASE_GAME_CITY);
         city.update(1);
         city.group.position.x = i * 1.86 - x;
         object.add(city.group);
@@ -215,7 +224,7 @@ export function createGalleryCatalog(): GalleryModel[] {
           });
           lots.push({ ...address, id: `road-${dx}`, type: BuildingType.ROAD_STREET, position: { x: x + dx, z: 2 } });
         }
-        city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+        city.rebuild(lots, indexRoads(lots), BASE_GAME_CITY);
         city.update(1);
         // Turn the garden opening toward the gallery's starting camera.
         city.group.rotation.y = Math.PI;
@@ -246,7 +255,7 @@ export function createGalleryCatalog(): GalleryModel[] {
           { ...address, id: 'street', type: BuildingType.ROAD_STREET, position: { x, z: z + 1 } },
         ];
         const city = new CityBuildings();
-        city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+        city.rebuild(lots, indexRoads(lots), BASE_GAME_CITY);
         city.update(1);
         city.group.position.set(i - x, 0, -z);
         object.add(city.group);
@@ -276,7 +285,7 @@ export function createGalleryCatalog(): GalleryModel[] {
           density: ZoneDensity.LOW, position: { x, z: 0 }, developmentLevel });
         lots.push({ ...address, id: 'street-' + x, type: BuildingType.ROAD_STREET, position: { x, z: 1 } });
       });
-      city.rebuild(lots, indexRoads(lots), { style: CITY_STYLES.classic, skyline: 1 });
+      city.rebuild(lots, indexRoads(lots), BASE_GAME_CITY);
       city.update(1);
       const street = new THREE.Group();
       function paving(z: number, depth: number, height: number, color: number) {
@@ -362,7 +371,7 @@ export function createGalleryCatalog(): GalleryModel[] {
             description: `${density[0].toUpperCase() + density.slice(1)} density development at growth level ${i + 1}. ${level.populationCapacity} resident capacity and ${level.jobs} jobs.`,
             create: async () => {
               const buildings = new CityBuildings();
-              buildings.rebuild([{ id: 'gallery', type: def.type, position: { x: 4, z: 4 }, placedBy: 'gallery', placedAt: 0, density, developmentLevel: i + 1 }], new Map(), { style: CITY_STYLES.classic, skyline: 1 });
+              buildings.rebuild([{ id: 'gallery', type: def.type, position: { x: 4, z: 4 }, placedBy: 'gallery', placedAt: 0, density, developmentLevel: i + 1 }], new Map(), BASE_GAME_CITY);
               await buildings.whenDrawn();
               buildings.update(1);
               return { object: buildings.group, dispose: () => buildings.clear() };

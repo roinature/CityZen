@@ -1,10 +1,10 @@
 {
  "packs": {
-  "ancient-greece": "A strong model: six missions build on each other, and the facts are rich. Its money was fixed on 30 December. All 14 facts need source links.",
-  "roman-times": "Strong and complete. The missions feel Roman and the drought is a real decision. Its money was fixed on 30 December. Eight of its ten facts need a source.",
+  "ancient-greece": "A strong model: six missions build on each other, and the facts are rich. All 14 facts now have a source. The fire-fighting half of the cisterns fact still needs one of its own.",
+  "roman-times": "Strong and complete. The missions feel Roman and the drought is a real decision. All ten facts now have a source.",
   "age-of-pyramids": "Good, surprising facts: Snefru’s three attempts, the workers’ town, papyrus. There is nothing to play yet. The Nile flood is an obvious first story.",
   "viking-norse": "Among the best fact sets, with law, slavery and textiles beside the ships. An Althing mission and a Jelling story are waiting to be written.",
-  "medieval-europe": "It now has a short war campaign: walls, soldiers, raiders and a baron. Five of its facts disappeared in the same commit, including Magna Carta and the two-storey latrine. The three new ones have no sources.",
+  "medieval-europe": "A short war campaign: walls, soldiers, raiders and a baron. All 11 facts now have a source. It needs a second scenario.",
   "edo-japan": "Campaign added on 30 December. The first scenario grows a muddy town into a capital. The second rebuilds it after the fire of 1657, and asks whether to spend on a tower or on people.",
   "polynesian-island": "Respectful and specific. Two wayfinding facts overlap. A voyage to a new island is the natural campaign.",
   "wild-west": "The most human fact set: Chinese rail workers, Black cowboys, women homesteaders. The Bodie boom and bust would make a great campaign.",
@@ -21,12 +21,6 @@
   "tibetan-plateau": "New on 30 December. Calm, specific and well told, with 18 facts and a snowed-in caravan as the big decision. Most sources are Wikipedia pages. It needs a second scenario."
  },
  "items": {
-  "rome-aqueducts": [
-   "Rome had ten major aqueducts by AD 117. The eleventh came in 226, after this era."
-  ],
-  "rome-m1-aqueducts": [
-   "Same count problem as the aqueduct fact: ten by AD 117, not eleven."
-  ],
   "greece-m5-mousai": [
    "Plato’s Academy opened around 387 BC, but the scenario starts in 450 BC. Our own philosophy fact gives the later date."
   ],
@@ -47,6 +41,9 @@
   ],
   "polynesia-reef-signs": [
    "Overlaps with “Wayfinding Across the Pacific”, and uses the same source."
+  ],
+  "greece-cisterns-fire": [
+   "The source covers cisterns and rainwater, but not lamps or how neighbours fought fires."
   ]
  }
 }

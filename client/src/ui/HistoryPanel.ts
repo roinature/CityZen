@@ -717,7 +717,7 @@ export class HistoryPanel {
           <span class="history-card-title">${escapeHtml(sc.title)}</span>
           <span class="history-pill ${isActive ? 'active' : ''}">${escapeHtml(badge)}</span>
         </div>
-        <p class="history-card-text"><strong>${escapeHtml(sc.yearLabel)}</strong> — ${escapeHtml(sc.description)}</p>
+        <p class="history-card-text">${sc.yearLabel ? `<strong>${escapeHtml(sc.yearLabel)}</strong> — ` : ''}${escapeHtml(sc.description)}</p>
         <p class="history-card-text">${escapeHtml(sc.historicalContext)}</p>
         <div class="history-reward-line">${sc.missionIds.length} linked missions${sc.startingMoney ? ` · Starting treasury: ${formatMoney(sc.startingMoney)}` : ''}</div>
       `;

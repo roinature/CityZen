@@ -1,4 +1,5 @@
 import type { GalleryModel } from './ModelGalleryCatalog.js';
+import { BOB_SOURCES } from './bobSources.js';
 
 /** What the gallery measured on the loaded model. */
 export interface ModelStats {
@@ -23,13 +24,25 @@ function names(list: string[]): string {
 export function bobPrompt(model: GalleryModel, stats?: ModelStats): string {
   const file = model.file && `client/public/${model.file}`;
   const folder = file?.slice(0, file.lastIndexOf('/'));
-  const source = file
+  const bob = model.dlcId ? undefined : BOB_SOURCES[model.id];
+  const rebuild = bob?.build
+    ? `then rebuild with \`${bob.build}\``
+    : 'then update what the game loads from it, as its notes or the code describe';
+  const source = bob
+    ? [
+      `It is already made with Bob. Its editable source is \`${bob.pipe}\`: improve that script instead of starting again, ${rebuild}.`,
+      file
+        ? `The game loads the result from \`${file}\`. Read the README and ATTRIBUTION in \`${folder}/\`, if there are any, and search the code for "${model.file}" to see how the game uses it.`
+        : 'The game draws it from code, not from a GLB file. Do not edit generated files by hand, and check which other models use the same parts.',
+      'Show me renders of the new version before you rebuild what the game loads.',
+    ]
+    : file
     ? [
       `The game loads it from \`${file}\`. Read the README, ATTRIBUTION and source files in \`${folder}/\` and the scripts that build it, if there are any. Search the code for "${model.file}" to see how the game uses it.`,
       'Save the editable Bob script as a .pipe file next to the GLB, and replace the GLB at the same path only once the new one is better.',
     ]
     : model.dlcId
-      ? [`It comes from the DLC cart "${model.dlcId}", not from the game's own files. Find that cart's source first; ask me where it is if it is not in the repository.`]
+      ? [`It comes from the DLC cart "${model.dlcId}", not from the game's own files. Find that cart's source first, in \`dlc/\`, with the model's GLB and any .pipe file or build script it is made from, and pack the cart again after the change; ask me where it is if it is not in the repository.`]
       : [
         `It has no GLB file: it is built in code. Find the entry with id "${model.id}" in \`client/src/ui/ModelGalleryCatalog.ts\` and follow it to the code that builds the geometry.`,
         'Show me renders of the Bob version before you replace the code-built one or change how the game loads it.',

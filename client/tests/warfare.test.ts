@@ -14,11 +14,13 @@ import {
   evaluateWarOutcome,
   isBuildingAllowedInEra,
   issueUnitsOrder,
+  planWarStarterBase,
   repairFortification,
   resolveWarAftermath,
   simulateWarfareTick,
   spawnEnemyCamp,
   spawnRaidWave,
+  spawnStarterGarrison,
   startWarTechResearch,
   stepWarfareRealTime,
   syncFortifications,
@@ -270,5 +272,20 @@ describe('DLC Warfare & Army System', () => {
     assert.equal(trib.success, true);
     assert.equal(city.warfare!.activeWar, undefined);
     assert.equal(city.warfare!.units.filter(u => u.faction === 'enemy').length, 0);
+  });
+
+  it('generates a fortified starter base and starting garrison for war campaigns', () => {
+    const city = makeWarfareCity();
+    city.buildings = [];
+    const plan = planWarStarterBase(city);
+    assert.ok(plan.some(p => p.type === BuildingType.GOV_CITY_HALL), 'should place Keep');
+    assert.ok(plan.some(p => p.type === BuildingType.MIL_BARRACKS), 'should place Barracks');
+    assert.ok(plan.some(p => p.type === BuildingType.MIL_GRANARY), 'should place Granary');
+    assert.ok(plan.some(p => p.type === BuildingType.MIL_MINE), 'should place Mine');
+    assert.ok(plan.some(p => p.type === BuildingType.CITY_WALL), 'should place City Walls');
+    assert.ok(plan.some(p => p.type === BuildingType.MIL_WATCHTOWER), 'should place Watchtower');
+
+    const garrison = spawnStarterGarrison(city);
+    assert.equal(garrison.length, 3, 'should spawn 2 Militia + 1 Supply Cart');
   });
 });

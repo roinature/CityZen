@@ -1,4 +1,4 @@
-import { BuildingType, isCityWall, type PlacedBuilding } from '../types/building.js';
+import { BuildingType, ZoneDensity, isCityWall, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type {
   ActiveRaid,
@@ -631,6 +631,113 @@ export function resolveWarAftermath(
     difficulty: prevWar.targetCampIds.length >= 2 ? 2 : 1,
   });
   return { success: true, message: 'The war horns sound anew — rally your defenders!' };
+}
+
+export interface StarterBasePlacement {
+  type: BuildingType;
+  position: { x: number; z: number };
+  density?: ZoneDensity;
+}
+
+/**
+ * Generates a compact, terrain-safe fortified medieval starter base (Keep, Barracks,
+ * Granary, Mine, Fields, Cottages, Dirt Roads, Stone Walls & Watchtower) for war campaigns.
+ */
+export function planWarStarterBase(city: CityState): StarterBasePlacement[] {
+  const gridH = city.grid.length || 64;
+  const gridW = city.grid[0]?.length || 64;
+  const cx = Math.floor(gridW / 2);
+  const cz = Math.floor(gridH / 2);
+
+  // Find a dry, unoccupied 14x14 patch closest to city center
+  const isAreaClear = (ox: number, oz: number, w: number, d: number): boolean => {
+    if (ox < 2 || oz < 2 || ox + w >= gridW - 2 || oz + d >= gridH - 2) return false;
+    for (let z = oz; z < oz + d; z++) {
+      for (let x = ox; x < ox + w; x++) {
+        const cell = city.grid[z]?.[x];
+        if (!cell || cell.terrain === 'water' || cell.terrain === 'steep' || cell.buildingId) return false;
+      }
+    }
+    return true;
+  };
+
+  let originX = cx - 6;
+  let originZ = cz - 6;
+  outer: for (let r = 0; r <= 18; r += 2) {
+    for (let dz = -r; dz <= r; dz += 2) {
+      for (let dx = -r; dx <= r; dx += 2) {
+        if (isAreaClear(cx + dx - 6, cz + dz - 6, 13, 13)) {
+          originX = cx + dx - 6;
+          originZ = cz + dz - 6;
+          break outer;
+        }
+      }
+    }
+  }
+
+  const plan: StarterBasePlacement[] = [];
+  const used = new Set<string>();
+  const tryAdd = (type: BuildingType, rx: number, rz: number, density?: ZoneDensity) => {
+    const def = BUILDING_DEFS[type];
+    const w = def?.size.w ?? 1;
+    const d = def?.size.d ?? 1;
+    const x = originX + rx;
+    const z = originZ + rz;
+    if (!isAreaClear(x, z, w, d)) return;
+    for (let dz = 0; dz < d; dz++) {
+      for (let dx = 0; dx < w; dx++) {
+        if (used.has(`${x + dx},${z + dz}`)) return;
+      }
+    }
+    for (let dz = 0; dz < d; dz++) {
+      for (let dx = 0; dx < w; dx++) used.add(`${x + dx},${z + dz}`);
+    }
+    plan.push({ type, position: { x, z }, ...(density ? { density } : {}) });
+  };
+
+  // 1. Central crossroad (dirt/cobblestone)
+  for (let i = 1; i <= 11; i++) {
+    tryAdd(BuildingType.ROAD_DIRT, i, 6);
+    tryAdd(BuildingType.ROAD_DIRT, 6, i);
+  }
+
+  // 2. Core Stronghold & Military Structures
+  tryAdd(BuildingType.GOV_CITY_HALL, 2, 2);     // Keep (3x3 or 2x2)
+  tryAdd(BuildingType.MIL_BARRACKS, 7, 3);      // Barracks (3x2)
+  tryAdd(BuildingType.MIL_GRANARY, 3, 7);       // Granary (2x2)
+  tryAdd(BuildingType.MIL_MINE, 7, 7);          // Iron & Stone Mine (2x2)
+
+  // 3. Starter Farms & Cottages (food + manpower)
+  tryAdd(BuildingType.ZONE_AGRICULTURE, 1, 7);
+  tryAdd(BuildingType.ZONE_AGRICULTURE, 1, 9);
+  tryAdd(BuildingType.ZONE_RESIDENTIAL, 3, 9, ZoneDensity.LOW);
+  tryAdd(BuildingType.ZONE_RESIDENTIAL, 4, 9, ZoneDensity.LOW);
+  tryAdd(BuildingType.ZONE_RESIDENTIAL, 5, 9, ZoneDensity.LOW);
+
+  // 4. Northern defensive curtain wall & Watchtower (leaving gate gap at x=6)
+  for (let wx = 1; wx <= 11; wx++) {
+    if (wx === 6) continue;
+    if (wx === 10) tryAdd(BuildingType.MIL_WATCHTOWER, wx, 1);
+    else tryAdd(BuildingType.CITY_WALL, wx, 1);
+  }
+
+  return plan;
+}
+
+/** Spawns a small starting garrison (2 Militia + 1 Supply Cart) near the starter Barracks/Keep. */
+export function spawnStarterGarrison(city: CityState): ArmyUnit[] {
+  const w = ensureWarfareState(city);
+  if (w.units.some(u => u.faction === 'player')) return [];
+  const barracks = city.buildings.find(b => b.type === BuildingType.MIL_BARRACKS) ?? city.buildings[0];
+  const center = barracks ? getBuildingCenter(barracks) : { x: (city.grid[0]?.length || 64) / 2, z: (city.grid.length || 64) / 2 };
+
+  const spawned = [
+    createArmyUnit('militia', 'player', center.x - 0.6, center.z + 1.4, w.researchedTechs, barracks?.id),
+    createArmyUnit('militia', 'player', center.x + 0.6, center.z + 1.4, w.researchedTechs, barracks?.id),
+    createArmyUnit('harvester', 'player', center.x, center.z + 2.2, w.researchedTechs, barracks?.id),
+  ];
+  w.units.push(...spawned);
+  return spawned;
 }
 
 /**

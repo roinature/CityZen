@@ -1,0 +1,54 @@
+{
+  "stats": {
+    "size": [
+      0.9799995422363281,
+      0.6527314186096191,
+      1.0299997888505459
+    ],
+    "triangles": 698,
+    "materials": [
+      "stone",
+      "cedar",
+      "plaster",
+      "tile",
+      "shoji",
+      "indigo"
+    ],
+    "nodes": [
+      "city-buildings",
+      "zone-tints",
+      "edo-japan:edo-machiya-shop-1-0",
+      "edo-japan:edo-machiya-shop-1-1",
+      "edo-japan:edo-machiya-shop-1-2",
+      "edo-japan:edo-machiya-shop-1-3",
+      "edo-japan:edo-machiya-shop-1-4",
+      "edo-japan:edo-machiya-shop-1-5",
+      "complex-entries"
+    ],
+    "animations": [],
+    "skinned": false
+  },
+  "nodes": [
+    "city-buildings",
+    "zone-tints",
+    "edo-japan:edo-machiya-shop-1-0",
+    "edo-japan:edo-machiya-shop-1-0",
+    "edo-japan:edo-machiya-shop-1-1",
+    "edo-japan:edo-machiya-shop-1-1",
+    "edo-japan:edo-machiya-shop-1-1",
+    "edo-japan:edo-machiya-shop-1-1",
+    "edo-japan:edo-machiya-shop-1-1",
+    "edo-japan:edo-machiya-shop-1-2",
+    "edo-japan:edo-machiya-shop-1-2",
+    "edo-japan:edo-machiya-shop-1-3",
+    "edo-japan:edo-machiya-shop-1-3",
+    "edo-japan:edo-machiya-shop-1-4",
+    "edo-japan:edo-machiya-shop-1-4",
+    "edo-japan:edo-machiya-shop-1-5",
+    "edo-japan:edo-machiya-shop-1-5",
+    "edo-japan:edo-machiya-shop-1-5",
+    "edo-japan:edo-machiya-shop-1-5",
+    "edo-japan:edo-machiya-shop-1-5",
+    "complex-entries"
+  ]
+}

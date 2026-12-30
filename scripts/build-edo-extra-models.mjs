@@ -3,6 +3,11 @@
  * Generates the remaining era-adapted building & zone models for Edo Japan (dlc/edo-japan).
  */
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   THREE, mat, addBox, addCyl, addCone, addGableRoof, addHipRoof, addDockPier, exportGLB,
 } from './lib/dlcModelKit.mjs';
@@ -185,17 +190,52 @@ function buildEdoDock() {
   return g;
 }
 
-function buildEdoMachiyaShop() {
-  const g = new THREE.Group();
-  g.name = 'edo-machiya-shop';
-  addBox(g, 10.6, 0.35, 10.6, M.stoneDark, 0, 0, 0);
-  addBox(g, 8.8, 5.4, 8.2, M.cedarDark, 0, 0.35, -0.4);
-  addBox(g, 8.4, 2.2, 8.3, M.plaster, 0, 3.4, -0.4);
-  addGableRoof(g, 9.8, 2.4, 9.2, M.tile, 0, 5.75, -0.4);
-  // Ground-floor glowing shoji + indigo noren shop curtains
-  addBox(g, 6.6, 2.2, 0.25, M.shoji, 0, 0.6, 3.7);
-  addBox(g, 6.8, 0.9, 0.15, M.indigo, 0, 2.2, 4.1);
-  return g;
+/** Combine Bob's detailed parts into the six existing city batch slots. */
+async function buildEdoMachiyaShop(out) {
+  const work = await mkdtemp(path.join(os.tmpdir(), 'cityzen-machiya-'));
+  try {
+    const raw = path.join(work, 'machiya.glb');
+    execFileSync('bob', ['eval', '-q', '--scene', '--out', raw, path.join(OUT, 'edo-machiya-shop.pipe')]);
+    const bytes = await readFile(raw);
+    const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
+    scene.updateMatrixWorld(true);
+    const groups = [[], [], [], [], [], []];
+    const slot = name => {
+      if (['plinth', 'foundation'].includes(name)) return 0;
+      if (['upper_plaster'].includes(name)) return 2;
+      if (['roof', 'eave'].includes(name)) return 3;
+      if (['shoji_front', 'upper_window', 'door_panel'].includes(name)) return 4;
+      if (['awning', 'noren_header', 'noren_panels'].includes(name)) return 5;
+      return 1;
+    };
+    scene.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+      geometry.applyMatrix4(child.matrixWorld);
+      const color = child.material.color;
+      const count = geometry.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) colors.set([color.r, color.g, color.b], i * 3);
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      groups[slot(child.name)].push(geometry);
+    });
+    if (groups.some(parts => parts.length === 0)) throw new Error('Bob machiya is missing a material group');
+    const result = new THREE.Group();
+    result.name = 'edo-machiya-shop';
+    const materials = [M.stoneDark, M.cedarDark, M.plaster, M.tile, M.shoji, M.indigo];
+    groups.forEach((parts, i) => {
+      const base = materials[i];
+      const material = new THREE.MeshStandardMaterial({
+        name: ['stone', 'cedar', 'plaster', 'tile', 'shoji', 'indigo'][i],
+        color: 0xffffff, vertexColors: true, roughness: base.roughness, metalness: base.metalness,
+        emissive: i === 4 ? 0xffd27a : 0x000000, emissiveIntensity: i === 4 ? 0.12 : 0,
+      });
+      result.add(new THREE.Mesh(mergeGeometries(parts), material));
+    });
+    await exportGLB(result, out);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 }
 
 function buildEdoMarketHall() {
@@ -252,13 +292,14 @@ const MODELS = [
   ['temple-cemetery.glb', buildTempleCemetery],
   ['ukiyoe-gallery.glb', buildUkiyoeGallery],
   ['edo-dock.glb', buildEdoDock],
-  ['edo-machiya-shop.glb', buildEdoMachiyaShop],
+  ['edo-machiya-shop.glb', null],
   ['edo-market-hall.glb', buildEdoMarketHall],
   ['edo-workshop.glb', buildEdoWorkshop],
   ['edo-kura-brewery.glb', buildEdoKuraBrewery],
 ];
 
 for (const [file, fn] of MODELS) {
-  await exportGLB(fn(), path.join(OUT, file));
+  if (fn) await exportGLB(fn(), path.join(OUT, file));
+  else await buildEdoMachiyaShop(path.join(OUT, file));
   console.log(`Built dlc/edo-japan/models/${file}`);
 }

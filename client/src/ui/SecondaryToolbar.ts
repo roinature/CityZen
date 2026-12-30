@@ -22,6 +22,7 @@ export class SecondaryToolbar {
   private exploreRail: HTMLDivElement;
   private exploreBtn: HTMLButtonElement;
   private historyBtn: HTMLButtonElement;
+  private planTownBtn: HTMLButtonElement;
   private townChatBtn: HTMLButtonElement;
   private nightBtn: HTMLButtonElement;
   private tooltip: HTMLDivElement;
@@ -90,7 +91,7 @@ export class SecondaryToolbar {
     );
     this.historyBtn.hidden = true;
 
-    const planTownBtn = this.createButton(
+    this.planTownBtn = this.createButton(
       'Town Planner',
       'Plan streets and neighbourhoods for the whole city',
       SECONDARY_ART_ICONS.planTown,
@@ -178,7 +179,7 @@ export class SecondaryToolbar {
     mainRail.append(
       financeBtn,
       this.historyBtn,
-      planTownBtn,
+      this.planTownBtn,
       autoMaintainBtn,
       aiMayorBtn,
       this.townChatBtn,
@@ -335,6 +336,10 @@ export class SecondaryToolbar {
 
   isExploreOpen(): boolean {
     return this.exploreOpen;
+  }
+
+  setPlanTownVisible(visible: boolean): void {
+    this.planTownBtn.hidden = !visible;
   }
 
   close(): boolean {

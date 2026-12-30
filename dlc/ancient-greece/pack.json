@@ -781,6 +781,7 @@
           "category": "daily-life",
           "summary": "A Greek polis was both a city and its citizen community, built from household oikoi of mudbrick and plaster gathered around shared civic spaces.",
           "body": "Most Classical families lived in modest courtyard houses whose rooms opened onto a central court, with men's dining rooms, women's quarters, and space for weaving and storage. Citizenship belonged to the polis itself: the households, farmland, sanctuaries, and assembly together formed the city-state, and Athens alone may have held 30,000–40,000 adult male citizens in the mid-5th century BC.",
+          "sourceUrl": "https://web.mit.edu/21h.405/www/olynthos/thehome.html",
           "relatedBuildings": [
             "zone_residential"
           ],
@@ -796,6 +797,7 @@
           "category": "engineering",
           "summary": "Greek cities carried spring water through terracotta and stone conduits to public fountain houses where citizens filled their hydria jars.",
           "body": "Athens drew on springs and wells, and the tyrant Peisistratus and his sons are credited with the Enneakrounos, the \"Nine Spouts\" fountain house in the agora. Women and slaves carried water home in hydriai, and painted vases show them chatting at the spouts. On Samos, the engineer Eupalinos drove a kilometre-long tunnel through a mountain around 530 BC to bring spring water into the city.",
+          "sourceUrl": "https://hydriaproject.info/en/case-studies/hydraulic-works-in-the-ancient-agora-of-athens/waterworks",
           "relatedBuildings": [
             "water_pump_station",
             "water_tower",
@@ -813,6 +815,7 @@
           "category": "economy",
           "summary": "The agora was the open civic square where trade, gossip, law, and politics mixed beneath shaded colonnaded stoas.",
           "body": "Athenian agora stalls sold pottery, olive oil, fish, and imported goods, while stoas such as the Stoa Poikile, famous for its paintings of the Battle of Marathon, sheltered conversations. Boundary stones marked the square, and the Kerameikos, the potters' quarter just outside, fired the amphorae and painted vases that carried Athenian goods across the Mediterranean.",
+          "sourceUrl": "https://www.ebsco.com/research-starters/history/agora-central-public-space/",
           "relatedBuildings": [
             "tour_museum",
             "zone_commercial",
@@ -829,6 +832,7 @@
           "category": "politics",
           "summary": "After Cleisthenes' reforms, Athenian citizens governed themselves through the Assembly and a council of five hundred chosen by lot.",
           "body": "In 508/7 BC Cleisthenes reorganized Attica into ten tribes mixing coast, inland, and city demes. The Boule of 500, fifty men from each tribe, met in the Bouleuterion to prepare business for the Ekklesia on the Pnyx, where male citizens voted by show of hands. Under Pericles, citizens were paid for jury and later council service so poorer men could afford to take part.",
+          "sourceUrl": "https://www.worldhistory.org/Athenian_Democracy/",
           "relatedBuildings": [
             "gov_city_hall"
           ],
@@ -843,6 +847,7 @@
           "category": "politics",
           "summary": "The ancient council of the Areopagus judged homicide, and the reforms of Ephialtes in 462/1 BC handed much of its power to popular courts.",
           "body": "Meeting on the hill of Ares west of the Acropolis, the Areopagus was the senior council of former archons. Ephialtes stripped it of its political oversight, and large dikasteria juries chosen by lot heard most cases, with jurors voting by dropping bronze ballots into urns. Aeschylus dramatized the legendary founding of the Areopagus court in the Oresteia of 458 BC.",
+          "sourceUrl": "https://oyc.yale.edu/sites/default/files/09atheniandemocracy_2_0.pdf",
           "relatedBuildings": [
             "gov_courthouse"
           ],
@@ -857,6 +862,7 @@
           "category": "culture",
           "summary": "Begun in 447 BC, the Parthenon housed Pheidias' gold-and-ivory Athena Parthenos and proclaimed Athens' leadership of the Greek world.",
           "body": "Ictinus and Callicrates designed the Doric temple on the Acropolis, with Pheidias overseeing its sculpture, including the Panathenaic frieze showing the city's procession. Its subtle refinements, such as slightly swelling columns and a gently curved stylobate, corrected optical illusions. The cult statue was dedicated in 438 BC and the building finished around 432 BC, on the eve of the Peloponnesian War.",
+          "sourceUrl": "https://www.ebsco.com/research-starters/history/building-parthenon/",
           "relatedBuildings": [
             "tour_landmark"
           ],
@@ -871,6 +877,7 @@
           "category": "daily-life",
           "summary": "The olive was Athena's legendary gift to Athens, and olive oil served as food, lamp fuel, athletes' ointment, and a prized export.",
           "body": "Myth told how Athena won Attica by offering the olive tree while Poseidon struck a salt spring on the Acropolis. Athenian law protected the sacred olive trees called moriai, and victors at the Panathenaic Games received amphorae filled with oil from them. Philosophers taught in groves outside the walls, such as the Academy and the Lyceum.",
+          "sourceUrl": "https://www.worldhistory.org/article/947/the-olive-in-the-ancient-mediterranean/",
           "relatedBuildings": [
             "park",
             "zone_agriculture"
@@ -886,6 +893,7 @@
           "category": "culture",
           "summary": "Athenian dramatic festivals honored Dionysus, with tragedies by Aeschylus, Sophocles, and Euripides and comedies by Aristophanes staged before the whole city.",
           "body": "At the City Dionysia, playwrights competed with trilogies in the Theatre of Dionysus on the south slope of the Acropolis, and wealthy citizens funded choruses as a civic duty called the choregia. The theatre could hold well over 10,000 spectators. Later stone theatres such as Epidaurus, built in the 4th century BC, perfected the hillside cavea and circular orchestra.",
+          "sourceUrl": "https://www.worldhistory.org/article/814/theatre-of-dionysos-eleuthereus/",
           "relatedBuildings": [
             "art_theater"
           ],
@@ -900,6 +908,7 @@
           "category": "society",
           "summary": "In Pericles' Athens, sophists and Socrates questioned ethics and politics, and Plato and Aristotle later founded the Academy and the Lyceum.",
           "body": "Around 450 BC the philosopher Anaxagoras lived in Pericles' circle and travelling sophists taught rhetoric to ambitious young men. Socrates, born about 470 BC, questioned his fellow citizens in the agora. Plato, born around 428 BC, founded the Academy in a grove outside the walls around 387 BC, and Aristotle opened the Lyceum in 335 BC.",
+          "sourceUrl": "https://iep.utm.edu/plato-academy/",
           "relatedBuildings": [
             "edu_elementary",
             "edu_university"
@@ -915,6 +924,7 @@
           "category": "society",
           "summary": "Greeks sought cures at sanctuaries of Asclepius, while Hippocratic physicians on Cos treated illness as a natural condition.",
           "body": "Patients slept in the abaton hoping the god would reveal a cure in dreams, beside sacred springs and with the sanctuary's serpents. The great Asclepieion at Epidaurus flourished in the 4th century BC. Hippocrates of Cos, born about 460 BC, and his followers argued that disease had natural causes and recorded careful case histories.",
+          "sourceUrl": "https://www.metmuseum.org/essays/medicine-in-classical-antiquity",
           "relatedBuildings": [
             "health_hospital",
             "health_clinic"
@@ -930,6 +940,7 @@
           "category": "culture",
           "summary": "The Olympic Games, held every four years at Olympia, crowned victors with a wreath of wild olive and were held under a sacred truce.",
           "body": "Tradition dated the first Olympics to 776 BC. Athletes competed in the stadion footrace of about 192 metres, wrestling, boxing, the pentathlon, and chariot races, and the classical Temple of Zeus at Olympia was completed around 457 BC. Athens also held the Panathenaic Games, whose victors received amphorae of sacred olive oil.",
+          "sourceUrl": "https://www.worldhistory.org/Olympic_Games/",
           "relatedBuildings": [
             "tour_stadium"
           ],
@@ -944,6 +955,7 @@
           "category": "military",
           "summary": "Citizen-soldiers called hoplites fought shoulder to shoulder in the phalanx, each carrying a round shield, spear, and bronze helmet.",
           "body": "The hoplite's large round aspis overlapped his neighbour's shield, so the line depended on every man holding his place. Hoplites supplied their own arms, so the phalanx was drawn largely from middling farmers. After the Persian Wars, Athens' power increasingly rested on poorer citizens, the thetes, who rowed the trireme fleet.",
+          "sourceUrl": "https://www.metmuseum.org/essays/warfare-in-ancient-greece",
           "relatedBuildings": [
             "police_station",
             "police_hq"
@@ -959,6 +971,7 @@
           "category": "economy",
           "summary": "After Salamis in 480 BC, Athens built a naval empire whose triremes and merchant ships filled the harbours of Piraeus.",
           "body": "A trireme carried about 170 rowers seated in three tiers and fought by ramming with a bronze beak. Themistocles fortified Piraeus, and in the 450s BC the Long Walls linked Athens to its port. The Delian League, founded in 478 BC, became an Athenian empire, and merchant holkades carried grain, oil, wine, and pottery across the Aegean.",
+          "sourceUrl": "https://www.worldhistory.org/trireme/",
           "relatedBuildings": [
             "trans_harbor",
             "waterfront_dock"
@@ -974,6 +987,7 @@
           "category": "daily-life",
           "summary": "Clay oil lamps, open hearths, and dry summers made fire a household danger, so Greek towns stored rainwater in cisterns and wells.",
           "body": "Greek houses were lit by small clay lamps burning olive oil and cooked over hearths, and many roofs and upper floors used timber. In dry Attica, households and public buildings cut cisterns into the rock to store winter rain. There was no professional fire brigade; neighbours fought fires with jars, buckets, and amphorae of water.",
+          "sourceUrl": "https://hydriaproject.info/en/case-studies/hydraulic-works-in-the-ancient-agora-of-athens/waterworks",
           "relatedBuildings": [
             "fire_station",
             "fire_hq"

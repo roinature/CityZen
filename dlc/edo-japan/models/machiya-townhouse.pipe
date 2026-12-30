@@ -1,0 +1,37 @@
+# CityZen original Edo merchant machiya, improved in Bob. Metres, Z up; street is +Y.
+# Retains the original 19.6 square lot, centered origin, and 10.406 m overall height.
+
+lot = box(19.6, 19.6, 0.35, z0=0) | bevel(top_rim, 0.10) | mat("stone", color="#77746d", roughness=0.92, shader="noise", scale=0.7, bump=0.035)
+foundation = box(15.9, 11.7, 0.48, at=(0, -0.45, 0.59)) | bevel(horizontal, 0.08) | mat("cedar_dark", color="#443024", roughness=0.88, shader="wood", scale=1.1, bump=0.025)
+
+# Deep timber frame and warm plaster upper storey.
+merchant_walls = box(15.25, 10.8, 3.45, at=(0, -0.55, 2.445)) | mat("cedar", color="#68452c", roughness=0.86, shader="wood", scale=1.4, bump=0.025)
+upper_plaster = box(14.85, 10.45, 2.95, at=(0, -0.55, 5.645)) | mat("plaster", color="#dfd2b9", roughness=0.91, shader="noise", scale=1.2, bump=0.02)
+
+# Street-facing ground floor: recessed warm shoji, dark lattice posts and rails.
+shoji_front = box(12.3, 0.16, 2.15, at=(0, 4.91, 2.53)) | mat("shoji", color="#f2e7cc", roughness=0.8, sheen=0.12)
+front_posts = box(0.20, 0.30, 2.48, at=[(x, 4.84, 2.37) for x in [-6.9,-5.2,-3.5,-1.8,0,1.8,3.5,5.2,6.9]]) | mat("cedar_dark", color="#38271e", roughness=0.86, shader="wood", scale=1.0)
+front_rails = box(13.9, 0.32, 0.16, at=[(0,4.84,z) for z in [2.4,2.91,3.42,3.93,4.44]]) | mat("cedar_dark", color="#38271e", roughness=0.86, shader="wood", scale=1.0)
+shop_door = box(2.15, 0.18, 2.5, at=(0, 4.95, 2.35)) | mat("cedar", color="#725033", roughness=0.84, shader="wood", scale=0.7)
+door_slats = box(0.09, 0.22, 2.28, at=[(x,5.06,2.45) for x in [-0.82,-0.41,0,0.41,0.82]]) | mat("cedar_dark", color="#39281e", roughness=0.85)
+
+# Second-storey lattice windows, with visible divisions and sill boards.
+upper_window = box(3.2, 0.14, 1.45, at=[(-4.35,4.73,4.67),(4.35,4.73,4.67)]) | mat("shoji", color="#eee0c0", roughness=0.82)
+upper_window_frames = box(0.12, 0.20, 1.65, at=[(x,4.70,4.57) for x in [-6.0,-5.1,-4.35,-3.6,-2.7,2.7,3.6,4.35,5.1,6.0]]) | mat("cedar_dark", color="#39281e", roughness=0.85)
+upper_window_rails = box(3.38, 0.20, 0.12, at=[(x,4.70,z) for x in [-4.35,4.35] for z in [3.85,4.60,5.35]]) | mat("cedar_dark", color="#39281e", roughness=0.85)
+
+# Indigo noren, three cloth drops with scalloped bottom edges suggested by separate panels.
+noren_header = box(8.1, 0.38, 0.35, at=(0,5.18,4.42)) | mat("cedar_dark", color="#37271d", roughness=0.86, shader="wood", scale=0.6)
+awning = box(15.8, 1.55, 0.22, at=(0,4.48,4.55)) | mat("cedar", color="#65452e", roughness=0.85, shader="wood", scale=1.0)
+noren_panels = box(1.62, 0.12, 1.22, at=[(x,5.12,3.72) for x in [-3.05,-1.02,1.02,3.05]]) | mat("indigo", color="#243b62", roughness=0.93, sheen=0.25, shader="fabric", scale=0.45)
+
+# Gabled kawara roof: broad low eaves, two pitched planes, ridge cap and tile courses.
+eave = box(17.9, 12.8, 0.32, at=(0,-0.55,7.13)) | bevel(bottom_rim, 0.07) | mat("cedar_dark", color="#352820", roughness=0.86)
+roof_front = box(17.6, 7.15, 0.40, at=(0,2.85,8.393), rot=(-31,0,0)) | mat("roof", color="#343940", roughness=0.8, shader="noise", scale=0.55, bump=0.03)
+roof_back = box(17.6, 7.15, 0.40, at=(0,-3.95,8.393), rot=(31,0,0)) | mat("roof", color="#343940", roughness=0.8, shader="noise", scale=0.55, bump=0.03)
+ridge = box(18.0, 0.50, 0.42, at=(0,-0.55,9.933)) | bevel(all, 0.10) | mat("roof_trim", color="#d3cdbf", roughness=0.78)
+tile_ribs = box(0.10, 7.0, 0.12, at=[(x,2.9,8.373) for x in [-7.0,-5.25,-3.5,-1.75,0,1.75,3.5,5.25,7.0]]) | mat("roof", color="#343940", roughness=0.8, shader="noise", scale=0.55, bump=0.03)
+
+# Short rear kura wall and modest stone threshold detail.
+rear_wall = box(14.0, 0.35, 1.6, at=(0,-5.95,1.55)) | mat("plaster", color="#cfc2aa", roughness=0.9, shader="noise", scale=0.8)
+threshold = box(3.4, 0.42, 0.20, at=(0,5.28,0.52)) | mat("stone", color="#837e72", roughness=0.91)

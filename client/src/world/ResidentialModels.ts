@@ -60,6 +60,9 @@ export function isExclusiveCultureResidentialMode(): boolean {
   return exclusiveCultureMode;
 }
 
+/** In place of a culture id: no DLC models at all, whichever culture is active. */
+export const BASE_GAME_ONLY = 'base-game-only';
+
 /**
  * Returns DLC residential model IDs eligible for the active culture.
  * Culture-scoped models only appear when their culture is active, so historical DLCs
@@ -70,6 +73,7 @@ export function getDLCResidentialModelIds(
   zoneType: CultureZoneKind = 'residential',
   density?: 'low' | 'medium' | 'high',
 ): string[] {
+  if (cultureId === BASE_GAME_ONLY) return [];
   const ids: string[] = [];
   for (const spec of dlcResidentialModels.values()) {
     if (spec.zoneType !== zoneType) continue;
@@ -87,6 +91,7 @@ export function getDLCResidentialModelIds(
 
 /** Returns all DLC zone models (residential, commercial, industrial) eligible for a culture. */
 export function getAllDLCZoneModelIds(cultureId: string | undefined = activeCultureFilter): string[] {
+  if (cultureId === BASE_GAME_ONLY) return [];
   const ids: string[] = [];
   for (const spec of dlcResidentialModels.values()) {
     if (cultureId) {

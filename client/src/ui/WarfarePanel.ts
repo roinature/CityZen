@@ -1,4 +1,5 @@
 import {
+  BUILDING_DEFS,
   BuildingType,
   TRAINABLE_UNIT_TYPES,
   UNIT_DEFS,
@@ -28,6 +29,10 @@ export interface WarfarePanelCallbacks {
   isExploreMode: () => boolean;
   getExplorePosition: () => { x: number; z: number } | null;
   onOpenChange?: (open: boolean) => void;
+  /** Open the build toolbar to the relevant category and select this building for placement. */
+  onSelectBuildTool?: (type: BuildingType) => void;
+  /** Deploy a basic fortified starter base (for war campaigns / quick skirmish start). */
+  onDeployStarterBase?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -353,8 +358,8 @@ export class WarfarePanel {
             <div style="font-size:10.5px;color:#bfb39b;margin-top:3px;">
               £${(def.cost.money / 1000).toFixed(0)}k · 🌾${def.cost.food} · ⛏️${def.cost.iron} · 🛡️${def.cost.manpower} pop
             </div>
-            ${!b ? `<div style="font-size:10px;color:#f87171;margin-top:2px;">Requires ${def.trainedAt.replace('mil_', '').replace('_', ' ')}</div>` : ''}
-            ${techLocked ? `<div style="font-size:10px;color:#fbbf24;margin-top:2px;">Forge tech needed: ${WAR_TECH_DEFS[def.requiresTech!].label}</div>` : ''}
+            ${!b ? `<button type="button" data-build-link="${def.trainedAt}" style="${linkStyle('#fca5a5')}">Requires ${BUILDING_DEFS[def.trainedAt].label} — Open in toolbar →</button>` : ''}
+            ${techLocked ? `<button type="button" data-forge-link="${def.requiresTech}" style="${linkStyle('#fcd34d')}">Requires ${WAR_TECH_DEFS[def.requiresTech!].label} — Open Forge →</button>` : ''}
             ${queued.length > 0 ? `<div style="height:4px;background:#222;border-radius:2px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:${Math.round(activeProg * 100)}%;background:#4ade80;"></div></div>` : ''}
           </div>
         `;
@@ -381,7 +386,7 @@ export class WarfarePanel {
         `;
       }
       if (!smith) {
-        bodyHtml += `<div style="font-size:11px;color:#f87171;">Build a Blacksmith first to forge upgrades.</div>`;
+        bodyHtml += `<button type="button" data-build-link="${BuildingType.MIL_BLACKSMITH}" style="${linkStyle('#fca5a5')}">Needs a Blacksmith — Open Blacksmith in toolbar →</button>`;
       }
     } else if (this.activeTab === 'defenses') {
       const forts = city.buildings.filter(b => isFortificationBuilding(b.type));
@@ -396,6 +401,10 @@ export class WarfarePanel {
             <button data-def="repair-all" style="${btnStyle('#2d5a36')}">🛠 Repair All</button>
             <button data-def="garrison-archers" style="${btnStyle('#31445c')}">🏹 Garrison Archers</button>
           </div>
+          ${forts.length === 0 ? `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" data-build-link="${BuildingType.CITY_WALL}" style="${linkStyle('#fcd34d')}">Needs City Wall →</button>
+            <button type="button" data-build-link="${BuildingType.MIL_WATCHTOWER}" style="${linkStyle('#fcd34d')}">Needs Watchtower →</button>
+          </div>` : ''}
         </div>
         <div style="font-size:11px;color:#c9bda6;">Tip: In Command Mode, right-click any City Wall or Watchtower with archers selected to perch them on the ramparts for +range & cover!</div>
       `;
@@ -403,12 +412,14 @@ export class WarfarePanel {
       const camps = w.enemyCamps.filter(c => c.active);
       const warsWon = w.stats.warsWon ?? 0;
       const warsLost = w.stats.warsLost ?? 0;
+      const hasBase = city.buildings.some(b => b.type === BuildingType.MIL_BARRACKS);
       bodyHtml += `
         <div style="padding:8px;border-radius:8px;background:rgba(255,255,255,0.05);margin-bottom:6px;">
           <div><b>Wars Won:</b> ${warsWon} · <b>Lost:</b> ${warsLost}</div>
           <div><b>Enemy Camps:</b> ${camps.length} · <b>Enemies Defeated:</b> ${w.stats.enemiesDefeated}</div>
           <div><b>Raids Repelled:</b> ${w.stats.raidsRepelled} · <b>Casualties:</b> ${w.stats.casualties}</div>
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+            ${!hasBase ? `<button data-battle="deploy-base" style="${btnStyle('#2b5239')}">🏰 Deploy Starter Base</button>` : ''}
             <button data-battle="declare-war" style="${btnStyle('#991b1b')}">⚔ Declare War!</button>
             <button data-battle="declare-siege" style="${btnStyle('#7f1d1d')}">🏰 Major Siege (2 Camps)</button>
             <button data-battle="spawn-camp" style="${btnStyle('#6b2a2a')}">⛺ Spawn Camp</button>
@@ -445,10 +456,10 @@ export class WarfarePanel {
         </div>
       </div>
       <div class="utility-layer-stats" style="display:flex;flex-wrap:wrap;gap:6px 10px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.05);margin-bottom:8px;font-size:11.5px;font-weight:600;">
-        <span title="Food (Fields & Granaries)">🌾 ${Math.floor(w.resources.food)}/${w.resources.foodCap}</span>
-        <span title="Iron Ore (Mines)">⛏️ ${Math.floor(w.resources.iron)}/${w.resources.ironCap}</span>
-        <span title="Stone (Mines)">🪨 ${Math.floor(w.resources.stone)}/${w.resources.stoneCap}</span>
-        <span title="Manpower from City Population">🛡️ ${w.resources.manpowerAvailable}/${w.resources.manpowerCap}</span>
+        <button type="button" data-build-link="${BuildingType.ZONE_AGRICULTURE}" title="Food — click to build Fields" style="${pillLinkStyle()}">🌾 ${Math.floor(w.resources.food)}/${w.resources.foodCap}</button>
+        <button type="button" data-build-link="${BuildingType.MIL_MINE}" title="Iron Ore — click to build Iron & Stone Mine" style="${pillLinkStyle()}">⛏️ ${Math.floor(w.resources.iron)}/${w.resources.ironCap}</button>
+        <button type="button" data-build-link="${BuildingType.MIL_MINE}" title="Stone — click to build Iron & Stone Mine" style="${pillLinkStyle()}">🪨 ${Math.floor(w.resources.stone)}/${w.resources.stoneCap}</button>
+        <button type="button" data-build-link="${BuildingType.ZONE_RESIDENTIAL}" title="Manpower — click to zone Residential homes" style="${pillLinkStyle()}">🛡️ ${w.resources.manpowerAvailable}/${w.resources.manpowerCap}</button>
         <span title="Active Soldiers">⚔️ ${playerArmyCount}${enemyCount > 0 ? ` <b style="color:#f87171">vs ${enemyCount}</b>` : ''}</span>
       </div>
       <div style="display:flex;gap:4px;margin-bottom:6px;">
@@ -465,6 +476,25 @@ export class WarfarePanel {
     });
     this.drawer.querySelector('[data-act="close-panel"]')?.addEventListener('click', () => {
       this.setOpen(false);
+    });
+
+    this.drawer.querySelectorAll<HTMLButtonElement>('[data-build-link]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const bt = btn.dataset.buildLink as BuildingType;
+        this.cb.onSelectBuildTool?.(bt);
+      });
+    });
+
+    this.drawer.querySelectorAll<HTMLButtonElement>('[data-forge-link]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const hasSmith = city.buildings.some(b => b.type === BuildingType.MIL_BLACKSMITH);
+        this.activeTab = 'forge';
+        this.lastRenderKey = '';
+        this.update();
+        if (!hasSmith) {
+          this.cb.onSelectBuildTool?.(BuildingType.MIL_BLACKSMITH);
+        }
+      });
     });
 
     this.drawer.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(btn => {
@@ -523,8 +553,22 @@ export class WarfarePanel {
     this.drawer.querySelector('[data-def="garrison-archers"]')?.addEventListener('click', () => {
       const archers = w.units.filter(u => u.faction === 'player' && u.role === 'archer');
       const forts = city.buildings.filter(b => isFortificationBuilding(b.type));
-      if (!archers.length || !forts.length) {
-        this.cb.onToast?.('Need trained archers and at least one Wall or Watchtower');
+      if (!forts.length) {
+        this.cb.onSelectBuildTool?.(BuildingType.CITY_WALL);
+        this.cb.onToast?.('Place a City Wall or Watchtower first — selected in toolbar');
+        return;
+      }
+      if (!archers.length) {
+        const hasRange = city.buildings.some(b => b.type === BuildingType.MIL_ARCHERY_RANGE);
+        if (!hasRange) {
+          this.cb.onSelectBuildTool?.(BuildingType.MIL_ARCHERY_RANGE);
+          this.cb.onToast?.('Build an Archery Range first — selected in toolbar');
+        } else {
+          this.activeTab = 'train';
+          this.lastRenderKey = '';
+          this.update();
+          this.cb.onToast?.('Train Bowmen or Longbowmen first');
+        }
         return;
       }
       archers.forEach((a, i) => {
@@ -532,6 +576,12 @@ export class WarfarePanel {
         issueUnitsOrder(city, [a.id], { kind: 'garrison', buildingId: f.id });
       });
       this.cb.onToast?.(`Assigned ${archers.length} archers to man the walls!`);
+    });
+
+    this.drawer.querySelector('[data-battle="deploy-base"]')?.addEventListener('click', () => {
+      this.cb.onDeployStarterBase?.();
+      this.lastRenderKey = '';
+      this.update();
     });
 
     this.drawer.querySelector('[data-battle="declare-war"]')?.addEventListener('click', () => {
@@ -586,4 +636,12 @@ export class WarfarePanel {
 
 function btnStyle(bg: string): string {
   return `padding:4px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:${bg};color:#fff;cursor:pointer;font-size:11px;font-weight:600;`;
+}
+
+function linkStyle(color: string): string {
+  return `display:inline-block;margin-top:3px;padding:0;border:none;background:none;color:${color};cursor:pointer;font-size:10.5px;font-weight:600;text-decoration:underline;text-underline-offset:2px;text-align:left;`;
+}
+
+function pillLinkStyle(): string {
+  return 'padding:0;border:none;background:none;color:inherit;cursor:pointer;font:inherit;text-decoration:underline dotted rgba(255,255,255,0.35);text-underline-offset:3px;';
 }

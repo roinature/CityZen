@@ -1009,10 +1009,11 @@
         {
           "id": "rome-aqueducts",
           "title": "Roman Aqueducts & Gravity Flow",
-          "yearLabel": "c. 312 BC – 117 AD",
+          "yearLabel": "312 BC – 3rd century AD",
           "category": "engineering",
           "summary": "Roman engineers carried fresh spring water dozens of kilometres using gentle, continuous gravity gradients rather than electric pumps.",
-          "body": "Starting with the Aqua Appia in 312 BC, Rome built eleven major aqueducts delivering roughly a million cubic metres of water every day. Surveyors used the chorobates level to hold slopes as shallow as 1 in 3,000, raising stone arcades across valleys and feeding castellum distribution tanks that supplied public fountains, baths, and private villas.",
+          "body": "Starting with the Aqua Appia in 312 BC, Rome had built eleven major aqueducts by the 3rd century AD. Together they delivered roughly a million cubic metres of water every day. Surveyors used the chorobates level to hold slopes as shallow as 1 in 3,000, raising stone arcades across valleys and feeding castellum distribution tanks that supplied public fountains, baths, and private villas.",
+          "sourceUrl": "https://www.worldhistory.org/aqueduct/",
           "relatedBuildings": [
             "water_pump_station",
             "utility_water_pipe",
@@ -1030,6 +1031,7 @@
           "category": "engineering",
           "summary": "One of the world's earliest urban sewer networks drained the marshy valley that became the Roman Forum.",
           "body": "Originally dug as an open canal to drain the swampy lowlands between the Palatine and Capitoline hills, the Cloaca Maxima was later vaulted in stone and fed by continuous aqueduct overflow. Keeping waste moving out to the Tiber was essential to keeping densely packed Roman cities habitable.",
+          "sourceUrl": "https://penelope.uchicago.edu/Thayer/E/Gazetteer/Places/Europe/Italy/Lazio/Roma/Rome/_Texts/PLATOP*/Cloaca_Maxima.html",
           "relatedBuildings": [
             "sewage_pump_station",
             "water_sewage_plant",
@@ -1046,6 +1048,7 @@
           "category": "daily-life",
           "summary": "Most urban Romans lived in multi-storey apartment blocks called insulae, which emperors capped in height to prevent collapses and fires.",
           "body": "While wealthy families occupied courtyard domus homes, ordinary citizens crowded into timber-and-brick insulae with ground-floor tabernae shops. Emperor Augustus—and later Nero and Trajan—enacted strict height limits of 60 to 70 Roman feet (about 18–20 metres) to curb structural collapse and fire spread.",
+          "sourceUrl": "https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Strabo/5C*.html",
           "relatedBuildings": [
             "zone_residential"
           ],
@@ -1058,8 +1061,9 @@
           "title": "The Vigiles Urbani & the Great Fire",
           "yearLabel": "6 AD – 64 AD",
           "category": "society",
-          "summary": "Rome's Vigiles Urbani were history's first organized municipal fire brigade and night watch.",
+          "summary": "The Vigiles Urbani were ancient Rome's organized fire brigade and night watch.",
           "body": "Founded by Augustus in 6 AD, seven cohorts of Vigiles patrolled Rome's fourteen regions armed with buckets, axes, siphons, and wet blankets. After the catastrophic Great Fire of 64 AD raged for six days, Nero mandated wider streets, stone porticos, and accessible water supplies across rebuilt quarters.",
+          "sourceUrl": "https://penelope.uchicago.edu/Thayer/E/Roman/Texts/secondary/SMIGRA*/Exercitus.html",
           "relatedBuildings": [
             "fire_station",
             "fire_hq"
@@ -1075,6 +1079,7 @@
           "category": "politics",
           "summary": "Every planned Roman town centred on a Forum where law courts, Senate assemblies, temples, and markets met.",
           "body": "Roman colonies were laid out along two perpendicular main axes—the Cardo and the Decumanus—intersecting at the Forum. Here the Curia hosted local magistrates, the Basilica heard legal cases, and merchants traded beneath shaded colonnades.",
+          "sourceUrl": "https://www.worldhistory.org/article/2179/the-splendours-of-roman-algeria/",
           "relatedBuildings": [
             "gov_city_hall",
             "gov_parliament",
@@ -1091,6 +1096,7 @@
           "category": "daily-life",
           "summary": "Imperial thermae were vast public bath complexes heated by underfloor hypocausts and open to citizens of all classes.",
           "body": "Bathing was a daily civic ritual in Imperial Rome. Citizens moved through the frigidarium (cold pool), tepidarium (warm room), and caldarium (hot bath), while also exercising, reading in attached libraries, and conducting business.",
+          "sourceUrl": "https://www.worldhistory.org/Roman_Baths/",
           "relatedBuildings": [
             "health_hospital",
             "health_clinic"
@@ -1106,6 +1112,7 @@
           "category": "culture",
           "summary": "Monumental amphitheatres like the Colosseum united tens of thousands of citizens in public spectacles funded by the state.",
           "body": "Completed under Emperor Titus in 80 AD, the Flavian Amphitheatre seated over 50,000 spectators using ingenious vaulted corridors (vomitoria) that could empty the stadium in minutes. The poet Juvenal famously remarked that citizens' loyalty was secured through 'bread and circuses'—grain subsidies and public games.",
+          "sourceUrl": "https://www.worldhistory.org/Colosseum/",
           "relatedBuildings": [
             "tour_stadium",
             "art_theater"
@@ -1121,6 +1128,7 @@
           "category": "economy",
           "summary": "Trajan's hexagonal harbour at Portus secured the maritime grain lifeline that fed a million Romans.",
           "body": "Feeding the capital required constant shipments of wheat, olive oil, and wine from Egypt, North Africa, and Sicily. Emperors Claudius and Trajan engineered artificial breakwaters and a sheltered hexagonal basin near Ostia so merchant corbitae could unload safely year-round.",
+          "sourceUrl": "https://ostiaantica.cultura.gov.it/en/sites/imperial-harbours-of-claudius-and-trajan/",
           "relatedBuildings": [
             "trans_harbor",
             "waterfront_dock"
@@ -1161,7 +1169,7 @@
           "title": "Water for the Citizens",
           "subtitle": "Engineering the Aqueduct Network",
           "briefing": "A Roman civitas cannot grow without fresh running water. Construct a water wheel pump, raise stone aqueduct conduits, and zone residential insulae for incoming settlers.",
-          "completionText": "Fresh water now flows along your stone arches! Just as Rome's eleven aqueducts transformed dry hills into a metropolis, your waterworks anchor the new city.",
+          "completionText": "Fresh water now flows along your stone arches! Just as Rome's aqueducts transformed dry hills into a metropolis, your waterworks anchor the new city.",
           "factIds": [
             "rome-aqueducts",
             "rome-insulae-lex-julia"

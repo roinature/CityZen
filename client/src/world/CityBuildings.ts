@@ -414,7 +414,10 @@ export interface CityBuildingsOptions {
   cropSeason?: CropSeason;
   constructionCells?: ReadonlySet<string>;
   eraRules?: CultureEraRules;
+  /** The active culture without it; BASE_GAME_ONLY keeps DLC models out. */
   cultureId?: string;
+  /** Set to false to leave out the zone overlay, which is hidden until zones are highlighted. */
+  zoneTints?: boolean;
 }
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
@@ -1254,7 +1257,7 @@ export class CityBuildings {
       resolveTownCulture(options.cultureId).farmAnimals);
     this.footprints.push(...this.farms.obstacles);
     this.massing.push(...this.farms.massing);
-    this.addZoneTints(buildings, options.ground);
+    if (options.zoneTints !== false) this.addZoneTints(buildings, options.ground);
     // Homes that waited for their model appear full-grown.
     this.known = new Set(planned.map(unit => unit.key));
     if (this.clearedRect) this.applyPreviewClearance(this.clearedRect);

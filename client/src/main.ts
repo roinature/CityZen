@@ -64,8 +64,10 @@ import {
   type StoryEventCue,
   eraAllowsElectricSirens,
   isWarfareEnabled,
+  planWarStarterBase,
   spawnEnemyCamp,
   spawnRaidWave,
+  spawnStarterGarrison,
   stepWarfareRealTime,
 } from '@cityzen/shared';
 import { ArmyRenderer } from './world/ArmyRenderer.js';
@@ -1092,6 +1094,21 @@ const commandMode = new CommandMode({
   },
   onOrderIssued: (summary) => footerIndicator.toast(summary, 2200),
 });
+async function deployWarStarterBase(city: CityState): Promise<boolean> {
+  if (isReadOnlyCity || !isWarfareEnabled(city)) return false;
+  if (city.buildings.some(b => b.type === BuildingType.MIL_BARRACKS)) return false;
+  const placements = planWarStarterBase(city);
+  if (!placements.length) return false;
+  for (const p of placements) {
+    await gameClient.placeBuilding(p.position, p.type, playerId, p.density);
+  }
+  const latest = cityState ?? city;
+  spawnStarterGarrison(latest);
+  focusFirstBuildingOfType(BuildingType.GOV_CITY_HALL);
+  footerIndicator.toast('Fortified starter base deployed with starting Militia & Supply Cart!', 3600);
+  return true;
+}
+
 const warfarePanel = new WarfarePanel({
   dockParent: utilityLayerEditor.getDockElement(),
   getCityState: () => cityState,
@@ -1099,6 +1116,25 @@ const warfarePanel = new WarfarePanel({
   isExploreMode: () => exploreMode.isActive(),
   getExplorePosition: () => exploreMode.getPosition(),
   onOpenChange: (open) => utilityLayerEditor.setWarfareActive(open),
+  onDeployStarterBase: () => {
+    if (cityState) void deployWarStarterBase(cityState);
+  },
+  onSelectBuildTool: (type) => {
+    if (isReadOnlyCity) {
+      footerIndicator.toast('Read-only view — owner is offline', 2500);
+      return;
+    }
+    commandMode.setActive(false);
+    setActiveLayer('surface');
+    setToolMode('build');
+    const farmUse = type === BuildingType.ZONE_AGRICULTURE ? 'crops' : undefined;
+    buildMode.select(type, farmUse);
+    buildMode.setDensity(null);
+    toolbar.showBuilding(type);
+    toolbar.setActive(type, farmUse);
+    utilityLayerEditor.setActiveTool('build', type);
+    cityRenderer.highlightZones(isZone(type));
+  },
   onToast: (msg) => footerIndicator.toast(msg, 2600),
 });
 
@@ -1116,6 +1152,10 @@ const historyPanel = new HistoryPanel(uiRoot, {
     cityState.historyProgress = nextProgress;
     if (scenario.startYear !== undefined) cityState.startYear = scenario.startYear;
     gameClient.updateHistoryProgress?.(cityState.id, nextProgress, 0);
+    if (isWarfareEnabled(cityState)) {
+      void deployWarStarterBase(cityState);
+      warfarePanel.setOpen(true);
+    }
     footerIndicator.toast(`Scenario active: ${scenario.title} (${scenario.yearLabel})`, 3400);
     refreshCityHistory(cityState);
   },
@@ -3653,6 +3693,7 @@ function gameLoop(now = performance.now()): void {
   armyRenderer.sync(cityState, paused ? 0 : deltaTime, sceneManager.camera);
   const warEnabled = Boolean(cityState && isWarfareEnabled(cityState));
   utilityLayerEditor.setWarfareVisible(warEnabled);
+  secondaryToolbar.setPlanTownVisible(!warEnabled);
   if (warEnabled && cityState?.warfare) {
     const hasEnemy = cityState.warfare.units.some(u => u.faction === 'enemy') || cityState.warfare.activeWar?.status === 'active';
     const hasCamp = cityState.warfare.enemyCamps.some(c => c.active);
