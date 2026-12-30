@@ -68,6 +68,7 @@ import { SceneManager } from './scene/SceneManager.js';
 import { CAMERA_VIEWS, CameraController } from './scene/CameraController.js';
 import { setupLighting } from './scene/LightingSetup.js';
 import { WeatherSystem, type WeatherUpdateContext } from './scene/WeatherSystem.js';
+import { setSnowCover } from './world/snowCover.js';
 import { landClimate, setLandClimate } from './world/landClimate.js';
 import { UnderwaterEnvironment } from './world/UnderwaterEnvironment.js';
 import { WeatherControl } from './ui/WeatherControl.js';
@@ -2907,6 +2908,8 @@ function showClimate(city: CityState): boolean {
   // Resolved again because the town may be another player's.
   const climate = city.climate ? resolveClimate(city.climate) : climateAt(resolveTownCulture(city.cultureId), city.siteId);
   weatherSystem.setClimate(climate, getCropSeason(city.clock.gameDay));
+  ocean.setIce(climate.seaIce);
+  setSnowCover(climate.snowCover);
   return setLandClimate(climate);
 }
 

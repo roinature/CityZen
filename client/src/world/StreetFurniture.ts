@@ -225,6 +225,8 @@ export class StreetFurniture {
   }
 
   readonly crowd = new Crowd();
+  /** What snow settles on: everything but the people. */
+  get snowy(): THREE.Object3D[] { return this.group.children.filter(child => child !== this.crowdView.group); }
   private crowdView = new CrowdRenderer();
   /** Where the town's traffic is, for people to wait for a gap. */
   private cars: () => readonly CrowdCar[] = () => [];

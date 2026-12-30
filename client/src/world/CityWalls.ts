@@ -150,6 +150,13 @@ function addGate(mesh: WallMesh, gate: CityWallGate, style: CityWallStyle): void
   const [x, z] = gateCenter(gate);
   const half = Math.max(look.half, 0.09);
   const top = Math.max(look.height, GATE_CLEARANCE + 0.14);
+  // A palisade is too low and thin to carry the walkway over the road: it stands on posts of its own.
+  if (style === 'timber') {
+    for (const end of [-1, 1]) for (const side of [-1, 1]) {
+      const a = end * (gate.span / 2 + 0.03), c = side * half;
+      mesh.stake(x + (gate.axis === 'x' ? a : c), z + (gate.axis === 'x' ? c : a), 0.045, top + 0.2, look.trim);
+    }
+  }
   // Cut at every cell, so the deck follows the ground as the wall does.
   for (let i = 0; i < gate.span; i++) {
     const a = i - gate.span / 2;

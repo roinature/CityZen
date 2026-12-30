@@ -122,7 +122,53 @@ def sites():
     return [(m[1], float(m[2]), float(m[3]), bool(m[4])) for m in SITE_PATTERN.finditer(text)]
 
 
+def remove_towers(values, size):
+    """Level the false towers in the source's high Arctic data: hundreds of metres tall on a narrow foot, even at sea."""
+    foot, tall, widest = 120, 300, 300  # Metres, metres, and cells above the foot; real mountains are far wider.
+    around = lambda i: [j for j, ok in ((i - 1, i % size), (i + 1, (i + 1) % size), (i - size, i >= size), (i + size, i < size * (size - 1))) if ok]
+    seen, false = set(), set()
+    for start in range(size * size):
+        if values[start] <= foot or start in seen:
+            continue
+        seen.add(start)
+        cells = [start]
+        for i in cells:
+            for j in around(i):
+                if values[j] > foot and j not in seen:
+                    seen.add(j)
+                    cells.append(j)
+        # One cut off by the edge may be the end of a mountain.
+        edge = any(i % size in (0, size - 1) or i // size in (0, size - 1) for i in cells)
+        if not edge and len(cells) < widest and max(values[i] for i in cells) > tall:
+            false.update(cells)
+    for _ in range(3):  # and the skirts below the foot
+        false.update([j for i in false for j in around(i)])
+    # Filled in from the rim, as a sheet stretched over the hole.
+    level = {i: 0.0 for i in false}
+    for _ in range(400):
+        for i in level:
+            near = [level.get(j, values[j]) for j in around(i)]
+            level[i] = sum(near) / len(near)
+    for i, value in level.items():
+        values[i] = round(value)
+
+
+@cache
+def arctic_region(lat, lon, coast):
+    values = raw_grid(lat, lon, coast, REGION_ORIGIN, REGION_ORIGIN, REGION_SIZE)
+    remove_towers(values, REGION_SIZE)
+    return values
+
+
 def sample_grid(lat, lon, coast, x0, z0, size):
+    if abs(lat) < 75:
+        return raw_grid(lat, lon, coast, x0, z0, size)
+    # Cut from the whole region, so that a tower across a tile's edge goes from both sides.
+    region, dx, dz = arctic_region(lat, lon, coast), x0 - REGION_ORIGIN, z0 - REGION_ORIGIN
+    return [region[(dz + z) * REGION_SIZE + dx + x] for z in range(size) for x in range(size)]
+
+
+def raw_grid(lat, lon, coast, x0, z0, size):
     prefetch(lat, lon, x0, z0, size)
     values = [sample(lat, lon, x, z) for z in range(z0, z0 + size) for x in range(x0, x0 + size)]
     if not coast:  # Inland tiles occasionally carry deep no-data spikes; reuse the previous cell.

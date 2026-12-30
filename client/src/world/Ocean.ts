@@ -310,10 +310,26 @@ const FRAGMENT = /* glsl */ `
   uniform vec3  uAirColor;
   uniform sampler2D uGrain;
   uniform float uWakeTexel;
+  uniform float uIce;
   ${CELLS}
   ${WAKES}
   ${NOISE}
   ${SKY_GLSL}
+
+  // Drifting ice: broken floes, uIce of them there. x: how much ice, y: how near its rim, z: its own shade.
+  vec3 iceAt(vec2 p, float cover){
+    vec2 cell = floor(p);
+    float first = 9.0, second = 9.0, own = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 at = cell + vec2(float(i), float(j));
+      float away = length(at + vec2(hash21(at + 3.1), hash21(at + 17.7)) - p);
+      if (away < first) { second = first; first = away; own = hash21(at + 41.3); }
+      else second = min(second, away);
+    }
+    float rim = second - first;
+    float edge = max(fwidth(rim), 0.012);
+    return vec3(step(own, cover) * smoothstep(0.07 - edge, 0.07 + edge, rim), 1.0 - smoothstep(0.07, 0.2, rim), fract(own * 57.0));
+  }
   ${DETAIL_NORMAL}
 
   // Red light dies first; blue travels, but the deep still darkens.
@@ -481,6 +497,18 @@ const FRAGMENT = /* glsl */ `
     float foamLight = (0.55 + 0.5 * max(dot(Ns, sunDir), 0.0)) * mix(1.0, 0.3, uNight);
     color = mix(color, uFoamColor * min(bubbles, 1.0) * foamLight, foam * uFoamOpacity);
 
+    if (uIce > 0.0) {
+      // Large floes with small ones in the water between them, thicker in towards the shore.
+      vec2 drift = vWorldPos.xz + (texture2D(uGrain, pm / 90.0).xy - 0.5) * 0.35;
+      float cover = min(1.0, uIce * (1.0 + 0.5 * smoothstep(20.0, 4.0, thickness)));
+      vec3 ice = iceAt(drift / 1.5, cover);
+      vec3 brash = iceAt(drift / 0.42 + 7.0, cover * 0.6);
+      if (brash.x > ice.x) ice = brash;
+      float snowGrain = 0.93 + 0.14 * (texture2D(uGrain, pm / 11.0).z - 0.5) + 0.08 * (ice.z - 0.5);
+      vec3 iceColor = mix(vec3(0.80, 0.86, 0.92), vec3(0.36, 0.62, 0.70), ice.y * 0.55) * snowGrain;
+      color = mix(color, iceColor * (0.5 + 0.5 * sunElev) * mix(1.0, 0.2, uNight), ice.x * (1.0 - clamp(wake.y + wake.z, 0.0, 1.0)));
+    }
+
     gl_FragColor = vec4(color, 1.0);
     #include <fog_fragment>
   }
@@ -637,6 +665,7 @@ export class Ocean {
       uWakeOrigin: { value: new THREE.Vector2() },
       uWakeSpan: { value: 1 },
       uWakeTexel: { value: 1 },
+      uIce: { value: 0 },
       uFine: { value: new THREE.Vector3(0, 0, 1) },
       uCells: { value: null },
       uCellsOrigin: { value: new THREE.Vector2() },
@@ -696,6 +725,13 @@ export class Ocean {
     this.wakes.reset();
     if (water) this.uniforms.uGrain.value = waterGrain();
     else this.group.visible = false;
+  }
+
+  /** Share of the sea under drifting ice, 0–1. Ice also damps the swell. */
+  setIce(share: number): void {
+    if (this.uniforms.uIce.value === share) return;
+    this.uniforms.uIce.value = share;
+    this.uniforms.uAmplitude.value = OCEAN_LOOK.amplitude * (1 - share * 0.8);
   }
 
   setVisible(visible: boolean): void {

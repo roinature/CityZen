@@ -22,6 +22,7 @@ import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './D
 import { StreetFurniture } from './StreetFurniture.js';
 import type { StreetBikes } from './BikeRacks.js';
 import type { Pastures } from './explore/HorseKeeper.js';
+import { settleSnow, snowCover } from './snowCover.js';
 import { landClimateKey } from './landClimate.js';
 import { WildGrass } from './WildGrass.js';
 import { UtilityOverlay } from './UtilityOverlay.js';
@@ -58,6 +59,9 @@ export interface CityLook {
   trees: boolean;
 }
 
+/** Seconds between looks for new models for snow to settle on. */
+const SNOW_SECONDS = 0.5;
+
 export class CityRenderer {
   private construction = new ConstructionSites();
   private operating: CityState | null = null;
@@ -73,6 +77,7 @@ export class CityRenderer {
   private walls = new CityWalls();
   private furniture = new StreetFurniture();
   private wildGrass = new WildGrass();
+  private snowWait = 0;
   private utilities = new UtilityOverlay();
   private waterImports = '[]';
   /** Raw ungraded site terrain passed from Terrain.ts / RegionView.ts. */
@@ -712,9 +717,19 @@ export class CityRenderer {
     });
   }
 
+  /** In a snowy climate, whiten buildings and trees as they arrive, a moment after they do. */
+  private settleSnow(deltaTime: number): void {
+    if (!snowCover.value || (this.snowWait -= deltaTime) > 0) return;
+    this.snowWait = SNOW_SECONDS;
+    for (const root of [this.buildings.group, this.walls.group, ...this.furniture.snowy]) settleSnow(root);
+    for (const { group } of this.models.values()) settleSnow(group);
+    if (this.impostor) settleSnow(this.impostor.group);
+  }
+
   /** Apply pending changes and advance animations. Call once per frame. */
   update(deltaTime: number, isNight: boolean): void {
     return this.onGround(() => {
+      this.settleSnow(deltaTime);
       // Imported models can finish loading between state updates and regroup their lots.
       const selected = this.selectionId && this.state?.buildings.find(b => b.id === this.selectionId);
       if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);

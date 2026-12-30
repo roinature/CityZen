@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import {
   DEFAULT_GRID_SIZE, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
 } from '@cityzen/shared';
-import { landGround, snowElevation } from './landClimate.js';
-import { TREELINE, landNoise, siteSeed, woodCover } from './countryTrees.js';
+import { landClimate, landGround, snowElevation } from './landClimate.js';
+import { TREELINE, iceFloe, landNoise, siteSeed, woodCover } from './countryTrees.js';
 
 const N = DEFAULT_GRID_SIZE;
 /** Pixels across one cell, so a shoreline curves between cells instead of smearing over them. */
@@ -68,6 +68,7 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
 
   const seed = siteSeed(siteId);
   const ground = landGround();
+  const { seaIce } = landClimate();
   const pixels = new Uint8Array(LAND_MAP_SIZE * LAND_MAP_SIZE * 4);
   let r = 0, g = 0, b = 0;
   const blend = (to: RGB, amount: number) => {
@@ -98,6 +99,7 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
       const sea = between(water, x, z);
       blend(ground.sand, ease(0.12, 0.4, sea + (fine - 0.5) * 0.16));
       blend(ground.sea, ease(0.46, 0.6, sea));
+      if (seaIce && sea > 0.5) blend(ground.snow, iceFloe(seed + 9, ax, az, seaIce) * ease(0.5, 0.62, sea) * 0.92);
       const shade = 1 + (1 - sea) * (between(light, x, z) + (fine - 0.5) * 0.12);
       const at = (pz * LAND_MAP_SIZE + px) * 4;
       pixels[at] = Math.min(255, r * shade);

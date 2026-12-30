@@ -9,6 +9,8 @@ export const MODERN_CATEGORY_ICONS: Readonly<Record<string, string>> = {
   Zones: icon('zones'),
   Parks: icon('park'),
   Stunts: icon('stunt-loop'),
+  // Modern towns have no walls; this only stands in where every building is listed.
+  Walls: icon('monument'),
   Waterfront: icon('marina'),
   Services: icon('services'),
 };
@@ -49,6 +51,7 @@ export const MODERN_BUILDING_ICONS: Readonly<Partial<Record<BuildingType, string
   [BuildingType.ZONE_AGRICULTURE]: icon('farming'),
   [BuildingType.PARK]: icon('park'),
   [BuildingType.PARKING]: icon('parking'),
+  [BuildingType.CITY_WALL]: icon('monument'),
   [BuildingType.AUTO_GARAGE]: icon('auto-garage'),
   [BuildingType.GAS_STATION]: icon('gas-station'),
 

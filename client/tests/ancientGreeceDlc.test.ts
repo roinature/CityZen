@@ -104,8 +104,8 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
     const culture = (await loadCulture()).cultures[0];
     const { getCultureToolIcon, serviceCategories } = await import('../src/ui/cultureToolbar.ts');
     const buildingIcons = Object.values(culture.buildingOverrides as Record<string, { icon: string }>).map(entry => entry.icon);
-    assert.equal(buildingIcons.length, 31);
-    assert.equal(new Set(buildingIcons).size, 31, 'each building button has distinct artwork');
+    assert.equal(buildingIcons.length, 32);
+    assert.equal(new Set(buildingIcons).size, 31, 'each building button has distinct artwork, but the wall shares the command tower');
     for (const icon of [
       ...buildingIcons,
       ...(['pointer', 'bulldoze', 'terrain'] as const).map(tool => getCultureToolIcon(tool, culture)),

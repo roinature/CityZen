@@ -202,6 +202,7 @@
       ],
       "buildingOverrides": {
         "city_wall": {
+          "icon": "icons/castle.webp",
           "label": "Castle Town Wall",
           "description": "Stone wall around the castle town. Roads through it pass under a gate."
         },
@@ -367,6 +368,10 @@
       },
       "toolbar": {
         "categories": {
+          "Walls": {
+            "label": "Castle Walls",
+            "icon": "icons/castle.webp"
+          },
           "Roads": {
             "label": "Kaidō Roads",
             "icon": "icons/lantern.webp"

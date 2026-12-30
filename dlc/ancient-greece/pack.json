@@ -204,6 +204,10 @@
       ],
       "toolbar": {
         "categories": {
+          "Walls": {
+            "label": "Polis Walls",
+            "icon": "icons/hoplite-command-tower.webp"
+          },
           "Roads": {
             "label": "Marble Odoi",
             "icon": "icons/horse-chariot.webp"
@@ -311,6 +315,7 @@
       },
       "buildingOverrides": {
         "city_wall": {
+          "icon": "icons/hoplite-command-tower.webp",
           "label": "Polis Wall",
           "description": "Ashlar circuit wall with towers. Roads through it pass under a gate."
         },

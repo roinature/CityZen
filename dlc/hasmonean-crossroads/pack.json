@@ -191,6 +191,7 @@
       ],
       "buildingOverrides": {
         "city_wall": {
+          "icon": "icons/fortress.webp",
           "label": "City Wall",
           "description": "Stone wall with watch towers. Roads through it pass under a gate."
         },
@@ -323,6 +324,10 @@
       },
       "toolbar": {
         "categories": {
+          "Walls": {
+            "label": "City Walls",
+            "icon": "icons/fortress.webp"
+          },
           "Roads": {
             "label": "Caravan Roads",
             "icon": "icons/caravan-crossroads.webp"

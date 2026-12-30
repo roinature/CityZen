@@ -159,6 +159,26 @@ export function landNoise(seed: number, x: number, z: number, size: number): num
   return top * (1 - sz) + bottom * sz;
 }
 
+/** Cells across a floe of sea ice. */
+const FLOE_CELLS = 2.6;
+
+/** How much a point of the sea is under ice, 0–1: broken floes with leads of open water between, `cover` of them there. */
+export function iceFloe(seed: number, x: number, z: number, cover: number): number {
+  const gx = x / FLOE_CELLS, gz = z / FLOE_CELLS;
+  const ix = Math.floor(gx), iz = Math.floor(gz);
+  let first = Infinity, second = Infinity, there = false;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const cx = ix + dx, cz = iz + dz;
+    const away = Math.hypot(cx + hash(cx, cz, seed) - gx, cz + hash(cx, cz, seed + 1) - gz);
+    if (away < first) {
+      second = first;
+      first = away;
+      there = hash(cx, cz, seed + 2) < cover;
+    } else if (away < second) second = away;
+  }
+  return there ? Math.min(1, Math.max(0, (second - first - 0.07) / 0.1)) : 0;
+}
+
 export function siteSeed(siteId: string): number {
   let seed = 7;
   for (let i = 0; i < siteId.length; i++) seed = Math.imul(seed, 31) + siteId.charCodeAt(i);

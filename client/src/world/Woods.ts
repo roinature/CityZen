@@ -60,12 +60,20 @@ const HIGHLAND: TreeKind[] = [
   { plant: 'common-box', pine: false, gain: 1.9, height: 0.25 },
   { plant: 'pine', pine: true, gain: 0.9, height: 0.8 },
 ];
+/** Stunted pines under snow, and scrub that barely clears it. */
+const TUNDRA: TreeKind[] = [
+  { plant: 'snowy-pine', pine: true, gain: 1.15, height: 0.75 },
+  { plant: 'snowy-pine', pine: true, gain: 1.15, height: 0.5 },
+  { plant: 'silver-birch', pine: false, gain: 0.8, height: 0.3 },
+  { plant: 'common-box', pine: false, gain: 0.7, height: 0.13 },
+];
 const MEDITERRANEAN_COUNTRIES: ReadonlySet<string> = new Set([
   'Israel', 'Spain', 'Greece', 'Italy', 'Turkey', 'Morocco', 'Egypt', 'United Arab Emirates',
 ]);
 
 function kindsFor(siteId?: SiteId): TreeKind[] {
   const site = siteId ? getSite(siteId) : undefined;
+  if (landClimate().preset === 'polar') return TUNDRA;
   if (landClimate().preset === 'alpine') return HIGHLAND;
   if (landClimate().preset === 'desert') return site?.continent.endsWith('America') ? CACTI : OASIS;
   return MEDITERRANEAN_COUNTRIES.has(site?.country ?? '') ? MEDITERRANEAN : LEAFY;
@@ -89,7 +97,7 @@ interface WoodModel {
 }
 
 /** A spray of needles on an alpha mask: the twig runs up the middle, from its foot at v = 0. */
-function needleTexture(): THREE.DataTexture {
+function needleTexture(snowy: boolean): THREE.DataTexture {
   const size = 256;
   const data = new Uint8Array(size * size * 4);
   // Green even where nothing is drawn, so smaller copies don't darken at the edges.
@@ -112,7 +120,9 @@ function needleTexture(): THREE.DataTexture {
     for (let t = 0; t < length; t += 1.6) {
       for (const side of [-1, 1]) {
         const light = 0.75 + random() * 0.6;
-        stroke(x + Math.sin(angle) * t, y + Math.cos(angle) * t, angle + side * (0.55 + random() * 0.5), 11 + random() * 9, 1.1, [78 * light, 112 * light, 62 * light]);
+        // Snow lies thickest towards the tip of a bough, where nothing shelters it.
+        const needle = snowy && random() < 0.35 + 0.5 * (y + t) / size ? [168, 178, 186] : [78, 112, 62];
+        stroke(x + Math.sin(angle) * t, y + Math.cos(angle) * t, angle + side * (0.55 + random() * 0.5), 11 + random() * 9, 1.1, needle.map(part => Math.min(255, part * light)));
       }
     }
   };
@@ -138,7 +148,7 @@ function needleTexture(): THREE.DataTexture {
 }
 
 /** A pine, which the models lack: whorls of drooping needle sprays around a trunk. */
-function pineParts(): WoodPart[] {
+function pineParts(snowy = false): WoodPart[] {
   const random = (i: number) => Math.abs(Math.sin(i * 127.1) * 43758.5) % 1;
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -176,7 +186,7 @@ function pineParts(): WoodPart[] {
   boughs.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   boughs.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   boughs.computeVertexNormals();
-  const needles = new THREE.MeshStandardMaterial({ map: needleTexture(), alphaTest: 0.4, roughness: 0.9, side: THREE.DoubleSide });
+  const needles = new THREE.MeshStandardMaterial({ map: needleTexture(snowy), alphaTest: 0.4, roughness: 0.9, side: THREE.DoubleSide });
   return [
     { geometry: boughs, material: needles, foliage: true },
     { geometry: new THREE.CylinderGeometry(0.006, 0.02, 0.95, 7).translate(0, 0.475, 0), material: new THREE.MeshStandardMaterial({ color: 0x5c4434, roughness: 1 }), foliage: false },
@@ -250,6 +260,7 @@ function roundNormals(geometry: THREE.BufferGeometry): void {
 
 async function loadParts(plant: string): Promise<WoodPart[]> {
   if (plant === 'pine') return pineParts();
+  if (plant === 'snowy-pine') return pineParts(true);
   if (plant === 'saguaro') return saguaroParts();
   const flora = FLORA.find(entry => entry.id === plant);
   if (!flora) throw new Error(`No Flora plant is called ${plant}`);

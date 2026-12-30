@@ -76,6 +76,7 @@ const SITE_LIST = [
   { id: 'bay-of-plenty', name: 'Bay of Plenty', continent: 'Oceania', country: 'New Zealand', latitude: -37.680, longitude: 176.170, coast: true },
   // Added later: a site's place in this list is its position in the world, so new ones go at the end.
   { id: 'lhasa-valley', name: 'Lhasa Valley', continent: 'Asia', country: 'China', latitude: 29.690, longitude: 91.130, climate: 'alpine' },
+  { id: 'longyearbyen', name: 'Longyearbyen', continent: 'Europe', country: 'Norway', latitude: 78.232, longitude: 15.580, coast: true, climate: 'polar' },
 ] as const;
 
 export type SiteId = (typeof SITE_LIST)[number]['id'];

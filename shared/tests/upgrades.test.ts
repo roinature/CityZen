@@ -23,7 +23,7 @@ import {
   isRailTrack,
   isRoad,
   isUpgradableBuilding,
-  isUtilityConduit,
+  isCityWall, isUtilityConduit,
   isZone,
 } from '../dist/index.js';
 
@@ -42,9 +42,9 @@ function createTestRoom(unlimitedMoney = false) {
   return { room, events };
 }
 
-test('every non-zone, non-road, non-rail-track, non-conduit building has 3 uniquely named upgrade tiers', () => {
+test('every non-zone, non-road, non-rail-track, non-wall, non-conduit building has 3 uniquely named upgrade tiers', () => {
   for (const type of Object.values(BuildingType)) {
-    const excluded = isZone(type) || isRoad(type) || isRailTrack(type) || isUtilityConduit(type);
+    const excluded = isZone(type) || isRoad(type) || isRailTrack(type) || isCityWall(type) || isUtilityConduit(type);
     assert.equal(isUpgradableBuilding(type), !excluded, `isUpgradableBuilding(${type})`);
     if (excluded) {
       assert.equal(getBuildingUpgradeTiers(type).length, 0);

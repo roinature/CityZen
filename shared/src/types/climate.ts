@@ -4,7 +4,7 @@
  * when the DLC is not mounted. It only affects drawing, never the simulation.
  */
 
-export const CLIMATE_PRESETS = ['temperate', 'desert', 'alpine'] as const;
+export const CLIMATE_PRESETS = ['temperate', 'desert', 'alpine', 'polar'] as const;
 export type ClimatePreset = (typeof CLIMATE_PRESETS)[number];
 
 export const WEATHER_KINDS = [
@@ -34,6 +34,10 @@ export interface CultureClimateConfig {
   snowLine?: number;
   /** How windy it is beside a temperate climate's 1, up to 3. */
   wind?: number;
+  /** How much snow lies on roofs, lawns and street trees, 0–1. */
+  snowCover?: number;
+  /** Share of the sea under drifting ice, 0–1. */
+  seaIce?: number;
   /** Weather odds by season; a season given here replaces the preset's. */
   weather?: Partial<Record<ClimateSeason, WeatherOdds>>;
 }
@@ -47,6 +51,8 @@ export interface Climate {
   /** Null where no snow lies. */
   snowLine: number | null;
   wind: number;
+  snowCover: number;
+  seaIce: number;
   weather: Record<ClimateSeason, WeatherOdds>;
 }
 
@@ -61,6 +67,8 @@ const PRESETS: Record<ClimatePreset, Climate> = {
     moisture: 0.25,
     snowLine: null,
     wind: 1,
+    snowCover: 0,
+    seaIce: 0,
     // Snow comes only in winter; summer is the clearest, spring and autumn the wettest.
     weather: {
       spring: { 'clear': 0.22, 'partly-cloudy': 0.30, 'overcast': 0.16, 'rain': 0.20, 'storm': 0.07, 'fog': 0.05 },
@@ -80,6 +88,8 @@ const PRESETS: Record<ClimatePreset, Climate> = {
     moisture: 0.04,
     snowLine: null,
     wind: 1,
+    snowCover: 0,
+    seaIce: 0,
     weather: {
       spring: { 'clear': 0.56, 'partly-cloudy': 0.22, 'overcast': 0.03, 'rain': 0.02, 'sandstorm': 0.17 },
       summer: { 'clear': 0.78, 'partly-cloudy': 0.12, 'sandstorm': 0.10 },
@@ -98,11 +108,33 @@ const PRESETS: Record<ClimatePreset, Climate> = {
     moisture: 0.12,
     snowLine: 500,
     wind: 1.7,
+    snowCover: 0,
+    seaIce: 0,
     weather: {
       spring: { 'clear': 0.44, 'partly-cloudy': 0.30, 'overcast': 0.10, 'rain': 0.05, 'fog': 0.03, 'snow': 0.08 },
       summer: { 'clear': 0.36, 'partly-cloudy': 0.32, 'overcast': 0.12, 'rain': 0.14, 'storm': 0.06 },
       autumn: { 'clear': 0.56, 'partly-cloudy': 0.28, 'overcast': 0.07, 'rain': 0.03, 'snow': 0.06 },
       winter: { 'clear': 0.54, 'partly-cloudy': 0.24, 'overcast': 0.08, 'snow': 0.14 },
+    },
+  },
+  polar: {
+    preset: 'polar',
+    // Snow from the shore up, blown thin over the tundra in places. It needs no snow line, being everywhere.
+    ground: {
+      meadow: '#e2e8ee', lush: '#d3dce5', dry: '#c9c7c0', forestFloor: '#bcc6cb',
+      rock: '#77757a', sand: '#a3a09b', sea: '#2c5a70', snow: '#eceff4',
+    },
+    woodland: 0.1,
+    moisture: 0.05,
+    snowLine: null,
+    wind: 1.5,
+    snowCover: 1,
+    seaIce: 0.45,
+    weather: {
+      spring: { 'clear': 0.36, 'partly-cloudy': 0.24, 'overcast': 0.14, 'fog': 0.08, 'snow': 0.18 },
+      summer: { 'clear': 0.38, 'partly-cloudy': 0.30, 'overcast': 0.16, 'rain': 0.04, 'fog': 0.12 },
+      autumn: { 'clear': 0.24, 'partly-cloudy': 0.24, 'overcast': 0.20, 'fog': 0.08, 'snow': 0.24 },
+      winter: { 'clear': 0.34, 'partly-cloudy': 0.16, 'overcast': 0.14, 'fog': 0.04, 'snow': 0.32 },
     },
   },
 };
@@ -145,6 +177,8 @@ export function resolveClimate(raw?: unknown): Climate {
   if (isShare(config.moisture)) climate.moisture = config.moisture;
   if (isHeight(config.snowLine)) climate.snowLine = config.snowLine;
   if (isWind(config.wind)) climate.wind = config.wind;
+  if (isShare(config.snowCover)) climate.snowCover = config.snowCover;
+  if (isShare(config.seaIce)) climate.seaIce = config.seaIce;
   if (isObject(config.weather)) {
     for (const season of CLIMATE_SEASONS) climate.weather[season] = cleanOdds(config.weather[season]) ?? climate.weather[season];
   }
@@ -165,7 +199,7 @@ export function validateClimate(raw: unknown): string[] {
       else if (!isHexColor(color)) errors.push(`climate.ground.${key} must be a 6-digit hex color string`);
     }
   }
-  for (const key of ['woodland', 'moisture'] as const) {
+  for (const key of ['woodland', 'moisture', 'snowCover', 'seaIce'] as const) {
     if (config[key] !== undefined && !isShare(config[key])) errors.push(`climate.${key} must be a number from 0 to 1`);
   }
   if (config.snowLine !== undefined && !isHeight(config.snowLine)) errors.push('climate.snowLine must be a height from 0 to 9000 metres');

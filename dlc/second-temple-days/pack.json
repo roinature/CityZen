@@ -191,6 +191,7 @@
       ],
       "buildingOverrides": {
         "city_wall": {
+          "icon": "icons/hall.webp",
           "label": "City Wall",
           "description": "Stone wall with towers, like the one rebuilt around Jerusalem. Roads through it pass under a gate."
         },
@@ -323,6 +324,10 @@
       },
       "toolbar": {
         "categories": {
+          "Walls": {
+            "label": "City Walls",
+            "icon": "icons/hall.webp"
+          },
           "Roads": {
             "label": "Jerusalem Stone Streets",
             "icon": "icons/stone-street.webp"

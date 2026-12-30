@@ -115,7 +115,9 @@ type GroundColor = (x: number, z: number, color: THREE.Color) => boolean;
 
 /** Whether ground of a colour has grass on it, rather than being sand, rock or snow. */
 function grassy(r: number, g: number, b: number): boolean {
-  if (landClimate().preset !== 'alpine') return g > r;
+  const { preset } = landClimate();
+  if (preset === 'polar') return false;
+  if (preset !== 'alpine') return g > r;
   const ground = landGround();
   const off = ([gr, gg, gb]: readonly [number, number, number]) => (r - gr) ** 2 + (g - gg) ** 2 + (b - gb) ** 2;
   const grass = Math.min(off(ground.meadow), off(ground.lush), off(ground.dry));

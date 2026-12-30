@@ -1,3 +1,4 @@
+import { SNOW_GLSL, snowCover } from './snowCover.js';
 import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
@@ -816,10 +817,10 @@ export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardM
     metalness: 0.04,
     side: THREE.DoubleSide,
   });
-  material.customProgramCacheKey = () => withWear ? 'cityzen-road-pbr-v2-wear' : 'cityzen-road-pbr-v2';
+  material.customProgramCacheKey = () => withWear ? 'cityzen-road-pbr-v3-wear' : 'cityzen-road-pbr-v3';
   const finishes = streetFinishes();
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { streetDetail, roadWetness },
+    Object.assign(shader.uniforms, { streetDetail, roadWetness, snowCover },
       finishUniforms('roadAsphalt', finishes?.asphalt), finishUniforms('roadConcrete', finishes?.concrete));
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -835,6 +836,7 @@ export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardM
         ${finishDeclarations('roadConcrete')}
         ${STREET_FINISH_GLSL}
         uniform float roadWetness;
+        uniform float snowCover;
         // How much of each photo this pixel takes, and what they give: set in color_fragment, used for the normal.
         float roadAsphaltShare, roadConcreteShare;
         Finish roadAsphaltFinish, roadConcreteFinish;
@@ -922,6 +924,8 @@ export function createRoadSurfaceMaterial(withWear = false): THREE.MeshStandardM
           float mottle = (roadNoise(rp * 6.5) - 0.5) * 0.14 + (roadNoise(rp * 22.0) - 0.5) * 0.09;
           diffuseColor.rgb *= 1.0 + mottle * isLawn;
           roadSurfaceRough = mix(roadSurfaceRough, 0.95, isLawn);
+          // Streets are kept clear of snow; lawns are not.
+          diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_GLSL}, snowCover * isLawn * 0.92);
         }
         float rainFilm = roadWetness * (1.0 - isLawn) * (1.0 - smoothstep(0.72, 0.86, luma));
         diffuseColor.rgb *= 1.0 - rainFilm * (0.17 + 0.05 * isAsphalt);

@@ -206,6 +206,10 @@
       ],
       "toolbar": {
         "categories": {
+          "Walls": {
+            "label": "Town Walls",
+            "icon": "icons/heraldic-shield.webp"
+          },
           "Roads": {
             "label": "Cobblestone Ways",
             "icon": "icons/horse-cart.webp"
@@ -291,6 +295,7 @@
       },
       "buildingOverrides": {
         "city_wall": {
+          "icon": "icons/heraldic-shield.webp",
           "label": "Town Wall",
           "description": "Crenellated curtain wall with towers. Roads through it pass under a gatehouse."
         },
