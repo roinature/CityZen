@@ -2,10 +2,21 @@ import { formatAmount } from './utilityFormat.js';
 import {
   formatMoney, formatYearly,
   BUILDING_DEFS, BuildingType, DEFAULT_MAINTENANCE_CATEGORIES, MAINTENANCE_CATEGORIES,
-  getEffectiveSize, isRoad, isUtilityConduit, isZone, planMaintenance, waterCost,
+  getEffectiveSize, isRoad, isUtilityConduit, isZone, waterCost,
   type AutoMaintenance, type WaterSupplier,
   type CityState, type MaintenanceAction, type MaintenanceCategory, type MaintenancePlan,
 } from '@cityzen/shared';
+
+import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
+import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS } from './modernToolbarIcons.js';
+import { createMaintenancePlanner, type MaintenancePlanner } from '../network/p2p/maintenancePlanner.js';
+
+const CATEGORY_ART: Record<MaintenanceCategory, string> = {
+  power: MODERN_SERVICE_ICONS.energy, water: MODERN_SERVICE_ICONS.water, sewage: MODERN_SERVICE_ICONS.sewage,
+  police: MODERN_SERVICE_ICONS.police, fire: MODERN_SERVICE_ICONS.fire, health: MODERN_SERVICE_ICONS.health,
+  education: MODERN_SERVICE_ICONS.education, culture: MODERN_SERVICE_ICONS.art_culture, parks: MODERN_CATEGORY_ICONS.Parks,
+  zoning: MODERN_CATEGORY_ICONS.Zones, zones: MODERN_BUILDING_ICONS[BuildingType.ZONE_COMMERCIAL]!,
+};
 
 /** Each town's settings, by town id. */
 const TOWNS_KEY = 'cityzen_maintenance_towns';
@@ -72,15 +83,15 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string;
   police: { label: 'Police', color: '#5c8dff' },
   fire: { label: 'Fire', color: '#ff5252' },
   health: { label: 'Clinics', color: '#69f0ae' },
-  education: { label: 'Schools (optional)', color: '#ffab40' },
-  culture: { label: 'Arts (optional)', color: '#e040fb' },
-  parks: { label: 'Parks (optional)', color: '#9ccc65' },
+  education: { label: 'Schools', color: '#ffab40' },
+  culture: { label: 'Arts & culture', color: '#e040fb' },
+  parks: { label: 'Parks', color: '#9ccc65' },
   zoning: {
     label: 'Zone new land', color: '#b388ff',
     about: 'Zones homes, shops and industry near paved roads, with new streets where the paved network runs out.',
   },
   zones: {
-    label: 'Upgrade grown zones (optional)', color: '#ff80ab',
+    label: 'Denser zones', color: '#ff80ab',
     about: 'Moves fully grown lots up to the next density where there is demand. Nobody has to move out.',
   },
 };
@@ -127,7 +138,7 @@ function describe(actions: readonly MaintenanceAction[]): string {
 export class MaintenancePanel {
   private overlay: HTMLDivElement;
   private canvas: HTMLCanvasElement;
-  private stats: HTMLElement;
+  private status: HTMLElement;
   private hint: HTMLElement;
   private buildButton: HTMLButtonElement;
   private budgetRow: HTMLElement;
@@ -146,7 +157,10 @@ export class MaintenancePanel {
   private unlimited = false;
   private busy = false;
   private surveyTimer: ReturnType<typeof setTimeout> | null = null;
-  private surveyFrame = 0;
+  private planner: MaintenancePlanner | null = null;
+  private planning = false;
+  /** Invalidates replies from a cancelled survey, including a previous town's survey. */
+  private surveyVersion = 0;
 
   constructor(
     parent: HTMLElement,
@@ -158,50 +172,84 @@ export class MaintenancePanel {
     this.overlay.className = 'menu-overlay';
     this.overlay.style.display = 'none';
     this.overlay.innerHTML = `
-      <div class="town-planner" role="dialog" aria-modal="true" aria-labelledby="maintenance-title">
-        <div class="town-planner-preview">
-          <h2 id="maintenance-title">Auto maintain <span class="maintenance-town"></span></h2>
-          <div class="maintenance-map">
-            <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned work"></canvas>
-            <div class="maintenance-spinner" aria-hidden="true"></div>
+      <div class="town-planner town-planner-game maintenance-panel" role="dialog" aria-modal="true" aria-labelledby="maintenance-title">
+        <header class="town-planner-header">
+          <img src="${SECONDARY_ART_ICONS.autoMaintain}" alt="" />
+          <div><span class="town-planner-eyebrow">A little civic TLC</span>
+            <h2 id="maintenance-title">Auto Maintain</h2>
+            <p>You make the promises. The crew does the legwork.</p>
           </div>
-          <div class="town-planner-stats" aria-live="polite"></div>
-          <label class="maintenance-item">
+          <button type="button" class="hud-button town-planner-close" id="maintenance-close" aria-label="Close auto maintain">×</button>
+        </header>
+        <div class="town-planner-preview">
+          <div class="town-planner-map">
+            <div class="town-planner-map-heading"><span class="maintenance-town"></span><span class="town-planner-live">Work preview</span></div>
+            <div class="maintenance-map" aria-busy="true">
+              <canvas width="${64 * SCALE}" height="${64 * SCALE}" aria-label="Map of the planned work"></canvas>
+              <div class="maintenance-spinner" aria-hidden="true"></div>
+            </div>
+            <p class="town-planner-map-caption">A little care goes a long way.</p>
+          </div>
+          <div class="town-planner-stats maintenance-totals">
+            <span><strong data-total="cost">—</strong> planned cost</span>
+            <span><strong data-total="jobs">—</strong> jobs</span>
+            <span><strong data-total="income">—</strong> yearly balance</span>
+          </div>
+          <div class="maintenance-survey-status">
+            <p role="status" aria-live="polite"></p>
+            <button type="button" class="menu-btn" id="maintenance-retry" hidden>Try again</button>
+          </div>
+          <label class="town-planner-toggle maintenance-autopilot">
             <input type="checkbox" id="maintenance-automatic" />
-            <strong class="maintenance-plain">Run automatically</strong>
-            <small>Checks this town every so often and builds what is ticked here, up to the spending limit each time. Skips work that would leave the town losing money. Each town has its own settings.</small>
+            <span><strong>Keep the crew on call</strong><small>Run automatically for this town, within your spending limit. Skips work that would leave the town losing money.</small></span>
           </label>
+          <p class="maintenance-local-note">Your town. Your rules. Settings are saved per town.</p>
         </div>
         <div class="town-planner-settings">
-          <fieldset class="maintenance-list" aria-label="What to maintain">
-            ${MAINTENANCE_CATEGORIES.map(c => `
-              <label class="maintenance-item" style="--swatch:${CATEGORY_META[c].color}">
-                <input type="checkbox" data-category="${c}" />
-                <strong>${CATEGORY_META[c].label}</strong>
-                <span class="maintenance-cost" data-cost="${c}"></span>
-                <small data-detail="${c}"></small>
-              </label>`).join('')}
-          </fieldset>
-          <label class="maintenance-item">
+          <section class="town-planner-section maintenance-budget-section">
+            <h3><span>01</span> Set the spending limit</h3>
+            <div class="option-row" id="maintenance-budget-row">
+              <label for="maintenance-budget">Per run <b id="maintenance-budget-share"></b></label>
+              <input type="range" id="maintenance-budget" min="10" max="100" step="5" value="${DEFAULT_BUDGET}" />
+              <span class="option-value" id="maintenance-budget-val"></span>
+            </div>
+            <p class="maintenance-budget-note">A share of the treasury, per visit. No blank cheques.</p>
+          </section>
+          <section class="town-planner-section">
+            <h3><span>02</span> Put the crew on it</h3>
+            <fieldset class="maintenance-list" aria-label="What to maintain">
+              ${MAINTENANCE_CATEGORIES.map(c => `
+                <label class="maintenance-service" style="--swatch:${CATEGORY_META[c].color}">
+                  <input type="checkbox" data-category="${c}" />
+                  <img src="${CATEGORY_ART[c]}" alt="" />
+                  <strong>${CATEGORY_META[c].label}</strong>
+                  <span class="maintenance-cost" data-cost="${c}">—</span>
+                  <small data-detail="${c}">Waiting for survey…</small>
+                </label>`).join('')}
+            </fieldset>
+          </section>
+          <label class="town-planner-toggle maintenance-modernize">
             <input type="checkbox" id="maintenance-modernize" />
-            <strong class="maintenance-plain">Replace outdated plants</strong>
-            <small>Modern plants take over from small or dirty ones, which come down once the new ones are running. Half their cost is refunded.</small>
+            <span><strong>Out with the old plants</strong><small>Replace small or dirty plants once modern ones are running. Half the old cost comes back to you.</small></span>
           </label>
-          <div class="option-row" id="maintenance-budget-row">
-            <label for="maintenance-budget">Spend up to</label>
-            <input type="range" id="maintenance-budget" min="10" max="100" step="5" value="${DEFAULT_BUDGET}" />
-            <span class="option-value" id="maintenance-budget-val"></span>
-          </div>
+          <details class="town-planner-details maintenance-work-order">
+            <summary>The full work order <span>For the hands-on Mayor</span></summary>
+            <div class="maintenance-work-order-list" tabindex="0" role="region" aria-label="Full work order">
+              ${MAINTENANCE_CATEGORIES.map(c => `<div data-work="${c}"><strong>${CATEGORY_META[c].label}</strong><p data-work-detail="${c}">Waiting for survey…</p></div>`).join('')}
+            </div>
+          </details>
+        </div>
+        <footer class="town-planner-footer maintenance-footer">
           <p class="town-planner-connection-hint"></p>
-        </div>
-        <div class="options-buttons">
-          <button type="button" class="menu-btn" id="maintenance-cancel">Cancel</button>
-          <button type="button" class="menu-btn menu-btn-primary" id="maintenance-build">Build</button>
-        </div>
+          <div class="options-buttons">
+            <button type="button" class="menu-btn" id="maintenance-cancel">Back to town</button>
+            <button type="button" class="menu-btn town-planner-build" id="maintenance-build" disabled>Plan the work first</button>
+          </div>
+        </footer>
       </div>`;
     parent.appendChild(this.overlay);
     this.canvas = this.overlay.querySelector('canvas')!;
-    this.stats = this.overlay.querySelector('.town-planner-stats')!;
+    this.status = this.overlay.querySelector('.maintenance-survey-status p')!;
     this.hint = this.overlay.querySelector('.town-planner-connection-hint')!;
     this.buildButton = this.overlay.querySelector('#maintenance-build')!;
     this.budgetRow = this.overlay.querySelector('#maintenance-budget-row')!;
@@ -209,6 +257,12 @@ export class MaintenancePanel {
 
     this.overlay.addEventListener('click', (e) => {
       if (e.target === this.overlay) this.hide();
+    });
+    this.overlay.querySelector('#maintenance-close')!.addEventListener('click', () => this.hide());
+    this.overlay.querySelector('#maintenance-retry')!.addEventListener('click', () => this.survey());
+    this.overlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') this.hide();
+      event.stopPropagation();
     });
     this.overlay.querySelector('#maintenance-cancel')!.addEventListener('click', () => this.hide());
     this.buildButton.addEventListener('click', () => void this.build());
@@ -304,22 +358,30 @@ export class MaintenancePanel {
 
   /** `findSuppliers`: finds the neighbouring towns that water can be bought from; slow, so it runs once the panel is up. */
   show(city: CityState, unlimitedMoney: boolean, findSuppliers: () => WaterSupplier[] = () => []): void {
+    this.cancelSurvey();
     this.city = city;
     this.showSettings(this.settingsOf(city.id));
-    this.overlay.querySelector('.maintenance-town')!.textContent = `· ${city.name}`;
+    this.overlay.querySelector('.maintenance-town')!.textContent = city.name;
     this.findSuppliers = findSuppliers;
     this.suppliers = null;
     this.unlimited = unlimitedMoney;
     this.budgetRow.hidden = unlimitedMoney;
     this.budgetRow.style.display = unlimitedMoney ? 'none' : '';
+    this.overlay.querySelector('.maintenance-budget-note')!.textContent = unlimitedMoney
+      ? 'Unlimited treasury. The crew can dream a little bigger.'
+      : 'A share of the treasury, per visit. No blank cheques.';
     this.overlay.style.display = 'flex';
     this.showBudget();
     this.clearPlan();
+    this.overlay.querySelector('.town-planner-settings')!.scrollTop = 0;
+    this.overlay.querySelector('.town-planner-preview')!.scrollTop = 0;
     this.survey();
   }
 
   hide(): void {
     this.cancelSurvey();
+    this.planner?.dispose();
+    this.planner = null;
     this.overlay.style.display = 'none';
   }
 
@@ -334,84 +396,142 @@ export class MaintenancePanel {
 
   private showBudget(): void {
     this.overlay.querySelector('#maintenance-budget-val')!.textContent = money(this.budget());
+    this.overlay.querySelector('#maintenance-budget-share')!.textContent = `${this.budgetSlider.value}%`;
+    this.budgetSlider.style.setProperty('--range-fill', `${(this.budgetSlider.valueAsNumber - 10) / 90 * 100}%`);
   }
 
-  /** Takes the last plan off the panel and shows the spinner until there is a new one. */
+  /** Reset only when opening a town; checkbox changes keep the last preview in place. */
   private clearPlan(): void {
-    this.overlay.querySelectorAll('[data-cost], [data-detail]').forEach(el => { el.textContent = ''; });
-    this.hint.textContent = '';
-    this.buildButton.textContent = 'Build';
-    this.setLoading(true);
+    this.overlay.querySelectorAll('[data-cost], [data-total]').forEach(el => { el.textContent = '—'; });
+    this.overlay.querySelectorAll<HTMLElement>('[data-detail], [data-work-detail]').forEach(el => {
+      el.textContent = 'Waiting for survey…';
+      el.removeAttribute('title');
+    });
+    const income = this.overlay.querySelector<HTMLElement>('[data-total="income"]')!;
+    income.classList.remove('maintenance-warning');
+    income.removeAttribute('title');
+    this.hint.textContent = 'Choose the jobs. Review the plan. Send in the crew.';
+    this.hint.classList.remove('maintenance-warning');
+    this.buildButton.textContent = 'Plan the work first';
+    // Show the actual town immediately, before the first survey is ready.
+    this.draw({ actions: [] });
   }
 
   private setLoading(loading: boolean): void {
     this.overlay.querySelector('.town-planner')!.classList.toggle('is-loading', loading);
+    this.overlay.querySelector('.maintenance-map')!.setAttribute('aria-busy', String(loading));
   }
 
   private cancelSurvey(): void {
-    if (this.surveyTimer) clearTimeout(this.surveyTimer);
+    // Increment first: terminating a planner can synchronously fail its pending callbacks.
+    this.surveyVersion++;
+    if (this.surveyTimer !== null) clearTimeout(this.surveyTimer);
     this.surveyTimer = null;
-    cancelAnimationFrame(this.surveyFrame);
+    if (this.planning) {
+      this.planning = false;
+      const old = this.planner;
+      this.planner = null;
+      old?.dispose();
+    }
   }
 
-  /** Plans after the next paint, since a big city takes a noticeable moment. */
+  /** Coalesce quick changes and calculate in a worker so controls and the game keep drawing. */
   private survey(delay = 0): void {
-    this.buildButton.disabled = true;
-    this.stats.textContent = 'Surveying the city…';
     this.cancelSurvey();
-    const plan = () => {
-      this.surveyTimer = null;
-      if (!this.city) return;
-      this.suppliers ??= this.findSuppliers();
-      const categories = [...this.selected];
-      const { modernize, suppliers: waterSuppliers } = this;
-      const result = planMaintenance(this.city, { categories, modernize, waterSuppliers, budget: this.budget() });
-      const fullCost = result.limitedByBudget
-        ? planMaintenance(this.city, { categories, modernize, waterSuppliers, budget: Infinity }).cost
-        : result.cost;
-      this.render(result, fullCost);
-    };
-    // Two frames, so the spinner is on screen and turning before the planning blocks the page.
+    const version = this.surveyVersion;
+    this.buildButton.disabled = true;
+    this.status.textContent = 'Surveying the town…';
+    this.overlay.querySelector<HTMLElement>('#maintenance-retry')!.hidden = true;
+    this.setLoading(true);
     this.surveyTimer = setTimeout(() => {
-      this.surveyFrame = requestAnimationFrame(() => {
-        this.surveyFrame = requestAnimationFrame(() => { this.surveyTimer = setTimeout(plan); });
-      });
+      this.surveyTimer = null;
+      if (!this.city || !this.isVisible()) return;
+      try {
+        this.suppliers ??= this.findSuppliers();
+        const city = this.city;
+        const options = { categories: [...this.selected], modernize: this.modernize, waterSuppliers: this.suppliers, budget: this.budget() };
+        const planner = this.planner ??= createMaintenancePlanner();
+        this.planning = true;
+        planner.plan(city, options, result => {
+          if (version !== this.surveyVersion) return;
+          if (!result) { this.surveyFailed(); return; }
+          // The unlimited estimate is also expensive; keep it off the page's thread.
+          if (result.limitedByBudget) {
+            planner.plan(city, { ...options, budget: Infinity }, full => {
+              if (version !== this.surveyVersion) return;
+              this.planning = false;
+              if (!full) {
+                this.planner = null;
+                planner.dispose();
+              }
+              this.render(result, full?.cost ?? null);
+            });
+          } else {
+            this.planning = false;
+            this.render(result, result.cost);
+          }
+        });
+      } catch (error) {
+        console.warn('[AutoMaintain] preview failed', error);
+        if (version === this.surveyVersion) this.surveyFailed();
+      }
     }, delay);
   }
 
-  private render(plan: MaintenancePlan, fullCost: number): void {
+  private surveyFailed(): void {
+    this.cancelSurvey();
+    this.planner?.dispose();
+    this.planner = null;
+    this.setLoading(false);
+    this.status.textContent = 'The survey hit a snag. Try again.';
+    this.buildButton.disabled = true;
+    this.buildButton.textContent = 'Survey unavailable';
+    this.overlay.querySelector<HTMLElement>('#maintenance-retry')!.hidden = false;
+  }
+
+  private render(plan: MaintenancePlan, fullCost: number | null): void {
     this.setLoading(false);
     for (const category of MAINTENANCE_CATEGORIES) {
       const on = this.selected.has(category);
       const actions = plan.actions.filter(a => a.category === category);
       const cost = actions.reduce((sum, a) => sum + a.cost, 0);
       const note = plan.notes[category];
-      this.overlay.querySelector(`[data-cost="${category}"]`)!.textContent = actions.length ? money(cost) : '';
+      this.overlay.querySelector(`[data-cost="${category}"]`)!.textContent = actions.length ? money(cost) : on ? '—' : 'Off';
       const idle = plan.limitedByBudget ? 'No work within this budget' : 'Nothing needed';
-      this.overlay.querySelector(`[data-detail="${category}"]`)!.textContent = !on ? CATEGORY_META[category].about ?? ''
+      const detail = !on ? CATEGORY_META[category].about ?? 'Not on the crew’s list.'
         : [actions.length ? describe(actions) : note ? '' : idle, note].filter(Boolean).join('. ');
+      const summary = this.overlay.querySelector<HTMLElement>(`[data-detail="${category}"]`)!;
+      summary.textContent = detail;
+      summary.title = detail;
+      this.overlay.querySelector(`[data-work-detail="${category}"]`)!.textContent = detail;
     }
     this.draw(plan);
 
     const any = plan.actions.length > 0;
-    this.stats.textContent = any
-      ? `Cost ${money(plan.cost)} · Income ${formatYearly(plan.incomeBefore)} → ${formatYearly(plan.incomeAfter)}`
+    this.overlay.querySelector('[data-total="cost"]')!.textContent = money(plan.cost);
+    this.overlay.querySelector('[data-total="jobs"]')!.textContent = String(plan.actions.length);
+    const income = this.overlay.querySelector<HTMLElement>('[data-total="income"]')!;
+    income.textContent = formatYearly(plan.incomeAfter);
+    income.classList.toggle('maintenance-warning', plan.incomeAfter < 0);
+    income.title = `Before: ${formatYearly(plan.incomeBefore)}. After: ${formatYearly(plan.incomeAfter)}.`;
+    this.status.textContent = any
+      ? `Yearly balance: ${formatYearly(plan.incomeBefore)} → ${formatYearly(plan.incomeAfter)}`
       : plan.limitedByBudget ? 'This budget is too small for any of the work'
         : Object.keys(plan.notes).length ? 'No work can be done right now' : 'The city has everything it needs';
     const hints: string[] = [];
-    if (plan.limitedByBudget) hints.push(`Doing everything would cost about ${money(fullCost)}. Utilities come first.`);
+    if (plan.limitedByBudget) hints.push(fullCost === null ? 'Some work exceeds this budget. Utilities come first.' : `Doing everything would cost about ${money(fullCost)}. Utilities come first.`);
     if (any && plan.incomeAfter < 0 && plan.incomeAfter < plan.incomeBefore) {
       hints.push('Upkeep will leave the city losing money each year.');
     }
     if (plan.refund) hints.push(`Replaced plants will refund ${money(plan.refund)}.`);
     if (plan.clearedLots) hints.push(`Uses ${plan.clearedLots} empty zoned ${plan.clearedLots === 1 ? 'lot' : 'lots'}.`);
-    this.hint.textContent = hints.join(' ');
+    this.hint.textContent = hints.join(' ') || 'Only the selected work is built. The town stays in your hands.';
     this.hint.classList.toggle('maintenance-warning', plan.limitedByBudget || (any && plan.incomeAfter < 0));
     this.buildButton.disabled = !any;
-    this.buildButton.textContent = any ? `Build for ${money(plan.cost)}` : 'Build';
+    this.buildButton.textContent = any ? `Start work · ${money(plan.cost)}` : 'No work to do';
   }
 
-  private draw(plan: MaintenancePlan): void {
+  private draw(plan: Pick<MaintenancePlan, 'actions'>): void {
     const city = this.city!;
     const ctx = this.canvas.getContext('2d')!;
     city.grid.forEach((column, x) => column.forEach((cell, z) => {
@@ -457,7 +577,7 @@ export class MaintenancePanel {
 
   /** Closes first and builds after the next paint, since the work blocks the page in a big city. */
   private async build(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.buildButton.disabled) return;
     this.busy = true;
     const categories = [...this.selected];
     const budget = this.budget();

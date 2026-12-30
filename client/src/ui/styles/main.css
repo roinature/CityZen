@@ -3630,7 +3630,7 @@ body.read-only-city .toolbar {
   visibility: hidden;
 }
 
-/* Only its transform moves, so it keeps turning while the planning blocks the page */
+/* Animate only the transform, keeping the survey indicator cheap to draw. */
 .maintenance-spinner {
   display: none;
   position: absolute;
@@ -3699,6 +3699,103 @@ body.read-only-city .toolbar {
 .town-planner .menu-btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* A steady workbench for Auto Maintain: result text never changes the card geometry. */
+.maintenance-panel {
+  width: min(1060px, 100%);
+  height: min(880px, 100%);
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+}
+.maintenance-panel .town-planner-preview,
+.maintenance-panel .town-planner-settings { scrollbar-gutter: stable; overflow-anchor: none; }
+.maintenance-panel .town-planner-preview { padding: 0 4px 4px 0; }
+.maintenance-panel .town-planner-map { max-width: 370px; margin: 0 auto; }
+.maintenance-panel .maintenance-map { aspect-ratio: 1; overflow: hidden; border-radius: 5px; }
+.maintenance-panel.is-loading .maintenance-map canvas { visibility: visible; opacity: .7; }
+.maintenance-panel .maintenance-spinner {
+  inset: auto 10px 10px auto;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-width: 3px;
+  border-color: #e9ddb76b;
+  border-top-color: #f7e4a2;
+  filter: drop-shadow(0 1px 3px #0009);
+}
+.maintenance-panel .maintenance-town { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maintenance-panel .town-planner-live { flex-shrink: 0; }
+.maintenance-panel .maintenance-totals { grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1.1fr); gap: 6px; margin: 16px 0 8px; }
+.maintenance-panel .maintenance-totals > span { min-width: 0; padding: 10px 3px; }
+.maintenance-panel .maintenance-totals strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.maintenance-panel .maintenance-totals .maintenance-warning { color: #f4b27a; }
+.maintenance-survey-status { display: flex; align-items: flex-start; gap: 8px; height: 42px; padding: 4px 0; }
+.maintenance-survey-status p { margin: 0; color: #b8c5a9; font-size: 11px; line-height: 1.5; }
+.maintenance-panel #maintenance-retry { flex-shrink: 0; padding: 5px 8px; font-size: 11px; }
+.maintenance-panel [hidden] { display: none !important; }
+.maintenance-panel .maintenance-autopilot { align-items: flex-start; gap: 12px; margin: 4px 0 10px; padding: 14px; border: 1px solid #8a9e6355; border-radius: 11px; background: #b9c58008; }
+.maintenance-autopilot input { flex-shrink: 0; margin-top: 1px; }
+.maintenance-panel .maintenance-autopilot small,
+.maintenance-panel .maintenance-modernize small { font-size: 11px; line-height: 1.5; }
+.maintenance-autopilot:has(input:checked) { border-color: #b1bb7e; background: #a4b57313; }
+.maintenance-local-note { margin: 0; color: #8fa184; font-size: 10px; text-align: center; }
+.maintenance-budget-section { padding: 14px; border: 1px solid #718b5e44; border-radius: 12px; background: #b5c38908; }
+.maintenance-panel .option-row > label:first-child { width: auto; }
+.maintenance-panel #maintenance-budget-share { display: block; margin-top: 4px; color: #e6d597; font-size: 12px; }
+.maintenance-panel #maintenance-budget-val { width: 86px; flex-shrink: 0; font-size: 12px; }
+.maintenance-budget-note { margin: 10px 0 0; color: #9eb094; font-size: 10px; line-height: 1.5; }
+.maintenance-panel .maintenance-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.maintenance-service {
+  display: grid;
+  grid-template: "icon name check" 19px "icon cost check" 17px "detail detail detail" 30px / 38px minmax(0, 1fr) 17px;
+  gap: 3px 8px;
+  height: 96px;
+  padding: 10px;
+  border: 1px solid #71805b55;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #ffffff06, #ffffff02);
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.maintenance-service:hover { border-color: #b9c293; background: #adc37b0d; }
+.maintenance-service:has(input:checked) { border-color: #93a86b88; background: #92aa6112; }
+.maintenance-service:has(input:focus-visible) { outline: 2px solid #f4d68e; outline-offset: 2px; }
+.maintenance-service input { grid-area: check; margin: 0; accent-color: #b5c77b; }
+.maintenance-service img { grid-area: icon; width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 3px 3px #0005); }
+.maintenance-service > strong { grid-area: name; align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e1e6ce; font-size: 11px; }
+.maintenance-service .maintenance-cost { grid-area: cost; align-self: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dacb92; font-size: 11px; font-variant-numeric: tabular-nums; }
+.maintenance-service > small { grid-area: detail; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 30px; color: #a1b196; font-size: 10px; line-height: 15px; overflow-wrap: anywhere; }
+.maintenance-service > small::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 2px; background: var(--swatch); }
+.maintenance-panel .maintenance-modernize { align-items: flex-start; margin: 0; padding: 12px; border: 1px solid #71805b44; border-radius: 10px; }
+.maintenance-modernize input { flex-shrink: 0; }
+.maintenance-panel .maintenance-work-order { padding: 0 0 8px; border: 0; }
+.maintenance-work-order-list { height: 200px; overflow: auto; margin-top: 12px; padding: 0 10px; border-left: 2px solid #7b8e5c; scrollbar-width: thin; }
+.maintenance-work-order-list > div { margin-bottom: 14px; }
+.maintenance-work-order-list strong { color: #ded9b1; font-size: 12px; }
+.maintenance-work-order-list p { margin: 4px 0 0; color: #aebe9e; font-size: 11px; line-height: 1.6; }
+.maintenance-panel .maintenance-footer { min-height: 68px; padding-top: 14px; }
+.maintenance-panel .maintenance-footer > p { height: 48px; margin: 0; overflow: auto; font-size: 11px; line-height: 16px; scrollbar-width: thin; }
+.maintenance-panel .maintenance-footer .maintenance-warning { color: #f4be7f; }
+.maintenance-panel #maintenance-build { width: 208px; min-width: 0; }
+@media (max-width: 820px) {
+  .maintenance-panel { height: 100%; }
+  .maintenance-panel .town-planner-preview { padding: 0; }
+  .maintenance-panel .maintenance-footer { min-height: 116px; }
+  .maintenance-panel .maintenance-footer > p { flex: 0 0 100%; height: 48px; }
+  .maintenance-panel .maintenance-footer .options-buttons { flex-shrink: 0; }
+  .maintenance-panel #maintenance-build { width: auto; }
+}
+@media (max-width: 440px) {
+  .maintenance-panel .maintenance-list { gap: 6px; }
+  .maintenance-service { grid-template-columns: 30px minmax(0, 1fr) 17px; column-gap: 5px; padding: 8px; }
+  .maintenance-service img { width: 30px; height: 34px; }
+  .maintenance-service > strong { font-size: 10px; }
+  .maintenance-service .maintenance-cost { font-size: 10px; }
+  .maintenance-panel #maintenance-budget-val { width: 78px; }
+  .maintenance-panel .options-buttons .menu-btn { padding: 12px 10px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maintenance-service { transition: none; }
 }
 
 /* Drive mode */

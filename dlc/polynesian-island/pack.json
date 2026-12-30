@@ -202,6 +202,11 @@
         "police_jail"
       ],
       "toolbar": {
+        "tools": {
+          "pointer": "icons/tool-pointer.webp",
+          "bulldoze": "icons/tool-bulldoze.webp",
+          "terrain": "icons/tool-terrain.webp"
+        },
         "categories": {
           "Roads": {
             "label": "Coral Paths",
@@ -281,6 +286,20 @@
               "fire_hq",
               "edu_elementary",
               "edu_university"
+            ]
+          },
+          {
+            "id": "warfare",
+            "label": "Warriors & Defenses",
+            "icon": "icons/barracks.webp",
+            "types": [
+              "mil_mine",
+              "mil_granary",
+              "mil_barracks",
+              "mil_archery_range",
+              "mil_stables",
+              "mil_blacksmith",
+              "mil_watchtower"
             ]
           }
         ]
@@ -417,15 +436,44 @@
         },
         "gov_monument": {
           "label": "Sacred Moai Shrine",
-          "description": "Basalt ahu platform with carved monoliths."
+          "description": "Basalt ahu platform with carved monoliths.",
+          "icon": "icons/sacred-moai-shrine.webp"
         },
         "health_cemetery": {
           "label": "Ancestral Marae",
-          "description": "Sacred basalt and coral ancestral court."
+          "description": "Sacred basalt and coral ancestral court.",
+          "icon": "icons/ancestral-marae.webp"
         },
         "art_sculpture_park": {
           "label": "Tiki Terrace",
           "description": "Coral courtyard ringed with carved koa totems."
+        },
+        "zone_agriculture": {
+          "icon": "icons/taro-gardens.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/bamboo-water-pipe.webp"
+        },
+        "mil_mine": {
+          "icon": "icons/iron-mine.webp"
+        },
+        "mil_granary": {
+          "icon": "icons/granary-storehouse.webp"
+        },
+        "mil_barracks": {
+          "icon": "icons/barracks.webp"
+        },
+        "mil_archery_range": {
+          "icon": "icons/archery-range.webp"
+        },
+        "mil_stables": {
+          "icon": "icons/stables.webp"
+        },
+        "mil_blacksmith": {
+          "icon": "icons/blacksmith-forge.webp"
+        },
+        "mil_watchtower": {
+          "icon": "icons/watchtower.webp"
         }
       },
       "exclusiveResidentialModels": true,
