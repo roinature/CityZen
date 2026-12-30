@@ -10,7 +10,7 @@ The pack sets the **alpine** climate, so its towns get dry meadows, conifers and
   - 4 homes, 2 market and 2 workshop buildings
   - 27 civic buildings, including the Potala Palace, dzong, golden-roofed temple, great chorten, monastic university, medical college, Lhamo opera stage and horse-racing ground
   - 11 kinds of street traffic, 2 river boats and a butter-lamp street lantern
-- **36 icons** (`icons/`), rendered from the models by `scripts/render-tibet-icons.mjs`
+- **36 icons** (`icons/`), rendered from the models by `scripts/render-tibet-art.mjs`, which also makes the cover
 - **18 history facts** with sources, **5 missions**, a story with one choice, and one scenario
 
 ## Traffic without wheels
@@ -23,6 +23,6 @@ The game has no yak on its pastures yet, so farms show sheep, brown cows and hor
 
 ```bash
 npm run dlc:tibet-models
-npm run dlc:tibet-icons      # needs Google Chrome and cwebp
+npm run dlc:tibet-art        # needs Google Chrome and cwebp
 npm run dlc:pack -- dlc/tibetan-plateau
 ```

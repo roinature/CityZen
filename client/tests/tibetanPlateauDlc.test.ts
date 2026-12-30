@@ -7,7 +7,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  BUILD_COST, BuildingType, CityRoom, EARTH_SITES, applyCultureToCity, isBuildingAllowedInEra, validateCultureConfig,
+  BUILDING_DEFS, BuildingType, CityRoom, EARTH_SITES, applyCultureToCity, isBuildingAllowedInEra, climateAt, validateCultureConfig,
   type CultureConfig,
 } from '@cityzen/shared';
 
@@ -47,12 +47,7 @@ describe('Tibetan Plateau (1645) DLC pack', () => {
   });
 
   it('brings the alpine climate to any site', () => {
-    for (const site of EARTH_SITES.filter(s => ['lhasa-valley', 'halifax-harbour'].includes(s.id) || s === EARTH_SITES[0])) {
-      const room = new CityRoom(site.id, 'Lhasa', 'owner', 'Mayor');
-      applyCultureToCity(room.state, TIBET);
-      const climate = room.state.climate;
-      assert.equal(typeof climate === 'string' ? climate : climate?.preset, 'alpine', site.id);
-    }
+    for (const site of EARTH_SITES) assert.equal(climateAt(TIBET, site.id).preset, 'alpine', site.id);
   });
 
   it('gives every civic building it allows a model, a label and an icon, inside a toolbar group', () => {
@@ -121,7 +116,7 @@ describe('Tibetan Plateau (1645) DLC pack', () => {
         assert.ok(o.kind === 'build' || o.kind === 'zone_count');
         const type = (o.kind === 'build' ? o.buildingType : `zone_${o.zone}`) as BuildingType;
         assert.ok(!TIBET.disabledBuildings!.includes(type), type);
-        money -= BUILD_COST[type] * (o.count ?? 1);
+        money -= BUILDING_DEFS[type].cost * (o.count ?? 1);
       }
       assert.ok(money > 5e6, `${id}: the treasury runs out`);
       money += mission.reward?.money ?? 0;
