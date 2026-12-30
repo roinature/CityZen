@@ -15,7 +15,7 @@ export interface UnitDefinition {
   trainedAt: BuildingType;
   requiresTech?: WarTechId;
   cost: WarResourceCost;
-  /** Training time in simulation ticks (1 tick = 2 s at 1× speed). */
+  /** Training time in simulation ticks (1 tick = 1 s at 1× speed). */
   trainTicks: number;
   /** Food consumed per tick per unit. */
   foodUpkeepPerTick: number;
@@ -65,7 +65,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     rank: 1,
     trainedAt: BuildingType.MIL_BARRACKS,
     cost: { money: 25_000, food: 15, iron: 5, stone: 0, manpower: 2 },
-    trainTicks: 3,
+    trainTicks: 2,
     foodUpkeepPerTick: 0.25,
     maxHp: 90,
     attack: 12,
@@ -83,7 +83,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     trainedAt: BuildingType.MIL_BARRACKS,
     requiresTech: 'forged_weapons',
     cost: { money: 55_000, food: 25, iron: 18, stone: 0, manpower: 3 },
-    trainTicks: 4,
+    trainTicks: 3,
     foodUpkeepPerTick: 0.4,
     maxHp: 145,
     attack: 20,
@@ -102,7 +102,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     trainedAt: BuildingType.MIL_BARRACKS,
     requiresTech: 'plate_armor',
     cost: { money: 95_000, food: 35, iron: 32, stone: 0, manpower: 4 },
-    trainTicks: 6,
+    trainTicks: 5,
     foodUpkeepPerTick: 0.55,
     maxHp: 220,
     attack: 29,
@@ -120,7 +120,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     rank: 1,
     trainedAt: BuildingType.MIL_ARCHERY_RANGE,
     cost: { money: 35_000, food: 18, iron: 8, stone: 0, manpower: 2 },
-    trainTicks: 3,
+    trainTicks: 2,
     foodUpkeepPerTick: 0.28,
     maxHp: 68,
     attack: 14,
@@ -139,7 +139,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     trainedAt: BuildingType.MIL_ARCHERY_RANGE,
     requiresTech: 'bodkin_arrows',
     cost: { money: 70_000, food: 26, iron: 20, stone: 0, manpower: 3 },
-    trainTicks: 5,
+    trainTicks: 4,
     foodUpkeepPerTick: 0.38,
     maxHp: 90,
     attack: 23,
@@ -157,7 +157,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     rank: 1,
     trainedAt: BuildingType.MIL_STABLES,
     cost: { money: 65_000, food: 35, iron: 14, stone: 0, manpower: 3 },
-    trainTicks: 4,
+    trainTicks: 3,
     foodUpkeepPerTick: 0.5,
     maxHp: 135,
     attack: 19,
@@ -176,7 +176,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     trainedAt: BuildingType.MIL_STABLES,
     requiresTech: 'plate_armor',
     cost: { money: 135_000, food: 55, iron: 42, stone: 0, manpower: 5 },
-    trainTicks: 7,
+    trainTicks: 6,
     foodUpkeepPerTick: 0.8,
     maxHp: 265,
     attack: 36,
@@ -194,7 +194,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     rank: 2,
     trainedAt: BuildingType.MIL_BLACKSMITH,
     cost: { money: 115_000, food: 20, iron: 35, stone: 25, manpower: 4 },
-    trainTicks: 6,
+    trainTicks: 5,
     foodUpkeepPerTick: 0.35,
     maxHp: 340,
     attack: 42,
@@ -241,21 +241,21 @@ export const WAR_TECH_DEFS: Record<WarTechId, WarTechDefinition> = {
     label: 'Forged Steel Weapons',
     description: '+25% melee & cavalry attack. Unlocks Footman at Barracks.',
     cost: { money: 90_000, food: 30, iron: 45, stone: 10, manpower: 0 },
-    researchTicks: 8,
+    researchTicks: 3,
   },
   bodkin_arrows: {
     id: 'bodkin_arrows',
     label: 'Bodkin Arrows',
     description: '+20% archer attack & +1.0 range. Unlocks Longbowman at Archery Range.',
     cost: { money: 100_000, food: 25, iron: 40, stone: 0, manpower: 0 },
-    researchTicks: 8,
+    researchTicks: 3,
   },
   plate_armor: {
     id: 'plate_armor',
     label: 'Plate Armor',
     description: '+30% max HP & +4 defense for infantry & cavalry. Unlocks Man-at-Arms & Knight.',
     cost: { money: 160_000, food: 40, iron: 75, stone: 20, manpower: 0 },
-    researchTicks: 12,
+    researchTicks: 6,
     requiresTech: 'forged_weapons',
   },
   fortified_masonry: {
@@ -263,7 +263,7 @@ export const WAR_TECH_DEFS: Record<WarTechId, WarTechDefinition> = {
     label: 'Fortified Masonry',
     description: '+40% City Wall & Watchtower HP and faster wall repairs.',
     cost: { money: 110_000, food: 20, iron: 20, stone: 70, manpower: 0 },
-    researchTicks: 9,
+    researchTicks: 4,
   },
 };
 

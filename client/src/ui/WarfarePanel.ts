@@ -8,6 +8,7 @@ import {
   enqueueUnitTraining,
   ensureWarfareState,
   isFortificationBuilding,
+  isUnderConstruction,
   isWarfareEnabled,
   issueUnitsOrder,
   repairFortification,
@@ -204,8 +205,8 @@ export class WarfarePanel {
       enemyCount,
       activeCamps,
       w.trainingQueue.length,
-      w.trainingQueue[0]?.progress.toFixed(1) ?? '',
-      w.researchingTech?.progress.toFixed(1) ?? '',
+      w.trainingQueue.map(q => `${q.unitType}:${q.progress.toFixed(2)}`).join(','),
+      w.researchingTech ? `${w.researchingTech.techId}:${w.researchingTech.progress.toFixed(2)}` : '',
       w.researchedTechs.length,
       this.drawerOpen ? 1 : 0,
       this.activeTab,
@@ -362,7 +363,7 @@ export class WarfarePanel {
             </div>
             ${!b ? `<button type="button" data-build-link="${def.trainedAt}" style="${linkStyle('#fca5a5')}">Requires ${BUILDING_DEFS[def.trainedAt].label} — Open in toolbar →</button>` : ''}
             ${techLocked ? `<button type="button" data-forge-link="${def.requiresTech}" style="${linkStyle('#fcd34d')}">Requires ${WAR_TECH_DEFS[def.requiresTech!].label} — Open Forge →</button>` : ''}
-            ${queued.length > 0 ? `<div style="height:4px;background:#222;border-radius:2px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:${Math.round(activeProg * 100)}%;background:#4ade80;"></div></div>` : ''}
+            ${queued.length > 0 ? `<div style="height:4px;background:#222;border-radius:2px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:${Math.round(activeProg * 100)}%;background:#4ade80;transition:width 0.25s linear;"></div></div>` : ''}
           </div>
         `;
       }
@@ -384,6 +385,7 @@ export class WarfarePanel {
             </div>
             <div style="font-size:10.5px;color:#d6cbb7;margin-top:3px;">${tech.description}</div>
             <div style="font-size:10px;color:#bfb39b;margin-top:2px;">£${(tech.cost.money / 1000).toFixed(0)}k · 🌾${tech.cost.food} · ⛏️${tech.cost.iron} · 🪨${tech.cost.stone}</div>
+            ${researching ? `<div style="height:4px;background:#222;border-radius:2px;margin-top:5px;overflow:hidden;"><div style="height:100%;width:${Math.round((w.researchingTech!.progress) * 100)}%;background:#f59e0b;transition:width 0.25s linear;"></div></div>` : ''}
           </div>
         `;
       }
@@ -512,7 +514,15 @@ export class WarfarePanel {
     this.drawer.querySelectorAll<HTMLButtonElement>('[data-train]').forEach(btn => {
       btn.addEventListener('click', () => {
         const ut = btn.dataset.train as UnitType;
-        const b = city.buildings.find(x => x.type === UNIT_DEFS[ut].trainedAt);
+        const nowMs = city.clock?.gameTimeMs ?? 0;
+        const candidates = city.buildings.filter(x => x.type === UNIT_DEFS[ut].trainedAt);
+        const ready = candidates.filter(x => !isUnderConstruction(x, nowMs));
+        const pool = ready.length > 0 ? ready : candidates;
+        const b = pool.reduce((best, cur) => {
+          const bestQ = w.trainingQueue.filter(q => q.buildingId === best.id).length;
+          const curQ = w.trainingQueue.filter(q => q.buildingId === cur.id).length;
+          return curQ < bestQ ? cur : best;
+        }, pool[0]);
         if (!b) return;
         const res = enqueueUnitTraining(city, b.id, ut);
         if (!res.success && res.error) this.cb.onToast?.(res.error);
@@ -528,7 +538,9 @@ export class WarfarePanel {
     this.drawer.querySelectorAll<HTMLButtonElement>('[data-tech]').forEach(btn => {
       btn.addEventListener('click', () => {
         const techId = btn.dataset.tech as WarTechId;
-        const smith = city.buildings.find(b => b.type === BuildingType.MIL_BLACKSMITH);
+        const nowMs = city.clock?.gameTimeMs ?? 0;
+        const smiths = city.buildings.filter(b => b.type === BuildingType.MIL_BLACKSMITH);
+        const smith = smiths.find(b => !isUnderConstruction(b, nowMs)) ?? smiths[0];
         if (!smith) return;
         const res = startWarTechResearch(city, smith.id, techId);
         if (!res.success && res.error) this.cb.onToast?.(res.error);

@@ -65,10 +65,13 @@ import {
   eraAllowsElectricSirens,
   isWarfareEnabled,
   planWarStarterBase,
+  simulateWarfareTick,
   spawnEnemyCamp,
   spawnRaidWave,
   spawnStarterGarrison,
   stepWarfareRealTime,
+  UNIT_DEFS,
+  WAR_TECH_DEFS,
 } from '@cityzen/shared';
 import { ArmyRenderer } from './world/ArmyRenderer.js';
 import { CommandMode } from './input/CommandMode.js';
@@ -1898,6 +1901,9 @@ connect({
     }
     resourceBar.setCulture(townCulture);
     syncBuildMenus(townCulture);
+    if (sameCity && cityState?.warfare) {
+      city.warfare = cityState.warfare;
+    }
     cityState = city;
     if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
@@ -2068,6 +2074,33 @@ connect({
     cityState.tick = tick;
     cityState.clock = clock;
     cityRenderer.updateConstructionClock(cityState);
+
+    if (clock.speed > 0 && isWarfareEnabled(cityState)) {
+      const warResult = simulateWarfareTick(cityState);
+      if (warResult.completedUnits.length > 0) {
+        const labels = warResult.completedUnits.map(u => UNIT_DEFS[u.type].label);
+        footerIndicator.toast(
+          labels.length === 1 ? `${labels[0]} trained and ready!` : `${labels.length} units trained and ready!`,
+          2600,
+        );
+      }
+      if (warResult.completedTech) {
+        const tech = WAR_TECH_DEFS[warResult.completedTech];
+        footerIndicator.toast(`Blacksmith Forged: ${tech.label}`, 3600);
+        soundManager.triggerNotification();
+      }
+      if (warResult.raidSpawned) {
+        footerIndicator.toast(
+          `Raid Incoming: ${warResult.raidSpawned.title}! (${warResult.raidSpawned.totalSpawned} raiders)`,
+          4000,
+        );
+        soundManager.triggerNotification();
+      }
+      if (warResult.completedUnits.length > 0 || warResult.completedTech) {
+        refreshCityHistory(cityState);
+      }
+      warfarePanel.update();
+    }
 
     // Nothing is drawn in a hidden tab, so the last tick's work may still be waiting.
     for (const work of tickWork) work();
