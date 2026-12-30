@@ -4,6 +4,7 @@ import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import { plantGeometry } from './DetailLevels.js';
 import { FLORA, loadFlora } from './Flora.js';
 import { landClimate } from './landClimate.js';
+import { bananaParts, coconutPalmParts } from './tropicalPlants.js';
 import { SIMPLE_TREE_HEIGHT, disposeTreeMeshes, treeMeshes, type CountryTree } from './countryTrees.js';
 
 /**
@@ -60,6 +61,15 @@ const HIGHLAND: TreeKind[] = [
   { plant: 'common-box', pine: false, gain: 1.9, height: 0.25 },
   { plant: 'pine', pine: true, gain: 0.9, height: 0.8 },
 ];
+/** Rainforest over banana and scrub. The kinds that keep together, and line the beaches, are the coconut palms. */
+const JUNGLE: TreeKind[] = [
+  { plant: 'oriental-plane', pine: false, gain: 1.35, height: 1.15 },
+  { plant: 'small-leaved-lime', pine: false, gain: 1.25, height: 1.05 },
+  { plant: 'chinese-pistache', pine: false, gain: 1.15, height: 0.9 },
+  { plant: 'banana', pine: false, gain: 0.8, height: 0.42 },
+  { plant: 'coconut-palm', pine: true, gain: 0.9, height: 1.15 },
+  { plant: 'coconut-palm', pine: true, gain: 0.9, height: 0.85 },
+];
 /** Stunted pines under snow, and scrub that barely clears it. */
 const TUNDRA: TreeKind[] = [
   { plant: 'snowy-pine', pine: true, gain: 1.15, height: 0.75 },
@@ -73,6 +83,7 @@ const MEDITERRANEAN_COUNTRIES: ReadonlySet<string> = new Set([
 
 function kindsFor(siteId?: SiteId): TreeKind[] {
   const site = siteId ? getSite(siteId) : undefined;
+  if (landClimate().preset === 'tropical') return JUNGLE;
   if (landClimate().preset === 'polar') return TUNDRA;
   if (landClimate().preset === 'alpine') return HIGHLAND;
   if (landClimate().preset === 'desert') return site?.continent.endsWith('America') ? CACTI : OASIS;
@@ -261,6 +272,8 @@ function roundNormals(geometry: THREE.BufferGeometry): void {
 async function loadParts(plant: string): Promise<WoodPart[]> {
   if (plant === 'pine') return pineParts();
   if (plant === 'snowy-pine') return pineParts(true);
+  if (plant === 'coconut-palm') return coconutPalmParts();
+  if (plant === 'banana') return bananaParts();
   if (plant === 'saguaro') return saguaroParts();
   const flora = FLORA.find(entry => entry.id === plant);
   if (!flora) throw new Error(`No Flora plant is called ${plant}`);

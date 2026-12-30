@@ -77,6 +77,20 @@ export const OCEAN_LOOK = {
   airColor: new THREE.Color(0.1, 0.42, 0.46),
 };
 
+/** What changes in a tropical lagoon: a long shelf of white sand under clear, quiet water. */
+const LAGOON_LOOK = {
+  depthPerCell: 2.4,
+  shoreFoamWidth: 0.9,
+  foamCoverage: 0.12,
+  /** Less than real water's, or the pale horizon would hide the colour of the shallows from the beach. */
+  glare: 0.25,
+  clarity: 1.1,
+  depthFalloff: 0.09,
+  shallowColor: new THREE.Color(0.03, 0.4, 0.42),
+  // Sand as it looks under a little of this water, which is paler than any sand once lit.
+  seabedColor: new THREE.Color(0.2, 0.42, 0.36),
+};
+
 /* Hashing + value noise with analytic derivatives (after Inigo Quilez). */
 const NOISE = /* glsl */ `
   float hash21(vec2 p){
@@ -311,6 +325,8 @@ const FRAGMENT = /* glsl */ `
   uniform sampler2D uGrain;
   uniform float uWakeTexel;
   uniform float uIce;
+  /** How much of the sky and sun the surface throws back: 1 as real water does. */
+  uniform float uGlare;
   ${CELLS}
   ${WAKES}
   ${NOISE}
@@ -436,7 +452,7 @@ const FRAGMENT = /* glsl */ `
     // Entrained air scatters light back out: churned water glows turquoise.
     transmitted = mix(transmitted, uAirColor * light, 1.0 - exp(-wake.z * 1.1));
 
-    vec3 color = mix(transmitted, reflection, fres);
+    vec3 color = mix(transmitted, reflection, fres * uGlare);
 
     // Shoreline: a textured, advecting foam band where the water gets shallow.
     float shore = smoothstep(uShoreFoamWidth, 0.12, thickness);
@@ -460,7 +476,7 @@ const FRAGMENT = /* glsl */ `
     float sunNoL = max(dot(Ns, sunDir), 0.0);
     // Capped: the glow pass would smear thousands of tiny over-bright glints
     // into a white haze over the whole sea.
-    color += vec3(1.0, 0.94, 0.82) * min(D * fh * sunNoL * 3.0 * sunLight, 1.2);
+    color += vec3(1.0, 0.94, 0.82) * min(D * fh * sunNoL * 3.0 * sunLight, 1.2) * uGlare;
 
     // Foam: from breaking folds, whitecap crests and the shoreline band.
     float breakE = smoothstep(uFoamThreshold, uFoamThreshold - uFoamSoftness, vFold);
@@ -672,6 +688,7 @@ export class Ocean {
       uWakeSpan: { value: 1 },
       uWakeTexel: { value: 1 },
       uIce: { value: 0 },
+      uGlare: { value: 1 },
       uFine: { value: new THREE.Vector3(0, 0, 1) },
       uCells: { value: null },
       uCellsOrigin: { value: new THREE.Vector2() },
@@ -733,11 +750,23 @@ export class Ocean {
     else this.group.visible = false;
   }
 
-  /** Share of the sea under drifting ice, 0–1. Ice also damps the swell. */
-  setIce(share: number): void {
-    if (this.uniforms.uIce.value === share) return;
-    this.uniforms.uIce.value = share;
-    this.uniforms.uAmplitude.value = OCEAN_LOOK.amplitude * (1 - share * 0.8);
+  /**
+   * The climate's sea, both 0–1: the share of it under drifting ice, and how
+   * far the shore shelves off as a clear lagoon over pale sand. Both damp the swell.
+   */
+  setClimate({ seaIce, lagoon }: { seaIce: number; lagoon: number }): void {
+    const u = this.uniforms, c = OCEAN_LOOK;
+    const toward = (open: number, still: number) => open + (still - open) * lagoon;
+    u.uIce.value = seaIce;
+    u.uAmplitude.value = c.amplitude * (1 - seaIce * 0.8) * toward(1, 0.65);
+    u.uDepthPerCell.value = toward(c.depthPerCell, LAGOON_LOOK.depthPerCell);
+    u.uShoreFoamWidth.value = toward(c.shoreFoamWidth, LAGOON_LOOK.shoreFoamWidth);
+    u.uFoamCoverage.value = toward(c.foamCoverage, LAGOON_LOOK.foamCoverage);
+    u.uGlare.value = toward(1, LAGOON_LOOK.glare);
+    u.uClarity.value = toward(c.clarity, LAGOON_LOOK.clarity);
+    u.uDepthFalloff.value = toward(c.depthFalloff, LAGOON_LOOK.depthFalloff);
+    u.uShallowColor.value.lerpColors(c.shallowColor, LAGOON_LOOK.shallowColor, lagoon);
+    u.uSeabedColor.value.lerpColors(c.seabedColor, LAGOON_LOOK.seabedColor, lagoon);
   }
 
   setVisible(visible: boolean): void {

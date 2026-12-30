@@ -2908,7 +2908,7 @@ function showClimate(city: CityState): boolean {
   // Resolved again because the town may be another player's.
   const climate = city.climate ? resolveClimate(city.climate) : climateAt(resolveTownCulture(city.cultureId), city.siteId);
   weatherSystem.setClimate(climate, getCropSeason(city.clock.gameDay));
-  ocean.setIce(climate.seaIce);
+  ocean.setClimate(climate);
   setSnowCover(climate.snowCover);
   return setLandClimate(climate);
 }

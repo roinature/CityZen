@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  DEFAULT_GRID_SIZE, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
+  DEFAULT_GRID_SIZE, REGION_RADIUS, REGION_SIZE, hasSiteRegion, isHomeTile, terrainCell, type Grid, type SiteId, type TilePosition,
 } from '@cityzen/shared';
 import { landClimate, landGround, snowElevation } from './landClimate.js';
 import { TREELINE, iceFloe, landNoise, siteSeed, woodCover } from './countryTrees.js';
@@ -12,6 +12,10 @@ export const LAND_MAP_SIZE = N * PER_CELL;
 /** Cells read beyond each edge of the tile, so its paint runs on into the next one's. */
 const PAD = 2;
 const WIDE = N + 2 * PAD;
+/** Cells from the shore over which a lagoon deepens into open sea, and its colour over sand and over reef. */
+const LAGOON_REACH = { from: 4, to: 17 };
+const LAGOON_SAND: readonly [number, number, number] = [104, 205, 196];
+const LAGOON_REEF: readonly [number, number, number] = [44, 142, 146];
 
 type RGB = readonly [number, number, number];
 
@@ -19,6 +23,33 @@ const ease = (from: number, to: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
+
+const shores = new Map<string, Float32Array>();
+
+/** Cells from each cell of a region to its nearest land, row by row; kept for each site. Its region must have loaded. */
+function shoreDistances(siteId: SiteId): Float32Array {
+  let out = shores.get(siteId);
+  if (out) return out;
+  out = new Float32Array(REGION_SIZE * REGION_SIZE);
+  const from = -REGION_RADIUS * N;
+  for (let z = 0; z < REGION_SIZE; z++) for (let x = 0; x < REGION_SIZE; x++) {
+    out[z * REGION_SIZE + x] = terrainCell(siteId, from + x, from + z).water ? 1e6 : 0;
+  }
+  // Two sweeps, each carrying distances on from the cells already passed.
+  for (const step of [1, -1]) {
+    for (let j = 0; j < REGION_SIZE; j++) for (let i = 0; i < REGION_SIZE; i++) {
+      const x = step > 0 ? i : REGION_SIZE - 1 - i, z = step > 0 ? j : REGION_SIZE - 1 - j;
+      const at = z * REGION_SIZE + x;
+      for (const [dx, dz, length] of [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2]]) {
+        const nx = x + dx * step, nz = z + dz * step;
+        if (nx < 0 || nz < 0 || nx >= REGION_SIZE || nz >= REGION_SIZE) continue;
+        out[at] = Math.min(out[at], out[nz * REGION_SIZE + nx] + length);
+      }
+    }
+  }
+  shores.set(siteId, out);
+  return out;
+}
 
 /**
  * One tile's ground seen from above, as sRGB pixels from its north-west corner, in
@@ -36,6 +67,8 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
   const steep = new Float32Array(WIDE * WIDE);
   const light = new Float32Array(WIDE * WIDE);
   const snowFrom = snowElevation(siteId);
+  const shore = landClimate().lagoon && region ? shoreDistances(siteId) : null;
+  const offshore = new Float32Array(WIDE * WIDE);
   const height = snowFrom < Infinity && known ? new Float32Array(WIDE * WIDE) : null;
   for (let j = 0; j < WIDE; j++) {
     for (let i = 0; i < WIDE; i++) {
@@ -46,6 +79,11 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
         ? terrainCell(siteId, x0 + x, z0 + z)
         : { elevation: 0, east: 0, south: 0, water: false, steep: false };
       if (height) height[at] = cell.elevation;
+      if (shore) {
+        const edge = REGION_SIZE - 1;
+        const rx = Math.min(edge, Math.max(0, x0 + x + REGION_RADIUS * N)), rz = Math.min(edge, Math.max(0, z0 + z + REGION_RADIUS * N));
+        offshore[at] = Math.min(LAGOON_REACH.to * 2, shore[rz * REGION_SIZE + rx]);
+      }
       const own = grid?.[x]?.[z];
       const inTile = x >= 0 && x < N && z >= 0 && z < N;
       const overrideWater = waterMaskOverride && inTile ? waterMaskOverride[z * N + x] === 1 : undefined;
@@ -68,7 +106,7 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
 
   const seed = siteSeed(siteId);
   const ground = landGround();
-  const { seaIce } = landClimate();
+  const { seaIce, lagoon } = landClimate();
   const pixels = new Uint8Array(LAND_MAP_SIZE * LAND_MAP_SIZE * 4);
   let r = 0, g = 0, b = 0;
   const blend = (to: RGB, amount: number) => {
@@ -99,6 +137,12 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
       const sea = between(water, x, z);
       blend(ground.sand, ease(0.12, 0.4, sea + (fine - 0.5) * 0.16));
       blend(ground.sea, ease(0.46, 0.6, sea));
+      if (lagoon && sea > 0.12) {
+        const reef = landNoise(seed + 6, ax, az, 4.5) * 0.7 + fine * 0.3;
+        const shallow = lagoon * ease(0.46, 0.6, sea) * ease(LAGOON_REACH.to, LAGOON_REACH.from, between(offshore, x, z) + (broad - 0.5) * 12);
+        blend(LAGOON_SAND, shallow * 0.85);
+        blend(LAGOON_REEF, shallow * ease(0.55, 0.72, reef) * 0.75);
+      }
       if (seaIce && sea > 0.5) blend(ground.snow, iceFloe(seed + 9, ax, az, seaIce) * ease(0.5, 0.62, sea) * 0.92);
       const shade = 1 + (1 - sea) * (between(light, x, z) + (fine - 0.5) * 0.12);
       const at = (pz * LAND_MAP_SIZE + px) * 4;

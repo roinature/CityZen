@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL_SIZE, DEFAULT_GRID_SIZE, terrainCell, type Grid, type SiteId, type TilePosition } from '@cityzen/shared';
+import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, terrainCell, type Grid, type SiteId, type TilePosition } from '@cityzen/shared';
 import { landClimate, snowElevation } from './landClimate.js';
 import type { GroundTile } from './regionGround.js';
 
@@ -124,6 +124,8 @@ const WOOD_SCALE = 15;
 const CLEARING_SCALE = 5.5;
 /** Cells between candidate trees, before jitter: crowns meet, so a wood closes over. */
 const TREE_SPACING = 0.64;
+/** In the tropics palms line the shore: metres above the sea over which they give way to jungle, and how many stand alone there. */
+const PALM_SHORE = { height: 14, lone: 0.09 };
 /** Metres below the snow line over which trees thin out to none. */
 export const TREELINE = 200;
 /** Share of the candidates that grow alone out in the meadows. */
@@ -196,7 +198,7 @@ export function woodCover(siteId: string, x: number, z: number, steep: boolean):
   const { woodland } = landClimate();
   if (!woodland) return 0;
   // A dry site in a dry climate is only as dry as the drier of the two.
-  const from = (steep ? 0.38 : 0.46) + Math.max(ARID.has(siteId) ? 0.22 : 0, (1 - woodland) * 0.3);
+  const from = (steep ? 0.38 : 0.46) + (ARID.has(siteId) ? Math.max(0.22, (1 - woodland) * 0.3) : (1 - woodland) * 0.3);
   return Math.min(1, Math.max(0, (wood - from) * 7));
 }
 
@@ -218,6 +220,7 @@ export function scatterTrees(
   const steps = Math.floor(n / TREE_SPACING);
   const treesEnd = snowElevation(siteId);
   const lone = LONE_TREES * landClimate().woodland;
+  const palms = landClimate().preset === 'tropical' && !!getSite(siteId)?.coast;
   for (const tile of tiles) {
     const tx = home.tx + tile.dx;
     const tz = home.tz + tile.dz;
@@ -246,14 +249,15 @@ export function scatterTrees(
         if (cell.water) continue;
         const room = Math.min(1, Math.max(0, (treesEnd - cell.elevation) / TREELINE));
         const cover = woodCover(siteId, tx * n + lx, tz * n + lz, cell.steep) * room;
-        if (chance >= Math.max(lone * room, cover * 0.94)) continue;
+        const shore = palms ? Math.max(0, 1 - cell.elevation / PALM_SHORE.height) : 0;
+        if (chance >= Math.max(lone * room, shore * PALM_SHORE.lone, cover * 0.94)) continue;
         if (landAt(lx - CLEARANCE, lz).water || landAt(lx + CLEARANCE, lz).water
           || landAt(lx, lz - CLEARANCE).water || landAt(lx, lz + CLEARANCE).water) continue;
         const x = (tile.dx * n + lx) * CELL_SIZE;
         const z = (tile.dz * n + lz) * CELL_SIZE;
         if (clear(x, z)) continue;
         // Pines keep together, on the higher noise; a few stand among the broadleaves.
-        const pine = kind < (landNoise(seed + 2, tx * n + lx, tz * n + lz, 11) > 0.56 ? 0.75 : 0.12);
+        const pine = kind < Math.max(shore * 0.9, landNoise(seed + 2, tx * n + lx, tz * n + lz, 11) > 0.56 ? 0.75 : 0.12);
         // Trees at the edge of a wood are younger than those deep in it.
         const height = (TREE_HEIGHT.least + size * TREE_HEIGHT.spread) * (0.72 + 0.28 * cover) * CELL_SIZE;
         const palette = pine ? PINE_COLORS : LEAF_COLORS;

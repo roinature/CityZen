@@ -323,7 +323,7 @@ export function createTerrain(scene: THREE.Scene) {
     else landTint(mesh.material.color);
     const hills = surroundings.getObjectByName('countryside-hills');
     if (hills instanceof THREE.Mesh) landTint((hills.material as THREE.MeshStandardMaterial).color);
-    setGroundGrassy(preset === 'temperate' || preset === 'alpine');
+    setGroundGrassy(preset !== 'desert' && preset !== 'polar');
     setTreesVisible(treesVisible);
   }
   let treesVisible = true;

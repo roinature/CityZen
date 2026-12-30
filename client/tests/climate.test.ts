@@ -233,6 +233,68 @@ test('snow at the region edge does not run on down to the plain beyond', async (
   assert.ok(snowy > 0, 'and high land just outside is still white');
 });
 
+const TROPICAL = resolveClimate('tropical');
+const ISLAND = 'mahe-island';
+
+test('tropical settings are checked, and a town saved before them has no lagoon', () => {
+  const errors = (climate: unknown) => validateCultureConfig({ ...MODERN, climate } as never).length;
+  assert.equal(errors({ preset: 'tropical', woodland: 1.5, lagoon: 0 }), 0);
+  assert.equal(errors({ preset: 'tropical', woodland: 1.6, lagoon: 2 }), 2);
+  assert.equal(resolveClimate({ preset: 'tropical', lagoon: 0.2 }).lagoon, 0.2);
+  for (const preset of ['temperate', 'desert', 'alpine', 'polar']) {
+    const { lagoon, ...old } = resolveClimate(preset);
+    assert.equal(lagoon, 0);
+    assert.deepEqual(resolveClimate(old), resolveClimate(preset));
+  }
+  for (const season of CLIMATE_SEASONS) assert.ok(!TROPICAL.weather[season].snow && !TROPICAL.weather[season].sandstorm);
+  const wet = (season: 'summer' | 'winter') => (TROPICAL.weather[season].rain ?? 0) + (TROPICAL.weather[season].storm ?? 0);
+  assert.ok(wet('summer') > 3 * wet('winter'), 'a rainy season and a dry one');
+});
+
+test('Mahé is a tropical island, with sea and room to build', async () => {
+  const host = emptyHost();
+  assert.deepEqual(host.getCityState(String(host.claimSite(ISLAND, 'Isle', 'owner', 'Mayor', MODERN).cityId))?.climate, TROPICAL);
+  host.stop();
+  const grid = createEmptyGrid();
+  applySiteTerrain(grid, ISLAND);
+  assert.ok(grid.flat().filter(cell => !cell.terrain).length / 4096 > 0.5);
+  assert.ok(grid.flat().filter(cell => cell.terrain === 'water').length / 4096 > 0.2);
+});
+
+test('jungle covers a tropical island, palms line its shore and a pale lagoon rings it', async () => {
+  await loadSiteRegion(ISLAND);
+  const ground = { dx: 0, dz: 0, field: buildHeightField(ISLAND, { tx: 0, tz: 0 }, { scale: TRUE_TERRAIN_SCALE }), lift: 0 };
+  const grow = () => scatterTrees(ISLAND, { tx: 0, tz: 0 }, [ground]);
+  const height = (tree: { x: number; z: number }) => terrainCell(ISLAND, Math.floor(tree.x), Math.floor(tree.z)).elevation;
+  const palms = (trees: ReturnType<typeof grow>) => trees.filter(tree => tree.pine).length / trees.length;
+  /** Mean brightness of the sea, near the shore and well away from it. */
+  const sea = () => {
+    const sum = { near: 0, nears: 0, far: 0, fars: 0 };
+    for (const tx of [0, 1, 2]) {
+      const pixels = landPixels(ISLAND, undefined, { tx, tz: 0 });
+      for (let z = 2; z < 62; z++) for (let x = 2; x < 62; x++) {
+        const water = (reach: number) => [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach], [reach, reach], [-reach, -reach], [reach, -reach], [-reach, reach]]
+          .every(([dx, dz]) => terrainCell(ISLAND, tx * 64 + x + dx, z + dz).water);
+        if (!water(1)) continue;
+        const at = ((z * 4 + 2) * 256 + x * 4 + 2) * 4;
+        const light = (pixels[at] + pixels[at + 1] + pixels[at + 2]) / 3;
+        if (!water(3)) { sum.near += light; sum.nears++; } else if ([8, 16, 24].every(water)) { sum.far += light; sum.fars++; }
+      }
+    }
+    return { near: sum.near / sum.nears, far: sum.far / sum.fars, fars: sum.fars };
+  };
+  const temperate = { trees: grow().length, sea: sea() };
+  setLandClimate(TROPICAL);
+  const trees = grow(), tropical = sea();
+  setLandClimate(TEMPERATE_CLIMATE);
+  // This tile is well wooded to begin with, and the sea leaves little room for more.
+  assert.ok(trees.length > temperate.trees * 1.15, `${trees.length} trees against ${temperate.trees}`);
+  const low = trees.filter(tree => height(tree) < 4), high = trees.filter(tree => height(tree) > 30);
+  assert.ok(palms(low) > palms(high) + 0.2, `${palms(low)} palms by the shore, ${palms(high)} above`);
+  assert.ok(tropical.fars > 50 && tropical.near > tropical.far + 25, JSON.stringify(tropical));
+  assert.ok(Math.abs(temperate.sea.near - temperate.sea.far) < 6, JSON.stringify(temperate.sea));
+});
+
 const POLAR = resolveClimate('polar');
 const ARCTIC = 'longyearbyen';
 
