@@ -1,0 +1,168 @@
+# Fjord Timber Pier, for the Viking Norse Coast pack. Build: npm run dlc:fjord-dock
+# The land is at -y (+z in the game), the water at +y. z=0 is the foot of the piles. The game fits the model to its lot by
+# its bounds, so they stay those of the model before it: x and y -5.75..5.75, z 0..6.1 (the carved gable heads).
+# A material name is a surface of scripts/build-fjord-dock.mjs, which joins the parts of a surface into one mesh.
+D = 1.30              # top of the deck
+E = 5.62              # the planks end here, the fender logs at 5.75
+MID = 2.6             # the ridge of the boathouse runs along x over this y
+RIDGE = 5.62
+PITCH = 0.83
+X0 = -4.85            # the boathouse walls
+X1 = 0.05
+Y0 = 0.55
+Y1 = 4.65
+
+PINE = "#8a6a4a"
+DARK = "#4d3725"
+TAR = "#33251a"
+PALE = "#b08a5c"
+IRON = "#33363a"
+ROPE = "#b79f70"
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+# A straight pole with flat ends: tube() closes its ends with an extra ring, a third of the triangles of a thin one.
+def unit(v) = [c/sqrt(v[0]**2 + v[1]**2 + v[2]**2) for c in v]
+def over(a, b) = (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])
+def round_(c, u, v, r, n) = [(c[0] + r*(u[0]*cos(2*pi*k/n) + v[0]*sin(2*pi*k/n)), c[1] + r*(u[1]*cos(2*pi*k/n) + v[1]*sin(2*pi*k/n)), c[2] + r*(u[2]*cos(2*pi*k/n) + v[2]*sin(2*pi*k/n))) for k in range(n)]
+def pole_(p, q, d, u, r, n) = loft([round_(p, u, over(d, u), r, n), round_(q, u, over(d, u), r, n)], segs=0)
+def aimed(p, q, d, r, n) = pole_(p, q, d, unit(over(d, (0, 0, 1) if abs(d[2]) < 0.9 else (1, 0, 0))), r, n)
+def pole(p, q, r, n=5) = aimed(p, q, unit([q[i] - p[i] for i in range(3)]), r, n)
+def slope(y) = RIDGE - PITCH*abs(y - MID)
+
+# ---- piles: slimy to the tide line, tarred above it, the outer ones standing proud of the deck ----
+GRID = [-5.2, -1.74, 1.74, 5.2]
+PILES = [(x, y) for x in GRID for y in GRID]
+def outer(p) = max(abs(p[0]), abs(p[1])) > 5
+def top(i) = D + 0.2 + 0.16*rand(i, 2) if outer(PILES[i]) else 1.0
+piles = [cone(0.245, 0.21, top(i) - 0.42, segs=7, at=(PILES[i][0], PILES[i][1], 0), z0=0.42) | smooth(50) for i in range(16) if outer(PILES[i])] | mat("timber", color=DARK)
+pile_feet = [cone(0.275, 0.25, 0.44, segs=7, at=(p[0], p[1], 0), z0=0) | smooth(50) for p in PILES if outer(p)] | mat("timber", color="#39402a")
+pile_caps = [cone(0.21, 0, 0.07, segs=7, at=(PILES[i][0], PILES[i][1], 0), z0=top(i) - 0.005) for i in range(16) if outer(PILES[i])] | mat("timber", color=PALE)
+# Crossed braces between the outer piles.
+def cross(a, b, s) = [pole((a, s*5.2, 0.3), (b, s*5.2, 0.92), 0.08, 3), pole((s*5.2, a, 0.3), (s*5.2, b, 0.92), 0.08, 3)]
+braces = join([c for (a, b) in ((-5.2, -1.74), (-1.74, -5.2), (1.74, 5.2), (5.2, 1.74)) for s in (-1, 1) for c in cross(a, b, s)]) | mat("timber", color=TAR)
+
+# ---- deck: planks along x in two lengths that break joint, over bearers ----
+bearers = B(-5.5, 5.5, -5.5, 5.5, 1.0, 1.16) | add([B(x - 0.13, x + 0.13, -5.6, 5.6, 0.82, 1.05) for x in GRID]) | mat("timber", color=TAR)
+N = 25
+PW = 2*E/N
+def cutx(i) = -1.74 if i % 2 else 1.74
+def plank(i, s) = B(-E + 0.09*rand(i, 5) if s < 0 else cutx(i) + 0.012, cutx(i) - 0.012 if s < 0 else E - 0.09*rand(i, 6), -E + PW*i + 0.017, -E + PW*(i + 1) - 0.017, 1.12, D - 0.022*rand(2*i + (s + 1)//2, 7))
+ALL = [(i, s) for i in range(N) for s in (-1, 1)]
+def tone(k) = [plank(i, s) for (i, s) in ALL if int(3*rand(2*i + (s + 1)//2, 8)) == k]
+deck_a = tone(0) | mat("deck", color="#7a5a3e")
+deck_b = tone(1) | mat("deck", color="#694a32")
+deck_c = tone(2) | mat("deck", color="#876a4c")
+fenders = [cyl(0.085, 11.5, axis="x", segs=6, at=(0, s*5.6764, 1.02)) for s in (-1, 1)] + [cyl(0.085, 11.3, axis="y", segs=6, at=(s*5.665, 0, 1.02)) for s in (-1, 1)] | mat("timber", color=DARK)
+ladder = [B(x - 0.05, x + 0.05, 5.6, 5.75, 0.05, D + 0.3) for x in (3.1, 3.75)] | add([B(3.1, 3.75, 5.64, 5.71, z, z + 0.07) for z in (0.25, 0.55, 0.85, 1.15)]) | mat("timber", color=PINE)
+
+# ---- mooring posts on the land side, where they always stood, and two at the water ----
+MOOR = [(-4.2, -4.8), (0, -4.8), (4.2, -4.8), (1.2, 4.95), (4.55, 4.95)]
+moorings = [revolve([(0, 0), (0.27, 0), (0.23, 0.6), (0.16, 0.72), (0.25, 0.85), (0.21, 1.03), (0, 1.03)], segs=7) | move(p[0], p[1], D - 0.02) for p in MOOR] | mat("timber", color="#5f452f")
+turns = [cyl(0.29 - 0.02*k, 0.1, segs=7, at=(p[0], p[1], 0), z0=D + 0.2 + 0.12*k) | smooth(50) for p in MOOR for k in range(2)] | mat("rope", color=ROPE)
+coils = [revolve([(0.21, 0), (0.33, 0), (0.33, 0.07), (0.28, 0.09), (0.28, 0.15), (0.19, 0.15), (0.21, 0)], segs=9) | move(x, y, D - 0.01) for (x, y) in ((-3.45, -4.75), (0.85, -4.75), (1.95, 4.95))] | mat("rope", color="#a78e5f")
+
+# ---- boathouse: board walls on a sill, corner posts, open doors to the land and shut ones to the water ----
+WT = 3.72             # top of the walls
+core = B(X0 + 0.12, X1 - 0.12, Y0 + 0.12, Y1 - 0.12, D - 0.03, WT) | cut(B(-3.2, -1.5, 0, 1.75, D + 0.02, 3.2)) | mat("timber", color="#1d140d")
+DX0 = -3.2
+DX1 = -1.5
+DH = 3.2
+front = [B(X0, DX0, Y0, Y0 + 0.13, D, WT), B(DX1, X1, Y0, Y0 + 0.13, D, WT), B(DX0, DX1, Y0, Y0 + 0.13, DH, WT)] | mat("board", color=PINE)
+rear = B(X0, X1, Y1 - 0.13, Y1, D, WT) | mat("board", color="#7d5f42")
+def gable(x0, x1) = YZ([(Y0, D), (Y1, D), (Y1, slope(Y1) - 0.2), (MID, RIDGE - 0.2), (Y0, slope(Y0) - 0.2)], x0, x1)
+gables = join(gable(X0, X0 + 0.13), gable(X1 - 0.13, X1)) | mat("board", color="#86664a")
+sills = [B(X0 - 0.12, DX0, Y0 - 0.1, Y0 + 0.1, D - 0.02, D + 0.2), B(DX1, X1 + 0.12, Y0 - 0.1, Y0 + 0.1, D - 0.02, D + 0.2), B(X0 - 0.12, X1 + 0.12, Y1 - 0.1, Y1 + 0.1, D - 0.02, D + 0.2)] + [B(x - 0.09, x + 0.09, Y0, Y1, D - 0.02, D + 0.17) for x in (X0, X1)] | mat("timber", color=DARK)
+corners = [cone(0.19, 0.16, WT - D, segs=8, at=(x, y, 0), z0=D) | smooth(50) for x in (X0, X1) for y in (Y0, Y1)] | mat("timber", color=DARK)
+plates = [cyl(0.13, 5.5, axis="x", segs=6, at=(-2.4, y, 3.66)) for y in (Y0 - 0.02, Y1 + 0.02)] + [B(x - 0.08, x + 0.08, Y0 - 0.15, Y1 + 0.15, 3.52, 3.7) for x in (X0 - 0.03, X1 + 0.03)] | mat("timber", color=DARK)
+BX = [x for x in [X0 + 0.44*i for i in range(1, 11)]]
+battens = join([B(x - 0.035, x + 0.035, Y0 - 0.045, Y0 + 0.05, D + 0.15, 3.6) for x in BX if x < DX0 - 0.15 or x > DX1 + 0.15] + [B(x - 0.035, x + 0.035, Y1 - 0.05, Y1 + 0.045, D + 0.15, 3.6) for x in BX if x < -3.3 or x > -1.4] + [B(x - 0.045, x + 0.045, y - 0.035, y + 0.035, D + 0.15, slope(y) - 0.24) for x in (X0, X1) for y in [MID + 0.52*i for i in range(-3, 4)]]) | mat("timber", color="#5e452f")
+
+frame = [B(x - 0.09, x + 0.09, Y0 - 0.12, Y0 + 0.2, D, DH + 0.05) for x in (DX0, DX1)] + [B(DX0 - 0.25, DX1 + 0.25, Y0 - 0.15, Y0 + 0.2, DH, DH + 0.2)] | mat("timber", color="#6b4b30")
+# A door leaf hung at the origin, reaching along x; z from the deck.
+LW = 0.8
+def leaf() = B(0, LW, -0.04, 0.04, D + 0.05, DH - 0.02)
+def straps() = join([B(0, LW - 0.12, -0.06, 0.06, z, z + 0.08) for z in (D + 0.35, DH - 0.4)])
+def hang(s, x, y, a) = s | rot(0, 0, a) | move(x, y, 0)
+HUNG = [(DX0 + 0.07, Y0 - 0.02, -112), (DX1 - 0.07, Y0 - 0.02, 218), (-3.17, Y1 + 0.03, 0), (-1.53, Y1 + 0.03, 180)]
+doors = [hang(leaf(), x, y, a) for (x, y, a) in HUNG] | mat("board", color="#84392c")
+door_iron = [hang(straps(), x, y, a) for (x, y, a) in HUNG] | mat("iron", color=IRON)
+rear_frame = [B(x - 0.08, x + 0.08, Y1 - 0.05, Y1 + 0.13, D, DH + 0.05) for x in (-3.27, -1.43)] + [B(-3.5, -1.2, Y1 - 0.05, Y1 + 0.15, DH, DH + 0.18)] | mat("timber", color="#6b4b30")
+# Loft hatch and a round shield on the gable that looks over the racks.
+hatch = B(X1, X1 + 0.07, MID - 0.36, MID + 0.36, 3.86, 4.66) | mat("board", color="#84392c")
+hatch_trim = [B(X1, X1 + 0.1, MID + s*0.42 - 0.06, MID + s*0.42 + 0.06, 3.8, 4.7) for s in (-1, 1)] + [B(X1, X1 + 0.12, MID - 0.55, MID + 0.55, z, z + 0.11) for z in (3.74, 4.66)] | mat("timber", color="#6b4b30")
+def wedge(a, r, x) = YZ([(MID, 2.72)] + [(MID + r*cos(radians(a + 30*k)), 2.72 + r*sin(radians(a + 30*k))) for k in range(4)], x, x + 0.06)
+shield_a = join(wedge(0, 0.5, X1 + 0.05), wedge(180, 0.5, X1 + 0.05)) | mat("paint", color="#9a2c22")
+shield_b = join(wedge(90, 0.5, X1 + 0.05), wedge(270, 0.5, X1 + 0.05)) | mat("paint", color="#d9ccaa")
+boss = cone(0.14, 0.06, 0.1, segs=8, z0=0) | rot(0, 90, 0) | move(X1 + 0.1, MID, 2.72) | mat("iron", color="#54585c")
+
+# ---- turf roof: uneven sods on boards, held by a log along each eave; the barge boards cross in carved heads ----
+RX0 = -5.2
+RX1 = 0.4
+def sod(i, j) = 0.07*rand(10*i + j, 11) - 0.035
+def sag(i) = -0.09*sin(pi*i/7)
+STX = [RX0 + 0.8*i for i in range(8)]
+YS = [0.06, 0.9, 1.75, 2.6, 3.45, 4.3, 5.14]
+def section(i) = [(STX[i], 0.06, slope(0.06) - 0.16)] + [(STX[i], YS[j], slope(YS[j]) + sod(i, j) + sag(i) + 0.02 - (0.06 if j == 3 else 0)) for j in range(7)] + [(STX[i], 5.14, slope(5.14) - 0.16), (STX[i], MID, RIDGE - 0.22)]
+turf = loft([section(i) for i in range(8)]) | flat() | mat("turf", color="#5d7843")
+lining = YZ([(0.0, slope(0) - 0.26), (0.0, slope(0) - 0.15), (MID, RIDGE - 0.15), (5.2, slope(5.2) - 0.15), (5.2, slope(5.2) - 0.26), (MID, RIDGE - 0.26)], RX0 + 0.02, RX1 - 0.02) | mat("timber", color="#6e563c")
+eave_logs = [cyl(0.1, 5.7, axis="x", segs=6, at=(-2.4, y, slope(y) - 0.02)) for y in (0.02, 5.18)] | mat("timber", color="#6b4f35")
+def tuft(x, y, s, k) = join([cone(0.05*s, 0, 0.3*s, segs=3, z0=0) | rot(22*cos(2.1*i + k), 22*sin(2.1*i + k), 0) | move(x + 0.05*sin(2.1*i + k), y - 0.05*cos(2.1*i + k), slope(y) - 0.09) for i in range(3)])
+def tufts(a) = join([tuft(-4.95 + 5.1*rand(k, 21), 0.3 + 4.6*rand(k, 22), 0.7 + 0.6*rand(k, 23), k) for k in range(a, 26, 2)])
+grass_a = tufts(0) | mat("turf", color="#77894a")
+grass_b = tufts(1) | mat("turf", color="#988f57")
+# One barge board, from the front eave up through the ridge to its head; mirrored for the other slope.
+HEAD = [(2.72, 5.78), (2.77, 5.95), (2.90, 6.08), (3.03, 6.10), (3.10, 6.02), (3.40, 5.93), (3.42, 5.86), (3.17, 5.86), (3.33, 5.77), (3.30, 5.71), (3.08, 5.73), (2.95, 5.62), (2.86, 5.50)]
+BARGE = [(-0.06, slope(-0.06) - 0.24), (-0.06, slope(-0.06) + 0.07)] + HEAD + [(2.6, 5.34)]
+def barge(x) = YZ(BARGE, x, x + 0.08)
+def other(x) = YZ([(2*MID - p[0], p[1]) for p in BARGE], x, x + 0.08)
+barges = join([barge(RX0 - 0.09), other(RX0 - 0.03), barge(RX1 + 0.01), other(RX1 - 0.05)]) | mat("timber", color="#7a5434")
+eyes = [B(x - 0.05, x + 0.05, MID + s*0.4 - 0.03, MID + s*0.4 + 0.03, 5.96, 6.02) for x in (RX0 - 0.05, RX1 + 0.05) for s in (-1, 1)] | mat("paint", color="#d9ccaa")
+
+# ---- drying rack: crossed poles, five rails of split cod hung by the tail ----
+RY = 2.2
+def lean(z) = 1.25 - (z - D)*0.48
+FR = [1.75, 3.4, 5.05]
+rack = join([pole((x + 0.03*s, RY + s*1.28, D - 0.03), (x + 0.03*s, RY - s*0.19, 4.30), 0.075) for x in FR for s in (-1, 1)]) | mat("timber", color="#8a6b48")
+RAILS = [(RY, 4.03), (RY - lean(3.25) - 0.08, 3.25), (RY + lean(3.25) + 0.08, 3.25), (RY - lean(2.42) - 0.08, 2.42), (RY + lean(2.42) + 0.08, 2.42)]
+rails = join([pole((1.35 + 0.1*rand(i, 31), RAILS[i][0], RAILS[i][1]), (5.45 - 0.1*rand(i, 32), RAILS[i][0], RAILS[i][1] + 0.02), 0.05) for i in range(5)]) | mat("timber", color="#a07f56")
+def cod(x, y, z, k) = revolve([(0, -0.58 - 0.1*rand(k, 33)), (0.125, -0.38), (0.035, -0.06), (0, 0.04)], segs=4) | flat() | scale(1, 0.6, 1) | rot(5*rand(k, 34) - 2.5, 0, 50*rand(k, 35) - 25) | move(x, y, z)
+HANG = [(1.62 + 0.34*i, RAILS[r][0], RAILS[r][1], 12*r + i) for r in range(5) for i in range(11) if rand(12*r + i, 36) > 0.1]
+fish_a = join([cod(x, y, z, k) for (x, y, z, k) in HANG if k % 3 < 2]) | mat("fish", color="#d3c19a")
+fish_b = join([cod(x, y, z, k) for (x, y, z, k) in HANG if k % 3 == 2]) | mat("fish", color="#a9a08c")
+
+# ---- a four-oared boat drawn up on chocks: lapped strakes, high stems, thwarts and oars ----
+def afloat(s) = s | rot(0, 0, -14) | move(3.15, -2.35, D + 0.13)
+BS = [(-2.05, 0.05, 0.50, 0.95), (-1.55, 0.36, 0.17, 0.72), (-0.8, 0.62, 0.04, 0.58), (0, 0.70, 0.0, 0.54), (0.8, 0.62, 0.04, 0.58), (1.55, 0.36, 0.17, 0.72), (2.05, 0.05, 0.50, 0.95)]
+# x, half beam, keel, gunwale. Outside from one gunwale to the other, then back along the inside.
+def half(s) = [(1.0, 1.0), (0.93, 0.62), (0.86, 0.62), (0.70, 0.28), (0.62, 0.28)]
+def rib(s) = [(s[0], -w*s[1], s[2] + h*(s[3] - s[2])) for (w, h) in half(s)] + [(s[0], 0, s[2])] + [(s[0], w*s[1], s[2] + h*(s[3] - s[2])) for (w, h) in [half(s)[4 - i] for i in range(5)]] + [(s[0], 0.86*s[1], s[3]), (s[0], 0.5*s[1], s[2] + 0.3*(s[3] - s[2])), (s[0], 0, s[2] + 0.09), (s[0], -0.5*s[1], s[2] + 0.3*(s[3] - s[2])), (s[0], -0.86*s[1], s[3])]
+hull = afloat(loft([rib(s) for s in BS]) | flat()) | mat("timber", color="#8c5f38")
+gunwale = afloat(join([tube([(s[0], k*0.96*s[1], s[3] + 0.01) for s in BS], r=0.045, segs=3) for k in (-1, 1)])) | mat("timber", color="#54391f")
+def stem(k) = tube([(k*0.9, 0, 0.02), (k*1.6, 0, 0.16), (k*2.03, 0, 0.5), (k*2.16, 0, 0.92), (k*2.05, 0, 1.30)], [0.05, 0.06, 0.07, 0.065, 0.03], segs=4)
+stems = afloat(join(stem(-1), stem(1), pole((-0.95, 0, 0.0), (0.95, 0, 0.0), 0.05, 4))) | mat("timber", color="#54391f")
+thwarts = afloat(join([B(x - 0.11, x + 0.11, -w, w, 0.38, 0.43) for (x, w) in ((-0.95, 0.46), (0, 0.6), (0.95, 0.46))])) | mat("timber", color=PALE)
+def oar(y, k) = join(pole((-1.35, y, 0.47), (1.0, y + 0.04*k, 0.47), 0.03, 4), B(1.0, 1.5, y + 0.04*k - 0.07, y + 0.04*k + 0.07, 0.455, 0.485))
+oars = afloat(join(oar(0.15, 1), oar(-0.17, -1))) | mat("timber", color="#c39d68")
+chocks = afloat(join([B(x - 0.09, x + 0.09, -0.5, 0.5, -0.15, 0.06) for x in (-0.9, 0.9)])) | mat("timber", color=DARK)
+
+# ---- by the doors: barrels, a basket of the catch, a net hung up to dry with its floats, a rail of fish ----
+def barrel(x, y, s) = revolve([(0, 0), (0.27, 0), (0.34, 0.3), (0.34, 0.52), (0.28, 0.82), (0.24, 0.82), (0.24, 0.74), (0, 0.74)], segs=8) | smooth(50) | scale(s) | move(x, y, D - 0.02)
+CASKS = [(-4.95, -0.3, 1.05), (-4.3, -0.62, 0.95), (-4.95, -1.05, 0.9)]
+casks = [barrel(x, y, s) for (x, y, s) in CASKS] | mat("timber", color="#94693d")
+hoops = [cyl(0.335*s, 0.06, segs=8, at=(x, y, 0), z0=D + z*s) for (x, y, s) in CASKS for z in (0.14, 0.62)] | mat("iron", color=IRON)
+basket = revolve([(0, 0), (0.27, 0), (0.38, 0.42), (0.33, 0.42), (0.28, 0.3), (0, 0.3)], segs=9) | move(-0.75, -0.75, D - 0.02) | mat("rope", color="#9a7a48")
+catch = join([revolve([(0, -0.32), (0.085, 0.05), (0, 0.3)], segs=4) | flat() | rot(0, 90, 0) | rot(0, -12, 67*k) | move(-0.75 + 0.07*sin(k), -0.75 + 0.07*cos(k), D + 0.36 + 0.035*k) for k in range(5)]) | mat("fish", color="#9fb0b5")
+chest = B(-2.0, -0.95, -4.4, -3.85, D - 0.01, D + 0.45) | mat("board", color="#7a5a3c")
+chest_lid = B(-2.06, -0.89, -4.46, -3.79, D + 0.44, D + 0.53) | add([B(x - 0.04, x + 0.04, -4.48, -3.77, D, D + 0.55) for x in (-1.8, -1.15)]) | mat("timber", color=DARK)
+NX0 = -1.18
+NX1 = -0.18
+def mesh_(k, s) = [(NX0 + clamp(0.2*k - 1.6 + t, 0, 1.0), 3.3 - t) if s > 0 else (NX1 - clamp(0.2*k - 1.6 + t, 0, 1.0), 3.3 - t) for t in (clamp(1.6 - 0.2*k, 0, 1.6), clamp(2.6 - 0.2*k, 0, 1.6))]
+net = join([pole((m[0][0], Y0 - 0.10 - 0.012*s, m[0][1]), (m[1][0], Y0 - 0.10 - 0.012*s, m[1][1]), 0.02, 3) for s in (-1, 1) for k in range(2, 13, 2) for m in [mesh_(k, s)]]) | mat("rope", color="#c4b48c")
+net_pole = pole((NX0 - 0.1, Y0 - 0.1, 3.32), (NX1 + 0.1, Y0 - 0.1, 3.32), 0.045) | mat("timber", color=PALE)
+floats = [icosphere(0.08, 0) | move(NX0 + 0.05 + 0.225*i, Y0 - 0.12, 1.7) for i in range(5)] | mat("paint", color="#9a2c22")
+wall_rail = pole((-4.7, Y0 - 0.22, 3.18), (-3.45, Y0 - 0.22, 3.18), 0.045) | add([B(x - 0.04, x + 0.04, Y0 - 0.27, Y0 + 0.02, 3.1, 3.18) for x in (-4.6, -3.55)]) | mat("timber", color=PALE)
+wall_fish = join([cod(-4.45 + 0.27*i, Y0 - 0.22, 3.2, 70 + i) for i in range(4)]) | mat("fish", color="#d3c19a")
+
+world(physical=2, sun=(0.6, -1, 0.9))
+camera((13, -14, 11), (0, 0, 2.2), fov=34)

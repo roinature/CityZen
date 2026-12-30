@@ -1,0 +1,150 @@
+# Longship Harbor, for the Viking Norse pack. Build: npm run dlc:longship-harbor
+# The quay faces -y (+z in the game) and the slips run down to the water at +y. z=0 is the ground; the deck is 16 square.
+# A material name is a surface of scripts/build-longship-harbor.mjs, which joins the parts of a surface into one mesh.
+DECK = 1.4
+SIDES = [-4.4, 4.4]   # centre lines of the two boathouses
+Y0 = -1.3             # their quay gable
+Y1 = 6.9              # their water gable
+HALF = 2.8
+RIDGE = 6.3           # top of the boards under the turf
+PITCH = 0.88
+SLIP = 5.6            # the deck ends here inside each slip
+
+TAR = "#4a3524"
+PINE = "#7d5b3b"
+PALE = "#a5804f"
+WEED = "#39402a"
+STONE = "#8d8f8c"
+TURF = "#5f7f3c"
+IRON = "#34363a"
+RED = "#9b2f26"
+BLUE = "#2f5884"
+CREAM = "#e4d8bd"
+ROPE = "#b79c6c"
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def roof(x) = RIDGE - PITCH*abs(x)
+
+# ---- quay: planks 0.4 wide, matching the picture's boards, on tarred piles ----
+def inslip(x) = abs(abs(x) - 4.4) < 1.6
+def plank_(i) = B(-8 + 0.4*i + 0.012, -7.6 + 0.4*i - 0.012, -8 + (0.13*rand(i, 3) if i % 7 else 0), SLIP if inslip(-7.8 + 0.4*i) else 8 - (0.13*rand(i, 4) if i % 6 else 0), DECK - 0.16, DECK - 0.03*rand(i, 5))
+deck_a = join([plank_(i) for i in range(0, 40, 2)]) | mat("board", color="#94714b")
+deck_b = join([plank_(i) for i in range(1, 40, 2)]) | mat("board", color="#846340")
+edge = join([B(-7.9, 7.9, y, y + 0.24, 0.92, DECK - 0.15) for y in (-7.8, -3.64, 3.4)] + [B(x, x + 0.24, -7.78, 7.78, 0.94, DECK - 0.17) for x in (-7.8, 7.56)] + [B(a, b, 7.56, 7.8, 0.92, DECK - 0.15) for (a, b) in ((-7.9, -6), (-2.8, 2.8), (6, 7.9))]) | mat("timber", color=TAR)
+PX = [-7.04, -3.52, 0, 3.52, 7.04]
+PILES = [(x, -7.04) for x in PX] + [(x, 7.04) for x in (-7.04, -2.5, 0, 2.5, 7.04)] + [(x, y) for x in (-7.04, 7.04) for y in PX[1:4]]
+INNER = [(x, y) for x in PX[1:4] for y in PX[1:4]]
+piles = join([cone(0.27, 0.23, 1.0, segs=6, at=(x, y, 0), z0=0.3) for (x, y) in PILES] + [cyl(0.25, 1.3, segs=5, at=(x, y, 0), z0=0) for (x, y) in INNER]) | smooth(60) | mat("timber", color=TAR)
+wet = join([cyl(0.285, 0.42, segs=6, at=(x, y, 0), z0=0) for (x, y) in PILES]) | smooth(60) | mat("timber", color=WEED)
+braces = join([pole((PX[i], -7.32, 0.3 if i % 2 else 1.0), (PX[i + 1], -7.32, 1.0 if i % 2 else 0.3), 0.075) for i in range(4)] + [pole((s*7.32, PX[i], 0.3 if i % 2 else 1.0), (s*7.32, PX[i + 1], 1.0 if i % 2 else 0.3), 0.075) for i in range(4) for s in (-1, 1)]) | mat("timber", color="#5d4530")
+
+# ---- slips: from inside each boathouse down into the water, with greased rollers ----
+def ramp(y) = DECK - 0.05 - 1.08*(y - SLIP)/(7.95 - SLIP)
+slips = join([YZ([(SLIP - 0.05, ramp(SLIP) - 0.16), (7.95, ramp(7.95) - 0.16), (7.95, ramp(7.95)), (SLIP - 0.05, ramp(SLIP))], s - 1.58, s + 1.58) for s in SIDES]) | mat("board", color="#6d573c")
+cheeks = join([YZ([(SLIP, 0.1), (7.97, 0.1), (7.97, ramp(7.97) + 0.14), (SLIP + 0.4, DECK + 0.02), (SLIP, DECK + 0.02)], s + k*1.6 - 0.09, s + k*1.6 + 0.09) for s in SIDES for k in (-1, 1)]) | mat("timber", color=TAR)
+rollers = join([cyl(0.09, 2.7, axis="x", segs=6, at=(s, y, ramp(y) + 0.06)) for s in SIDES for y in (6.0, 6.75, 7.5)] + [cyl(0.1, 2.7, axis="x", segs=6, at=(s, y, DECK + 0.07)) for s in SIDES for y in (-0.6, 1.4, 3.4, 5.0)]) | mat("timber", color=PALE)
+
+# ---- boathouses: drystone footing, boards above, open to the water ----
+footing = join([B(s + k*2.72 - 0.24, s + k*2.72 + 0.24, Y0 - 0.1, Y1 + 0.1, DECK - 0.05, 2.5) for s in SIDES for k in (-1, 1)] + [B(s + k*2.28 - 0.42, s + k*2.28 + 0.42, y - 0.2, y + 0.2, DECK - 0.05, 2.36) for s in SIDES for k in (-1, 1) for y in (Y0, Y1)]) | mat("stone", color=STONE)
+sidewalls = join([B(s + k*2.71 - 0.09, s + k*2.71 + 0.09, Y0, Y1, 2.45, roof(HALF) + 0.02) for s in SIDES for k in (-1, 1)]) | mat("board", color="#6b4b31")
+def gablewall(y) = XZ([(-HALF, 2.3), (HALF, 2.3), (HALF, roof(HALF) - 0.02), (0, RIDGE - 0.02), (-HALF, roof(HALF) - 0.02)], y - 0.09, y + 0.09) - XZ([(-1.7, 1), (1.7, 1), (1.7, 3.75), (1.15, 4.4), (-1.15, 4.4), (-1.7, 3.75)], y - 1, y + 1)
+gables = join([gablewall(y) | move(s, 0, 0) for s in SIDES for y in (Y0, Y1)]) | mat("board", color="#75523a")
+# Posts, tie beam and king post stand out from each gable; o is the side they face.
+def frame(y, o) = join([B(k*1.82 - 0.13, k*1.82 + 0.13, y - 0.16, y + 0.16, DECK - 0.03, 4.12) for k in (-1, 1)] + [B(k*2.78 - 0.15, k*2.78 + 0.15, y - 0.17, y + 0.17, DECK - 0.03, roof(2.6) - 0.05) for k in (-1, 1)] + [B(-2.35, 2.35, y + o*0.16 - 0.1, y + o*0.16 + 0.1, 4.36, 4.62), B(-0.11, 0.11, y + o*0.13 - 0.08, y + o*0.13 + 0.08, 4.55, 6.15)] + [pole((k*1.8, y + o*0.13, 3.55), (k*1.05, y + o*0.13, 4.42), 0.09, 4) for k in (-1, 1)] + [pole((k*1.35, y + o*0.13, 4.6), (0, y + o*0.13, 5.6), 0.08, 4) for k in (-1, 1)])
+frames = join([frame(y, o) | move(s, 0, 0) for s in SIDES for (y, o) in ((Y0, -1), (Y1, 1))]) | mat("timber", color=TAR)
+# Raking props hold the outer walls against the weight of the turf.
+props = join([pole((k*7.78, y, DECK - 0.04), (k*7.2, y, 3.5), 0.1) for k in (-1, 1) for y in (-0.4, 1.7, 3.8, 5.9)]) | mat("timber", color="#5d4530")
+
+# ---- roofs: thick, uneven turf over boards; the ridge dips in the middle like a ship ----
+YR0 = Y0 - 0.42
+YR1 = Y1 + 0.42
+US = [-1, -0.93, -0.66, -0.33, 0, 0.33, 0.66, 0.93, 1]
+def turfz(u, v, k) = RIDGE + 0.2 - PITCH*3.16*(abs(u)**1.08) + 0.24*v*v - (0.12 if abs(u) > 0.99 else 0) + 0.13*(rand(int(50*u + 60) + 131*int(10*v + 20), k) - 0.5)
+def turf(s, k) = sheet(rows=[[(s + 3.16*u + (0.1*(rand(int(10*v + 20), k + 7) - 0.5) if abs(u) > 0.9 else 0), (YR0 + YR1)/2 + (YR1 - YR0)/2*v, turfz(u, v, k)) for u in US] for v in [-1 + 0.2*i for i in range(11)]], t=0.3) | smooth(50)
+turf_l = turf(-4.4, 1) | mat("turf", color=TURF)
+turf_r = turf(4.4, 2) | mat("turf", color="#668441")
+lining = join([XZ([(-3.1, roof(3.1) - 0.13), (0, RIDGE - 0.13), (3.1, roof(3.1) - 0.13), (3.1, roof(3.1)), (0, RIDGE), (-3.1, roof(3.1))], YR0 + 0.05, YR1 - 0.05) | move(s, 0, 0) for s in SIDES]) | mat("board", color="#5a4230")
+# A log pegged along each eave keeps the turf from sliding.
+eaves = join([cyl(0.12, YR1 - YR0 + 0.1, axis="y", segs=6, at=(s + k*3.22, (YR0 + YR1)/2, roof(3.1) + 0.02)) for s in SIDES for k in (-1, 1)]) | mat("timber", color=PINE)
+rafters = join([pole((s + k*3.2, y, roof(3.2) - 0.2), (s + k*2.6, y, roof(2.6) - 0.2), 0.08, 4) for s in SIDES for k in (-1, 1) for y in (-0.3, 1.9, 4.1, 6.3)]) | mat("timber", color=TAR)
+# Bargeboards cross at the ridge and end in carved beasts' heads.
+def barge(y) = XZ([(3.36, roof(3.36) - 0.16), (3.36, roof(3.36) + 0.3), (0, RIDGE + 0.36), (-0.3, 6.98), (-0.36, 7.2), (-0.56, 7.4), (-0.7, 7.26), (-1.02, 7.2), (-0.98, 7.06), (-0.7, 7.02), (-0.62, 6.86), (-0.4, 6.5), (0, RIDGE - 0.14)], y - 0.06, y + 0.06)
+barges = join([(barge(y - 0.055) + (barge(y + 0.075) | scale(-1, 1, 1))) | move(s, 0, 0) for s in SIDES for y in (YR0 - 0.02, YR1 + 0.02)]) | mat("timber", color="#5b3f29")
+def tuft(x, y, z, k) = join([cone(0.075, 0, 0.3 + 0.2*rand(k + i), segs=3, z0=0) | rot(22*cos(radians(120*i + 40*k)), 22*sin(radians(120*i + 40*k)), 0) | move(x, y, z) for i in range(3)])
+tufts = join([tuft(s + 5.2*(rand(i, 11) - 0.5), YR0 + 0.4 + 8.2*rand(i, 12), RIDGE + 0.24 - PITCH*abs(5.2*(rand(i, 11) - 0.5)), i) for s in SIDES for i in range((0 if s < 0 else 11), (11 if s < 0 else 22))]) | mat("turf", color="#7f9a4c")
+
+# ---- boat doors: thrown open on the left, shut on the right ----
+def leaf(w) = B(0.02, w, -0.06, 0.06, DECK + 0.05, 3.72)
+def straps(w) = join([B(0.02, w - 0.2, -0.1, 0.1, z, z + 0.1) for z in (1.95, 3.2)])
+def hung(p, k, a) = p | scale(k, 1, 1) | rot(0, 0, a) | move(-4.4 + k*1.78, Y0 - 0.2, 0)
+doors = join(hung(leaf(1.6), 1, -62), hung(leaf(1.6), -1, 62), B(2.72, 4.385, Y0 - 0.12, Y0 + 0.02, DECK + 0.04, 4.36), B(4.415, 6.08, Y0 - 0.12, Y0 + 0.02, DECK + 0.04, 4.36)) | mat("board", color="#8b6a45")
+door_iron = join(hung(straps(1.6), 1, -62), hung(straps(1.6), -1, 62), [B(4.4 + k*0.95 - 0.72, 4.4 + k*0.95 + 0.72, Y0 - 0.17, Y0 - 0.1, z, z + 0.1) for k in (-1, 1) for z in (1.95, 3.3)] + [torus(0.11, 0.025, segs=6, rings=3) | rot(90, 0, 0) | move(4.4 + k*0.2, Y0 - 0.17, 2.6) for k in (-1, 1)]) | mat("metal", color=IRON)
+
+# ---- longships: clinker hulls, bow to the quay on the left, bow to the water on the right ----
+def fall(t) = max(0.045, 1 - abs(t)**1.9)
+def keel(t) = 1.56 + 0.3*abs(t)**4
+def sheer(t) = 2.62 + 0.75*abs(t)**3
+# Half a section, gunwale to keel: each strake overlaps the one below.
+def half(t) = [(1.22*fall(t)*w, keel(t) + (sheer(t) - keel(t))*h) for (w, h) in ((1, 1), (0.99, 0.68), (0.93, 0.68), (0.9, 0.38), (0.82, 0.38), (0.7, 0.13), (0.62, 0.13), (0.09, 0))]
+def ring(t, L) = [(x, L*t, z) for (x, z) in half(t)] + [(-x, L*t, z) for (x, z) in [half(t)[i] for i in range(7, -1, -1)]] + [(-1.22*fall(t)*0.88, L*t, sheer(t)), (-1.22*fall(t)*0.82, L*t, sheer(t) - 0.4), (1.22*fall(t)*0.82, L*t, sheer(t) - 0.4), (1.22*fall(t)*0.88, L*t, sheer(t))]
+def hull(L) = loft([ring(t, L) for t in (-1, -0.93, -0.8, -0.6, -0.3, 0.1, 0.5, 0.75, 0.92, 1)], closed=false)
+# The stem at -y, seen from the side: neck, jaw, brow and mane of the dragon.
+def stem(L) = YZ([(-L + 0.6, 1.6), (-L + 0.12, 2.25), (-L + 0.1, 3.3), (-L + 0.2, 3.75), (-L + 0.33, 3.9), (-L + 0.16, 4.02), (-L + 0.3, 4.22), (-L + 0.04, 4.27), (-L + 0.1, 4.5), (-L - 0.16, 4.42), (-L - 0.42, 4.36), (-L - 0.78, 4.24), (-L - 0.76, 4.1), (-L - 0.4, 4.1), (-L - 0.66, 3.96), (-L - 0.34, 3.94), (-L - 0.18, 3.78), (-L - 0.2, 3.3), (-L - 0.16, 2.5), (-L + 0.1, 1.72)], -0.11, 0.11)
+def stern(L) = YZ([(L - 0.6, 1.6), (L - 0.1, 1.72), (L + 0.12, 2.5), (L + 0.14, 3.2), (L - 0.02, 3.62), (L - 0.3, 3.74), (L - 0.5, 3.6), (L - 0.44, 3.42), (L - 0.28, 3.5), (L - 0.12, 3.3), (L - 0.1, 2.3)], -0.09, 0.09)
+def left(p) = p | move(-4.4, 1.55, 0)
+def right(p) = p | rot(0, 0, 180) | move(4.4, 3.1, 0)
+hulls = join(left(hull(4.3)), right(hull(4.05))) | mat("timber", color="#8a5f38")
+stems = join(left(stem(4.3)), right(stem(4.05)), left(stern(4.3)), right(stern(4.05))) | mat("timber", color="#5a3a22")
+def wale(L, k) = tube([(k*(1.22*fall(t) + 0.02), L*t, sheer(t)) for t in (-1, -0.8, -0.6, -0.3, 0.1, 0.5, 0.8, 1)], r=0.06, segs=3)
+wales = join([left(wale(4.3, k)) for k in (-1, 1)] + [right(wale(4.05, k)) for k in (-1, 1)]) | mat("paint", color=RED)
+eyes = join([left(icosphere(0.055, 0) | move(k*0.12, -4.5, 4.28)) for k in (-1, 1)] + [right(icosphere(0.055, 0) | move(k*0.12, -4.25, 4.28)) for k in (-1, 1)]) | mat("paint", color=CREAM)
+
+# ---- shields: on both gables of each boathouse, and along the outer walls ----
+def disc(r) = cyl(r, 0.07, axis="y", segs=10)
+def quarter(r, a) = XZ([(0, 0)] + [(r*cos(radians(a + 30*i)), r*sin(radians(a + 30*i))) for i in range(4)], -0.055, 0.0)
+def quarters(r) = join(quarter(r, 0), quarter(r, 180))
+def boss(r) = cone(0.3*r, 0.12*r, 0.12, segs=6, z0=0) | rot(90, 0, 0) | move(0, -0.04, 0)
+SHY = [(s + x, Y0 - 0.3, 4.98, 0) for s in SIDES for x in (-0.72, 0.72)] + [(s + x, Y1 + 0.3, 4.98, 180) for s in SIDES for x in (-0.72, 0.72)] + [(k*7.27, y, 3.0, k*90) for k in (-1, 1) for y in (0.65, 2.75, 4.85)]
+def hang(p, h) = p | rot(0, 0, h[3]) | move(h[0], h[1], h[2])
+shields_a = join([hang(disc(0.4), SHY[i]) for i in range(0, 14, 2)]) | mat("paint", color=RED)
+shields_b = join([hang(disc(0.4), SHY[i]) for i in range(1, 14, 2)]) | mat("paint", color=BLUE)
+shield_q = join([hang(quarters(0.37), h) for h in SHY]) | mat("paint", color=CREAM)
+bosses = join([hang(boss(0.4), h) for h in SHY]) | mat("metal", color="#6a6d70")
+
+# ---- beacon: a drystone pier, drawing in as it rises, with an iron fire basket ----
+BY = -4.2
+beacon = join([box(2.3 - 0.13*i + 0.08*rand(i, 21), 2.3 - 0.13*i + 0.08*rand(i, 22), 0.6) | bevel(vertical, 0.16) | rot(0, 0, 7*rand(i, 23) - 3.5) | move(0, BY, DECK + 0.35 + 0.54*i) for i in range(6)]) | mat("stone", color="#91938f")
+capstone = box(2.02, 2.02, 0.2) | bevel(vertical, 0.2) | move(0, BY, 4.68) | mat("stone", color="#7b7d7b")
+plinth = box(2.75, 2.75, 0.2) | bevel(vertical, 0.3) | move(0, BY, DECK + 0.07) | mat("stone", color="#777a78")
+def around(i, n, r) = (r*cos(radians(360*i/n)), BY + r*sin(radians(360*i/n)))
+basket = join([pole((around(i, 8, 0.42)[0], around(i, 8, 0.42)[1], 4.74), (around(i, 8, 0.72)[0], around(i, 8, 0.72)[1], 5.5), 0.035, 3) for i in range(8)] + [torus(r, 0.04, segs=8, rings=3) | move(0, BY, z) for (r, z) in ((0.55, 5.02), (0.71, 5.44))]) | mat("metal", color=IRON)
+coals = cone(0.4, 0.62, 0.52, segs=8, at=(0, BY, 0), z0=4.78) | mat("ember", color="#ff6a1c")
+flames = join([cone(r, 0, h, segs=5, z0=0) | rot(9*cos(a), 9*sin(a), 40*a) | move(x, BY + y, 5.2) for (x, y, r, h, a) in ((0, 0, 0.32, 1.05, 0), (0.27, 0.1, 0.2, 0.72, 1), (-0.22, 0.2, 0.2, 0.8, 2.4), (-0.12, -0.27, 0.2, 0.66, 4), (0.2, -0.22, 0.15, 0.55, 5))]) | mat("ember", color="#ffa030")
+firewood = join([pole((0.5*cos(radians(a)), BY + 0.5*sin(radians(a)), 5.2), (-0.45*cos(radians(a)), BY - 0.45*sin(radians(a)), 5.55), 0.075) for a in (20, 95, 165, 250, 310)]) | mat("timber", color="#2c211a")
+ladder = join([pole((1.42, BY + k*0.27, DECK - 0.02), (0.98, BY + k*0.27, 4.95), 0.05, 4) for k in (-1, 1)] + [pole((1.42 - 0.125*z, BY - 0.27, DECK + z), (1.42 - 0.125*z, BY + 0.27, DECK + z), 0.035, 4) for z in (0.4, 0.85, 1.3, 1.75, 2.2, 2.65, 3.1)]) | mat("timber", color=PALE)
+
+# ---- cargo: four casks where they always stood, timber, a hoist and drying stockfish ----
+CASKS = [(-4.2, -5.2), (-3.2, -5.2), (3.2, -5.2), (4.2, -5.2)]
+casks = join([revolve([(0, 0), (0.32, 0), (0.41, 0.32), (0.41, 0.64), (0.33, 0.96), (0.28, 0.96), (0.28, 0.9), (0, 0.9)], segs=9) | smooth(40) | move(x, y, DECK - 0.01) for (x, y) in CASKS]) | mat("timber", color="#94693d")
+hoops = join([cyl(r, 0.06, segs=9, at=(x, y, 0), z0=DECK + z) for (x, y) in CASKS for (r, z) in ((0.385, 0.16), (0.392, 0.72))]) | mat("metal", color=IRON)
+baulks = join([cyl(0.17, 2.5 + 0.3*rand(i, 31), axis="y", segs=7, at=(x, -3.7 + 0.1*rand(i, 32), DECK + z)) for (i, x, z) in ((0, 6.3, 0.16), (1, 6.66, 0.16), (2, 7.02, 0.16), (3, 6.48, 0.46), (4, 6.84, 0.46), (5, 6.66, 0.76))]) | mat("timber", color=PALE)
+RY = -6.7
+rack = join([pole((x + 0.0, RY + k*0.5, DECK - 0.03), (x, RY - k*0.1, 3.25), 0.06, 4) for x in (2.9, 5.0, 7.1) for k in (-1, 1)] + [pole((2.6, RY + dy, z), (7.4, RY + dy, z), 0.05, 4) for (dy, z) in ((0, 3.12), (0.27, 2.45), (-0.27, 2.45))]) | mat("timber", color="#8a6b48")
+def fish(x, y, z, k) = join(cone(0.12, 0.03, 0.46, segs=3, z0=-0.48), cone(0.12, 0.02, 0.15, segs=3, z0=-0.6)) | scale(1, 0.5, 1) | rot(0, 0, 60*rand(k, 41) - 30) | move(x, y, z)
+stockfish = join([fish(3.25 + 0.44*i + (0.2 if i > 3 else 0), RY + dy, z, i + n) for i in range(8) for (dy, z, n) in ((0, 3.12, 0), (-0.27, 2.45, 20))]) | mat("paint", color="#c9bb9a")
+HX = -6.5
+HY = -6.3
+hoist = join(cone(0.17, 0.12, 3.9, segs=7, at=(HX, HY, 0), z0=DECK - 0.03), pole((HX - 0.55, HY + 0.4, 4.55), (HX + 1.35, HY - 1.0, 5.2), 0.09), pole((HX, HY, 3.4), (HX + 0.75, HY - 0.56, 4.95), 0.07), pole((HX + 0.8, HY + 0.6, DECK - 0.02), (HX, HY, 3.0), 0.07), pole((HX - 0.9, HY + 0.4, DECK - 0.02), (HX, HY, 3.0), 0.07)) | mat("timber", color=PINE)
+fall_rope = join(pole((HX + 1.25, HY - 0.92, 5.15), (HX + 1.25, HY - 0.92, 2.55), 0.028, 4), pole((HX, HY, 5.2), (HX + 1.25, HY - 0.92, 5.2), 0.025, 4)) | mat("paint", color=ROPE)
+bale = box(0.72, 0.6, 0.62) | bevel(all, 0.1) | rot(0, 0, 25) | move(HX + 1.25, HY - 0.92, 2.25) | mat("paint", color="#c8b48c")
+bale_rope = join(box(0.75, 0.1, 0.65), box(0.1, 0.63, 0.65)) | rot(0, 0, 25) | move(HX + 1.25, HY - 0.92, 2.25) | mat("paint", color="#7c6540")
+chests = join(B(-7.3, -6.3, -4.6, -3.9, DECK - 0.02, 1.95), B(-7.2, -6.5, -3.7, -3.1, DECK - 0.02, 1.85), B(-7.1, -6.5, -4.5, -4.0, 1.94, 2.4)) | mat("timber", color="#7a5836")
+chest_iron = join([B(x, x + 0.07, -4.63, -3.87, DECK, 1.98) for x in (-7.12, -6.55)]) | mat("metal", color=IRON)
+
+# ---- moorings ----
+BOLLARDS = [(-7.6, -7.6), (-2.2, -7.6), (2.0, -7.6), (7.6, -7.6), (-1.7, 7.5), (1.7, 7.5)]
+bollards = join([cone(0.2, 0.17, 0.85, segs=7, at=(x, y, 0), z0=DECK - 0.05) for (x, y) in BOLLARDS]) | mat("timber", color="#5d4530")
+lashings = join([cyl(0.225, 0.2, segs=7, at=(x, y, 0), z0=DECK + 0.3) for (x, y) in BOLLARDS] + [torus(r, 0.05, segs=9, rings=3) | move(-1.35, -6.7, DECK + z) for (r, z) in ((0.36, 0.03), (0.32, 0.11))]) | mat("paint", color=ROPE)

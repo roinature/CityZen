@@ -17,6 +17,20 @@ Self-contained Viking Age era & culture pack (`id: "viking-norse"`, `startYear: 
 # Regenerate all 24 GLB models
 node scripts/build-viking-models.mjs
 
+# Rebuild longship-harbor.glb from its .pipe file (needs Bob)
+npm run dlc:longship-harbor
+
+# Rebuild fjord-dock.glb from its .pipe file (needs Bob)
+npm run dlc:fjord-dock
+
 # Pack into a distributable PNG cart (dlc/viking-norse/cityzen-culture-viking-norse.cart.png)
 npm run dlc:pack -- dlc/viking-norse
 ```
+
+## Model credits
+- `longship-harbor.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
+  `models/longship-harbor.pipe`, after the pack's earlier code-built harbor. `scripts/build-longship-harbor.mjs`
+  joins its parts and draws its board, turf and drystone pictures; nothing in it is third-party.
+- `fjord-dock.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
+  `models/fjord-dock.pipe`, after the pack's earlier code-built pier. `scripts/build-fjord-dock.mjs` joins its parts
+  and draws its plank, board and turf pictures; nothing in it is third-party.

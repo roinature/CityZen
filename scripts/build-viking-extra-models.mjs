@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
  * Generates the remaining era-adapted building & zone models for Viking Norse Coast (dlc/viking-norse).
+ * fjord-dock.glb is modelled with Bob instead: see build-fjord-dock.mjs.
+ * The Longship Harbor is modelled with Bob: see build-longship-harbor.mjs.
  */
 import path from 'node:path';
 import {
-  THREE, mat, addBox, addCyl, addCone, addGableRoof, addDockPier, exportGLB,
+  THREE, mat, addBox, addCyl, addCone, addGableRoof, exportGLB,
 } from './lib/dlcModelKit.mjs';
 
 const OUT = path.resolve('dlc/viking-norse/models');
@@ -86,25 +88,6 @@ function buildRunestoneCircle() {
   return g;
 }
 
-function buildLongshipHarbor() {
-  const g = new THREE.Group();
-  g.name = 'longship-harbor';
-  addDockPier(g, 16, 16, M.pine, M.pineDark, 1.4);
-  // Twin longship boathouses (naust) with turf roofs
-  for (const sx of [-4.4, 4.4]) {
-    addBox(g, 5.6, 3.4, 8.2, M.pineDark, sx, 1.4, -2.8);
-    addGableRoof(g, 6.2, 2.6, 8.8, M.turf, sx, 4.8, -2.8);
-  }
-  // Watch beacon brazier & crane mast on central quay
-  addBox(g, 2.2, 3.6, 2.2, M.stone, 0, 1.4, 4.2);
-  addBox(g, 1.4, 0.6, 1.4, M.ember, 0, 5.0, 4.2);
-  // Stacked cargo barrels & timber
-  for (const bx of [-4.2, -3.2, 3.2, 4.2]) {
-    addCyl(g, 0.4, 0.4, 1.0, M.timber, bx, 1.4, 5.2, 8);
-  }
-  return g;
-}
-
 function buildBurialMound() {
   const g = new THREE.Group();
   g.name = 'burial-mound';
@@ -120,24 +103,6 @@ function buildBurialMound() {
   // Standing memorial runestone
   addBox(g, 0.9, 3.2, 0.4, M.stone, 2.8, 0.3, -3.2);
   addBox(g, 0.45, 2.0, 0.44, M.runeRed, 2.8, 0.8, -3.2);
-  return g;
-}
-
-function buildFjordDock() {
-  const g = new THREE.Group();
-  g.name = 'fjord-dock';
-  addDockPier(g, 11.5, 11.5, M.pine, M.pineDark, 1.3);
-  // Fish-drying rack & timber storage shed
-  addBox(g, 5.0, 2.8, 4.2, M.pineDark, -2.4, 1.3, -2.6);
-  addGableRoof(g, 5.6, 2.0, 4.8, M.turf, -2.4, 4.1, -2.6);
-  // Drying rack frame
-  addCyl(g, 0.14, 0.16, 2.6, M.timber, 2.0, 1.3, -2.0, 6);
-  addCyl(g, 0.14, 0.16, 2.6, M.timber, 4.4, 1.3, -2.0, 6);
-  addBox(g, 2.8, 0.18, 0.18, M.timber, 3.2, 3.6, -2.0);
-  // Mooring posts
-  for (const bx of [-4.2, 0, 4.2]) {
-    addCyl(g, 0.24, 0.28, 1.0, M.pineDark, bx, 1.3, 4.8, 8);
-  }
   return g;
 }
 
@@ -211,9 +176,7 @@ const MODELS = [
   ['timber-stockade.glb', buildTimberStockade],
   ['althing-hall.glb', buildAlthingHall],
   ['runestone-circle.glb', buildRunestoneCircle],
-  ['longship-harbor.glb', buildLongshipHarbor],
   ['burial-mound.glb', buildBurialMound],
-  ['fjord-dock.glb', buildFjordDock],
   ['norse-trading-post.glb', buildNorseTradingPost],
   ['norse-mead-market.glb', buildNorseMeadMarket],
   ['norse-smithy.glb', buildNorseSmithy],
