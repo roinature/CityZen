@@ -293,17 +293,17 @@
         "road_dirt": {
           "label": "Fjord Track",
           "description": "Rutted earth track for ox carts, sledges, and merchant wagons.",
-          "icon": "icons/timber-cart.webp"
+          "icon": "icons/fjord-track.webp"
         },
         "road_street": {
           "label": "Timber-Planked Street",
           "description": "Split-log planked lane between longhouses, lit by iron fire braziers.",
-          "icon": "icons/timber-cart.webp"
+          "icon": "icons/timber-planked-street.webp"
         },
         "road_avenue": {
           "label": "Jarl's Way",
           "description": "Broad packed-earth thoroughfare leading to the jarl's great hall.",
-          "icon": "icons/timber-cart.webp"
+          "icon": "icons/jarls-way.webp"
         },
         "zone_residential": {
           "label": "Longhouse Steads",
@@ -313,17 +313,23 @@
         "zone_commercial": {
           "label": "Trading Tun",
           "description": "Timber workshops, fur traders, and amber merchants.",
-          "icon": "icons/longhouse.webp"
+          "icon": "icons/trading-tun.webp"
         },
         "zone_industrial": {
           "label": "Smithy & Boatyard",
           "description": "Iron smithies, shipwright yards, and tar-boiling pits.",
-          "icon": "icons/crossed-axes.webp"
+          "icon": "icons/smithy-boatyard.webp"
+        },
+        "zone_agriculture": {
+          "icon": "icons/fjord-farmstead.webp"
         },
         "park": {
           "label": "Runestone Grove",
           "description": "Carved standing runestones, dark pines, and a stone circle.",
           "icon": "icons/runestone.webp"
+        },
+        "utility_water_pipe": {
+          "icon": "icons/wooden-water-trough.webp"
         },
         "water_tower": {
           "label": "Covered Fjord Well",
@@ -333,7 +339,7 @@
         "water_pump_station": {
           "label": "Timber Wellhead & Cistern",
           "description": "Timber wellhead with bucket winch feeding the settlement's cistern.",
-          "icon": "icons/water-well.webp"
+          "icon": "icons/timber-wellhead.webp"
         },
         "gov_city_hall": {
           "label": "Jarl's Great Hall",
