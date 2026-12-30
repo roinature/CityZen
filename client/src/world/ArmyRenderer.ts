@@ -6,6 +6,7 @@ import {
   type CityState,
   type EnemyCamp,
   type RealTimeCombatEvent,
+  type RivalFacility,
   type UnitType,
 } from '@cityzen/shared';
 import { groundAt } from './ground.js';
@@ -25,6 +26,15 @@ interface UnitVisual {
 interface CampVisual {
   group: THREE.Group;
   hpBarFill: THREE.Mesh;
+}
+
+interface FacilityVisual {
+  group: THREE.Group;
+  intactGroup: THREE.Group;
+  ruinsGroup: THREE.Group;
+  hpBarBg: THREE.Mesh;
+  hpBarFill: THREE.Mesh;
+  barWidth: number;
 }
 
 interface ArrowVisual {
@@ -262,19 +272,143 @@ function buildEnemyCampMesh(): { group: THREE.Group; hpBarFill: THREE.Mesh } {
   return { group, hpBarFill };
 }
 
+function buildRivalFacilityMesh(fac: RivalFacility): FacilityVisual {
+  const group = new THREE.Group();
+  const intactGroup = new THREE.Group();
+  const ruinsGroup = new THREE.Group();
+  const bw = fac.w * CELL_SIZE;
+  const bd = fac.d * CELL_SIZE;
+
+  const stoneMat = mat(0x52525b, 0.85, 0.08);
+  const darkStoneMat = mat(0x3f3f46, 0.88, 0.1);
+  const roofMat = mat(0x7f1d1d, 0.72, 0.05);
+  const bannerMat = mat(ENEMY_PRIMARY, 0.6, 0.05);
+  const timberMat = mat(0x5c3e24, 0.85, 0.05);
+
+  let topY = 2.0;
+
+  if (fac.kind === 'keep') {
+    // Tall fortified medieval Stone Keep with 4 corner turrets & crimson war banner
+    const base = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.92, 2.2, bd * 0.92), stoneMat);
+    base.position.y = 1.1;
+    intactGroup.add(base);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.62, 1.4, bd * 0.62), darkStoneMat);
+    upper.position.y = 2.9;
+    intactGroup.add(upper);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 3.3, 8), darkStoneMat);
+        turret.position.set(sx * bw * 0.42, 1.65, sz * bd * 0.42);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.75, 8), roofMat);
+        cap.position.set(sx * bw * 0.42, 3.65, sz * bd * 0.42);
+        intactGroup.add(turret, cap);
+      }
+    }
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.2, 6), timberMat);
+    pole.position.set(0, 4.7, 0);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.65, 0.06), bannerMat);
+    flag.position.set(0.65, 5.4, 0);
+    intactGroup.add(pole, flag);
+    topY = 5.9;
+  } else if (fac.kind === 'watchtower') {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.84, 2.4, bd * 0.84), stoneMat);
+    tower.position.y = 1.2;
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.98, 0.38, bd * 0.98), darkStoneMat);
+    crown.position.y = 2.55;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.1, 6), timberMat);
+    pole.position.set(0.25, 3.2, 0);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.32, 0.04), bannerMat);
+    flag.position.set(0.58, 3.55, 0);
+    intactGroup.add(tower, crown, pole, flag);
+    topY = 3.9;
+  } else if (fac.kind === 'wall') {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.96, 1.25, bd * 0.96), stoneMat);
+    wall.position.y = 0.625;
+    const merlon = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.98, 0.22, bd * 0.45), darkStoneMat);
+    merlon.position.y = 1.35;
+    intactGroup.add(wall, merlon);
+    topY = 1.9;
+  } else if (fac.kind === 'barracks' || fac.kind === 'archery_range') {
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.88, 1.2, bd * 0.84), fac.kind === 'barracks' ? stoneMat : timberMat);
+    hall.position.y = 0.6;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.62, 1.0, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 1.7;
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.5, 0.32, 0.1), bannerMat);
+    crest.position.set(0, 1.05, bd * 0.44);
+    intactGroup.add(hall, roof, crest);
+    topY = 2.6;
+  } else if (fac.kind === 'mine') {
+    const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), darkStoneMat);
+    mound.position.set(0.25, 0.45, 0);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.72, 1.15, bd * 0.52), timberMat);
+    frame.position.set(-0.25, 0.58, 0);
+    intactGroup.add(mound, frame);
+    topY = 2.0;
+  } else {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.82, 0.95, bd * 0.82), mat(0x78716c));
+    body.position.y = 0.48;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(bw * 0.64, 0.85, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 1.38;
+    intactGroup.add(body, roof);
+    topY = 2.2;
+  }
+
+  // Charred rubble pile shown once destroyed
+  const rubbleMat = mat(0x27272a, 0.95, 0.05);
+  for (let i = 0; i < 4; i++) {
+    const ang = (i / 4) * Math.PI * 2 + 0.4;
+    const chunk = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.35, 0.25 + (i % 2) * 0.12, bd * 0.32), rubbleMat);
+    chunk.position.set(Math.cos(ang) * bw * 0.2, 0.14, Math.sin(ang) * bd * 0.2);
+    chunk.rotation.y = ang;
+    ruinsGroup.add(chunk);
+  }
+  ruinsGroup.visible = false;
+
+  const barWidth = Math.max(1.2, bw * 0.88);
+  const hpBarBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(barWidth + 0.1, 0.22),
+    new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide }),
+  );
+  hpBarBg.position.set(0, topY, 0);
+
+  const hpBarFill = new THREE.Mesh(
+    new THREE.PlaneGeometry(barWidth, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }),
+  );
+  hpBarFill.position.set(0, topY, 0.02);
+
+  group.add(intactGroup, ruinsGroup, hpBarBg, hpBarFill);
+  return { group, intactGroup, ruinsGroup, hpBarBg, hpBarFill, barWidth };
+}
+
 export class ArmyRenderer {
   readonly group = new THREE.Group();
   private readonly unitVisuals = new Map<string, UnitVisual>();
   private readonly campVisuals = new Map<string, CampVisual>();
+  private readonly facilityVisuals = new Map<string, FacilityVisual>();
   private readonly arrows: ArrowVisual[] = [];
   private readonly orderPings: OrderPingVisual[] = [];
   private readonly rallyMarkers = new THREE.Group();
   private selectedUnitIds = new Set<string>();
+  private worldGroundFn: ((cellX: number, cellZ: number) => number | null) | null = null;
 
   constructor(scene: THREE.Scene) {
     this.group.name = 'WarfareArmyGroup';
     this.group.add(this.rallyMarkers);
     scene.add(this.group);
+  }
+
+  /** Provide cross-tile ground height resolver (from RegionView) so troops & rival buildings sit on hills across tiles. */
+  setWorldGroundResolver(fn: (cellX: number, cellZ: number) => number | null): void {
+    this.worldGroundFn = fn;
+  }
+
+  private sampleGround(cellX: number, cellZ: number): number {
+    const cross = this.worldGroundFn?.(cellX, cellZ);
+    if (cross !== null && cross !== undefined) return cross;
+    return groundAt(cellX, cellZ);
   }
 
   setSelectedUnits(ids: Iterable<string>): void {
@@ -293,7 +427,7 @@ export class ArmyRenderer {
       opacity: 0.95,
     });
     const mesh = new THREE.Mesh(geo, matRing);
-    mesh.position.set(x * CELL_SIZE, groundAt(x, z) + 0.08, z * CELL_SIZE);
+    mesh.position.set(x * CELL_SIZE, this.sampleGround(x, z) + 0.08, z * CELL_SIZE);
     this.group.add(mesh);
     this.orderPings.push({ mesh, elapsed: 0, duration: 0.65 });
   }
@@ -303,12 +437,12 @@ export class ArmyRenderer {
       if (ev.kind !== 'arrow') continue;
       const from = new THREE.Vector3(
         ev.fromX * CELL_SIZE,
-        groundAt(ev.fromX, ev.fromZ) + 0.85,
+        this.sampleGround(ev.fromX, ev.fromZ) + 0.85,
         ev.fromZ * CELL_SIZE,
       );
       const to = new THREE.Vector3(
         ev.toX * CELL_SIZE,
-        groundAt(ev.toX, ev.toZ) + 0.55,
+        this.sampleGround(ev.toX, ev.toZ) + 0.55,
         ev.toZ * CELL_SIZE,
       );
       const mesh = new THREE.Mesh(
@@ -343,7 +477,7 @@ export class ArmyRenderer {
 
       const wx = u.x * CELL_SIZE;
       const wz = u.z * CELL_SIZE;
-      let wy = groundAt(u.x, u.z);
+      let wy = this.sampleGround(u.x, u.z);
 
       // Stand atop wall parapet or watchtower when garrisoned!
       if (u.garrisonedBuildingId) {
@@ -409,7 +543,7 @@ export class ArmyRenderer {
         this.campVisuals.set(camp.id, cvis);
         this.group.add(cvis.group);
       }
-      cvis.group.position.set(camp.x * CELL_SIZE, groundAt(camp.x, camp.z), camp.z * CELL_SIZE);
+      cvis.group.position.set(camp.x * CELL_SIZE, this.sampleGround(camp.x, camp.z), camp.z * CELL_SIZE);
       const ratio = Math.max(0.01, camp.hp / Math.max(1, camp.maxHp));
       cvis.hpBarFill.scale.x = ratio;
       cvis.hpBarFill.position.x = -(1 - ratio) * 1.25;
@@ -422,6 +556,44 @@ export class ArmyRenderer {
       if (!activeCampIds.has(id)) {
         this.group.remove(cvis.group);
         this.campVisuals.delete(id);
+      }
+    }
+
+    // 2b. Sync AI Rival City facilities on its neighboring tile
+    const activeFacIds = new Set<string>();
+    const rival = warfare.rivalCity;
+    if (rival && !rival.claimed) {
+      for (const fac of rival.facilities) {
+        activeFacIds.add(fac.id);
+        let fvis = this.facilityVisuals.get(fac.id);
+        if (!fvis) {
+          fvis = buildRivalFacilityMesh(fac);
+          this.facilityVisuals.set(fac.id, fvis);
+          this.group.add(fvis.group);
+        }
+        const cx = fac.x + fac.w * 0.5;
+        const cz = fac.z + fac.d * 0.5;
+        fvis.group.position.set(cx * CELL_SIZE, this.sampleGround(cx, cz), cz * CELL_SIZE);
+        fvis.intactGroup.visible = !fac.destroyed;
+        fvis.ruinsGroup.visible = fac.destroyed;
+        const showBar = !fac.destroyed && (fac.hp < fac.maxHp || fac.kind === 'keep' || fac.kind === 'barracks' || fac.kind === 'archery_range');
+        fvis.hpBarBg.visible = showBar;
+        fvis.hpBarFill.visible = showBar;
+        if (showBar) {
+          const ratio = Math.max(0.01, fac.hp / Math.max(1, fac.maxHp));
+          fvis.hpBarFill.scale.x = ratio;
+          fvis.hpBarFill.position.x = -(1 - ratio) * (fvis.barWidth * 0.5);
+          if (camera) {
+            fvis.hpBarBg.quaternion.copy(camera.quaternion);
+            fvis.hpBarFill.quaternion.copy(camera.quaternion);
+          }
+        }
+      }
+    }
+    for (const [id, fvis] of this.facilityVisuals) {
+      if (!activeFacIds.has(id)) {
+        this.group.remove(fvis.group);
+        this.facilityVisuals.delete(id);
       }
     }
 
@@ -449,7 +621,7 @@ export class ArmyRenderer {
       );
       baseRing.position.y = 0.07;
       flagGroup.add(pole, finial, pennant, baseRing);
-      flagGroup.position.set(pt.x * CELL_SIZE, groundAt(pt.x, pt.z), pt.z * CELL_SIZE);
+      flagGroup.position.set(pt.x * CELL_SIZE, this.sampleGround(pt.x, pt.z), pt.z * CELL_SIZE);
       this.rallyMarkers.add(flagGroup);
     }
 
@@ -563,6 +735,8 @@ export class ArmyRenderer {
     this.unitVisuals.clear();
     for (const cvis of this.campVisuals.values()) this.group.remove(cvis.group);
     this.campVisuals.clear();
+    for (const fvis of this.facilityVisuals.values()) this.group.remove(fvis.group);
+    this.facilityVisuals.clear();
     for (const a of this.arrows) this.group.remove(a.mesh);
     this.arrows.length = 0;
     for (const p of this.orderPings) this.group.remove(p.mesh);

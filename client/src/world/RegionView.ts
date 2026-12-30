@@ -366,6 +366,18 @@ export class RegionView {
     return this.byOffset.get(`${dx},${dz}`)?.field?.heightAt(middle, middle) ?? 0;
   }
 
+  /** Ground height at any world grid cell (x, z) outside the home tile; null when on the home tile (0,0). */
+  groundAtCell(cellX: number, cellZ: number): number | null {
+    const dx = Math.floor(cellX / DEFAULT_GRID_SIZE);
+    const dz = Math.floor(cellZ / DEFAULT_GRID_SIZE);
+    if (dx === 0 && dz === 0) return null;
+    const tile = this.byOffset.get(`${dx},${dz}`);
+    if (!tile?.field) return 0;
+    const lx = cellX - dx * DEFAULT_GRID_SIZE;
+    const lz = cellZ - dz * DEFAULT_GRID_SIZE;
+    return tile.field.heightAt(lx, lz);
+  }
+
   /** The player's town standing at a world point outside the active plot, if any. */
   townAt(x: number, z: number): WorldCityEntry | null {
     const dx = Math.floor(x / SIZE);

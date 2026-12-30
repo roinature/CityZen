@@ -7,6 +7,8 @@ import type {
   CityWarfareState,
   EnemyCamp,
   FortificationState,
+  RivalCityState,
+  RivalFacility,
   UnitFaction,
   UnitOrder,
   UnitType,
@@ -551,6 +553,189 @@ export function declareWar(
   return war;
 }
 
+/**
+ * Generate the AI-controlled Rival City on a neighboring tile (configurable distance,
+ * defaults to 1 tile east). Includes a Main Keep, Barracks, Archery Range, Mine,
+ * Watchtowers, Curtain Walls, Houses, and an initial red garrison guarding the city.
+ */
+export function ensureRivalCity(
+  city: CityState,
+  opts?: { distanceTiles?: number; name?: string; triggerArmySize?: number; prepTicks?: number },
+): RivalCityState {
+  const w = ensureWarfareState(city);
+  if (w.rivalCity) return w.rivalCity;
+
+  const gridW = city.grid[0]?.length || 64;
+  const gridH = city.grid.length || 64;
+  const gapTiles = Math.max(0, Math.round(opts?.distanceTiles ?? city.eraRules?.warfare?.rivalDistanceTiles ?? 1));
+  const tileDx = gapTiles + 1;
+  const tileDz = 0;
+  // Place the rival city near the western-center of its tile so it is clearly visible across the blank gap tile
+  const cx = tileDx * gridW + Math.round(gridW * 0.34);
+  const cz = tileDz * gridH + Math.round(gridH * 0.48);
+
+  const factionName = city.eraRules?.warfare?.enemyFactionName ?? "Iron Baron's Raiders";
+  const name = opts?.name ?? city.eraRules?.warfare?.rivalCityName ?? `${factionName.replace(/'s Raiders$/i, '')} Hold`;
+
+  const fac = (
+    suffix: string,
+    kind: RivalFacility['kind'],
+    label: string,
+    ox: number,
+    oz: number,
+    wCells: number,
+    dCells: number,
+    maxHp: number,
+  ): RivalFacility => ({
+    id: `rfac_${suffix}`,
+    kind,
+    label,
+    x: cx + ox,
+    z: cz + oz,
+    w: wCells,
+    d: dCells,
+    hp: maxHp,
+    maxHp,
+    destroyed: false,
+    ...(kind === 'watchtower' ? { attackCooldown: 0 } : {}),
+  });
+
+  const facilities: RivalFacility[] = [
+    fac('keep', 'keep', `${name} Keep`, 0, 0, 3, 3, 720),
+    fac('barracks', 'barracks', 'Rival Barracks', -5, -3, 3, 2, 340),
+    fac('archery', 'archery_range', 'Rival Archery Range', -5, 3, 3, 2, 300),
+    fac('mine', 'mine', 'Rival Iron Mine', 5, -3, 2, 2, 240),
+    fac('house_1', 'house', 'Rival Quarters', 5, 3, 2, 2, 160),
+    fac('house_2', 'house', 'Rival Granary', 1, 6, 2, 2, 160),
+    fac('tower_n', 'watchtower', 'North Watchtower', -9, -3, 1, 1, 240),
+    fac('tower_s', 'watchtower', 'South Watchtower', -9, 3, 1, 1, 240),
+    fac('wall_1', 'wall', 'Rival Wall', -9, -5, 1, 1, 180),
+    fac('wall_2', 'wall', 'Rival Wall', -9, -4, 1, 1, 180),
+    fac('wall_3', 'wall', 'Rival Wall', -9, 4, 1, 1, 180),
+    fac('wall_4', 'wall', 'Rival Wall', -9, 5, 1, 1, 180),
+  ];
+
+  const rivalCity: RivalCityState = {
+    id: nextWarId('rival'),
+    name,
+    factionName,
+    tileDx,
+    tileDz,
+    centerX: cx + 1.5,
+    centerZ: cz + 1.5,
+    status: 'active',
+    alerted: false,
+    triggerArmySize: Math.max(1, Math.round(opts?.triggerArmySize ?? city.eraRules?.warfare?.rivalTriggerArmySize ?? 4)),
+    facilities,
+    nextAttackTicks: Math.max(10, Math.round(opts?.prepTicks ?? city.eraRules?.warfare?.rivalPrepTicks ?? 35)),
+    wavesSent: 0,
+  };
+  w.rivalCity = rivalCity;
+
+  // Spawn visible garrison guards patrolling/holding the rival city's western gate & keep
+  const guards: Array<{ type: UnitType; ox: number; oz: number }> = [
+    { type: 'militia', ox: -10.2, oz: -1.2 },
+    { type: 'militia', ox: -10.2, oz: 1.2 },
+    { type: 'bowman', ox: -7.5, oz: -2.2 },
+    { type: 'bowman', ox: -7.5, oz: 2.2 },
+    { type: 'footman', ox: -2.5, oz: 0 },
+  ];
+  for (const g of guards) {
+    const unit = createArmyUnit(g.type, 'enemy', cx + g.ox, cz + g.oz);
+    unit.order = { kind: 'hold' };
+    w.units.push(unit);
+  }
+
+  return rivalCity;
+}
+
+/**
+ * Launch an attacking army from the AI Rival City across the border toward the player's city.
+ * Wave strength depends on which rival production facilities (Barracks, Archery Range) are still standing.
+ */
+export function launchRivalAttackWave(city: CityState): ActiveRaid | null {
+  const w = ensureWarfareState(city);
+  const rival = w.rivalCity;
+  if (!rival || rival.status !== 'active') return null;
+
+  const hasBarracks = rival.facilities.some(f => f.kind === 'barracks' && !f.destroyed);
+  const hasArchery = rival.facilities.some(f => f.kind === 'archery_range' && !f.destroyed);
+  const keep = rival.facilities.find(f => f.kind === 'keep' && !f.destroyed);
+  if (!keep) return null;
+  rival.alerted = true;
+
+  const spawnFac = rival.facilities.find(f => f.kind === 'barracks' && !f.destroyed) ?? keep;
+  const originX = spawnFac.x - 1.5;
+  const originZ = spawnFac.z + spawnFac.d * 0.5;
+
+  // Target the player's main building (City Hall / Barracks / first building)
+  const gridW = city.grid[0]?.length || 64;
+  const gridH = city.grid.length || 64;
+  const stronghold =
+    city.buildings.find(b => b.type === BuildingType.GOV_CITY_HALL) ??
+    city.buildings.find(b => b.type === BuildingType.MIL_BARRACKS) ??
+    city.buildings.find(b => b.type === BuildingType.MIL_GRANARY) ??
+    city.buildings[0];
+  const sc = stronghold ? getBuildingCenter(stronghold) : { x: gridW * 0.5, z: gridH * 0.5 };
+
+  // Ensure activeWar tracks the player's main building HP so attackers can besiege it
+  if (!w.activeWar || w.activeWar.status !== 'active') {
+    const strongholdMaxHp = 900 + (w.researchedTechs.includes('fortified_masonry') ? 350 : 0);
+    w.activeWar = {
+      id: nextWarId('war'),
+      title: `War with ${rival.name}`,
+      enemyFactionName: rival.factionName,
+      status: 'active',
+      startedAtTick: city.tick,
+      strongholdBuildingId: stronghold?.id,
+      strongholdX: sc.x,
+      strongholdZ: sc.z,
+      strongholdHp: strongholdMaxHp,
+      strongholdMaxHp,
+      targetCampIds: [],
+      startEnemiesDefeated: w.stats.enemiesDefeated,
+      startCasualties: w.stats.casualties,
+      startCampsDestroyed: w.stats.campsDestroyed,
+    };
+  }
+
+  rival.wavesSent++;
+  const comp: UnitType[] = [];
+  if (hasBarracks) {
+    comp.push('militia', 'footman');
+    if (rival.wavesSent >= 2) comp.push('scout_rider');
+    if (rival.wavesSent >= 3) comp.push('battering_ram');
+  }
+  if (hasArchery) {
+    comp.push('bowman');
+    if (rival.wavesSent >= 2) comp.push('bowman');
+  }
+  if (comp.length === 0) {
+    comp.push('militia', 'militia');
+  }
+
+  // Spread attackers in a clean marching formation heading west toward the player's city
+  comp.forEach((ut, idx) => {
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    const unit = createArmyUnit(ut, 'enemy', originX - col * 0.9, originZ + (row - 0.5) * 0.9);
+    unit.order = { kind: 'attack_move', x: sc.x, z: sc.z };
+    w.units.push(unit);
+  });
+
+  const raid: ActiveRaid = {
+    id: nextWarId('raid'),
+    title: `${rival.name} Warband #${rival.wavesSent}`,
+    totalSpawned: comp.length,
+    defeated: 0,
+    active: true,
+    startedAtTick: city.tick,
+  };
+  w.activeRaids.push(raid);
+  rival.nextAttackTicks = Math.max(32, 55 - rival.wavesSent * 4);
+  return raid;
+}
+
 /** Check Victory / Defeat conditions for an active war. */
 export function evaluateWarOutcome(city: CityState): ActiveWar | null {
   const w = city.warfare;
@@ -567,9 +752,12 @@ export function evaluateWarOutcome(city: CityState): ActiveWar | null {
   }
 
   // Victory: all target enemy camps destroyed AND no enemy units left
+  // (or Rival City Keep conquered!)
+  const rivalConquered = w.rivalCity?.status === 'conquered';
   const campsRemaining = war.targetCampIds.some(cid => w.enemyCamps.some(c => c.id === cid && c.active));
   const enemiesRemaining = w.units.some(u => u.faction === 'enemy' && u.hp > 0);
-  if (!campsRemaining && !enemiesRemaining) {
+  const campVictory = war.targetCampIds.length > 0 && !campsRemaining && !enemiesRemaining;
+  if (rivalConquered || campVictory) {
     war.status = 'victory';
     war.endedAtTick = city.tick;
     const spoils = {
@@ -751,6 +939,7 @@ export function simulateWarfareTick(city: CityState): {
   completedUnits: ArmyUnit[];
   completedTech?: WarTechId;
   raidSpawned?: ActiveRaid;
+  rivalAlerted?: boolean;
 } {
   if (!isWarfareEnabled(city)) return { completedUnits: [] };
   const w = ensureWarfareState(city);
@@ -873,8 +1062,37 @@ export function simulateWarfareTick(city: CityState): {
     }
   }
 
-  // Step active enemy camps
+  // Auto-generate AI Rival City if campaign configures rivalDistanceTiles
+  if (!w.rivalCity && city.eraRules?.warfare?.rivalDistanceTiles) {
+    ensureRivalCity(city);
+  }
+
+  // Step active AI Rival City: stays peaceful until enemy scouts spot the player's small army (or a border crossing)
   let raidSpawned: ActiveRaid | undefined;
+  let rivalAlerted = false;
+  if (w.rivalCity && w.rivalCity.status === 'active') {
+    if (!w.rivalCity.alerted) {
+      const gridW = city.grid[0]?.length || 64;
+      const combatUnits = playerUnits.filter(u => u.role !== 'harvester');
+      const crossedBorder = combatUnits.some(u => u.x >= gridW + 8);
+      if (combatUnits.length >= w.rivalCity.triggerArmySize || crossedBorder) {
+        w.rivalCity.alerted = true;
+        rivalAlerted = true;
+      }
+    } else {
+      w.rivalCity.nextAttackTicks--;
+      if (w.rivalCity.nextAttackTicks <= 0) {
+        const currentEnemies = w.units.filter(u => u.faction === 'enemy').length;
+        if (currentEnemies < 20) {
+          raidSpawned = launchRivalAttackWave(city) ?? undefined;
+        } else {
+          w.rivalCity.nextAttackTicks = 20;
+        }
+      }
+    }
+  }
+
+  // Step active enemy camps
   for (const camp of w.enemyCamps) {
     if (!camp.active) continue;
     camp.spawnCooldownTicks--;
@@ -904,7 +1122,7 @@ export function simulateWarfareTick(city: CityState): {
   }
 
   evaluateWarOutcome(city);
-  return { completedUnits, completedTech, raidSpawned };
+  return { completedUnits, completedTech, raidSpawned, ...(rivalAlerted ? { rivalAlerted: true } : {}) };
 }
 
 export interface RealTimeCombatEvent {
@@ -966,11 +1184,15 @@ export function stepWarfareRealTime(
       return false;
     }
 
-    // Clamp to grid
+    // Clamp to home tile + rival city tile span so armies can march across blank tiles
     const gridH = city.grid.length || 64;
     const gridW = city.grid[0]?.length || 64;
-    u.x = Math.max(0.5, Math.min(gridW - 0.5, nx));
-    u.z = Math.max(0.5, Math.min(gridH - 0.5, nz));
+    const minTileX = Math.min(0, w.rivalCity?.tileDx ?? 0);
+    const maxTileX = Math.max(0, w.rivalCity?.tileDx ?? 0);
+    const minTileZ = Math.min(0, w.rivalCity?.tileDz ?? 0);
+    const maxTileZ = Math.max(0, w.rivalCity?.tileDz ?? 0);
+    u.x = Math.max(minTileX * gridW + 0.5, Math.min((maxTileX + 1) * gridW - 0.5, nx));
+    u.z = Math.max(minTileZ * gridH + 0.5, Math.min((maxTileZ + 1) * gridH - 0.5, nz));
     return false;
   };
 
@@ -1200,6 +1422,86 @@ export function stepWarfareRealTime(
       continue;
     }
 
+    // 6b. Attack AI Rival City facility (Keep, Barracks, Archery Range, Tower, Wall, Mine)
+    if (u.order.kind === 'attack_facility') {
+      const targetFacId = u.order.facilityId;
+      const rival = w.rivalCity;
+      const fac = rival?.facilities.find(f => f.id === targetFacId && !f.destroyed);
+      if (!rival || !fac) {
+        u.order = { kind: 'idle' };
+      } else {
+        const fx = fac.x + fac.w * 0.5;
+        const fz = fac.z + fac.d * 0.5;
+        const reach = Math.max(1.4, effectiveRange + Math.max(fac.w, fac.d) * 0.45);
+        const dist = Math.hypot(fx - u.x, fz - u.z);
+        if (dist <= reach) {
+          u.heading = Math.atan2(fx - u.x, fz - u.z);
+          if (u.attackCooldown <= 0) {
+            const siegeMult = u.role === 'siege' ? 2.5 : 1.0;
+            fac.hp = Math.max(0, fac.hp - Math.max(8, Math.round(u.attack * siegeMult)));
+            u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
+            events.push({
+              kind: u.role === 'archer' ? 'arrow' : 'hit',
+              fromX: u.x,
+              fromZ: u.z,
+              toX: fx,
+              toZ: fz,
+              faction: u.faction,
+            });
+            if (fac.hp <= 0) {
+              fac.hp = 0;
+              fac.destroyed = true;
+              events.push({
+                kind: 'camp_destroyed',
+                fromX: u.x,
+                fromZ: u.z,
+                toX: fx,
+                toZ: fz,
+                faction: u.faction,
+              });
+              // Raid spoils per facility
+              if (fac.kind === 'mine') {
+                w.resources.iron = Math.min(w.resources.ironCap, w.resources.iron + 35);
+                w.resources.stone = Math.min(w.resources.stoneCap, w.resources.stone + 35);
+              } else if (fac.kind === 'barracks' || fac.kind === 'archery_range') {
+                if (Number.isFinite(city.resources.money)) city.resources.money += 60_000;
+              }
+              if (fac.kind === 'keep') {
+                rival.status = 'conquered';
+                w.stats.campsDestroyed++;
+                // Route remaining rival troops
+                for (const eu of w.units) {
+                  if (eu.faction === 'enemy') deadUnitIds.add(eu.id);
+                }
+                if (!w.activeWar || w.activeWar.status !== 'active') {
+                  w.activeWar = {
+                    id: nextWarId('war'),
+                    title: `Conquest of ${rival.name}`,
+                    enemyFactionName: rival.factionName,
+                    status: 'active',
+                    startedAtTick: city.tick,
+                    strongholdX: 32,
+                    strongholdZ: 32,
+                    strongholdHp: 900,
+                    strongholdMaxHp: 900,
+                    targetCampIds: [],
+                    startEnemiesDefeated: w.stats.enemiesDefeated,
+                    startCasualties: w.stats.casualties,
+                    startCampsDestroyed: Math.max(0, w.stats.campsDestroyed - 1),
+                  };
+                }
+                evaluateWarOutcome(city);
+              }
+              u.order = { kind: 'idle' };
+            }
+          }
+        } else {
+          moveToward(u, fx, fz);
+        }
+      }
+      continue;
+    }
+
     // 7. Attack fortification/wall
     if (u.order.kind === 'attack_building') {
       const targetBuildingId = u.order.buildingId;
@@ -1274,12 +1576,21 @@ export function stepWarfareRealTime(
       continue;
     }
 
-    // Player units near an enemy camp auto-engage it on attack_move/idle
+    // Player units near an enemy camp or rival city facility auto-engage it on attack_move/idle
     if (u.faction === 'player' && u.order.kind !== 'hold') {
       const nearCamp = w.enemyCamps.find(c => c.active && Math.hypot(c.x - u.x, c.z - u.z) <= Math.max(effectiveRange, 4.0));
       if (nearCamp) {
         u.order = { kind: 'attack_camp', campId: nearCamp.id };
         continue;
+      }
+      if (w.rivalCity?.status === 'active') {
+        const nearFac = w.rivalCity.facilities.find(
+          f => !f.destroyed && Math.hypot(f.x + f.w * 0.5 - u.x, f.z + f.d * 0.5 - u.z) <= Math.max(effectiveRange, 4.5),
+        );
+        if (nearFac) {
+          u.order = { kind: 'attack_facility', facilityId: nearFac.id };
+          continue;
+        }
       }
     }
 
@@ -1310,6 +1621,44 @@ export function stepWarfareRealTime(
         }
       } else {
         moveToward(u, war.strongholdX, war.strongholdZ);
+      }
+    }
+  }
+
+  // Rival Watchtowers fire defensive arrows at approaching player troops
+  if (w.rivalCity?.status === 'active') {
+    for (const fac of w.rivalCity.facilities) {
+      if (fac.destroyed || fac.kind !== 'watchtower') continue;
+      fac.attackCooldown = Math.max(0, (fac.attackCooldown ?? 0) - clampedDt);
+      if (fac.attackCooldown > 0) continue;
+      const tx = fac.x + fac.w * 0.5;
+      const tz = fac.z + fac.d * 0.5;
+      const target = w.units.find(
+        pu => pu.faction === 'player' && pu.hp > 0 && !deadUnitIds.has(pu.id) && Math.hypot(pu.x - tx, pu.z - tz) <= 6.0,
+      );
+      if (target) {
+        target.hp -= Math.max(6, Math.round(14 - target.defense * 0.4));
+        fac.attackCooldown = 1.6;
+        events.push({
+          kind: 'arrow',
+          fromX: tx,
+          fromZ: tz,
+          toX: target.x,
+          toZ: target.z,
+          faction: 'enemy',
+        });
+        if (target.hp <= 0) {
+          deadUnitIds.add(target.id);
+          w.stats.casualties++;
+          events.push({
+            kind: 'unit_died',
+            fromX: tx,
+            fromZ: tz,
+            toX: target.x,
+            toZ: target.z,
+            faction: 'player',
+          });
+        }
       }
     }
   }

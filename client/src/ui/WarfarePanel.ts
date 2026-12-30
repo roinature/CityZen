@@ -6,11 +6,13 @@ import {
   WAR_TECH_DEFS,
   declareWar,
   enqueueUnitTraining,
+  ensureRivalCity,
   ensureWarfareState,
   isFortificationBuilding,
   isUnderConstruction,
   isWarfareEnabled,
   issueUnitsOrder,
+  launchRivalAttackWave,
   repairFortification,
   resolveWarAftermath,
   spawnEnemyCamp,
@@ -36,6 +38,8 @@ export interface WarfarePanelCallbacks {
   onDeployStarterBase?: () => void;
   /** Pan the camera to a grid cell (e.g. enemy camp or squad). */
   onFocusPoint?: (x: number, z: number) => void;
+  /** Claim the conquered rival city tile as a player-owned city. */
+  onClaimRivalCity?: () => void;
   onUnitTrained?: () => void;
   onRtsToggled?: (active: boolean) => void;
   onToast?: (msg: string) => void;
@@ -220,6 +224,11 @@ export class WarfarePanel {
       city.buildings.length,
       w.activeWar?.status ?? 'peace',
       Math.round(w.activeWar?.strongholdHp ?? 0),
+      w.rivalCity?.status ?? 'none',
+      w.rivalCity?.alerted ? 1 : 0,
+      w.rivalCity?.nextAttackTicks ?? 0,
+      w.rivalCity?.facilities.filter(f => !f.destroyed).length ?? 0,
+      Math.round(w.rivalCity?.facilities.find(f => f.kind === 'keep')?.hp ?? 0),
     ].join('|');
 
     if (key === this.lastRenderKey) return;
@@ -266,6 +275,9 @@ export class WarfarePanel {
     }
 
     const campsLeft = war.targetCampIds.filter(cid => w.enemyCamps.some(c => c.id === cid && c.active)).length;
+    const rival = w.rivalCity;
+    const rivalKeep = rival?.facilities.find(f => f.kind === 'keep');
+    const rivalKeepPct = rivalKeep ? Math.max(0, Math.round((rivalKeep.hp / Math.max(1, rivalKeep.maxHp)) * 100)) : 0;
     const enemiesLeft = w.units.filter(u => u.faction === 'enemy').length;
     const keepPct = Math.max(0, Math.round((war.strongholdHp / Math.max(1, war.strongholdMaxHp)) * 100));
 
@@ -274,9 +286,11 @@ export class WarfarePanel {
       this.warBanner.style.display = 'flex';
       this.warBanner.innerHTML = `
         <span style="color:#f87171;font-weight:800;">⚔️ AT WAR</span>
-        <span>🏰 Keep: <b style="color:${keepPct > 40 ? '#4ade80' : '#f87171'}">${keepPct}%</b></span>
-        <span>⛺ Enemy Camps: <b>${campsLeft}/${war.targetCampIds.length}</b></span>
-        <span>☠ Raiders: <b>${enemiesLeft}</b></span>
+        <span>🏰 Your Keep: <b style="color:${keepPct > 40 ? '#4ade80' : '#f87171'}">${keepPct}%</b></span>
+        ${rival && rival.status === 'active'
+          ? `<span>🏴 ${rival.name}: <b style="color:#fca5a5">${rivalKeepPct}%</b></span>`
+          : `<span>⛺ Camps: <b>${campsLeft}/${war.targetCampIds.length}</b></span>`}
+        <span>☠ Enemies: <b>${enemiesLeft}</b></span>
       `;
       return;
     }
@@ -310,9 +324,12 @@ export class WarfarePanel {
             <b>War Spoils:</b> +£${(war.victorySpoils.money / 1000).toFixed(0)}k · +⛏️${war.victorySpoils.iron} Iron · +🪨${war.victorySpoils.stone} Stone
           </div>
         ` : ''}
-        <div style="display:flex;gap:8px;justify-content:center;">
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
           ${isVictory
-            ? `<button data-war-end="continue" style="${btnStyle('#166534')}padding:8px 16px;font-size:13px;">Continue Building in Peace</button>`
+            ? `${rival && rival.status === 'conquered' && !rival.claimed
+                ? `<button data-war-end="claim" style="${btnStyle('#1d4ed8')}padding:8px 16px;font-size:13px;">🏰 Claim ${rival.name}</button>`
+                : ''}
+               <button data-war-end="continue" style="${btnStyle('#166534')}padding:8px 16px;font-size:13px;">Continue in Peace</button>`
             : `<button data-war-end="pay_tribute" style="${btnStyle('#6b4c22')}padding:8px 14px;font-size:12px;">Pay Tribute for Peace</button>
                <button data-war-end="retry" style="${btnStyle('#991b1b')}padding:8px 14px;font-size:12px;">Rally & Retry Battle</button>`}
         </div>
@@ -321,9 +338,14 @@ export class WarfarePanel {
 
     this.outcomeModal.querySelectorAll<HTMLButtonElement>('[data-war-end]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const act = btn.dataset.warEnd as 'continue' | 'pay_tribute' | 'retry';
-        const res = resolveWarAftermath(city, act);
-        this.cb.onToast?.(res.message);
+        const act = btn.dataset.warEnd as 'claim' | 'continue' | 'pay_tribute' | 'retry';
+        if (act === 'claim') {
+          this.cb.onClaimRivalCity?.();
+          resolveWarAftermath(city, 'continue');
+        } else {
+          const res = resolveWarAftermath(city, act);
+          this.cb.onToast?.(res.message);
+        }
         this.lastRenderKey = '';
         this.update();
       });
@@ -417,31 +439,74 @@ export class WarfarePanel {
         <div style="font-size:11px;color:#c9bda6;">Tip: In Command Mode, right-click any City Wall or Watchtower with archers selected to perch them on the ramparts for +range & cover!</div>
       `;
     } else {
-      const camps = w.enemyCamps.filter(c => c.active);
+      const rival = w.rivalCity ?? ensureRivalCity(city);
       const warsWon = w.stats.warsWon ?? 0;
       const warsLost = w.stats.warsLost ?? 0;
       const hasBase = city.buildings.some(b => b.type === BuildingType.MIL_BARRACKS);
+      const rivalKeep = rival.facilities.find(f => f.kind === 'keep');
+      const keepPct = rivalKeep ? Math.max(0, Math.round((rivalKeep.hp / Math.max(1, rivalKeep.maxHp)) * 100)) : 0;
+      const hasBarracks = rival.facilities.some(f => f.kind === 'barracks' && !f.destroyed);
+      const hasArchery = rival.facilities.some(f => f.kind === 'archery_range' && !f.destroyed);
+      const towersLeft = rival.facilities.filter(f => f.kind === 'watchtower' && !f.destroyed).length;
+      const gridW = city.grid[0]?.length || 64;
+      const attackersInHome = w.units.filter(u => u.faction === 'enemy' && u.x < gridW).length;
+
+      const gapTiles = Math.max(0, rival.tileDx - 1);
+      const waitSecs = Math.max(1, rival.nextAttackTicks);
+      const waitLabel = waitSecs >= 60
+        ? `${Math.floor(waitSecs / 60)}m ${String(waitSecs % 60).padStart(2, '0')}s`
+        : `${waitSecs}s`;
+
       bodyHtml += `
-        <div style="padding:8px;border-radius:8px;background:rgba(255,255,255,0.05);margin-bottom:6px;">
-          <div><b>Wars Won:</b> ${warsWon} · <b>Lost:</b> ${warsLost}</div>
-          <div><b>Enemy Camps:</b> ${camps.length} · <b>Enemies Defeated:</b> ${w.stats.enemiesDefeated}</div>
-          <div><b>Raids Repelled:</b> ${w.stats.raidsRepelled} · <b>Casualties:</b> ${w.stats.casualties}</div>
+        <div style="padding:8px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(239,68,68,0.28);margin-bottom:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <b style="color:#fca5a5;">🏴 ${rival.name}</b>
+            <span style="font-size:10.5px;color:${rival.status === 'conquered' ? '#4ade80' : '#fcd34d'};">
+              ${rival.status === 'conquered' ? '✓ Conquered' : gapTiles > 0 ? `${gapTiles} blank tile${gapTiles > 1 ? 's' : ''} east` : 'Adjacent east'}
+            </span>
+          </div>
+          ${rival.status === 'active' ? `
+            <div style="font-size:11px;color:#e5dcc8;">
+              Keep: <b>${keepPct}%</b> · Barracks: <b>${hasBarracks ? 'Standing' : 'Razed'}</b> · Archery: <b>${hasArchery ? 'Standing' : 'Razed'}</b> · Towers: <b>${towersLeft}</b>
+            </div>
+            <div style="font-size:11px;color:${!rival.alerted ? '#93c5fd' : rival.wavesSent === 0 && attackersInHome === 0 ? '#fca5a5' : '#fcd34d'};margin-top:3px;">
+              ${attackersInHome > 0
+                ? `⚔️ ${attackersInHome} attackers marching on your city!`
+                : !rival.alerted
+                  ? `🕊️ Unalerted — scouts see no threat yet (muster ${rival.triggerArmySize} soldiers)`
+                  : rival.wavesSent === 0
+                    ? `👁️ Scouts reported your army! Rival HQ mobilizing (${waitLabel})`
+                    : `⏳ Next rival wave in ${waitLabel}`}
+            </div>
+          ` : `
+            <div style="font-size:11px;color:#86efac;">The rival Keep has fallen! ${rival.claimed ? 'Territory claimed.' : 'Claim this tile as your own city.'}</div>
+          `}
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+            <button data-battle="scout-rival" style="${btnStyle('#991b1b')}">🎯 Scout Rival City</button>
+            <button data-battle="focus-home" style="${btnStyle('#2b4a2f')}">🏠 My City</button>
+            ${rival.status === 'active' ? `<button data-battle="provoke-wave" style="${btnStyle('#7c2d12')}">📯 Send Wave Now</button>` : ''}
+            ${rival.status === 'conquered' && !rival.claimed ? `<button data-battle="claim-rival" style="${btnStyle('#1d4ed8')}">🏰 Claim City</button>` : ''}
+          </div>
+        </div>
+        <div style="padding:8px;border-radius:8px;background:rgba(255,255,255,0.05);margin-bottom:6px;font-size:11px;">
+          <div><b>Wars Won:</b> ${warsWon} · <b>Lost:</b> ${warsLost} · <b>Enemies Defeated:</b> ${w.stats.enemiesDefeated} · <b>Casualties:</b> ${w.stats.casualties}</div>
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
             ${!hasBase ? `<button data-battle="deploy-base" style="${btnStyle('#2b5239')}">🏰 Deploy Starter Base</button>` : ''}
-            <button data-battle="declare-war" style="${btnStyle('#991b1b')}">⚔ Declare War!</button>
-            <button data-battle="declare-siege" style="${btnStyle('#7f1d1d')}">🏰 Major Siege (2 Camps)</button>
-            <button data-battle="spawn-camp" style="${btnStyle('#6b2a2a')}">⛺ Spawn Camp</button>
-            <button data-battle="spawn-raid" style="${btnStyle('#8c2626')}">📯 Quick Raid</button>
             <button data-battle="select-all" style="${btnStyle('#2b4a2f')}">⚔ Select All Troops</button>
           </div>
         </div>
-        <div style="font-size:11px;color:#c9bda6;"><b>Victory:</b> Destroy all enemy camps & raiders. <b>Defeat:</b> Enemy destroys your City Keep.</div>
+        <div style="font-size:11px;color:#c9bda6;"><b>Strategy:</b> Defend your Keep from rival warbands, or select your army and march east across the border to destroy their Barracks, Towers, and Main Keep!</div>
       `;
     }
 
     const hasRally = Object.keys(w.rallyPoints).length > 0;
     const settingRally = cmd.isSettingRallyPoint();
-    const enemyTarget = w.units.find(u => u.faction === 'enemy') ?? w.enemyCamps.find(c => c.active);
+    const gridW = city.grid[0]?.length || 64;
+    const attackerOnHome = w.units.find(u => u.faction === 'enemy' && u.x < gridW);
+    const enemyTarget = attackerOnHome
+      ?? (w.rivalCity?.status === 'active' ? { x: w.rivalCity.centerX, z: w.rivalCity.centerZ } : undefined)
+      ?? w.units.find(u => u.faction === 'enemy')
+      ?? w.enemyCamps.find(c => c.active);
 
     const squadFooter = `
       <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:8px;margin-top:4px;display:flex;flex-direction:column;gap:5px;">
@@ -452,11 +517,11 @@ export class WarfarePanel {
             <button data-sq="rally-flag" title="Click map to plant a muster flag for newly trained soldiers" style="${btnStyle(settingRally ? '#a16207' : hasRally ? '#1f4d36' : '#3b352c')}">🚩 ${settingRally ? 'Click Map…' : 'Rally'}</button>
             <button data-sq="attack-move" style="${btnStyle('#7a2323')}">Attack</button>
             <button data-sq="hold" style="${btnStyle('#3b352c')}">Hold</button>
-            ${enemyTarget ? `<button data-sq="focus-enemy" title="Pan camera to visible enemy forces" style="${btnStyle('#991b1b')}">🎯 Enemy</button>` : ''}
+            ${enemyTarget ? `<button data-sq="focus-enemy" title="Pan camera to attackers or rival city" style="${btnStyle('#991b1b')}">🎯 ${attackerOnHome ? 'Attackers' : 'Rival'}</button>` : ''}
           </div>
         </div>
         <div style="font-size:10px;color:#a89c86;line-height:1.25;">
-          Click or drag-box soldiers to select · Click ground or enemy to send
+          Click or drag-box soldiers to select · Click ground, enemy, or rival building to send
         </div>
       </div>
     `;
@@ -618,37 +683,34 @@ export class WarfarePanel {
       this.update();
     });
 
-    this.drawer.querySelector('[data-battle="declare-war"]')?.addEventListener('click', () => {
-      const war = declareWar(city, { campCount: 1, difficulty: 1 });
-      const firstCamp = w.enemyCamps.find(c => c.id === war.targetCampIds[0]);
-      if (firstCamp) this.cb.onFocusPoint?.(firstCamp.x, firstCamp.z);
-      this.cb.onToast?.(`⚔️ ${war.title} has begun! Select your soldiers and click the enemy camp or raiders to attack!`);
+    this.drawer.querySelector('[data-battle="scout-rival"]')?.addEventListener('click', () => {
+      const rival = w.rivalCity ?? ensureRivalCity(city);
+      this.cb.onFocusPoint?.(rival.centerX, rival.centerZ);
+      this.cb.onToast?.(`Scouting ${rival.name} — select soldiers and click its towers, barracks, or Keep to attack!`);
+    });
+
+    this.drawer.querySelector('[data-battle="focus-home"]')?.addEventListener('click', () => {
+      const b = city.buildings.find(x => x.type === BuildingType.GOV_CITY_HALL)
+        ?? city.buildings.find(x => x.type === BuildingType.MIL_BARRACKS)
+        ?? city.buildings[0];
+      const x = b ? b.position.x + 1 : (city.grid[0]?.length || 64) * 0.5;
+      const z = b ? b.position.z + 1 : (city.grid.length || 64) * 0.5;
+      this.cb.onFocusPoint?.(x, z);
+    });
+
+    this.drawer.querySelector('[data-battle="provoke-wave"]')?.addEventListener('click', () => {
+      const raid = launchRivalAttackWave(city);
+      if (raid) {
+        const rival = w.rivalCity;
+        if (rival) this.cb.onFocusPoint?.(rival.centerX - 8, rival.centerZ);
+        this.cb.onToast?.(`⚔️ ${raid.title} (${raid.totalSpawned} soldiers) is marching on your city!`);
+      }
       this.lastRenderKey = '';
       this.update();
     });
 
-    this.drawer.querySelector('[data-battle="declare-siege"]')?.addEventListener('click', () => {
-      const war = declareWar(city, { title: 'Grand Siege of the Shire', campCount: 2, difficulty: 2 });
-      const firstCamp = w.enemyCamps.find(c => c.id === war.targetCampIds[0]);
-      if (firstCamp) this.cb.onFocusPoint?.(firstCamp.x, firstCamp.z);
-      this.cb.onToast?.(`⚔️ ${war.title} has begun! Watch for Battering Rams!`);
-      this.lastRenderKey = '';
-      this.update();
-    });
-
-    this.drawer.querySelector('[data-battle="spawn-camp"]')?.addEventListener('click', () => {
-      const camp = spawnEnemyCamp(city);
-      this.cb.onFocusPoint?.(camp.x, camp.z);
-      this.cb.onToast?.(`${camp.name} established on the outskirts!`);
-      this.lastRenderKey = '';
-      this.update();
-    });
-
-    this.drawer.querySelector('[data-battle="spawn-raid"]')?.addEventListener('click', () => {
-      const raid = spawnRaidWave(city, { title: "Iron Baron's Raiders", strength: 4 });
-      const enemy = w.units.find(u => u.faction === 'enemy');
-      if (enemy) this.cb.onFocusPoint?.(enemy.x, enemy.z);
-      this.cb.onToast?.(`Raid incoming: ${raid.totalSpawned} enemies marching on your city!`);
+    this.drawer.querySelector('[data-battle="claim-rival"]')?.addEventListener('click', () => {
+      this.cb.onClaimRivalCity?.();
       this.lastRenderKey = '';
       this.update();
     });
@@ -676,6 +738,16 @@ export class WarfarePanel {
     });
 
     this.drawer.querySelector('[data-sq="focus-enemy"]')?.addEventListener('click', () => {
+      const gW = city.grid[0]?.length || 64;
+      const attacker = w.units.find(u => u.faction === 'enemy' && u.x < gW);
+      if (attacker) {
+        this.cb.onFocusPoint?.(attacker.x, attacker.z);
+        return;
+      }
+      if (w.rivalCity?.status === 'active') {
+        this.cb.onFocusPoint?.(w.rivalCity.centerX, w.rivalCity.centerZ);
+        return;
+      }
       const target = w.units.find(u => u.faction === 'enemy') ?? w.enemyCamps.find(c => c.active);
       if (target) this.cb.onFocusPoint?.(target.x, target.z);
     });

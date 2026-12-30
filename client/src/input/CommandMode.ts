@@ -22,6 +22,7 @@ export interface CommandModeCallbacks {
   getCityState: () => CityState | null;
   getCamera: () => THREE.Camera;
   getCanvas: () => HTMLCanvasElement;
+  getWorldGround?: (cellX: number, cellZ: number) => number | null;
   onSelectionChange: (unitIds: string[]) => void;
   onOrderIssued?: (summary: string) => void;
   onOrderPing?: (x: number, z: number, kind: 'move' | 'attack' | 'rally') => void;
@@ -127,10 +128,16 @@ export class CommandMode {
     return { x: hit.x / CELL_SIZE, z: hit.z / CELL_SIZE };
   }
 
+  private sampleGround(cellX: number, cellZ: number): number {
+    const cross = this.cb.getWorldGround?.(cellX, cellZ);
+    if (cross !== null && cross !== undefined) return cross;
+    return groundAt(cellX, cellZ);
+  }
+
   private unitToScreen(u: ArmyUnit): { x: number; y: number } {
     const canvas = this.cb.getCanvas();
     const rect = canvas.getBoundingClientRect();
-    const pos = new THREE.Vector3(u.x * CELL_SIZE, groundAt(u.x, u.z) + 0.6, u.z * CELL_SIZE);
+    const pos = new THREE.Vector3(u.x * CELL_SIZE, this.sampleGround(u.x, u.z) + 0.6, u.z * CELL_SIZE);
     pos.project(this.cb.getCamera());
     return {
       x: rect.left + (pos.x * 0.5 + 0.5) * rect.width,
@@ -289,7 +296,25 @@ export class CommandMode {
       return;
     }
 
-    // 2. Check enemy camp near clicked cell
+    // 2. Check AI Rival City facility near clicked cell (Keep, Barracks, Tower, Wall, Mine)
+    const rival = city.warfare.rivalCity;
+    if (rival && rival.status === 'active') {
+      const fac = rival.facilities.find(f => {
+        if (f.destroyed) return false;
+        const fx = f.x + f.w * 0.5;
+        const fz = f.z + f.d * 0.5;
+        const hitR = Math.max(f.w, f.d) * 0.75 + 0.9;
+        return Math.hypot(fx - cell.x, fz - cell.z) <= hitR;
+      });
+      if (fac) {
+        issueUnitsOrder(city, this.selectedIds, { kind: 'attack_facility', facilityId: fac.id });
+        this.cb.onOrderPing?.(fac.x + fac.w * 0.5, fac.z + fac.d * 0.5, 'attack');
+        this.cb.onOrderIssued?.(`⚔ Attacking ${fac.label}!`);
+        return;
+      }
+    }
+
+    // 2b. Check enemy camp near clicked cell
     const camp = city.warfare.enemyCamps.find(c => c.active && Math.hypot(c.x - cell.x, c.z - cell.z) < 2.6);
     if (camp) {
       issueUnitsOrder(city, this.selectedIds, { kind: 'attack_camp', campId: camp.id });

@@ -9,11 +9,13 @@ import {
   createInitialHistoryProgress,
   declareWar,
   enqueueUnitTraining,
+  ensureRivalCity,
   ensureWarfareState,
   evaluateAllMissions,
   evaluateWarOutcome,
   isBuildingAllowedInEra,
   issueUnitsOrder,
+  launchRivalAttackWave,
   planWarStarterBase,
   repairFortification,
   resolveWarAftermath,
@@ -287,5 +289,53 @@ describe('DLC Warfare & Army System', () => {
 
     const garrison = spawnStarterGarrison(city);
     assert.equal(garrison.length, 3, 'should spawn 2 Militia + 1 Supply Cart');
+  });
+
+  it('generates an AI rival city on a neighboring tile, sends cross-tile attack waves, and allows conquering its Keep', () => {
+    const city = makeWarfareCity();
+    const rival = ensureRivalCity(city, { distanceTiles: 1, name: 'Ironhold', triggerArmySize: 3, prepTicks: 15 });
+    assert.equal(rival.tileDx, 2, '1 blank tile gap should place rival city at tileDx = 2');
+    assert.equal(rival.alerted, false, 'rival city should stay peaceful before player musters a small army');
+    assert.equal(rival.status, 'active');
+    assert.ok(rival.centerX > 64, 'rival city should sit across 1 blank 32x32 tile east of the home 32x32 grid');
+    assert.ok(rival.facilities.some(f => f.kind === 'keep'));
+    assert.ok(rival.facilities.some(f => f.kind === 'barracks'));
+
+    // Ticking while player has 0 combat units should NOT alert rival HQ or count down
+    for (let i = 0; i < 5; i++) simulateWarfareTick(city);
+    assert.equal(rival.alerted, false);
+    assert.equal(rival.nextAttackTicks, 15);
+
+    // Muster 3 soldiers -> enemy scouts report to rival HQ!
+    for (let i = 0; i < 3; i++) assert.equal(enqueueUnitTraining(city, 'b-barracks', 'militia').success, true);
+    let alerted = false;
+    for (let i = 0; i < 8; i++) {
+      if (simulateWarfareTick(city).rivalAlerted) alerted = true;
+    }
+    assert.equal(alerted, true, 'enemy scouts should alert rival HQ once player has a small army');
+    assert.equal(rival.alerted, true);
+
+    // Launch a rival attack wave toward the player city
+    const wave = launchRivalAttackWave(city);
+    assert.ok(wave && wave.totalSpawned >= 3);
+    assert.equal(city.warfare!.activeWar?.status, 'active');
+
+    // Train a Battering Ram and march it across the border to destroy the rival Keep
+    for (let i = 0; i < 6; i++) simulateWarfareTick(city);
+    assert.equal(enqueueUnitTraining(city, 'b-smith', 'battering_ram').success, true);
+    for (let i = 0; i < UNIT_DEFS.battering_ram.trainTicks; i++) simulateWarfareTick(city);
+    const ram = city.warfare!.units.find(u => u.type === 'battering_ram')!;
+    assert.ok(ram);
+
+    // Clear enemy guards so the ram can siege the rival Keep cleanly
+    city.warfare!.units = city.warfare!.units.filter(u => u.faction === 'player');
+    const keep = rival.facilities.find(f => f.kind === 'keep')!;
+    issueUnitsOrder(city, [ram.id], { kind: 'attack_facility', facilityId: keep.id });
+
+    for (let i = 0; i < 400; i++) stepWarfareRealTime(city, 0.25);
+
+    assert.equal(keep.destroyed, true, 'Battering Ram should cross into the rival tile and destroy the rival Keep');
+    assert.equal(rival.status, 'conquered');
+    assert.equal(city.warfare!.activeWar?.status, 'victory');
   });
 });

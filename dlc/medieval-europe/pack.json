@@ -151,7 +151,11 @@
         "warfare": {
           "enabled": true,
           "style": "medieval",
-          "enemyFactionName": "Iron Baron's Raiders"
+          "enemyFactionName": "Iron Baron's Raiders",
+          "rivalCityName": "Iron Baron's Hold",
+          "rivalDistanceTiles": 1,
+          "rivalTriggerArmySize": 4,
+          "rivalPrepTicks": 35
         }
       },
       "waterworksModels": {

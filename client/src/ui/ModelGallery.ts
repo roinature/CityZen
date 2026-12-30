@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGalleryCatalog, disposeGalleryObject, type GalleryModel } from './ModelGalleryCatalog.js';
 import { bobPrompt, type ModelStats } from './bobPrompt.js';
 import { formaPrompt } from './formaPrompt.js';
+import { tripoPrompt } from './tripoPrompt.js';
 import './styles/model-gallery.css';
 
 /** One lazy WebGL stage for the whole collection. No city templates are mutated. */
@@ -69,7 +70,7 @@ export class ModelGallery {
             <div class="gallery-detail-heading"><h3 id="gallery-model-name"></h3><div class="gallery-navigation"><button type="button" class="gallery-button" data-action="previous" aria-label="Previous model">←</button><button type="button" class="gallery-button" data-action="next" aria-label="Next model">→</button></div></div>
             <p class="gallery-description"></p>
             <div class="gallery-credit"></div>
-            <div class="gallery-prompt"><button type="button" class="gallery-button" data-action="copy-bob">Copy Bob improve prompt</button><button type="button" class="gallery-button" data-action="copy-forma">Copy Forma improve prompt</button><span role="status" aria-live="polite"></span><textarea readonly hidden rows="6" aria-label="Improve prompt"></textarea></div>
+            <div class="gallery-prompt"><button type="button" class="gallery-button" data-action="copy-bob">Copy Bob improve prompt</button><button type="button" class="gallery-button" data-action="copy-forma">Copy Forma improve prompt</button><button type="button" class="gallery-button" data-action="copy-tripo">Copy Tripo improve prompt</button><span role="status" aria-live="polite"></span><textarea readonly hidden rows="6" aria-label="Improve prompt"></textarea></div>
             <p class="gallery-hint">Drag to orbit · Scroll or pinch to zoom · Arrow keys to browse · Esc to close</p>
           </section>
         </main>
@@ -96,6 +97,7 @@ export class ModelGallery {
       if (action === 'previous') this.browse(-1);
       if (action === 'copy-bob') void this.copyPrompt(bobPrompt);
       if (action === 'copy-forma') void this.copyPrompt(formaPrompt);
+      if (action === 'copy-tripo') void this.copyPrompt(tripoPrompt);
       if (action === 'rotate') {
         this.autoRotate = !this.autoRotate;
         this.overlay.querySelector('[data-action="rotate"]')!.setAttribute('aria-pressed', String(this.autoRotate));

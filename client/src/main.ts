@@ -63,6 +63,7 @@ import {
   stepCityHistory,
   type StoryEventCue,
   eraAllowsElectricSirens,
+  ensureRivalCity,
   isWarfareEnabled,
   planWarStarterBase,
   simulateWarfareTick,
@@ -1097,10 +1098,12 @@ function applyStoryCue(cue?: StoryEventCue): void {
 }
 
 const armyRenderer = new ArmyRenderer(sceneManager.scene);
+armyRenderer.setWorldGroundResolver((x, z) => regionView.groundAtCell(x, z));
 const commandMode = new CommandMode({
   getCityState: () => cityState,
   getCamera: () => sceneManager.camera,
   getCanvas: () => sceneManager.renderer.domElement,
+  getWorldGround: (x, z) => regionView.groundAtCell(x, z),
   onSelectionChange: (ids) => {
     armyRenderer.setSelectedUnits(ids);
   },
@@ -1144,6 +1147,16 @@ const warfarePanel = new WarfarePanel({
   },
   onFocusPoint: (x, z) => {
     cameraController.lookAt(x * CELL_SIZE, z * CELL_SIZE);
+  },
+  onClaimRivalCity: () => {
+    if (!cityState?.warfare?.rivalCity) return;
+    const rival = cityState.warfare.rivalCity;
+    if (rival.status !== 'conquered' || rival.claimed) return;
+    rival.claimed = true;
+    const home = tileOf(cityState);
+    const targetTile: TilePosition = { tx: home.tx + rival.tileDx, tz: home.tz + rival.tileDz };
+    expandToTile(targetTile, rival.name);
+    footerIndicator.toast(`🏰 Claimed ${rival.name} — the conquered tile is now yours!`, 4000);
   },
   onSelectBuildTool: (type) => {
     if (isReadOnlyCity) {
@@ -1913,6 +1926,9 @@ connect({
     if (sameCity && cityState?.warfare) {
       city.warfare = cityState.warfare;
     }
+    if (isWarfareEnabled(city) && !city.warfare?.rivalCity) {
+      ensureRivalCity(city);
+    }
     cityState = city;
     if (arrived) cityChat.refresh();
     pascalEditor.setCity(city.id);
@@ -2096,6 +2112,14 @@ connect({
       if (warResult.completedTech) {
         const tech = WAR_TECH_DEFS[warResult.completedTech];
         footerIndicator.toast(`Blacksmith Forged: ${tech.label}`, 3600);
+        soundManager.triggerNotification();
+      }
+      if (warResult.rivalAlerted && cityState.warfare?.rivalCity) {
+        const rival = cityState.warfare.rivalCity;
+        footerIndicator.toast(
+          `👁️ Enemy scouts spotted your army and reported to ${rival.name}! Expect an attack soon!`,
+          4500,
+        );
         soundManager.triggerNotification();
       }
       if (warResult.raidSpawned) {
@@ -2593,6 +2617,9 @@ function syncCameraWorldBounds(): void {
       const tile = tileOf(town);
       return { dx: tile.tx - home.tx, dz: tile.tz - home.tz };
     });
+  if (cityState.warfare?.rivalCity) {
+    towns.push({ dx: cityState.warfare.rivalCity.tileDx, dz: cityState.warfare.rivalCity.tileDz });
+  }
   cameraController.setWorldTowns(towns);
 }
 

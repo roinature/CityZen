@@ -54,8 +54,8 @@ test('the historical packs name the animals of their era', async () => {
   assert.equal(herds['cyberpunk-2099'], undefined);
 });
 
-test('the Israelite and Islamic packs keep their herds in a stone stable that the game ships', async () => {
-  for (const pack of ['before-the-kings', 'early-israel-1933-1950', 'hasmonean-crossroads', 'islamic-golden-age', 'kingdom-of-israel', 'second-temple-days']) {
+test('the Egyptian, Israelite and Islamic packs keep their herds in a stone stable that the game ships', async () => {
+  for (const pack of ['age-of-pyramids', 'before-the-kings', 'early-israel-1933-1950', 'hasmonean-crossroads', 'islamic-golden-age', 'kingdom-of-israel', 'second-temple-days']) {
     const { cultures: [culture] } = JSON.parse(await readFile(new URL(`dlc/${pack}/pack.json`, ROOT), 'utf8'));
     assert.equal(culture.farmBarn, 'stone-stable', pack);
   }

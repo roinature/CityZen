@@ -28,6 +28,14 @@ export interface CultureWarfareConfig {
   enabled: boolean;
   style?: WarfareStyle;
   enemyFactionName?: string;
+  /** Name of the AI-controlled rival city generated on a neighboring tile. */
+  rivalCityName?: string;
+  /** Blank tiles between the player's home tile and the rival city (1 = one blank tile gap, rival at tileDx=2). Defaults to 1. */
+  rivalDistanceTiles?: number;
+  /** Player combat units needed before enemy scouts report to rival HQ and trigger mobilization. Defaults to 4. */
+  rivalTriggerArmySize?: number;
+  /** Simulation ticks rival HQ takes to mobilize after scouts report the player's army. Defaults to 35. */
+  rivalPrepTicks?: number;
   unitLabels?: Partial<Record<UnitType, string>>;
   resourceLabels?: {
     food?: string;
@@ -66,6 +74,7 @@ export type UnitOrder =
   | { kind: 'attack_unit'; targetId: string }
   | { kind: 'attack_building'; buildingId: string }
   | { kind: 'attack_camp'; campId: string }
+  | { kind: 'attack_facility'; facilityId: string }
   | { kind: 'garrison'; buildingId: string }
   | { kind: 'follow_player' }
   | { kind: 'hold' };
@@ -199,6 +208,54 @@ export interface WarfareStats {
   warsLost?: number;
 }
 
+export type RivalFacilityKind =
+  | 'keep'
+  | 'barracks'
+  | 'archery_range'
+  | 'watchtower'
+  | 'wall'
+  | 'mine'
+  | 'house';
+
+export interface RivalFacility {
+  id: string;
+  kind: RivalFacilityKind;
+  label: string;
+  /** World grid coordinates (home tile is [0..64], tile (1, 0) is [64..128]). */
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  /** Watchtower arrow cooldown in seconds. */
+  attackCooldown?: number;
+}
+
+export interface RivalCityState {
+  id: string;
+  name: string;
+  factionName: string;
+  /** Offset from the player's home tile (+dx east, +dz south). */
+  tileDx: number;
+  tileDz: number;
+  /** Center of the rival city in world grid coordinates. */
+  centerX: number;
+  centerZ: number;
+  status: 'active' | 'conquered';
+  /** True once enemy scouts have spotted the player's army (or border crossing) and alerted rival HQ. */
+  alerted: boolean;
+  /** Combat units the player must muster before rival scouts alert HQ. */
+  triggerArmySize: number;
+  /** True once the player claims the conquered tile as their own city. */
+  claimed?: boolean;
+  facilities: RivalFacility[];
+  /** Simulation ticks remaining until the rival city launches its next attack wave. */
+  nextAttackTicks: number;
+  wavesSent: number;
+}
+
 export interface CityWarfareState {
   resources: WarResources;
   units: ArmyUnit[];
@@ -209,6 +266,8 @@ export interface CityWarfareState {
   fortifications: Record<string, FortificationState>;
   enemyCamps: EnemyCamp[];
   activeRaids: ActiveRaid[];
+  /** AI-controlled rival city on a neighboring tile. */
+  rivalCity?: RivalCityState;
   /** Current declared war or pending Victory/Defeat aftermath screen. */
   activeWar?: ActiveWar;
   stats: WarfareStats;
