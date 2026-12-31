@@ -41,6 +41,12 @@ class FakeElement {
     return child;
   }
 
+  append(...children: FakeElement[]): void {
+    this.children.push(...children);
+  }
+
+  setAttribute(): void {}
+
   replaceChildren(): void {
     this.children = [];
   }

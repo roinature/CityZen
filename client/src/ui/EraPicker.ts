@@ -1,19 +1,17 @@
-import { previewArtHtml } from './DlcCatalogPage.js';
+import { previewArtHtml } from './dlcPreviewArt.js';
 import type { EraOption } from './eraOptions.js';
-import './styles/era-picker.css';
 
-const MODERN_ART = `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <defs><linearGradient id="era-modern-sky" x2="0" y2="1"><stop stop-color="#5fb0dc"/><stop offset="1" stop-color="#d9eef2"/></linearGradient></defs>
-  <rect width="160" height="90" fill="url(#era-modern-sky)"/>
-  <path d="M0 48h16V34h16v18h14V40h18v14h18V36h16v16h16V42h18v10h12V38h16v52H0z" fill="#8fbccd"/>
-  <path d="M22 80V44h18v36zM68 80V18l10-7v69zM116 80V36h20v44z" fill="#3e708a"/>
-  <path d="M44 80V28h20v52zM82 80V32h22v48z" fill="#f0ede1"/>
-  <path d="M48 34h12M48 42h12M48 50h12M48 58h12M86 39h14M86 47h14M86 55h14M86 63h14" stroke="#5e9cb6" stroke-width="3"/>
-  <path d="M0 76h160v14H0z" fill="#6da35b"/><path d="M0 82h160v5H0z" fill="#4b565c"/>
-  <g fill="#4a8a48"><circle cx="12" cy="72" r="8"/><circle cx="110" cy="73" r="7"/><circle cx="147" cy="71" r="9"/></g>
+const GLOBE_ART = `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <path d="M0 0h160v90H0z" fill="#0d1a2b"/>
+  <circle cx="80" cy="45" r="34" fill="#2c6f9e"/>
+  <path d="M55 26q14-14 27-12l4 9-12 6 3 9-12 5-3 12-12-8q-2-12 5-21zM88 40l14-7 11 5q3 14-7 27l-9 4-4-14-8-5zM68 58l9 4 1 15q-9-2-15-8z" fill="#6da35b"/>
+  <circle cx="80" cy="45" r="34" fill="none" stroke="#9fd3ec" stroke-width="1.5"/>
 </svg>`;
 
 const PANEL_MAX_HEIGHT = 460;
+const PANEL_MIN_WIDTH = 340;
+const EDGE = 10;
+const GAP = 6;
 const TYPEAHEAD_MS = 700;
 
 /** A drop-down of eras with artwork and a short description. Focus stays on the button (ARIA select-only combobox). */
@@ -27,13 +25,15 @@ export class EraPicker {
   private panel = document.createElement('div');
   private typed = '';
   private typedAt = 0;
+  private opened = false;
 
   constructor(private root: HTMLElement, private trigger: HTMLButtonElement) {
     this.panel.className = 'era-picker-panel';
     this.panel.id = `${trigger.id}-list`;
     this.panel.setAttribute('role', 'listbox');
     this.panel.setAttribute('aria-label', 'Era / DLC');
-    this.panel.hidden = true;
+    // Shown in the browser's top layer, so scrolling dialogs cannot clip it.
+    this.panel.setAttribute('popover', 'manual');
     root.append(this.panel);
     trigger.setAttribute('role', 'combobox');
     trigger.setAttribute('aria-haspopup', 'listbox');
@@ -57,7 +57,7 @@ export class EraPicker {
 
   get value(): string { return this.selectedId; }
 
-  get isOpen(): boolean { return !this.panel.hidden; }
+  get isOpen(): boolean { return this.opened; }
 
   /** Safe to call on every world update: an open list is only redrawn when its contents changed. */
   update(options: EraOption[], selectedId: string) {
@@ -78,26 +78,46 @@ export class EraPicker {
     if (this.isOpen) return;
     this.trigger.focus({ preventScroll: true });
     this.renderPanel();
-    const box = this.trigger.getBoundingClientRect();
-    const below = window.innerHeight - box.bottom - 18;
-    const above = box.top - 18;
-    const up = below < 300 && above > below;
-    this.panel.classList.toggle('opens-up', up);
-    this.panel.style.maxHeight = `${Math.min(PANEL_MAX_HEIGHT, up ? above : below)}px`;
-    this.panel.hidden = false;
+    this.opened = true;
+    this.panel.showPopover();
+    this.place();
     this.trigger.setAttribute('aria-expanded', 'true');
     this.typed = '';
     this.setActive(this.selectedId, 'center');
     document.addEventListener('click', this.onOutsideClick, true);
+    window.addEventListener('resize', this.place);
+    window.addEventListener('scroll', this.place, true);
+    // A dialog still growing into view gives the button a moving box.
+    document.addEventListener('animationend', this.place, true);
   }
 
   close() {
     if (!this.isOpen) return;
-    this.panel.hidden = true;
+    this.opened = false;
+    this.panel.hidePopover();
     this.trigger.setAttribute('aria-expanded', 'false');
     this.trigger.removeAttribute('aria-activedescendant');
     document.removeEventListener('click', this.onOutsideClick, true);
+    window.removeEventListener('resize', this.place);
+    window.removeEventListener('scroll', this.place, true);
+    document.removeEventListener('animationend', this.place, true);
   }
+
+  /** Keeps the list against its button, on whichever side has room. */
+  private place = (event?: Event) => {
+    if (event?.target === this.panel) return;
+    const box = this.trigger.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom - GAP - EDGE;
+    const above = box.top - GAP - EDGE;
+    const up = below < 300 && above > below;
+    const width = Math.min(Math.max(box.width, PANEL_MIN_WIDTH), window.innerWidth - EDGE * 2);
+    const { style } = this.panel;
+    style.width = `${width}px`;
+    style.left = `${Math.max(EDGE, Math.min(box.left, window.innerWidth - EDGE - width))}px`;
+    style.top = up ? 'auto' : `${box.bottom + GAP}px`;
+    style.bottom = up ? `${window.innerHeight - box.top + GAP}px` : 'auto';
+    style.maxHeight = `${Math.max(0, Math.min(PANEL_MAX_HEIGHT, up ? above : below))}px`;
+  };
 
   /** Like a native select, the click that dismisses the list does nothing else (such as closing the dialog). */
   private onOutsideClick = (event: MouseEvent) => {
@@ -111,7 +131,7 @@ export class EraPicker {
 
   private choose(id: string) {
     const option = this.options.find(o => o.id === id);
-    if (!option || option.lockedReason) return;
+    if (!option || option.locked) return;
     const changed = id !== this.selectedId;
     this.selectedId = id;
     this.renderTrigger();
@@ -133,7 +153,7 @@ export class EraPicker {
     if (key === 'Tab') return this.close();
     // The dialog closes on Escape and the game has letter shortcuts; neither should see these.
     event.stopPropagation();
-    const open = this.options.filter(o => !o.lockedReason);
+    const open = this.options.filter(o => !o.locked);
     const at = open.findIndex(o => o.id === this.activeId);
     const move = (index: number) => this.setActive(open[Math.max(0, Math.min(open.length - 1, index))]?.id ?? '');
     if (key === 'Escape') this.close();
@@ -186,7 +206,7 @@ export class EraPicker {
     this.panel.replaceChildren();
     let lockedHeading = false;
     this.options.forEach((option, index) => {
-      if (option.lockedReason && !lockedHeading) {
+      if (option.locked && !lockedHeading) {
         lockedHeading = true;
         const heading = span('era-picker-heading', 'Not available at this site');
         heading.setAttribute('role', 'presentation');
@@ -197,7 +217,7 @@ export class EraPicker {
       row.id = `${this.panel.id}-${index}`;
       row.dataset.eraId = option.id;
       row.setAttribute('role', 'option');
-      if (option.lockedReason) row.setAttribute('aria-disabled', 'true');
+      if (option.locked) row.setAttribute('aria-disabled', 'true');
       row.append(art(option), text(option, true));
       this.rows.set(option.id, row);
       this.panel.append(row);
@@ -217,7 +237,7 @@ function art(option: EraOption): HTMLElement {
   const el = span('era-picker-art', '');
   el.setAttribute('aria-hidden', 'true');
   if (option.art) el.style.background = option.art.accent;
-  el.innerHTML = option.art ? previewArtHtml(option.art, true) : MODERN_ART;
+  el.innerHTML = option.art ? previewArtHtml(option.art, true) : GLOBE_ART;
   // Offline, the pack's accent colour stands in for its picture.
   const img = el.querySelector('img');
   if (img) img.onerror = () => img.remove();
@@ -228,7 +248,7 @@ function text(option: EraOption, full: boolean): HTMLElement {
   const el = span('era-picker-text', '');
   el.append(span('era-picker-name', option.name));
   if (option.era) el.append(span('era-picker-era', option.era));
-  if (full && option.lockedReason) el.append(span('era-picker-lock', option.lockedReason));
+  if (full && option.note) el.append(span('era-picker-note', option.note));
   if (full && option.description) el.append(span('era-picker-desc', option.description));
   return el;
 }

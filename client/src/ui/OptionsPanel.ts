@@ -5,6 +5,8 @@ import { getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegi
 import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
 import { DAY_CYCLE_SOURCES, type DayCycleSource } from '../scene/DayCycle.js';
 import { DEFAULT_HISTORICAL_SYMBOLS, HISTORICAL_SYMBOLS_OPTIONS, type HistoricalSymbolsSetting } from '../world/historicalSymbols.js';
+import { EraPicker } from './EraPicker.js';
+import { eraOptions } from './eraOptions.js';
 import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
 import { MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS } from './modernToolbarIcons.js';
 
@@ -115,7 +117,7 @@ export class OptionsPanel {
   private activeCategory: Category = 'world';
   private scrollPositions = new Map<Category, number>();
   private unsubscribers: Array<() => void> = [];
-  private cultureOptionsKey = '';
+  private culturePicker: EraPicker;
   private styleOptionsKey = '';
   private returnFocus: HTMLElement | null = null;
 
@@ -142,7 +144,7 @@ export class OptionsPanel {
           <div class="options-pages">
             <section class="options-page" id="options-page-world" role="tabpanel" aria-labelledby="options-tab-world" tabindex="0">
               ${heading(SECONDARY_ART_ICONS.planTown, 'Set the scene', 'A different era. A different skyline. Still your town.')}
-              <div class="options-setting-card">${row('opt-culture', 'Era &amp; Culture', '')}${row('opt-style', 'City Style', '')}${row('opt-day-cycle', 'Day Cycle', selectOptions(DAY_CYCLE_SOURCES))}${row('opt-historical-symbols', 'Historical Symbols', selectOptions(HISTORICAL_SYMBOLS_OPTIONS))}<p class="options-help">Controls Nazi-era emblems and boycott slogans in 1930s historical scenarios. Auto substitutes neutral emblems in Germany and Austria.</p></div>
+              <div class="options-setting-card"><div class="option-row"><label for="opt-culture">Era &amp; Culture</label><div class="era-picker" id="opt-culture-picker"><button type="button" class="era-picker-trigger" id="opt-culture"></button></div></div>${row('opt-style', 'City Style', '')}${row('opt-day-cycle', 'Day Cycle', selectOptions(DAY_CYCLE_SOURCES))}${row('opt-historical-symbols', 'Historical Symbols', selectOptions(HISTORICAL_SYMBOLS_OPTIONS))}<p class="options-help">Controls Nazi-era emblems and boycott slogans in 1930s historical scenarios. Auto substitutes neutral emblems in Germany and Austria.</p></div>
               <div class="options-setting-card">${range('opt-skyline', 'Skyline Height', 50, 180, 10)}${range('opt-terrain', 'Terrain Height', 0, MAX_TERRAIN_RELIEF, 25)}<p class="options-help">Landscape changes settle when you pause or release the slider.</p></div>
               <div class="options-toggle-grid">${toggle('opt-trees', 'Trees', 'A little green between the grand plans.')}</div>
             </section>
@@ -171,6 +173,7 @@ export class OptionsPanel {
         <footer class="options-game-footer"><p id="opt-status" role="status" aria-live="polite">Changes apply automatically.</p><div class="options-buttons"><button type="button" class="menu-btn" id="opt-reset">Reset Defaults</button><button type="button" class="menu-btn" id="opt-back">Back to game</button></div></footer>
       </div>`;
     parent.appendChild(this.overlay);
+    this.culturePicker = new EraPicker(this.overlay.querySelector('#opt-culture-picker')!, this.overlay.querySelector('#opt-culture')!);
 
     this.overlay.addEventListener('keydown', event => { if (event.key === 'Escape') this.hide(); event.stopPropagation(); });
     this.overlay.querySelectorAll<HTMLButtonElement>('[data-category]').forEach(button => {
@@ -221,12 +224,11 @@ export class OptionsPanel {
     this.bindSelect('opt-day-cycle', 'dayCycle');
     this.bindSelect('opt-historical-symbols', 'historicalSymbols');
 
-    const cultureSelect = this.overlay.querySelector('#opt-culture') as HTMLSelectElement;
-    cultureSelect.addEventListener('change', () => {
-      this.syncCulture(cultureSelect.value);
+    this.culturePicker.onChange = () => {
+      this.syncCulture(this.culturePicker.value);
       this.explicitCultureChange = true;
       this.queueApply(60);
-    });
+    };
 
     this.unsubscribers.push(onCulturesChanged(() => {
       if (this.pendingCultureId && getCulture(this.pendingCultureId)) {
@@ -304,6 +306,7 @@ export class OptionsPanel {
   }
 
   hide(): void {
+    this.culturePicker.close();
     this.overlay.style.display = 'none';
     try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options)); } catch { /* Runtime changes still work. */ }
     if (this.notifyTimer !== null || this.notifyFrame) this.queueApply();
@@ -350,9 +353,7 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-day-headlights') as HTMLInputElement).checked = this.options.dayHeadlights;
     (this.overlay.querySelector('#opt-trees') as HTMLInputElement).checked = this.options.trees;
     (this.overlay.querySelector('#opt-toasts') as HTMLInputElement).checked = this.options.showToasts;
-    (this.overlay.querySelector('#opt-culture') as HTMLSelectElement).value = getCulture(this.options.cultureId)
-      ? this.options.cultureId
-      : DEFAULT_CULTURE_ID;
+    this.syncCulturePicker();
     (this.overlay.querySelector('#opt-style') as HTMLSelectElement).value = this.options.cityStyle;
     (this.overlay.querySelector('#opt-view') as HTMLSelectElement).value = this.options.cameraView;
     (this.overlay.querySelector('#opt-day-cycle') as HTMLSelectElement).value = this.options.dayCycle;
@@ -424,8 +425,12 @@ export class OptionsPanel {
     el.addEventListener('change', () => this.queueApply());
   }
 
+  private syncCulturePicker(): void {
+    const id = getCulture(this.options.cultureId) ? this.options.cultureId : DEFAULT_CULTURE_ID;
+    this.culturePicker.update(eraOptions(listCultures()), id);
+  }
+
   private refreshCultureAndStyleSelects(): void {
-    const cultures = listCultures().map(c => [c.id, c.eraLabel ? `${c.name} (${c.eraLabel})` : c.name]);
     const styles = Object.entries(CITY_STYLES).map(([id, style]) => [id, style.label]);
     const patch = (id: string, items: string[][], previous: string): string => {
       const signature = JSON.stringify(items);
@@ -438,7 +443,7 @@ export class OptionsPanel {
       select.value = value;
       return signature;
     };
-    this.cultureOptionsKey = patch('opt-culture', cultures, this.cultureOptionsKey);
+    this.syncCulturePicker();
     this.styleOptionsKey = patch('opt-style', styles, this.styleOptionsKey);
   }
 

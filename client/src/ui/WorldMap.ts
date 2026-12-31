@@ -18,7 +18,7 @@ import { estimateUserLocation, hasGeolocationPermission, requestPreciseLocation,
 import { DICE_ICON } from './ToolbarIcons.js';
 import { randomTownName } from './townNames.js';
 import { EraPicker } from './EraPicker.js';
-import { eraOptions } from './eraOptions.js';
+import { eraFilterOptions, eraOptions } from './eraOptions.js';
 import { EarthGlobe, type PinState } from './EarthGlobe.js';
 
 interface WorldMapCallbacks {
@@ -79,7 +79,7 @@ export class WorldMap {
   private scenarioDesc: HTMLElement;
   private continent: HTMLSelectElement;
   private country: HTMLSelectElement;
-  private eraFilter: HTMLSelectElement;
+  private eraFilter: EraPicker;
   private restrictionBanner: HTMLElement;
   private restrictionText: HTMLElement;
   private eraFilterId: string = ALL;
@@ -116,7 +116,8 @@ export class WorldMap {
             <p class="earth-location-note"></p>
             <div class="earth-suggestions"></div>
             <div class="earth-era-filter">
-              <label>Era / DLC<select class="era-filter"></select></label>
+              <label for="earth-era-filter">Era / DLC</label>
+              <div class="era-picker"><button type="button" id="earth-era-filter" class="era-picker-trigger"></button></div>
             </div>
             <div class="earth-restriction-banner" hidden>
               <span class="earth-restriction-text"></span>
@@ -209,11 +210,11 @@ export class WorldMap {
     this.scenarioDesc = this.form.querySelector('.worldmap-scenario-desc')!;
     this.continent = this.overlay.querySelector('.continent')!;
     this.country = this.overlay.querySelector('.country')!;
-    this.eraFilter = this.overlay.querySelector('.era-filter')!;
+    this.eraFilter = new EraPicker(this.overlay.querySelector('.earth-era-filter .era-picker')!, this.overlay.querySelector('#earth-era-filter')!);
     this.restrictionBanner = this.overlay.querySelector('.earth-restriction-banner')!;
     this.restrictionText = this.overlay.querySelector('.earth-restriction-text')!;
 
-    this.eraFilter.onchange = () => {
+    this.eraFilter.onChange = () => {
       this.applyEraFilter(this.eraFilter.value, { frame: true });
     };
     (this.restrictionBanner.querySelector('.earth-restriction-clear') as HTMLButtonElement).onclick = () => {
@@ -292,21 +293,15 @@ export class WorldMap {
 
   private refreshEraFilter() {
     const cultures = listCultures();
-    this.eraFilter.replaceChildren(new Option('All eras (any site)', ALL));
-    for (const c of cultures) {
-      const region = formatLocationRestriction(c.allowedLocations);
-      const label = region ? `${c.name} · ${region}` : c.name;
-      this.eraFilter.add(new Option(label, c.id));
-    }
     if (this.eraFilterId && !cultures.some(c => c.id === this.eraFilterId)) {
       this.eraFilterId = ALL;
     }
-    this.eraFilter.value = this.eraFilterId;
+    this.eraFilter.update(eraFilterOptions(cultures, ALL), this.eraFilterId);
   }
 
   private applyEraFilter(cultureId: string, { frame = false } = {}) {
     this.eraFilterId = cultureId && getCulture(cultureId) ? cultureId : ALL;
-    this.eraFilter.value = this.eraFilterId;
+    this.refreshEraFilter();
     const restricted = hasLocationRestriction(this.activeEraFilter());
     if (this.selected && !this.allowedSites().some(s => s.id === this.selected)) {
       this.selected = undefined;
@@ -588,7 +583,7 @@ export class WorldMap {
   private refreshCultureSelect(preferredId?: string, site?: EarthSite) {
     const prev = preferredId ?? this.eraPicker.value;
     const options = eraOptions(listCultures(), site);
-    const open = options.filter(o => !o.lockedReason);
+    const open = options.filter(o => !o.locked);
     this.eraPicker.update(options, (open.find(o => o.id === prev) ?? open[0])?.id ?? DEFAULT_CULTURE_ID);
     this.updateCultureDesc();
   }
@@ -702,6 +697,7 @@ export class WorldMap {
   }
 
   hide() {
+    this.eraFilter.close();
     this.overlay.style.display = 'none';
     this.globe?.stop();
     this.selected = undefined;

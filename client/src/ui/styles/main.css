@@ -1,3 +1,5 @@
+@import './era-picker.css';
+
 * {
   margin: 0;
   padding: 0;
@@ -1302,6 +1304,8 @@ body.in-city {
 .options-game .option-row + .option-row { margin-top: 12px; }
 .options-game .option-row > label { width: 116px; color: #b7c6a6; font-size: 12px; }
 .options-game .option-value { width: 38px; min-width: 38px; color: #e4d498; font-size: 12px; }
+.options-game .option-row > .era-picker { flex: 1; min-width: 0; }
+.options-game .era-picker-trigger { border-color: #768a6266; border-radius: 7px; background: #102219; }
 .options-game .option-row select { width: 100%; min-width: 0; padding: 9px; border: 1px solid #768a6266; border-radius: 7px; background: #102219; color: #e6e8d3; font-family: inherit; font-size: 12px; color-scheme: dark; }
 .options-game input[type="range"] { appearance: none; min-width: 0; height: 7px; border: 1px solid #8b9b6844; border-radius: 10px; background: linear-gradient(to right, #a7bd71 var(--range-fill, 0%), #0e1d17 var(--range-fill, 0%)); }
 .options-game input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 2px solid #efe3b0; border-radius: 50%; background: #b8c785; box-shadow: 0 2px 3px #0005; }
@@ -3942,8 +3946,7 @@ body:not(.in-city) .weather-control {
   .earth-suggestions { grid-template-columns: 1fr; }
 }
 .earth-era-filter { margin: 12px 0 0; }
-.earth-era-filter label { display: block; text-align: left; font-size: 13px; }
-.earth-era-filter select { display: block; width: 100%; padding: 8px; margin-top: 4px; border-radius: 6px; }
+.earth-era-filter label { display: block; margin-bottom: 4px; text-align: left; font-size: 13px; }
 .earth-restriction-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 8px 10px;
   font-size: 12px; color: #f6e7c1; background: rgba(164, 121, 45, 0.2); border: 1px solid rgba(217, 176, 72, 0.5); border-radius: 8px; }
 .earth-restriction-banner[hidden] { display: none; }

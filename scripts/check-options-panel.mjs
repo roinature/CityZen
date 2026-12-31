@@ -39,8 +39,8 @@ try {
     const syncTownEra = spy('townEra'), refreshClimate = spy('climate'), syncBuildMenus = spy('buildMenus');
     const resourceBar = methods('resources', ['setCulture', 'setUnlimitedMoney']);
     const carManager = methods('cars', ['setEnabled', 'setMaxCars']), boatManager = methods('boats', ['setEnabled', 'setMaxBoats']), trainManager = methods('trains', ['setEnabled']);
-    const regionView = methods('region', ['setTraffic', 'setLook']), cityRenderer = methods('city', ['setLook']);
-    const setTreesVisible = spy('trees'), setTerrainRelief = spy('terrain'), refreshHeightField = spy('heightField');
+    const regionView = methods('region', ['setTraffic', 'setLook']), cityRenderer = methods('city', ['setLook', 'setHistoricalSymbols']);
+    const setHistoricalSymbolsSetting = spy('historicalSymbols'), setTreesVisible = spy('trees'), setTerrainRelief = spy('terrain'), refreshHeightField = spy('heightField');
     const buildMode = methods('build', ['setStyle', 'setUnlimitedMoney']), cameraController = methods('camera', ['setView', 'setPanSpeed']);
     const dayCycle = methods('day', ['setSource']), CarLights = {}, gameClient = methods('game', ['setUnlimitedMoney']), syncAutoMaintenance = spy('maintenance');
     const soundManager = methods('sound', ['setEnabled', 'setMasterVolume', 'setMusicVolume', 'setSfxVolume', 'setAmbienceVolume', 'setMusicEnabled', 'setSfxEnabled', 'setAmbienceEnabled']);
@@ -116,10 +116,14 @@ try {
 
   await page.locator('#opt-culture').focus();
   await page.evaluate(() => { window.cultureElement = document.querySelector('#opt-culture'); qa.addDlc(); });
-  assert.equal(await page.evaluate(() => document.activeElement === cultureElement && cultureElement.isConnected), true, 'DLC registration preserves the select and focus');
+  assert.equal(await page.evaluate(() => document.activeElement === cultureElement && cultureElement.isConnected), true, 'DLC registration preserves the picker and focus');
   assert.deepEqual(await layout(), initial);
   await page.evaluate(() => qa.clear());
-  await page.locator('#opt-culture').selectOption('options-qa');
+  await page.locator('#opt-culture').click();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => qa.panel.isVisible()), true, 'Escape closes the era list before the panel');
+  await page.locator('#opt-culture').click();
+  await page.locator('[data-era-id="options-qa"]').click();
   await ready();
   assert.equal(await page.evaluate(() => qa.changes.at(-1).reason.cultureChanged), true, 'explicit era choices still persist to the current town');
   assert.equal(await page.evaluate(() => qa.panel.getOptions().cityStyle), 'culture:options-qa');
