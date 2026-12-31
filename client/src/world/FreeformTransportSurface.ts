@@ -5,6 +5,7 @@ import {
 } from '@cityzen/shared';
 import { MeshBuilder } from './MeshBuilder.js';
 import { drapeGeometry } from './drape.js';
+import { getGround } from './ground.js';
 
 /** The same continuous, footprint-clipped geometry is used for ghosts and completed routes. */
 export function buildFreeformTransport(buildings: readonly PlacedBuilding[], preview?: boolean): THREE.Group {
@@ -54,9 +55,10 @@ export function buildFreeformTransport(buildings: readonly PlacedBuilding[], pre
       }
     }
   }
-  const geometry = mesh.build();
-  geometry.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
-  drapeGeometry(geometry);
+  const flat = mesh.build();
+  flat.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
+  const geometry = drapeGeometry(flat, getGround());
+  if (geometry !== flat) flat.dispose();
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88,
     ...(preview !== undefined ? { transparent: true, opacity: .65, depthWrite: false, color: preview ? 0x9effc3 : 0xff6b6b } : {}) });
   const surface = new THREE.Mesh(geometry, material);
