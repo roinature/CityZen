@@ -1,0 +1,1788 @@
+{
+  "cultures": [
+    {
+      "id": "ming-china",
+      "name": "Ming China (1405)",
+      "eraLabel": "Ming Dynasty",
+      "allowedLocations": {
+        "siteIds": [
+          "yangtze-delta"
+        ],
+        "label": "Yangtze Delta"
+      },
+      "description": "Canal towns of white walls and black tiles under the Yongle emperor, with golden palace roofs, a tower of porcelain, dragon kilns and a shipyard for the greatest wooden fleet of its age.",
+      "startYear": 1405,
+      "currencySymbol": "文",
+      "baseStyle": "classic",
+      "streetTheme": "heritage",
+      "streetNames": {
+        "roots": [
+          "Zhuque",
+          "Chang’an",
+          "Hongwu",
+          "Yongle",
+          "Qinhuai",
+          "Meihua",
+          "Longjiang",
+          "Zijin",
+          "Jubao",
+          "Taiping",
+          "Pingjiang",
+          "Bailu",
+          "Yuhua",
+          "Shiban",
+          "Gulou",
+          "Lianhua"
+        ],
+        "xSuffixes": [
+          " Dajie",
+          " Lu",
+          " Xiang"
+        ],
+        "zSuffixes": [
+          " Jie",
+          " Hutong",
+          " Long"
+        ],
+        "separator": ""
+      },
+      "townNames": [
+        "Nanjing",
+        "Suzhou",
+        "Hangzhou",
+        "Yangzhou",
+        "Taicang",
+        "Songjiang",
+        "Changzhou",
+        "Wuxi",
+        "Shaoxing",
+        "Jiaxing",
+        "Zhenjiang",
+        "Ningbo"
+      ],
+      "palette": {
+        "asphalt": "#8d897f",
+        "dirt": "#a58c66",
+        "walk": "#b9b3a4",
+        "kerb": "#87837a",
+        "concrete": "#c0baab",
+        "lawn": "#7f9a4e",
+        "paint": "#d8d0bd",
+        "centreLine": "#96907f",
+        "downtown": [
+          "#efe9dc",
+          "#9c3a2b",
+          "#d8cfbc"
+        ],
+        "apartments": [
+          "#efe9dc",
+          "#dcd4c2",
+          "#9c3a2b"
+        ],
+        "shops": [
+          "#efe9dc",
+          "#a8321f",
+          "#c9b48a"
+        ],
+        "houses": [
+          "#f2ede1",
+          "#e6dfd0",
+          "#d8cfbc",
+          "#b08d62"
+        ],
+        "industry": [
+          "#b08d62",
+          "#8d8a83",
+          "#b5653f"
+        ],
+        "flatRoof": "#4b5257",
+        "houseRoofs": [
+          "#4b5257",
+          "#3f464a",
+          "#5a6063"
+        ],
+        "leaves": [
+          "#5d8a3c",
+          "#8fae56",
+          "#e9a3b4"
+        ],
+        "pines": [
+          "#3f6b35",
+          "#4a7740",
+          "#365c30"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#2f4468",
+          "#b8a27a",
+          "#35629f",
+          "#8f2430",
+          "#efe9dc",
+          "#4f6b52"
+        ],
+        "bottoms": [
+          "#2b2a2c",
+          "#2f4468",
+          "#8d7c5c",
+          "#4a4644"
+        ]
+      },
+      "rules": {
+        "cityWalls": "stone",
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/palace-lantern.glb",
+          "hideModernProps": true
+        },
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true
+      },
+      "waterworksModels": {
+        "pump": "models/dragon-bone-pump.glb",
+        "tower": "models/well-pavilion.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_port",
+        "water_treatment",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_concert_hall",
+        "police_jail",
+        "fire_hq"
+      ],
+      "buildingOverrides": {
+        "gov_parliament": {
+          "label": "Imperial Palace",
+          "description": "Gate, courtyard and throne hall on three marble terraces, all under golden tiles.",
+          "icon": "icons/imperial-palace.webp"
+        },
+        "gov_city_hall": {
+          "label": "Yamen",
+          "description": "Office and home of the magistrate, who taxes, judges and governs from behind a drum gate.",
+          "icon": "icons/yamen.webp"
+        },
+        "gov_courthouse": {
+          "label": "Court of Review",
+          "description": "Hall where hard cases are heard again before a sentence is carried out.",
+          "icon": "icons/magistrate-court.webp"
+        },
+        "gov_monument": {
+          "label": "Tortoise Stele",
+          "description": "Tall inscribed stone on the back of Bixi, the dragon’s son who bears any weight.",
+          "icon": "icons/tortoise-stele.webp"
+        },
+        "tour_museum": {
+          "label": "Temple of Confucius",
+          "description": "Hall of Great Perfection, where students bow to the Sage before their examinations.",
+          "icon": "icons/confucius-temple.webp"
+        },
+        "tour_landmark": {
+          "label": "Porcelain Tower",
+          "description": "Nine storeys of white glazed brick, hung with bells and lit at night by oil lamps.",
+          "icon": "icons/porcelain-tower.webp"
+        },
+        "tour_stadium": {
+          "label": "Drill & Festival Ground",
+          "description": "Wide field for archery, horsemanship and the lantern fair.",
+          "icon": "icons/parade-ground.webp"
+        },
+        "art_theater": {
+          "label": "Opera Stage",
+          "description": "Roofed stage with swept eaves, open to the crowd on three sides.",
+          "icon": "icons/opera-stage.webp"
+        },
+        "art_gallery": {
+          "label": "Scroll Pavilion",
+          "description": "Two storeys over a lotus pond, for ink landscapes and calligraphy.",
+          "icon": "icons/scroll-pavilion.webp"
+        },
+        "art_sculpture_park": {
+          "label": "Scholar’s Garden",
+          "description": "Moon gate, strange rocks, a zigzag bridge and a pavilion to write poems in.",
+          "icon": "icons/scholars-garden.webp"
+        },
+        "park": {
+          "label": "Plum & Bamboo Garden",
+          "description": "Small green with plum blossom, bamboo and a stone table for chess.",
+          "icon": "icons/plum-garden.webp"
+        },
+        "edu_university": {
+          "label": "Imperial Academy",
+          "description": "The empire’s highest school, with a round lecture pool, book halls and rows of dormitories.",
+          "icon": "icons/imperial-academy.webp"
+        },
+        "edu_elementary": {
+          "label": "Community School",
+          "description": "Village school where children chant the Three Character Classic.",
+          "icon": "icons/community-school.webp"
+        },
+        "edu_library": {
+          "label": "Book Hall",
+          "description": "Fireproof brick store for books, with a sunny loft for airing them.",
+          "icon": "icons/book-hall.webp"
+        },
+        "health_hospital": {
+          "label": "Imperial Medical Bureau",
+          "description": "Physicians, needles and pulse charts, with a bronze figure for learning acupuncture.",
+          "icon": "icons/medical-bureau.webp"
+        },
+        "health_clinic": {
+          "label": "Herbal Pharmacy",
+          "description": "Public pharmacy with a wall of little drawers and roots drying in the yard.",
+          "icon": "icons/herbal-pharmacy.webp"
+        },
+        "health_cemetery": {
+          "label": "Ancestral Tombs",
+          "description": "Grassy mounds, a spirit road and incense at Qingming.",
+          "icon": "icons/ancestral-tombs.webp"
+        },
+        "police_station": {
+          "label": "Night Watch House",
+          "description": "Lanterns, clappers and patrolmen who call the five watches of the night.",
+          "icon": "icons/watch-house.webp"
+        },
+        "police_hq": {
+          "label": "Garrison Gate",
+          "description": "Barracks behind a great brick gate with a two-storey tower.",
+          "icon": "icons/garrison-gate.webp"
+        },
+        "fire_station": {
+          "label": "Fire Watchtower",
+          "description": "Lookout over the roofs, with great vats of water kept full below.",
+          "icon": "icons/fire-watch.webp"
+        },
+        "trans_harbor": {
+          "label": "Treasure Shipyard",
+          "description": "Dry docks and timber stacks where the great ocean fleet is built.",
+          "icon": "icons/treasure-shipyard.webp"
+        },
+        "waterfront_dock": {
+          "label": "Canal Wharf",
+          "description": "Stone steps, rice sacks and sampans.",
+          "icon": "icons/canal-wharf.webp"
+        },
+        "waterfront_ferry": {
+          "label": "Ferry Stage",
+          "description": "Landing for passenger boats beside a high-backed moon bridge.",
+          "icon": "icons/moon-bridge-ferry.webp"
+        },
+        "water_pump_station": {
+          "label": "Dragon-Bone Pump",
+          "description": "Treadle pump whose chain of paddles lifts canal water up a wooden trough.",
+          "icon": "icons/dragon-bone-pump.webp"
+        },
+        "water_tower": {
+          "label": "Well Pavilion",
+          "description": "Deep brick-lined well under a roof, with a windlass and tall jars.",
+          "icon": "icons/well-pavilion.webp"
+        },
+        "city_wall": {
+          "label": "City Wall",
+          "description": "Thick wall of stamped brick. Roads through it pass under a gate.",
+          "icon": "icons/city-wall.webp"
+        },
+        "road_dirt": {
+          "label": "Country Track",
+          "description": "Beaten earth between the paddies.",
+          "icon": "icons/buffalo-cart.webp"
+        },
+        "road_street": {
+          "label": "Lantern Street",
+          "description": "Flagstone street lit by palace lanterns.",
+          "icon": "icons/palace-lantern.webp"
+        },
+        "road_avenue": {
+          "label": "Imperial Way",
+          "description": "Broad avenue for officials, processions and market days.",
+          "icon": "icons/official-chair.webp"
+        },
+        "zone_residential": {
+          "label": "Courtyard Homes",
+          "description": "Courtyard houses, canal houses, farms and mansions.",
+          "icon": "icons/courtyard-house.webp"
+        },
+        "zone_commercial": {
+          "label": "Market Streets",
+          "description": "Teahouses, silk sellers and porcelain shops.",
+          "icon": "icons/silk-market.webp"
+        },
+        "zone_industrial": {
+          "label": "Kilns & Looms",
+          "description": "Silk workshops and dragon kilns.",
+          "icon": "icons/dragon-kiln.webp"
+        },
+        "zone_agriculture": {
+          "label": "Rice Paddies",
+          "description": "Rice, mulberry and grazing for the buffalo.",
+          "icon": "icons/rice-farmhouse.webp"
+        },
+        "utility_water_pipe": {
+          "label": "Water Channel",
+          "description": "Covered brick channel that leads canal water through the town.",
+          "icon": "icons/dragon-bone-pump.webp"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Walls": {
+            "label": "City Wall",
+            "icon": "icons/city-wall.webp"
+          },
+          "Roads": {
+            "label": "Streets & Ways",
+            "icon": "icons/buffalo-cart.webp"
+          },
+          "Zones": {
+            "label": "Wards",
+            "icon": "icons/courtyard-house.webp"
+          },
+          "Parks": {
+            "label": "Gardens",
+            "icon": "icons/plum-garden.webp"
+          },
+          "Waterfront": {
+            "label": "Canal & River",
+            "icon": "icons/river-sampan.webp"
+          },
+          "Services": {
+            "label": "Town Services",
+            "icon": "icons/yamen.webp"
+          }
+        },
+        "services": [
+          {
+            "id": "ming-government",
+            "label": "Palace & Yamen",
+            "icon": "icons/imperial-palace.webp",
+            "types": [
+              "gov_city_hall",
+              "gov_parliament",
+              "gov_courthouse",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "ming-culture",
+            "label": "Temples & Arts",
+            "icon": "icons/porcelain-tower.webp",
+            "types": [
+              "tour_museum",
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "art_gallery",
+              "art_sculpture_park"
+            ]
+          },
+          {
+            "id": "ming-learning",
+            "label": "Scholars",
+            "icon": "icons/imperial-academy.webp",
+            "types": [
+              "edu_elementary",
+              "edu_library",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "ming-healing",
+            "label": "Medicine",
+            "icon": "icons/medical-bureau.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "ming-watch",
+            "label": "Watch & Fire",
+            "icon": "icons/watch-house.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "fire_station"
+            ]
+          },
+          {
+            "id": "ming-water",
+            "label": "Pumps & Wells",
+            "icon": "icons/dragon-bone-pump.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower"
+            ]
+          }
+        ],
+        "layers": {
+          "water": "Canals & Wells"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "exclusiveVehicles": true,
+      "exclusiveBoats": true,
+      "buildings": [
+        {
+          "id": "courtyard-house",
+          "name": "Courtyard House",
+          "description": "Four halls round a quiet yard, with the grandparents in the warm north hall.",
+          "file": "models/courtyard-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "canal-house",
+          "name": "Canal House",
+          "description": "White walls, black tiles and stone steps down to the water.",
+          "file": "models/canal-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "rice-farmhouse",
+          "name": "Rice Farmhouse",
+          "description": "Earth walls and a deep thatched roof beside the paddy.",
+          "file": "models/rice-farmhouse.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "scholar-mansion",
+          "name": "Scholar’s Mansion",
+          "description": "Home of a family that passed the examinations, with a gate tower and a garden.",
+          "file": "models/scholar-mansion.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "imperial-palace",
+          "name": "Imperial Palace",
+          "description": "Gate, courtyard and throne hall on three marble terraces, all under golden tiles.",
+          "file": "models/imperial-palace.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "yamen",
+          "name": "Yamen",
+          "description": "Office and home of the magistrate, who taxes, judges and governs from behind a drum gate.",
+          "file": "models/yamen.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "magistrate-court",
+          "name": "Court of Review",
+          "description": "Hall where hard cases are heard again before a sentence is carried out.",
+          "file": "models/magistrate-court.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "tortoise-stele",
+          "name": "Tortoise Stele",
+          "description": "Tall inscribed stone on the back of Bixi, the dragon’s son who bears any weight.",
+          "file": "models/tortoise-stele.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "confucius-temple",
+          "name": "Temple of Confucius",
+          "description": "Hall of Great Perfection, where students bow to the Sage before their examinations.",
+          "file": "models/confucius-temple.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "porcelain-tower",
+          "name": "Porcelain Tower",
+          "description": "Nine storeys of white glazed brick, hung with bells and lit at night by oil lamps.",
+          "file": "models/porcelain-tower.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "parade-ground",
+          "name": "Drill & Festival Ground",
+          "description": "Wide field for archery, horsemanship and the lantern fair.",
+          "file": "models/parade-ground.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "opera-stage",
+          "name": "Opera Stage",
+          "description": "Roofed stage with swept eaves, open to the crowd on three sides.",
+          "file": "models/opera-stage.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "scroll-pavilion",
+          "name": "Scroll Pavilion",
+          "description": "Two storeys over a lotus pond, for ink landscapes and calligraphy.",
+          "file": "models/scroll-pavilion.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "scholars-garden",
+          "name": "Scholar’s Garden",
+          "description": "Moon gate, strange rocks, a zigzag bridge and a pavilion to write poems in.",
+          "file": "models/scholars-garden.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "plum-garden",
+          "name": "Plum & Bamboo Garden",
+          "description": "Small green with plum blossom, bamboo and a stone table for chess.",
+          "file": "models/plum-garden.glb",
+          "kind": "building",
+          "buildingType": "park"
+        },
+        {
+          "id": "imperial-academy",
+          "name": "Imperial Academy",
+          "description": "The empire’s highest school, with a round lecture pool, book halls and rows of dormitories.",
+          "file": "models/imperial-academy.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "community-school",
+          "name": "Community School",
+          "description": "Village school where children chant the Three Character Classic.",
+          "file": "models/community-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "book-hall",
+          "name": "Book Hall",
+          "description": "Fireproof brick store for books, with a sunny loft for airing them.",
+          "file": "models/book-hall.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "medical-bureau",
+          "name": "Imperial Medical Bureau",
+          "description": "Physicians, needles and pulse charts, with a bronze figure for learning acupuncture.",
+          "file": "models/medical-bureau.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "herbal-pharmacy",
+          "name": "Herbal Pharmacy",
+          "description": "Public pharmacy with a wall of little drawers and roots drying in the yard.",
+          "file": "models/herbal-pharmacy.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "ancestral-tombs",
+          "name": "Ancestral Tombs",
+          "description": "Grassy mounds, a spirit road and incense at Qingming.",
+          "file": "models/ancestral-tombs.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "watch-house",
+          "name": "Night Watch House",
+          "description": "Lanterns, clappers and patrolmen who call the five watches of the night.",
+          "file": "models/watch-house.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "garrison-gate",
+          "name": "Garrison Gate",
+          "description": "Barracks behind a great brick gate with a two-storey tower.",
+          "file": "models/garrison-gate.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "fire-watch",
+          "name": "Fire Watchtower",
+          "description": "Lookout over the roofs, with great vats of water kept full below.",
+          "file": "models/fire-watch.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "treasure-shipyard",
+          "name": "Treasure Shipyard",
+          "description": "Dry docks and timber stacks where the great ocean fleet is built.",
+          "file": "models/treasure-shipyard.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "canal-wharf",
+          "name": "Canal Wharf",
+          "description": "Stone steps, rice sacks and sampans.",
+          "file": "models/canal-wharf.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "moon-bridge-ferry",
+          "name": "Ferry Stage",
+          "description": "Landing for passenger boats beside a high-backed moon bridge.",
+          "file": "models/moon-bridge-ferry.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "teahouse-shop",
+          "name": "Teahouse Row",
+          "description": "Tea, silk and noodles under red lanterns.",
+          "file": "models/teahouse-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "silk-market",
+          "name": "Silk Market Street",
+          "description": "Bolts of silk, blue-and-white bowls and a gate at the head of the street.",
+          "file": "models/silk-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "silk-workshop",
+          "name": "Silk Workshop",
+          "description": "Mulberry trays, reeling basins and draw looms.",
+          "file": "models/silk-workshop.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "dragon-kiln",
+          "name": "Dragon Kiln",
+          "description": "Long climbing kiln that fires thousands of porcelain bowls at once.",
+          "file": "models/dragon-kiln.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "buffalo-cart",
+          "name": "Buffalo Cart",
+          "description": "Rice and tea behind a patient water buffalo.",
+          "file": "models/buffalo-cart.glb",
+          "lengthMeters": 4.9,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "mule-carriage",
+          "name": "Mule Carriage",
+          "description": "Hooded travelling cart with a driver on the shaft.",
+          "file": "models/mule-carriage.glb",
+          "lengthMeters": 4.6,
+          "hasLights": false,
+          "speedFactor": 0.6,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "official-chair",
+          "name": "Official’s Sedan Chair",
+          "description": "Green chair of a magistrate on the shoulders of four bearers.",
+          "file": "models/official-chair.glb",
+          "lengthMeters": 4.2,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "human"
+        },
+        {
+          "id": "wheelbarrow",
+          "name": "Great Wheelbarrow",
+          "description": "One big central wheel takes all the weight, so one man can push a heavy load.",
+          "file": "models/wheelbarrow.glb",
+          "lengthMeters": 2.6,
+          "hasLights": false,
+          "speedFactor": 0.4,
+          "drawnBy": "human"
+        },
+        {
+          "id": "scholar-rider",
+          "name": "Scholar on Horseback",
+          "description": "On the way to the provincial examination.",
+          "file": "models/scholar-rider.glb",
+          "lengthMeters": 2.4,
+          "hasLights": false,
+          "speedFactor": 0.72,
+          "drawnBy": "horse",
+          "draftBuild": "light"
+        },
+        {
+          "id": "imperial-guard",
+          "name": "Mounted Guard",
+          "description": "Garrison horseman with spear and pennant.",
+          "file": "models/imperial-guard.glb",
+          "lengthMeters": 2.4,
+          "hasLights": false,
+          "speedFactor": 0.75,
+          "drawnBy": "horse",
+          "draftBuild": "light",
+          "serviceRole": "police"
+        },
+        {
+          "id": "water-vat-cart",
+          "name": "Water-Vat Cart",
+          "description": "Carries a full bronze vat and leather buckets to a fire.",
+          "file": "models/water-vat-cart.glb",
+          "lengthMeters": 4.6,
+          "hasLights": false,
+          "speedFactor": 0.55,
+          "drawnBy": "horse",
+          "draftBuild": "heavy",
+          "serviceRole": "fire"
+        },
+        {
+          "id": "physician-litter",
+          "name": "Physician’s Litter",
+          "description": "Covered litter that brings the sick to the pharmacy.",
+          "file": "models/physician-litter.glb",
+          "lengthMeters": 3.8,
+          "hasLights": false,
+          "speedFactor": 0.5,
+          "drawnBy": "human",
+          "serviceRole": "ambulance"
+        },
+        {
+          "id": "night-soil-cart",
+          "name": "Night-Soil Cart",
+          "description": "Collects the city’s waste before dawn and sells it to the farms.",
+          "file": "models/night-soil-cart.glb",
+          "lengthMeters": 4.9,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "garbage"
+        },
+        {
+          "id": "passenger-cart",
+          "name": "Passenger Cart",
+          "description": "Long hooded cart that takes six to the next market town.",
+          "file": "models/passenger-cart.glb",
+          "lengthMeters": 5.2,
+          "hasLights": false,
+          "speedFactor": 0.5,
+          "drawnBy": "horse",
+          "draftBuild": "heavy",
+          "serviceRole": "bus"
+        },
+        {
+          "id": "hired-chair",
+          "name": "Hired Sedan Chair",
+          "description": "Bamboo chair with two quick bearers.",
+          "file": "models/hired-chair.glb",
+          "lengthMeters": 3.6,
+          "hasLights": false,
+          "speedFactor": 0.52,
+          "drawnBy": "human",
+          "serviceRole": "taxi"
+        },
+        {
+          "id": "timber-cart",
+          "name": "Timber Cart",
+          "description": "Buffalo hauling pillars and roof tiles to a building site.",
+          "file": "models/timber-cart.glb",
+          "lengthMeters": 5.8,
+          "hasLights": false,
+          "speedFactor": 0.4,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "construction"
+        }
+      ],
+      "boats": [
+        {
+          "id": "treasure-ship",
+          "name": "Treasure Ship",
+          "description": "Many-masted giant of the ocean fleet, high at the stern and bright with banners.",
+          "file": "models/treasure-ship.glb",
+          "roles": [
+            "cargo",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "river-sampan",
+          "name": "River Sampan",
+          "description": "Mat-roofed boat sculled from the stern, home and workplace in one.",
+          "file": "models/river-sampan.glb",
+          "roles": [
+            "fishing",
+            "sailboat"
+          ]
+        },
+        {
+          "id": "canal-barge",
+          "name": "Grand Canal Barge",
+          "description": "Flat boat for grain tax and passengers, with one tall sail.",
+          "file": "models/canal-barge.glb",
+          "roles": [
+            "ferry",
+            "yacht"
+          ]
+        }
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "pig",
+          "brown-cow"
+        ],
+        "horse": [
+          "horse",
+          "donkey"
+        ]
+      },
+      "worship": {
+        "defaultStyle": "bowing",
+        "gatheringLabel": "Incense Offering",
+        "sites": [
+          {
+            "buildingType": "tour_museum",
+            "style": "bowing",
+            "gatheringLabel": "Bow to the Sage",
+            "draw": 1.5
+          },
+          {
+            "buildingType": "tour_landmark",
+            "style": "bowing",
+            "gatheringLabel": "Incense at the Pagoda",
+            "draw": 1.4
+          },
+          {
+            "buildingType": "health_cemetery",
+            "style": "kneeling",
+            "gatheringLabel": "Honouring the Ancestors",
+            "draw": 0.8
+          }
+        ]
+      },
+      "exclusiveOutfits": true,
+      "outfits": [
+        {
+          "id": "hemp-jacket",
+          "name": "Hemp Jacket",
+          "price": 0,
+          "note": "Everyday crossed-collar jacket and trousers",
+          "outfit": {
+            "jacket": "#b8a27a",
+            "shirt": "#efe9dc",
+            "trousers": "#4a4644"
+          },
+          "accessories": [
+            "kasa"
+          ],
+          "accessoryColor": "#b9a55c",
+          "default": true
+        },
+        {
+          "id": "shopkeeper-robe",
+          "name": "Shopkeeper’s Robe",
+          "price": 160,
+          "note": "Indigo cotton with a plain sash",
+          "outfit": {
+            "jacket": "#2f4468",
+            "shirt": "#efe9dc",
+            "trousers": "#2b2a2c"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#efe9dc",
+          "keeper": true
+        },
+        {
+          "id": "scholar-robe",
+          "name": "Scholar’s Robe",
+          "price": 420,
+          "note": "Long blue robe with black borders",
+          "outfit": {
+            "jacket": "#35629f",
+            "shirt": "#231e1c",
+            "trousers": "#231e1c"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#231e1c"
+        },
+        {
+          "id": "court-robe",
+          "name": "Court Robe",
+          "price": 1500,
+          "note": "Crimson silk with a golden belt",
+          "outfit": {
+            "jacket": "#8f2430",
+            "shirt": "#efe9dc",
+            "trousers": "#231e1c"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#e3ab35"
+        },
+        {
+          "id": "sailor-coat",
+          "name": "Fleet Sailor’s Coat",
+          "price": 300,
+          "note": "Short red coat of the treasure fleet",
+          "outfit": {
+            "jacket": "#9c3a2b",
+            "shirt": "#efe9dc",
+            "trousers": "#2f4468"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#2f4468"
+        }
+      ],
+      "shopSign": {
+        "style": "wood-carved",
+        "background": "#231e1c",
+        "borderColor": "#e3ab35",
+        "textColor": "#f1e6c8"
+      },
+      "shopOverrides": {
+        "clothes": {
+          "name": "Silk Tailor",
+          "icon": "🧵",
+          "color": "#a8321f",
+          "tagline": "Hemp, cotton and Suzhou silk",
+          "keeper": "tailor",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.3,
+          "listLabel": "Robes & Jackets"
+        },
+        "barber": {
+          "name": "Hairdresser & Comb Shop",
+          "icon": "🪮",
+          "color": "#35629f",
+          "tagline": "Topknots, combs and oils",
+          "keeper": "hairdresser",
+          "hours": [
+            8,
+            19
+          ],
+          "weight": 0.22,
+          "listLabel": "Hair"
+        },
+        "laundry": {
+          "name": "Canal Washers",
+          "icon": "💧",
+          "color": "#3f8fa8",
+          "tagline": "Beaten clean on the canal steps",
+          "keeper": "washer",
+          "hours": [
+            6,
+            18
+          ],
+          "weight": 0.18,
+          "listLabel": "Washing"
+        },
+        "cars": {
+          "name": "Stable & Chair Hire",
+          "icon": "🐎",
+          "color": "#8a5a34",
+          "tagline": "Horses, carts and sedan chairs",
+          "keeper": "stable master",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.2,
+          "listLabel": "Horses & Carts"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "guns": {
+          "enabled": false
+        }
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-topknot",
+            "name": "Neat Topknot",
+            "price": 20,
+            "note": "Combed, oiled and pinned",
+            "hair": {}
+          },
+          {
+            "id": "hair-novice",
+            "name": "Novice’s Shave",
+            "price": 24,
+            "note": "Close-shaved, as in the monasteries",
+            "hair": {
+              "crop": 0.85
+            }
+          },
+          {
+            "id": "hair-ink",
+            "name": "Ink Black",
+            "price": 50,
+            "note": "Darkened with herbs",
+            "hair": {
+              "shade": "#121011"
+            }
+          },
+          {
+            "id": "hair-sage",
+            "name": "Sage’s Silver",
+            "price": 70,
+            "note": "The white of a respected elder",
+            "hair": {
+              "shade": "#d3d2cd"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-canal",
+            "name": "Canal Wash & Bamboo Dry",
+            "price": 10,
+            "note": "Hung on poles across the lane"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-horse",
+            "name": "Riding Horse",
+            "price": 0,
+            "note": "Steady on flagstones",
+            "vehicleId": "scholar-rider",
+            "paint": "#b8a27a",
+            "mark": "🐎",
+            "default": true
+          },
+          {
+            "id": "veh-buffalo",
+            "name": "Buffalo Cart",
+            "price": 1600,
+            "note": "Slow and strong",
+            "vehicleId": "buffalo-cart",
+            "paint": "#4a4644",
+            "mark": "🐃"
+          },
+          {
+            "id": "veh-mule",
+            "name": "Mule Carriage",
+            "price": 3200,
+            "note": "Hooded against sun and rain",
+            "vehicleId": "mule-carriage",
+            "paint": "#2f4468",
+            "mark": "🛖"
+          },
+          {
+            "id": "veh-chair",
+            "name": "Official’s Chair",
+            "price": 5200,
+            "note": "Four bearers and a clear road",
+            "vehicleId": "official-chair",
+            "paint": "#3d8a72",
+            "mark": "🪑"
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "ming-voyages",
+          "title": "The Treasure Voyages",
+          "yearLabel": "1405 – 1433",
+          "category": "military",
+          "summary": "In 1405 a huge fleet under the admiral Zheng He sailed from the Yangtze. It was the first of seven voyages.",
+          "body": "The fleets reached Southeast Asia, India, Arabia and the coast of East Africa, carrying gifts, soldiers and envoys. The voyages ended in the 1430s, and no later emperor resumed them.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ming_treasure_voyages",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_dock"
+          ],
+          "relatedMissionIds": [
+            "ming-m3-fleet"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-ships",
+          "title": "How Big Were the Ships?",
+          "yearLabel": "15th century",
+          "category": "engineering",
+          "summary": "Chinese records give the largest treasure ships a length of over 120 metres. Many historians doubt that wooden ships could be so long.",
+          "body": "Estimates by modern scholars vary widely, and many are around 60 to 75 metres. Even these would have been among the largest wooden ships ever built.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Chinese_treasure_ship",
+          "relatedBuildings": [
+            "trans_harbor"
+          ],
+          "relatedMissionIds": [
+            "ming-m3-fleet"
+          ]
+        },
+        {
+          "id": "ming-yongle",
+          "title": "The Yongle Emperor’s Two Capitals",
+          "yearLabel": "1402 – 1421",
+          "category": "politics",
+          "summary": "Zhu Di took the throne in 1402 after a civil war against his nephew. He ruled from Nanjing at first and then built a new capital at Beijing.",
+          "body": "Work on the Beijing palace, the Forbidden City, began in 1406 and finished in 1420. The court moved in 1421, and Nanjing stayed on as a second capital.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Yongle_Emperor",
+          "relatedBuildings": [
+            "gov_parliament",
+            "gov_city_hall"
+          ],
+          "relatedMissionIds": [
+            "ming-m5-tower"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-wall",
+          "title": "A Wall of Signed Bricks",
+          "yearLabel": "14th century",
+          "category": "engineering",
+          "summary": "Nanjing’s city wall was built under the first Ming emperor and ran for about 35 kilometres.",
+          "body": "Bricks were stamped with the names of the places and people that made them, so that bad work could be traced. Long stretches still stand.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/City_Wall_of_Nanjing",
+          "relatedBuildings": [
+            "city_wall",
+            "police_hq"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-tower",
+          "title": "The Porcelain Tower",
+          "yearLabel": "15th century",
+          "category": "culture",
+          "summary": "The Yongle emperor ordered a pagoda of white glazed bricks at the Bao’en Temple in Nanjing.",
+          "body": "It stood almost 80 metres high, with bells on its eaves and lamps in its windows. It was destroyed in the 1850s during the Taiping civil war.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Porcelain_Tower_of_Nanjing",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "relatedMissionIds": [
+            "ming-m5-tower"
+          ]
+        },
+        {
+          "id": "ming-exams",
+          "title": "Office by Examination",
+          "yearLabel": "Ming era",
+          "category": "society",
+          "summary": "Officials were chosen by written examinations on the Confucian classics.",
+          "body": "Candidates spent years memorising texts and sat the papers in small cells. Few passed, but a poor family with a gifted son could hope to rise.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Imperial_examination",
+          "relatedBuildings": [
+            "edu_university",
+            "edu_elementary",
+            "tour_museum"
+          ],
+          "relatedMissionIds": [
+            "ming-m4-books"
+          ]
+        },
+        {
+          "id": "ming-encyclopedia",
+          "title": "An Encyclopedia of Everything",
+          "yearLabel": "1403 – 1408",
+          "category": "culture",
+          "summary": "The Yongle Encyclopedia was completed in 1408 with more than 11,000 handwritten volumes.",
+          "body": "Over two thousand scholars copied out texts on every subject. Only a few hundred volumes survive today.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Yongle_Encyclopedia",
+          "relatedBuildings": [
+            "edu_library"
+          ],
+          "relatedMissionIds": [
+            "ming-m4-books"
+          ]
+        },
+        {
+          "id": "ming-porcelain",
+          "title": "Blue and White",
+          "yearLabel": "14th century onward",
+          "category": "economy",
+          "summary": "Jingdezhen’s potters painted white porcelain with cobalt blue and fired it under a clear glaze.",
+          "body": "The best early cobalt came from Persia. Ming blue-and-white was sold across Asia and copied from Iran to the Netherlands.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Blue_and_white_pottery",
+          "relatedBuildings": [
+            "zone_industrial",
+            "zone_commercial"
+          ],
+          "relatedMissionIds": [
+            "ming-m2-trade"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-silk",
+          "title": "From Worm to Robe",
+          "yearLabel": "Traditional",
+          "category": "economy",
+          "summary": "Silk is reeled from the cocoons of moths that eat mulberry leaves.",
+          "body": "The towns of the lower Yangtze were famous for it. Farm families raised the worms, and city workshops wove the finest cloth on tall draw looms.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/History_of_silk",
+          "relatedBuildings": [
+            "zone_industrial",
+            "zone_agriculture"
+          ],
+          "relatedMissionIds": [
+            "ming-m2-trade"
+          ]
+        },
+        {
+          "id": "ming-canal",
+          "title": "The Grand Canal",
+          "yearLabel": "1411 – 1415",
+          "category": "engineering",
+          "summary": "The Yongle emperor had the northern part of the Grand Canal repaired so that grain could reach Beijing by boat.",
+          "body": "New reservoirs and locks kept its highest stretch full of water. Thousands of grain barges then went north every year.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Grand_Canal_(China)",
+          "relatedBuildings": [
+            "waterfront_ferry",
+            "waterfront_dock"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-brackets",
+          "title": "Roofs on Brackets",
+          "yearLabel": "Traditional",
+          "category": "engineering",
+          "summary": "Interlocking wooden brackets, called dougong, carry the wide eaves of important Chinese buildings.",
+          "body": "The pieces fit together without glue. The timber frame holds up the roof, and the walls between the posts carry very little.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Dougong",
+          "relatedBuildings": [
+            "gov_parliament",
+            "art_theater"
+          ],
+          "relatedMissionIds": [
+            "ming-m5-tower"
+          ]
+        },
+        {
+          "id": "ming-courtyard",
+          "title": "Homes Round a Yard",
+          "yearLabel": "Traditional",
+          "category": "daily-life",
+          "summary": "Many Chinese families lived in halls built round a courtyard, closed to the street.",
+          "body": "The main hall usually faced south and belonged to the eldest generation. In the warm south the yards were often small and shady.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Siheyuan",
+          "relatedBuildings": [
+            "zone_residential"
+          ],
+          "relatedMissionIds": [
+            "ming-m1-canal"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-pump",
+          "title": "Water Uphill",
+          "yearLabel": "Han era onward",
+          "category": "engineering",
+          "summary": "Chain pumps with square wooden paddles raised water from canals to fields and towns.",
+          "body": "People turned them by walking on treadles. Farmers nicknamed the pump “dragon backbone” for the look of its links.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Chain_pump",
+          "relatedBuildings": [
+            "water_pump_station",
+            "zone_agriculture"
+          ],
+          "relatedMissionIds": [
+            "ming-m1-canal"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-barrow",
+          "title": "One Wheel, Heavy Load",
+          "yearLabel": "Han era onward",
+          "category": "daily-life",
+          "summary": "The Chinese wheelbarrow has its wheel in the middle, so the wheel and not the pusher carries the load.",
+          "body": "It could take goods or several passengers along paths too narrow for a cart.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Wheelbarrow",
+          "relatedBuildings": [
+            "road_dirt",
+            "road_street"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ming-bixi",
+          "title": "The Tortoise that Carries Stones",
+          "yearLabel": "Traditional",
+          "category": "culture",
+          "summary": "Bixi, a dragon in the shape of a tortoise, bears the weight of memorial stones.",
+          "body": "In 1413 the Yongle emperor set up a giant one for his father’s tomb at Nanjing.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Bixi",
+          "relatedBuildings": [
+            "gov_monument"
+          ]
+        }
+      ],
+      "missions": [
+        {
+          "id": "ming-m1-canal",
+          "title": "Water for the Lanes",
+          "subtitle": "Pump & First Homes",
+          "briefing": "The town sits between a river and a canal, but the wells are few. Set up a dragon-bone pump, lead the water in and mark out lots for the first families.",
+          "completionText": "Paddles clack, water climbs the trough, and the first courtyard gates are painted red.",
+          "factIds": [
+            "ming-pump",
+            "ming-courtyard"
+          ],
+          "objectives": [
+            {
+              "id": "obj-pump",
+              "description": "Build a Dragon-Bone Pump",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "obj-channel",
+              "description": "Lay 4 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "obj-homes",
+              "description": "Zone 3 Courtyard Home lots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Keeper of the Canal"
+          }
+        },
+        {
+          "id": "ming-m2-trade",
+          "title": "Rice, Silk and Porcelain",
+          "subtitle": "Paddies, Kilns & Market",
+          "briefing": "The fleet will need cargo that the whole world wants. Plant rice, light a kiln and open a market street.",
+          "completionText": "The kiln glows all night, and bolts of silk are stacked to the rafters.",
+          "factIds": [
+            "ming-porcelain",
+            "ming-silk"
+          ],
+          "prerequisiteMissionIds": [
+            "ming-m1-canal"
+          ],
+          "objectives": [
+            {
+              "id": "obj-rice",
+              "description": "Zone 2 Rice Paddy lots",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 2
+            },
+            {
+              "id": "obj-kiln",
+              "description": "Zone 1 Kiln & Loom lot",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 1
+            },
+            {
+              "id": "obj-market",
+              "description": "Zone 2 Market Street lots",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 2
+            }
+          ],
+          "reward": {
+            "money": 40000000,
+            "badge": "Master of Markets"
+          }
+        },
+        {
+          "id": "ming-m3-fleet",
+          "title": "The Admiral’s Order",
+          "subtitle": "Shipyard & Wharf",
+          "briefing": "Admiral Zheng He has orders to sail for the western oceans. Build a shipyard for his fleet, and a wharf for its stores.",
+          "completionText": "Drums beat, red banners lift, and sail after sail slides down the river to the sea.",
+          "factIds": [
+            "ming-voyages",
+            "ming-ships"
+          ],
+          "prerequisiteMissionIds": [
+            "ming-m2-trade"
+          ],
+          "objectives": [
+            {
+              "id": "obj-yard",
+              "description": "Build a Treasure Shipyard",
+              "kind": "build",
+              "buildingType": "trans_harbor",
+              "count": 1
+            },
+            {
+              "id": "obj-wharf",
+              "description": "Build a Canal Wharf",
+              "kind": "build",
+              "buildingType": "waterfront_dock",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 80000000,
+            "badge": "Shipwright of the Fleet"
+          }
+        },
+        {
+          "id": "ming-m4-books",
+          "title": "Every Book Under Heaven",
+          "subtitle": "School & Book Hall",
+          "briefing": "The emperor wants all knowledge copied into one great work. Give the scholars a book hall, and give the children a school.",
+          "completionText": "Brushes scratch in the book hall while, across the yard, small voices chant their first characters.",
+          "factIds": [
+            "ming-encyclopedia",
+            "ming-exams"
+          ],
+          "prerequisiteMissionIds": [
+            "ming-m3-fleet"
+          ],
+          "objectives": [
+            {
+              "id": "obj-books",
+              "description": "Build a Book Hall",
+              "kind": "build",
+              "buildingType": "edu_library",
+              "count": 1
+            },
+            {
+              "id": "obj-school",
+              "description": "Build a Community School",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 220000000,
+            "badge": "Friend of Scholars"
+          }
+        },
+        {
+          "id": "ming-m5-tower",
+          "title": "Gold Roofs, White Tower",
+          "subtitle": "Palace & Porcelain Tower",
+          "briefing": "Crown the city. Raise a palace on marble terraces, and a tower of white porcelain that sailors will see from the river.",
+          "completionText": "At dusk the lamps are lit storey by storey, and the white tower shines over the golden roofs.",
+          "factIds": [
+            "ming-tower",
+            "ming-yongle",
+            "ming-brackets"
+          ],
+          "prerequisiteMissionIds": [
+            "ming-m4-books"
+          ],
+          "objectives": [
+            {
+              "id": "obj-palace",
+              "description": "Build the Imperial Palace",
+              "kind": "build",
+              "buildingType": "gov_parliament",
+              "count": 1
+            },
+            {
+              "id": "obj-tower",
+              "description": "Build the Porcelain Tower",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Builder Under Heaven"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "ming-ev-founding",
+          "title": "A City on the Great River",
+          "yearLabel": "1405",
+          "narrative": "Barges crowd the canal and hammers ring from the riverbank. The emperor in Nanjing wants ships, books and temples, and he wants them soon. Your town can supply all three, once it has water and homes.",
+          "factIds": [
+            "ming-yongle"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "ming-ev-flood",
+          "title": "The River Rises",
+          "yearLabel": "Second Year",
+          "narrative": "The summer rains will not stop, and the river is a hand’s width below the dyke. The headman asks for money to raise it tonight.",
+          "factIds": [
+            "ming-canal"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "cue": {
+            "weather": "storm"
+          },
+          "choices": [
+            {
+              "id": "raise-dyke",
+              "label": "Raise the Dyke",
+              "description": "Pay every household to carry earth through the night.",
+              "outcomeText": "Lanterns move along the dyke like a second river.",
+              "moneyDelta": -250000,
+              "unlockFactIds": [
+                "ming-canal"
+              ],
+              "cue": {
+                "animationCue": "construction_boom"
+              }
+            },
+            {
+              "id": "open-granary",
+              "label": "Save the Silver",
+              "description": "Trust the dyke, and move the rice to high ground.",
+              "outcomeText": "Families carry their rice up to the temple steps and wait.",
+              "moneyDelta": 0,
+              "unlockFactIds": [
+                "ming-barrow"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ming-ev-dyke-held",
+          "title": "The Dyke Holds",
+          "yearLabel": "Second Year",
+          "narrative": "At dawn the water is falling. Children slide down the new earth bank, and someone has already planted a willow on it.",
+          "factIds": [
+            "ming-canal"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "ming-ev-flood",
+            "choiceId": "raise-dyke"
+          },
+          "cue": {
+            "weather": "clear",
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "ming-ev-mud",
+          "title": "Mud in the Lanes",
+          "yearLabel": "Second Year",
+          "narrative": "The water came over in one place and left the low lanes knee-deep in mud. The rice is dry, though, and nobody goes hungry while the town digs itself out.",
+          "factIds": [
+            "ming-pump"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "ming-ev-flood",
+            "choiceId": "open-granary"
+          },
+          "cue": {
+            "weather": "rain"
+          }
+        },
+        {
+          "id": "ming-ev-giraffe",
+          "title": "A Beast from Beyond the Sea",
+          "yearLabel": "1414",
+          "narrative": "An envoy from Bengal has brought the emperor a tall spotted animal with a neck like a mast. The court calls it a qilin, the creature that appears when a ruler is wise. It is a giraffe.",
+          "factIds": [
+            "ming-voyages"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 10
+          },
+          "cue": {
+            "animationCue": "parade"
+          }
+        },
+        {
+          "id": "ming-ev-lanterns",
+          "title": "The Night of Lanterns",
+          "yearLabel": "Festival Night",
+          "narrative": "Every lane has hung out its lanterns. From the top of the white tower the city looks like a piece of the sky.",
+          "factIds": [
+            "ming-tower"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "ming-m5-tower"
+          },
+          "cue": {
+            "weather": "clear",
+            "focusBuildingType": "tour_landmark",
+            "animationCue": "celebration"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "ming-nanjing-1405",
+          "title": "Nanjing, 1405: The Treasure Fleet",
+          "yearLabel": "1405",
+          "startYear": 1405,
+          "siteId": "yangtze-delta",
+          "cityName": "Nanjing",
+          "description": "Grow a canal town into a capital: launch the fleet, fill the book halls and raise the Porcelain Tower.",
+          "historicalContext": "In 1405 Nanjing was the capital of Ming China. The Yongle emperor had won the throne three years earlier, and the first treasure fleet under Zheng He sailed that year. The court moved north to Beijing in 1421. The site is the game’s Yangtze Delta, downstream of the real city.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "ming-m1-canal",
+            "ming-m2-trade",
+            "ming-m3-fleet",
+            "ming-m4-books",
+            "ming-m5-tower"
+          ],
+          "eventIds": [
+            "ming-ev-founding",
+            "ming-ev-flood",
+            "ming-ev-dyke-held",
+            "ming-ev-mud",
+            "ming-ev-giraffe",
+            "ming-ev-lanterns"
+          ],
+          "factIds": [
+            "ming-voyages",
+            "ming-yongle",
+            "ming-wall",
+            "ming-porcelain"
+          ]
+        }
+      ]
+    }
+  ]
+}

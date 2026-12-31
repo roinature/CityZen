@@ -588,7 +588,7 @@ export interface CultureConfig {
   exclusiveBoats?: boolean;
   /** Culture-scoped 3D boat/ship models bundled in the DLC cart. */
   boats?: CultureBoatSpec[];
-  /** Animals on this era's pastures, in place of the usual dairy cows and horses. */
+  /** Animals on this era's pastures, in place of the usual dairy cows and horses. An empty list leaves a pasture empty. */
   farmAnimals?: CultureFarmAnimals;
   /** The building on this era's cattle and horse farms, in place of the red barn. */
   farmBarn?: CultureFarmBarn;
@@ -1009,8 +1009,8 @@ export function validateCultureConfig(
   }
   for (const [use, herd] of Object.entries(culture.farmAnimals ?? {})) {
     if (use !== 'cattle' && use !== 'horse') errors.push(`Culture "${tag}": farmAnimals has unknown farm "${use}"`);
-    if (!Array.isArray(herd) || !herd.length) {
-      errors.push(`Culture "${tag}": farmAnimals.${use} must be a non-empty list`);
+    if (!Array.isArray(herd)) {
+      errors.push(`Culture "${tag}": farmAnimals.${use} must be a list`);
       continue;
     }
     for (const animal of herd) {

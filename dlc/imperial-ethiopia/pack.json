@@ -1,0 +1,1824 @@
+{
+  "cultures": [
+    {
+      "id": "imperial-ethiopia",
+      "name": "Imperial Ethiopia (1889)",
+      "eraLabel": "Ethiopian Empire",
+      "allowedLocations": {
+        "countries": [
+          "Ethiopia"
+        ],
+        "label": "Ethiopia"
+      },
+      "description": "The empire of Menelik II: a new capital in the hills, coffee caravans and papyrus boats, with the stelae of Aksum, the rock churches of Lalibela and the castles of Gondar.",
+      "startYear": 1889,
+      "currencySymbol": "Br",
+      "baseStyle": "mediterranean",
+      "streetTheme": "heritage",
+      "streetNames": {
+        "roots": [
+          "Menelik",
+          "Taytu",
+          "Entoto",
+          "Lalibela",
+          "Fasil",
+          "Ezana",
+          "Makeda",
+          "Mekonnen",
+          "Yohannes",
+          "Tewodros",
+          "Alula",
+          "Balcha",
+          "Giyorgis",
+          "Mariam",
+          "Arada",
+          "Gudit"
+        ],
+        "xSuffixes": [
+          " Road",
+          " Street"
+        ],
+        "zSuffixes": [
+          " Lane",
+          " Path"
+        ],
+        "separator": ""
+      },
+      "townNames": [
+        "Addis Ababa",
+        "Entoto",
+        "Ankober",
+        "Gondar",
+        "Aksum",
+        "Lalibela",
+        "Harar",
+        "Adwa",
+        "Mekelle",
+        "Debre Birhan",
+        "Debre Markos",
+        "Bahir Dar"
+      ],
+      "palette": {
+        "asphalt": "#b39468",
+        "dirt": "#a87b4d",
+        "walk": "#cdb58c",
+        "kerb": "#8f8578",
+        "concrete": "#c9b48f",
+        "lawn": "#869a50",
+        "paint": "#f1e9d8",
+        "centreLine": "#a5875c",
+        "downtown": [
+          "#f1e9d8",
+          "#a98a66",
+          "#948c83"
+        ],
+        "apartments": [
+          "#f1e9d8",
+          "#dabd92",
+          "#a98a66"
+        ],
+        "shops": [
+          "#f1e9d8",
+          "#c49a6c",
+          "#dabd92"
+        ],
+        "houses": [
+          "#c49a6c",
+          "#dabd92",
+          "#f1e9d8",
+          "#a98a66"
+        ],
+        "industry": [
+          "#c49a6c",
+          "#a98a66",
+          "#948c83"
+        ],
+        "flatRoof": "#a98a66",
+        "houseRoofs": [
+          "#b8964f",
+          "#a8874b",
+          "#b2573d"
+        ],
+        "leaves": [
+          "#6f8a3e",
+          "#7f9d4c",
+          "#5d7a38"
+        ],
+        "pines": [
+          "#35603c",
+          "#3f6d42",
+          "#2f5a38"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#f6f1e4",
+          "#efe6d2",
+          "#f6f1e4",
+          "#eae0c6",
+          "#5a2348",
+          "#f2c230"
+        ],
+        "bottoms": [
+          "#f6f1e4",
+          "#eae0c6",
+          "#dabd92",
+          "#efe6d2"
+        ]
+      },
+      "rules": {
+        "cityWalls": "stone",
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/oil-lantern.glb",
+          "hideModernProps": true
+        },
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true
+      },
+      "waterworksModels": {
+        "pump": "models/spring-channel.glb",
+        "tower": "models/stone-cistern.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_port",
+        "water_treatment",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_concert_hall",
+        "police_jail",
+        "fire_hq",
+        "trans_harbor"
+      ],
+      "buildingOverrides": {
+        "gov_parliament": {
+          "label": "Menelik’s Gebbi",
+          "description": "Palace hill of the emperor, with a banquet hall where thousands of guests ate in relays.",
+          "icon": "icons/menelik-gebbi.webp"
+        },
+        "gov_city_hall": {
+          "label": "Governor’s Great Hall",
+          "description": "Seat of the ras, where petitions, taxes and quarrels come to be heard.",
+          "icon": "icons/governors-hall.webp"
+        },
+        "gov_courthouse": {
+          "label": "Court under the Fig Tree",
+          "description": "Open-air court where anyone may argue, and passers-by join in.",
+          "icon": "icons/justice-tree.webp"
+        },
+        "gov_monument": {
+          "label": "Aksum Stele",
+          "description": "Single block of granite carved like a tower, seventeen centuries old.",
+          "icon": "icons/aksum-stele.webp"
+        },
+        "tour_museum": {
+          "label": "Fasil’s Castle",
+          "description": "Castle of the 17th-century emperors at Gondar, with domed corner towers.",
+          "icon": "icons/fasil-castle.webp"
+        },
+        "tour_landmark": {
+          "label": "Rock-Hewn Church",
+          "description": "Cross-shaped church of Lalibela, cut downwards out of the living rock.",
+          "icon": "icons/rock-hewn-church.webp"
+        },
+        "tour_stadium": {
+          "label": "Jan Meda Field",
+          "description": "Emperor’s field for horse races, mock cavalry fights and great feasts.",
+          "icon": "icons/jan-meda.webp"
+        },
+        "art_theater": {
+          "label": "Timkat Pavilion",
+          "description": "Tents and a pool for the feast of Epiphany, with drums, umbrellas and dancing priests.",
+          "icon": "icons/timkat-pavilion.webp"
+        },
+        "art_gallery": {
+          "label": "Painted Round Church",
+          "description": "Entoto’s church of Mary, with saints and angels on every inner wall.",
+          "icon": "icons/painted-church.webp"
+        },
+        "art_sculpture_park": {
+          "label": "Field of Stelae",
+          "description": "Old gravestones of kings and warriors, some standing, some fallen.",
+          "icon": "icons/stelae-field.webp"
+        },
+        "park": {
+          "label": "Juniper Garden",
+          "description": "Old junipers and wild roses round a small spring.",
+          "icon": "icons/juniper-garden.webp"
+        },
+        "edu_university": {
+          "label": "Monastery School",
+          "description": "Monks teach Ge’ez, sacred music, poetry and the law, sometimes for twenty years.",
+          "icon": "icons/monastery-school.webp"
+        },
+        "edu_elementary": {
+          "label": "Church School",
+          "description": "Children chant the 231 letters of the fidel in the shade.",
+          "icon": "icons/church-school.webp"
+        },
+        "edu_library": {
+          "label": "Manuscript House",
+          "description": "Goatskin books hang in leather satchels from pegs on the wall.",
+          "icon": "icons/manuscript-house.webp"
+        },
+        "health_hospital": {
+          "label": "Red Cross Hospital",
+          "description": "Canvas wards, like those of the Russian doctors who came after the battle of Adwa.",
+          "icon": "icons/red-cross-hospital.webp"
+        },
+        "health_clinic": {
+          "label": "Filwoha Hot Springs",
+          "description": "Warm mineral pools that drew the court down from the cold hills.",
+          "icon": "icons/filwoha-springs.webp"
+        },
+        "health_cemetery": {
+          "label": "Juniper Churchyard",
+          "description": "Quiet graves under old junipers, near a small church.",
+          "icon": "icons/juniper-churchyard.webp"
+        },
+        "police_station": {
+          "label": "Watchmen’s Post",
+          "description": "Guards with shields and rifles watch the market road.",
+          "icon": "icons/zabanya-post.webp"
+        },
+        "police_hq": {
+          "label": "Walled Gate of Harar",
+          "description": "Garrison in the old stone walls of the merchant city in the east.",
+          "icon": "icons/harar-gate.webp"
+        },
+        "fire_station": {
+          "label": "Negarit Drum Tower",
+          "description": "The drum of proclamations also calls everyone to carry water to a fire.",
+          "icon": "icons/negarit-tower.webp"
+        },
+        "waterfront_dock": {
+          "label": "Tankwa Landing",
+          "description": "Papyrus boats dry on the shore of the lake, ready to be bound again.",
+          "icon": "icons/tankwa-landing.webp"
+        },
+        "waterfront_ferry": {
+          "label": "Island Monastery Crossing",
+          "description": "Boats leave here for the monasteries on Lake Tana’s islands.",
+          "icon": "icons/island-crossing.webp"
+        },
+        "water_pump_station": {
+          "label": "Hill Spring",
+          "description": "Mountain spring led down a stone channel to the town.",
+          "icon": "icons/spring-channel.webp"
+        },
+        "water_tower": {
+          "label": "Stone Cistern",
+          "description": "Covered rainwater tank with steps and a row of tall jars.",
+          "icon": "icons/stone-cistern.webp"
+        },
+        "city_wall": {
+          "label": "Stone Rampart",
+          "description": "Stone wall like that of Harar. Roads through it pass under an arched gate.",
+          "icon": "icons/city-wall.webp"
+        },
+        "road_dirt": {
+          "label": "Caravan Track",
+          "description": "Mountain track for mules, donkeys and people on foot.",
+          "icon": "icons/coffee-caravan.webp"
+        },
+        "road_street": {
+          "label": "Lantern Street",
+          "description": "Beaten earth street with oil lanterns.",
+          "icon": "icons/oil-lantern.webp"
+        },
+        "road_avenue": {
+          "label": "Imperial Road",
+          "description": "Broad road for processions and the army.",
+          "icon": "icons/emperors-mule.webp"
+        },
+        "zone_residential": {
+          "label": "Homesteads",
+          "description": "Tukuls, stone houses and new veranda houses.",
+          "icon": "icons/tukul-homestead.webp"
+        },
+        "zone_commercial": {
+          "label": "Markets",
+          "description": "Coffee, salt, honey, cloth and spices.",
+          "icon": "icons/arada-market.webp"
+        },
+        "zone_industrial": {
+          "label": "Craft Yards",
+          "description": "Weavers, smiths, millers and coffee sorters.",
+          "icon": "icons/weaver-smith-yard.webp"
+        },
+        "zone_agriculture": {
+          "label": "Highland Fields",
+          "description": "Teff, barley, enset and coffee.",
+          "icon": "icons/teff-farm.webp"
+        },
+        "utility_water_pipe": {
+          "label": "Spring Channel",
+          "description": "Covered stone channel from the hill spring.",
+          "icon": "icons/spring-channel.webp"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Walls": {
+            "label": "Rampart",
+            "icon": "icons/city-wall.webp"
+          },
+          "Roads": {
+            "label": "Tracks & Roads",
+            "icon": "icons/coffee-caravan.webp"
+          },
+          "Zones": {
+            "label": "Quarters",
+            "icon": "icons/tukul-homestead.webp"
+          },
+          "Parks": {
+            "label": "Gardens",
+            "icon": "icons/juniper-garden.webp"
+          },
+          "Waterfront": {
+            "label": "Lake",
+            "icon": "icons/fishing-tankwa.webp"
+          },
+          "Services": {
+            "label": "City Services",
+            "icon": "icons/governors-hall.webp"
+          }
+        },
+        "services": [
+          {
+            "id": "ethiopia-government",
+            "label": "Palace & Courts",
+            "icon": "icons/menelik-gebbi.webp",
+            "types": [
+              "gov_city_hall",
+              "gov_parliament",
+              "gov_courthouse",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "ethiopia-wonders",
+            "label": "Churches & Castles",
+            "icon": "icons/rock-hewn-church.webp",
+            "types": [
+              "tour_landmark",
+              "tour_museum",
+              "art_gallery",
+              "art_theater",
+              "art_sculpture_park",
+              "tour_stadium"
+            ]
+          },
+          {
+            "id": "ethiopia-learning",
+            "label": "Schools & Manuscripts",
+            "icon": "icons/church-school.webp",
+            "types": [
+              "edu_elementary",
+              "edu_library",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "ethiopia-healing",
+            "label": "Healing",
+            "icon": "icons/red-cross-hospital.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "ethiopia-watch",
+            "label": "Guards & Fire",
+            "icon": "icons/zabanya-post.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "fire_station"
+            ]
+          },
+          {
+            "id": "ethiopia-water",
+            "label": "Springs & Cisterns",
+            "icon": "icons/spring-channel.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower"
+            ]
+          }
+        ],
+        "layers": {
+          "water": "Springs & Cisterns"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "exclusiveVehicles": true,
+      "exclusiveBoats": true,
+      "buildings": [
+        {
+          "id": "tukul-homestead",
+          "name": "Tukul Homestead",
+          "description": "Round thatched houses inside a thorn fence, with a garden of enset.",
+          "file": "models/tukul-homestead.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "hidmo-house",
+          "name": "Tigray Stone House",
+          "description": "Flat-roofed hidmo of fitted fieldstone with a walled yard.",
+          "file": "models/hidmo-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "addis-veranda-house",
+          "name": "Addis Veranda House",
+          "description": "Two storeys with a carved wooden balcony, in the style of the new capital.",
+          "file": "models/addis-veranda-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "teff-farm",
+          "name": "Teff Farm",
+          "description": "Ox plough, golden teff and a threshing floor.",
+          "file": "models/teff-farm.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "ras-compound",
+          "name": "Compound of a Ras",
+          "description": "Great round hall, guest houses and stables of a provincial lord.",
+          "file": "models/ras-compound.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "menelik-gebbi",
+          "name": "Menelik’s Gebbi",
+          "description": "Palace hill of the emperor, with a banquet hall where thousands of guests ate in relays.",
+          "file": "models/menelik-gebbi.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "governors-hall",
+          "name": "Governor’s Great Hall",
+          "description": "Seat of the ras, where petitions, taxes and quarrels come to be heard.",
+          "file": "models/governors-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "justice-tree",
+          "name": "Court under the Fig Tree",
+          "description": "Open-air court where anyone may argue, and passers-by join in.",
+          "file": "models/justice-tree.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "aksum-stele",
+          "name": "Aksum Stele",
+          "description": "Single block of granite carved like a tower, seventeen centuries old.",
+          "file": "models/aksum-stele.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "fasil-castle",
+          "name": "Fasil’s Castle",
+          "description": "Castle of the 17th-century emperors at Gondar, with domed corner towers.",
+          "file": "models/fasil-castle.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "rock-hewn-church",
+          "name": "Rock-Hewn Church",
+          "description": "Cross-shaped church of Lalibela, cut downwards out of the living rock.",
+          "file": "models/rock-hewn-church.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "jan-meda",
+          "name": "Jan Meda Field",
+          "description": "Emperor’s field for horse races, mock cavalry fights and great feasts.",
+          "file": "models/jan-meda.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "timkat-pavilion",
+          "name": "Timkat Pavilion",
+          "description": "Tents and a pool for the feast of Epiphany, with drums, umbrellas and dancing priests.",
+          "file": "models/timkat-pavilion.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "painted-church",
+          "name": "Painted Round Church",
+          "description": "Entoto’s church of Mary, with saints and angels on every inner wall.",
+          "file": "models/painted-church.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "stelae-field",
+          "name": "Field of Stelae",
+          "description": "Old gravestones of kings and warriors, some standing, some fallen.",
+          "file": "models/stelae-field.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "juniper-garden",
+          "name": "Juniper Garden",
+          "description": "Old junipers and wild roses round a small spring.",
+          "file": "models/juniper-garden.glb",
+          "kind": "building",
+          "buildingType": "park"
+        },
+        {
+          "id": "monastery-school",
+          "name": "Monastery School",
+          "description": "Monks teach Ge’ez, sacred music, poetry and the law, sometimes for twenty years.",
+          "file": "models/monastery-school.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "church-school",
+          "name": "Church School",
+          "description": "Children chant the 231 letters of the fidel in the shade.",
+          "file": "models/church-school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "manuscript-house",
+          "name": "Manuscript House",
+          "description": "Goatskin books hang in leather satchels from pegs on the wall.",
+          "file": "models/manuscript-house.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "red-cross-hospital",
+          "name": "Red Cross Hospital",
+          "description": "Canvas wards, like those of the Russian doctors who came after the battle of Adwa.",
+          "file": "models/red-cross-hospital.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "filwoha-springs",
+          "name": "Filwoha Hot Springs",
+          "description": "Warm mineral pools that drew the court down from the cold hills.",
+          "file": "models/filwoha-springs.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "juniper-churchyard",
+          "name": "Juniper Churchyard",
+          "description": "Quiet graves under old junipers, near a small church.",
+          "file": "models/juniper-churchyard.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "zabanya-post",
+          "name": "Watchmen’s Post",
+          "description": "Guards with shields and rifles watch the market road.",
+          "file": "models/zabanya-post.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "harar-gate",
+          "name": "Walled Gate of Harar",
+          "description": "Garrison in the old stone walls of the merchant city in the east.",
+          "file": "models/harar-gate.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "negarit-tower",
+          "name": "Negarit Drum Tower",
+          "description": "The drum of proclamations also calls everyone to carry water to a fire.",
+          "file": "models/negarit-tower.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "tankwa-landing",
+          "name": "Tankwa Landing",
+          "description": "Papyrus boats dry on the shore of the lake, ready to be bound again.",
+          "file": "models/tankwa-landing.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "island-crossing",
+          "name": "Island Monastery Crossing",
+          "description": "Boats leave here for the monasteries on Lake Tana’s islands.",
+          "file": "models/island-crossing.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "coffee-house",
+          "name": "Coffee House",
+          "description": "Beans roasted, pounded and poured three times, over fresh grass and incense.",
+          "file": "models/coffee-house.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "arada-market",
+          "name": "Arada Market",
+          "description": "Saturday market of the capital: salt bars, honey, cloth, coffee and mules.",
+          "file": "models/arada-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "weaver-smith-yard",
+          "name": "Weavers’ & Smiths’ Yard",
+          "description": "Pit looms for white shamma cloth, and crosses of silver and brass.",
+          "file": "models/weaver-smith-yard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "coffee-mill-yard",
+          "name": "Coffee & Grain Yard",
+          "description": "Harar beans and teff, sorted, weighed and packed for the coast.",
+          "file": "models/coffee-mill-yard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "coffee-caravan",
+          "name": "Coffee Caravan",
+          "description": "Donkeys with sacks of coffee on the long road to the coast.",
+          "file": "models/coffee-caravan.glb",
+          "lengthMeters": 4.5,
+          "hasLights": false,
+          "speedFactor": 0.45,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "salt-caravan",
+          "name": "Salt Caravan",
+          "description": "Bars of salt from the Danakil desert, used as money in the highlands.",
+          "file": "models/salt-caravan.glb",
+          "lengthMeters": 4.5,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "horse",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "emperors-mule",
+          "name": "Emperor’s Mule",
+          "description": "Richly dressed mule with an umbrella bearer, the proper mount for a ruler.",
+          "file": "models/emperors-mule.glb",
+          "lengthMeters": 3.7,
+          "hasLights": false,
+          "speedFactor": 0.5,
+          "drawnBy": "horse",
+          "draftBuild": "light"
+        },
+        {
+          "id": "horseman",
+          "name": "Highland Horseman",
+          "description": "Rider with a hide shield and two throwing spears.",
+          "file": "models/horseman.glb",
+          "lengthMeters": 2.4,
+          "hasLights": false,
+          "speedFactor": 0.8,
+          "drawnBy": "horse",
+          "draftBuild": "light"
+        },
+        {
+          "id": "guard-rider",
+          "name": "Imperial Guard Rider",
+          "description": "Rifleman of the emperor’s guard, who keeps the roads safe.",
+          "file": "models/guard-rider.glb",
+          "lengthMeters": 2.4,
+          "hasLights": false,
+          "speedFactor": 0.75,
+          "drawnBy": "horse",
+          "draftBuild": "light",
+          "serviceRole": "police"
+        },
+        {
+          "id": "water-donkeys",
+          "name": "Water Donkeys",
+          "description": "Donkeys with tall water jars, driven at a trot to a burning roof.",
+          "file": "models/water-donkeys.glb",
+          "lengthMeters": 4.5,
+          "hasLights": false,
+          "speedFactor": 0.55,
+          "drawnBy": "horse",
+          "draftBuild": "heavy",
+          "serviceRole": "fire"
+        },
+        {
+          "id": "stretcher-bearers",
+          "name": "Stretcher Bearers",
+          "description": "Neighbours carry the sick on a bed, as the village has always done.",
+          "file": "models/stretcher-bearers.glb",
+          "lengthMeters": 3.8,
+          "hasLights": false,
+          "speedFactor": 0.5,
+          "drawnBy": "human",
+          "serviceRole": "ambulance"
+        },
+        {
+          "id": "sweepers-donkey",
+          "name": "Sweeper’s Donkey",
+          "description": "Carries ash and dung from the yards out to the fields.",
+          "file": "models/sweepers-donkey.glb",
+          "lengthMeters": 2.8,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "horse",
+          "draftBuild": "heavy",
+          "serviceRole": "garbage"
+        },
+        {
+          "id": "pilgrim-party",
+          "name": "Pilgrim Party",
+          "description": "Families in white, walking to Lalibela for Christmas.",
+          "file": "models/pilgrim-party.glb",
+          "lengthMeters": 3.5,
+          "hasLights": false,
+          "speedFactor": 0.4,
+          "drawnBy": "human",
+          "serviceRole": "bus"
+        },
+        {
+          "id": "hired-mule",
+          "name": "Mule for Hire",
+          "description": "Steady mule with its owner walking at the bridle.",
+          "file": "models/hired-mule.glb",
+          "lengthMeters": 2.2,
+          "hasLights": false,
+          "speedFactor": 0.55,
+          "drawnBy": "horse",
+          "draftBuild": "light",
+          "serviceRole": "taxi"
+        },
+        {
+          "id": "timber-oxen",
+          "name": "Timber Oxen",
+          "description": "Long-horned oxen dragging juniper beams to a building site.",
+          "file": "models/timber-oxen.glb",
+          "lengthMeters": 5.9,
+          "hasLights": false,
+          "speedFactor": 0.38,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "construction"
+        }
+      ],
+      "boats": [
+        {
+          "id": "cargo-tankwa",
+          "name": "Great Tankwa",
+          "description": "Large papyrus boat with firewood and grain for the island monks.",
+          "file": "models/cargo-tankwa.glb",
+          "roles": [
+            "cargo",
+            "ferry",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "fishing-tankwa",
+          "name": "Fishing Tankwa",
+          "description": "One-person papyrus boat of Lake Tana.",
+          "file": "models/fishing-tankwa.glb",
+          "roles": [
+            "fishing",
+            "yacht"
+          ]
+        },
+        {
+          "id": "dhow",
+          "name": "Red Sea Dhow",
+          "description": "Lateen-rigged trader that carries Harar coffee over to Aden.",
+          "file": "models/dhow.glb",
+          "roles": [
+            "sailboat"
+          ]
+        }
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "brown-cow",
+          "sheep",
+          "brown-cow"
+        ],
+        "horse": [
+          "horse",
+          "donkey",
+          "camel"
+        ]
+      },
+      "worship": {
+        "defaultStyle": "bowing",
+        "gatheringLabel": "Divine Liturgy",
+        "sites": [
+          {
+            "buildingType": "tour_landmark",
+            "style": "bowing",
+            "gatheringLabel": "Christmas at the Rock Church",
+            "draw": 1.6
+          },
+          {
+            "buildingType": "art_gallery",
+            "style": "chanting",
+            "gatheringLabel": "Hymns of Saint Yared",
+            "draw": 1.2
+          },
+          {
+            "buildingType": "art_theater",
+            "style": "chanting",
+            "gatheringLabel": "Timkat Procession",
+            "draw": 1.4
+          },
+          {
+            "buildingType": "health_cemetery",
+            "style": "contemplation",
+            "gatheringLabel": "Prayers for the Dead",
+            "draw": 0.7
+          }
+        ]
+      },
+      "exclusiveOutfits": true,
+      "outfits": [
+        {
+          "id": "white-shamma",
+          "name": "White Shamma",
+          "price": 0,
+          "note": "Handwoven cotton shawl over white",
+          "outfit": {
+            "jacket": "#f6f1e4",
+            "shirt": "#f6f1e4",
+            "trousers": "#f6f1e4"
+          },
+          "accessories": [
+            "toga-drape"
+          ],
+          "accessoryColor": "#f6f1e4",
+          "default": true
+        },
+        {
+          "id": "market-shawl",
+          "name": "Market Trader’s Shawl",
+          "price": 140,
+          "note": "With a red tibeb border",
+          "outfit": {
+            "jacket": "#efe6d2",
+            "shirt": "#c0392b",
+            "trousers": "#eae0c6"
+          },
+          "accessories": [
+            "toga-drape"
+          ],
+          "accessoryColor": "#c0392b",
+          "keeper": true
+        },
+        {
+          "id": "velvet-cape",
+          "name": "Noble’s Velvet Cape",
+          "price": 1100,
+          "note": "Gold embroidery on dark velvet",
+          "outfit": {
+            "jacket": "#5a2348",
+            "shirt": "#f6f1e4",
+            "trousers": "#f6f1e4"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#5a2348"
+        },
+        {
+          "id": "highland-cloak",
+          "name": "Highland Wool Cloak",
+          "price": 210,
+          "note": "Black wool against the cold of Entoto",
+          "outfit": {
+            "jacket": "#2b2724",
+            "shirt": "#eae0c6",
+            "trousers": "#eae0c6"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#2b2724"
+        },
+        {
+          "id": "timkat-dress",
+          "name": "Festival White",
+          "price": 260,
+          "note": "Bright green and gold trim for Timkat",
+          "outfit": {
+            "jacket": "#f6f1e4",
+            "shirt": "#2f8a45",
+            "trousers": "#f6f1e4"
+          },
+          "accessories": [
+            "toga-drape"
+          ],
+          "accessoryColor": "#f2c230"
+        }
+      ],
+      "shopSign": {
+        "style": "timber",
+        "background": "#2f6b3c",
+        "borderColor": "#f2c230",
+        "textColor": "#f6f1e4"
+      },
+      "shopOverrides": {
+        "clothes": {
+          "name": "Shamma Weavers",
+          "icon": "🧵",
+          "color": "#c0392b",
+          "tagline": "White cotton with woven borders",
+          "keeper": "weaver",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.34,
+          "listLabel": "Shawls & Cloaks"
+        },
+        "barber": {
+          "name": "Market Barber",
+          "icon": "✂",
+          "color": "#5a2348",
+          "tagline": "Braids, shaves and fresh butter",
+          "keeper": "barber",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.24,
+          "listLabel": "Hair"
+        },
+        "laundry": {
+          "name": "Spring Washers",
+          "icon": "💧",
+          "color": "#3f8aa3",
+          "tagline": "Whites washed with endod berries",
+          "keeper": "washer",
+          "hours": [
+            6,
+            17
+          ],
+          "weight": 0.2,
+          "listLabel": "Washing"
+        },
+        "cars": {
+          "name": "Mule Market",
+          "icon": "🐴",
+          "color": "#6a5546",
+          "tagline": "Mules, horses and donkeys",
+          "keeper": "mule trader",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.22,
+          "listLabel": "Mules & Horses"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "guns": {
+          "enabled": false
+        }
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-warrior",
+            "name": "Close Crop",
+            "price": 16,
+            "note": "Neat for the season of campaigns",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-braids",
+            "name": "Combed & Buttered",
+            "price": 24,
+            "note": "Soft and shining",
+            "hair": {}
+          },
+          {
+            "id": "hair-black",
+            "name": "Darkened Hair",
+            "price": 40,
+            "note": "A deep black finish",
+            "hair": {
+              "shade": "#151110"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-endod",
+            "name": "Endod Wash",
+            "price": 9,
+            "note": "Soapberry suds and mountain sun"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-mule",
+            "name": "Riding Mule",
+            "price": 0,
+            "note": "Never slips, never hurries",
+            "vehicleId": "hired-mule",
+            "paint": "#6a5546",
+            "mark": "🐴",
+            "default": true
+          },
+          {
+            "id": "veh-horse",
+            "name": "Highland Horse",
+            "price": 2400,
+            "note": "Quick, with a green saddle cloth",
+            "vehicleId": "horseman",
+            "paint": "#7b4527",
+            "mark": "🐎"
+          },
+          {
+            "id": "veh-caravan",
+            "name": "Coffee Caravan",
+            "price": 3200,
+            "note": "Two donkeys and a driver",
+            "vehicleId": "coffee-caravan",
+            "paint": "#9a8f84",
+            "mark": "☕"
+          },
+          {
+            "id": "veh-royal",
+            "name": "Emperor’s Mule",
+            "price": 8600,
+            "note": "Umbrella included",
+            "vehicleId": "emperors-mule",
+            "paint": "#c8322a",
+            "mark": "👑"
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "ethiopia-menelik",
+          "title": "King of Kings",
+          "yearLabel": "1889 – 1913",
+          "category": "politics",
+          "summary": "Menelik II, king of Shewa, became emperor of Ethiopia in 1889 after Yohannes IV died in battle.",
+          "body": "He united much of the country and brought in modern technology. His armies also conquered lands in the south, often with great violence.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Menelik_II",
+          "relatedBuildings": [
+            "gov_parliament"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m5-gebbi"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ethiopia-addis",
+          "title": "New Flower",
+          "yearLabel": "1886",
+          "category": "politics",
+          "summary": "Addis Ababa means “new flower”. Empress Taytu chose the site near the hot springs in 1886 and gave it its name.",
+          "body": "The court had lived on Mount Entoto, which was cold and short of water. The new town below grew round the palace, the church and the market.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Addis_Ababa",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "health_clinic"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m1-spring"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ethiopia-aksum",
+          "title": "Towers in One Piece",
+          "yearLabel": "3rd – 4th century",
+          "category": "engineering",
+          "summary": "The rulers of Aksum put up giant carved stelae over their tombs. The tallest still standing is about 24 metres high.",
+          "body": "An even larger one, some 33 metres long, lies broken and may have fallen while it was being raised. One stele was taken to Rome in 1937 and came back in 2005.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Obelisk_of_Axum",
+          "relatedBuildings": [
+            "gov_monument",
+            "art_sculpture_park"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m5-gebbi"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ethiopia-lalibela",
+          "title": "Churches Cut from Above",
+          "yearLabel": "c. 12th – 13th century",
+          "category": "engineering",
+          "summary": "Lalibela has eleven churches carved out of solid rock. The masons began at the top and cut their way down.",
+          "body": "The best known is Saint George’s, in the shape of a cross. Tradition names King Lalibela as the builder, but some parts may be older.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Rock-Hewn_Churches,_Lalibela",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m4-castle"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ethiopia-gondar",
+          "title": "The Castles of Gondar",
+          "yearLabel": "17th – 18th century",
+          "category": "culture",
+          "summary": "Emperor Fasilides founded Gondar as his capital around 1636 and built a stone castle there.",
+          "body": "Later rulers added their own palaces, a library and halls beside it. The style blends local, Indian, Arab and European ideas.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Fasil_Ghebbi",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m4-castle"
+          ]
+        },
+        {
+          "id": "ethiopia-church",
+          "title": "An Ancient Church",
+          "yearLabel": "From the 4th century",
+          "category": "culture",
+          "summary": "King Ezana of Aksum adopted Christianity in the 4th century, which makes Ethiopia one of the oldest Christian states.",
+          "body": "Islam came early too, in the 7th century, when followers of Muhammad found refuge in Aksum. Jewish communities, the Beta Israel, also lived here for centuries.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ethiopian_Orthodox_Tewahedo_Church",
+          "relatedBuildings": [
+            "art_gallery",
+            "edu_university"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m3-letters"
+          ]
+        },
+        {
+          "id": "ethiopia-fidel",
+          "title": "The Fidel",
+          "yearLabel": "From c. 4th century",
+          "category": "culture",
+          "summary": "Ethiopia has its own script. Each letter stands for a consonant with its vowel.",
+          "body": "It was made for Ge’ez, still the language of the church, and is used today for Amharic, Tigrinya and others. Church schools taught it by chanting.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ge%CA%BDez_script",
+          "relatedBuildings": [
+            "edu_elementary",
+            "edu_library"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m3-letters"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ethiopia-calendar",
+          "title": "Thirteen Months",
+          "yearLabel": "To this day",
+          "category": "daily-life",
+          "summary": "The Ethiopian year has twelve months of 30 days, and a thirteenth with five or six.",
+          "body": "It runs seven to eight years behind the Gregorian calendar, and New Year falls in September.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ethiopian_calendar",
+          "relatedBuildings": [
+            "edu_elementary"
+          ]
+        },
+        {
+          "id": "ethiopia-coffee",
+          "title": "The Home of Coffee",
+          "yearLabel": "Centuries old",
+          "category": "daily-life",
+          "summary": "Arabica coffee grows wild in the forests of south-western Ethiopia.",
+          "body": "A tale says that a goatherd called Kaldi noticed his goats dancing after they ate the berries. The story was written down only in 1671, so it is probably a legend.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Coffee_production_in_Ethiopia",
+          "relatedBuildings": [
+            "zone_commercial",
+            "zone_agriculture"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m2-market"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ethiopia-salt",
+          "title": "Salt as Money",
+          "yearLabel": "To the early 20th century",
+          "category": "economy",
+          "summary": "Bars of salt called amole served as money in the highlands, beside silver thalers from Austria.",
+          "body": "The salt came by caravan from the Danakil desert. Menelik had coins of his own struck in the 1890s.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ethiopian_birr",
+          "relatedBuildings": [
+            "zone_commercial",
+            "road_dirt"
+          ],
+          "relatedMissionIds": [
+            "ethiopia-m2-market"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "ethiopia-famine",
+          "title": "The Evil Days",
+          "yearLabel": "1888 – 1892",
+          "category": "society",
+          "summary": "A cattle plague called rinderpest arrived around 1888 and killed most of the oxen. A terrible famine followed.",
+          "body": "Without oxen the fields could not be ploughed. By some estimates a third of the people died.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/1890s_African_rinderpest_epizootic",
+          "relatedBuildings": [
+            "zone_agriculture"
+          ]
+        },
+        {
+          "id": "ethiopia-wuchale",
+          "title": "One Treaty, Two Meanings",
+          "yearLabel": "1889",
+          "category": "politics",
+          "summary": "The Treaty of Wuchale said different things in Amharic and Italian.",
+          "body": "In Amharic, Ethiopia could use Italy to deal with other countries. In Italian, it had to, and Italy claimed a protectorate. Menelik rejected the treaty in 1893.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Treaty_of_Wuchale",
+          "relatedBuildings": [
+            "gov_parliament",
+            "gov_courthouse"
+          ]
+        },
+        {
+          "id": "ethiopia-adwa",
+          "title": "The Battle of Adwa",
+          "yearLabel": "1 March 1896",
+          "category": "politics",
+          "summary": "An Ethiopian army from all over the empire defeated the Italian invaders at Adwa.",
+          "body": "Empress Taytu was there with her own troops. Italy had to recognise Ethiopia’s independence, and the victory inspired people across Africa and beyond.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Battle_of_Adwa",
+          "relatedBuildings": [
+            "police_hq",
+            "tour_stadium"
+          ]
+        },
+        {
+          "id": "ethiopia-hospital",
+          "title": "Doctors from Russia",
+          "yearLabel": "1896 – 1897",
+          "category": "society",
+          "summary": "After Adwa, a Russian Red Cross mission came to treat the wounded. The first hospital in Addis Ababa grew out of its work.",
+          "body": "In the countryside most people relied on healers, herbs and holy water.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Healthcare_in_Ethiopia",
+          "relatedBuildings": [
+            "health_hospital"
+          ]
+        },
+        {
+          "id": "ethiopia-slavery",
+          "title": "Slavery in the Empire",
+          "yearLabel": "Until 1942",
+          "category": "society",
+          "summary": "Slavery was legal in Ethiopia in Menelik’s day, and many people were captured during the wars in the south.",
+          "body": "Rulers issued several bans on the trade, with little effect. Slavery was finally abolished by law in 1942.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Slavery_in_Ethiopia",
+          "relatedBuildings": [
+            "gov_courthouse"
+          ]
+        },
+        {
+          "id": "ethiopia-railway",
+          "title": "A Train to the Sea",
+          "yearLabel": "1897 – 1917",
+          "category": "engineering",
+          "summary": "Work on a railway from Djibouti to the highlands began in 1897. It reached Addis Ababa in 1917.",
+          "body": "Before it, goods took weeks to reach the coast by caravan. This pack stops before the trains arrive.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ethio-Djibouti_Railways",
+          "relatedBuildings": [
+            "road_dirt",
+            "road_avenue"
+          ]
+        },
+        {
+          "id": "ethiopia-timkat",
+          "title": "The Feast of Timkat",
+          "yearLabel": "Every January",
+          "category": "culture",
+          "summary": "Timkat celebrates the baptism of Jesus. Priests carry the tabot, a symbol of the Ark of the Covenant, to the water.",
+          "body": "People dress in white, sing through the night and are sprinkled with blessed water in the morning.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Timkat",
+          "relatedBuildings": [
+            "art_theater"
+          ]
+        },
+        {
+          "id": "ethiopia-tankwa",
+          "title": "Boats of Papyrus",
+          "yearLabel": "Ancient to today",
+          "category": "daily-life",
+          "summary": "On Lake Tana people paddle the tankwa, a boat made of bundled papyrus.",
+          "body": "It soaks up water and lasts only a few months, but a new one is quickly made. The lake’s island monasteries keep old paintings and manuscripts.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Lake_Tana",
+          "relatedBuildings": [
+            "waterfront_dock",
+            "waterfront_ferry"
+          ],
+          "unlockOnStart": true
+        }
+      ],
+      "missions": [
+        {
+          "id": "ethiopia-m1-spring",
+          "title": "New Flower",
+          "subtitle": "Spring & Homesteads",
+          "briefing": "Empress Taytu is tired of the cold on Mount Entoto. Bring water down from the hill, and mark out land for the first homesteads.",
+          "completionText": "Smoke rises through a dozen new thatched roofs. The empress picks a yellow flower and names the town.",
+          "factIds": [
+            "ethiopia-addis"
+          ],
+          "objectives": [
+            {
+              "id": "obj-spring",
+              "description": "Build a Hill Spring",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "obj-channel",
+              "description": "Lay 4 spring channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "obj-homes",
+              "description": "Zone 3 Homestead lots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Founder of the New Flower"
+          }
+        },
+        {
+          "id": "ethiopia-m2-market",
+          "title": "Saturday Market",
+          "subtitle": "Fields & Trade",
+          "briefing": "The caravans need a place to unload. Clear fields for teff and coffee, and open a market below the church.",
+          "completionText": "Somebody is counting out bars of salt, somebody is shouting about honey, and a mule has got into the teff.",
+          "factIds": [
+            "ethiopia-salt",
+            "ethiopia-coffee"
+          ],
+          "prerequisiteMissionIds": [
+            "ethiopia-m1-spring"
+          ],
+          "objectives": [
+            {
+              "id": "obj-fields",
+              "description": "Zone 3 Highland Field lots",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 3
+            },
+            {
+              "id": "obj-market",
+              "description": "Zone 2 Market lots",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 2
+            },
+            {
+              "id": "obj-craft",
+              "description": "Zone 1 Craft Yard lot",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 20000000,
+            "badge": "Master of the Caravans"
+          }
+        },
+        {
+          "id": "ethiopia-m3-letters",
+          "title": "Letters and Saints",
+          "subtitle": "School & Church",
+          "briefing": "The priests ask for a painted church and a school beside it, where children can chant the letters.",
+          "completionText": "Two hundred and thirty-one letters, sung at the top of forty small voices. The priest smiles and puts his fingers in his ears.",
+          "factIds": [
+            "ethiopia-fidel",
+            "ethiopia-church"
+          ],
+          "prerequisiteMissionIds": [
+            "ethiopia-m2-market"
+          ],
+          "objectives": [
+            {
+              "id": "obj-school",
+              "description": "Build a Church School",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            },
+            {
+              "id": "obj-church",
+              "description": "Build a Painted Round Church",
+              "kind": "build",
+              "buildingType": "art_gallery",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 100000000,
+            "badge": "Guardian of the Fidel"
+          }
+        },
+        {
+          "id": "ethiopia-m4-castle",
+          "title": "The Work of Older Kings",
+          "subtitle": "Rock Church & Castle",
+          "briefing": "An empire should remember what it has built. Honour Lalibela with a church cut from the rock, and Gondar with a castle.",
+          "completionText": "The last basket of red stone is carried out of the pit. The church was there all along, says the mason.",
+          "factIds": [
+            "ethiopia-lalibela",
+            "ethiopia-gondar"
+          ],
+          "prerequisiteMissionIds": [
+            "ethiopia-m3-letters"
+          ],
+          "objectives": [
+            {
+              "id": "obj-rock",
+              "description": "Build a Rock-Hewn Church",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1
+            },
+            {
+              "id": "obj-castle",
+              "description": "Build Fasil’s Castle",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 220000000,
+            "badge": "Heir of Lalibela"
+          }
+        },
+        {
+          "id": "ethiopia-m5-gebbi",
+          "title": "King of Kings",
+          "subtitle": "Palace & Stele",
+          "briefing": "Envoys from Europe are asking for an audience. Finish the palace on the hill, and set up a stele to show them how old this country is.",
+          "completionText": "The envoys wait in the banquet hall. They have been given raw beef, honey wine and a very long history lesson.",
+          "factIds": [
+            "ethiopia-menelik",
+            "ethiopia-aksum"
+          ],
+          "prerequisiteMissionIds": [
+            "ethiopia-m4-castle"
+          ],
+          "objectives": [
+            {
+              "id": "obj-gebbi",
+              "description": "Build Menelik’s Gebbi",
+              "kind": "build",
+              "buildingType": "gov_parliament",
+              "count": 1
+            },
+            {
+              "id": "obj-stele",
+              "description": "Raise an Aksum Stele",
+              "kind": "build",
+              "buildingType": "gov_monument",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Counsellor of the Emperor"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "ethiopia-ev-crown",
+          "title": "A Crown on the Hill",
+          "yearLabel": "November 1889",
+          "narrative": "The drums on Entoto have not stopped since dawn. Menelik has been crowned King of Kings, and below, by the hot springs, his empress is already pacing out a city.",
+          "factIds": [
+            "ethiopia-menelik",
+            "ethiopia-addis"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "ethiopia-ev-famine",
+          "title": "No Oxen Left",
+          "yearLabel": "1890",
+          "narrative": "The cattle plague has reached the highlands. Ploughs lie idle, and people come in from the country with nothing. The palace stores are full, for now.",
+          "factIds": [
+            "ethiopia-famine"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "cue": {
+            "weather": "clear"
+          },
+          "choices": [
+            {
+              "id": "share-grain",
+              "label": "Open the Palace Stores",
+              "description": "Give out grain, and buy more from the coast.",
+              "outcomeText": "The kitchens burn day and night, and the storerooms echo.",
+              "moneyDelta": -250000,
+              "unlockFactIds": [
+                "ethiopia-calendar"
+              ],
+              "cue": {
+                "animationCue": "parade"
+              }
+            },
+            {
+              "id": "dig-by-hand",
+              "label": "Dig by Hand",
+              "description": "Keep the grain for seed, and send everyone out with hoes.",
+              "outcomeText": "Even courtiers go out with a hoe. It is slow, hungry work.",
+              "moneyDelta": 0,
+              "unlockFactIds": [
+                "ethiopia-slavery"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ethiopia-ev-stayed",
+          "title": "The Ones Who Stayed",
+          "yearLabel": "1892",
+          "narrative": "The rains are good, and young oxen are for sale again. Many who came for bread have built houses here. They call the street after your storehouse.",
+          "factIds": [
+            "ethiopia-famine"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "ethiopia-ev-famine",
+            "choiceId": "share-grain",
+            "gameYear": 4
+          },
+          "cue": {
+            "weather": "rain",
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "ethiopia-ev-furrows",
+          "title": "Crooked Furrows",
+          "yearLabel": "1892",
+          "narrative": "The hand-dug fields are green, and crooked as a snake. There are fewer people to eat from them than there were. Nobody complains about the furrows.",
+          "factIds": [
+            "ethiopia-famine"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "ethiopia-ev-famine",
+            "choiceId": "dig-by-hand",
+            "gameYear": 4
+          },
+          "cue": {
+            "weather": "rain"
+          }
+        },
+        {
+          "id": "ethiopia-ev-treaty",
+          "title": "Article Seventeen",
+          "yearLabel": "1893",
+          "narrative": "A clerk has laid the two copies of the Italian treaty side by side. One says “may”. The other says “must”. The emperor reads both twice, and sends for his generals.",
+          "factIds": [
+            "ethiopia-wuchale"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 5
+          },
+          "cue": {
+            "weather": "storm"
+          }
+        },
+        {
+          "id": "ethiopia-ev-adwa",
+          "title": "Adwa",
+          "yearLabel": "March 1896",
+          "narrative": "A rider falls off his horse at the palace gate and shouts one word. By evening the whole city is singing. In the churches they are also reading out names, and the list is long.",
+          "factIds": [
+            "ethiopia-adwa",
+            "ethiopia-hospital",
+            "ethiopia-railway"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 8
+          },
+          "cue": {
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "ethiopia-ev-timkat",
+          "title": "Umbrellas on the Water",
+          "yearLabel": "January",
+          "narrative": "All night they sang beside the pool. At sunrise the priest blesses the water, and then everybody is in it, laughing, under a sky full of velvet umbrellas.",
+          "factIds": [
+            "ethiopia-timkat"
+          ],
+          "trigger": {
+            "kind": "building_built",
+            "buildingType": "art_theater"
+          },
+          "cue": {
+            "weather": "clear",
+            "focusBuildingType": "art_theater",
+            "animationCue": "parade"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "menelik-1889",
+          "title": "New Flower, 1889",
+          "yearLabel": "1889",
+          "startYear": 1889,
+          "siteId": "ethiopian-highlands",
+          "cityName": "Addis Ababa",
+          "description": "Build Menelik II’s new capital through famine, false treaties and the victory at Adwa.",
+          "historicalContext": "Addis Ababa was founded in 1886 and became the seat of the empire after Menelik II was crowned in 1889. The rock churches, castles and stelae in this pack are much older and stand in other parts of Ethiopia.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "ethiopia-m1-spring",
+            "ethiopia-m2-market",
+            "ethiopia-m3-letters",
+            "ethiopia-m4-castle",
+            "ethiopia-m5-gebbi"
+          ],
+          "eventIds": [
+            "ethiopia-ev-crown",
+            "ethiopia-ev-famine",
+            "ethiopia-ev-stayed",
+            "ethiopia-ev-furrows",
+            "ethiopia-ev-treaty",
+            "ethiopia-ev-adwa",
+            "ethiopia-ev-timkat"
+          ],
+          "factIds": [
+            "ethiopia-menelik",
+            "ethiopia-addis",
+            "ethiopia-coffee",
+            "ethiopia-fidel"
+          ]
+        }
+      ]
+    }
+  ]
+}

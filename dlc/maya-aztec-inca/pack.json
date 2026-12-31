@@ -1,0 +1,2028 @@
+{
+  "cultures": [
+    {
+      "id": "maya-aztec-inca",
+      "name": "Maya, Aztec & Inca (1450)",
+      "eraLabel": "Ancient Americas",
+      "allowedLocations": {
+        "countries": [
+          "Mexico",
+          "Peru"
+        ],
+        "label": "Mexico & Peru"
+      },
+      "description": "Three great civilisations of the Americas in one pack: Maya pyramids and painted books, Aztec garden islands and markets, Inca stonework, llama trains and rope bridges. Nothing here rolls on wheels.",
+      "startYear": 1450,
+      "currencySymbol": "Cc",
+      "baseStyle": "mediterranean",
+      "streetTheme": "heritage",
+      "streetNames": {
+        "roots": [
+          "Quetzal",
+          "Kukulkan",
+          "Tlaloc",
+          "Inti",
+          "Itzamna",
+          "Ollin",
+          "Kuntur",
+          "Balam",
+          "Tonatiuh",
+          "Chaska",
+          "Xochitl",
+          "Mayahuel",
+          "Pacha",
+          "Ixchel",
+          "Coyotl",
+          "Killa"
+        ],
+        "xSuffixes": [
+          " Causeway",
+          " Way"
+        ],
+        "zSuffixes": [
+          " Canal Street",
+          " Path"
+        ],
+        "separator": ""
+      },
+      "townNames": [
+        "Tenochtitlan",
+        "Texcoco",
+        "Tlatelolco",
+        "Cholula",
+        "Huaxyacac",
+        "Mayapan",
+        "Tulum",
+        "Chichen Itza",
+        "Cusco",
+        "Ollantaytambo",
+        "Pisac",
+        "Vilcabamba"
+      ],
+      "palette": {
+        "asphalt": "#cfc1a1",
+        "dirt": "#b08d62",
+        "walk": "#e2d7ba",
+        "kerb": "#b5a888",
+        "concrete": "#d9ccab",
+        "lawn": "#7f9a4e",
+        "paint": "#eee4cf",
+        "centreLine": "#c4b592",
+        "downtown": [
+          "#eee4cf",
+          "#a63a28",
+          "#cfc1a1"
+        ],
+        "apartments": [
+          "#eee4cf",
+          "#c79a68",
+          "#3b93a6"
+        ],
+        "shops": [
+          "#eee4cf",
+          "#a63a28",
+          "#ef8f1e"
+        ],
+        "houses": [
+          "#eee4cf",
+          "#c79a68",
+          "#9c958a",
+          "#dccaa4"
+        ],
+        "industry": [
+          "#c79a68",
+          "#8a4638",
+          "#9c958a"
+        ],
+        "flatRoof": "#dccaa4",
+        "houseRoofs": [
+          "#c09a55",
+          "#b99653",
+          "#a8874b"
+        ],
+        "leaves": [
+          "#4f8a3e",
+          "#6fa04a",
+          "#5d8a3c"
+        ],
+        "pines": [
+          "#3f7440",
+          "#4a7f45",
+          "#386a3b"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#f3ecdc",
+          "#b42a5e",
+          "#ef8f1e",
+          "#3b93a6",
+          "#2f9468",
+          "#a63a28"
+        ],
+        "bottoms": [
+          "#f3ecdc",
+          "#e3d6ba",
+          "#a9683f",
+          "#8a5d3b"
+        ]
+      },
+      "rules": {
+        "cityWalls": "stone",
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/brazier-post.glb",
+          "hideModernProps": true
+        },
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": false
+      },
+      "waterworksModels": {
+        "pump": "models/inca-fountain.glb",
+        "tower": "models/chultun-cistern.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_port",
+        "water_treatment",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_concert_hall",
+        "police_jail",
+        "fire_hq"
+      ],
+      "buildingOverrides": {
+        "gov_parliament": {
+          "label": "Palace of the Great Speaker",
+          "description": "Aztec palace of courts, council rooms and gardens, home of the tlatoani.",
+          "icon": "icons/speakers-palace.webp"
+        },
+        "gov_city_hall": {
+          "label": "Kallanka Great Hall",
+          "description": "Long Inca hall on the plaza where governors feast, count tribute and shelter crowds from the rain.",
+          "icon": "icons/kallanka.webp"
+        },
+        "gov_courthouse": {
+          "label": "Hall of Judges",
+          "description": "Aztec law court, where even nobles were punished, and often more harshly.",
+          "icon": "icons/judges-hall.webp"
+        },
+        "gov_monument": {
+          "label": "Royal Stela",
+          "description": "Tall Maya stone with a king’s portrait and dates counted from the creation of the world.",
+          "icon": "icons/maya-stela.webp"
+        },
+        "tour_museum": {
+          "label": "Great Twin Temple",
+          "description": "Aztec pyramid with two stairways and two shrines: blue for the rain god, red for the god of war.",
+          "icon": "icons/twin-temple.webp"
+        },
+        "tour_landmark": {
+          "label": "Pyramid of the Feathered Serpent",
+          "description": "Maya pyramid with a stair on every side, where a shadow serpent slides down at the equinox.",
+          "icon": "icons/serpent-pyramid.webp"
+        },
+        "tour_stadium": {
+          "label": "Great Ball Court",
+          "description": "Rubber ball, stone rings and roaring crowds: the sacred game of all Mesoamerica.",
+          "icon": "icons/great-ball-court.webp"
+        },
+        "art_theater": {
+          "label": "Dance Platform",
+          "description": "Stage for drums, conch trumpets and dancers in quetzal feathers.",
+          "icon": "icons/dance-platform.webp"
+        },
+        "art_gallery": {
+          "label": "Golden Enclosure",
+          "description": "Inca temple of the Sun: perfect stone, a band of gold, and a garden of golden maize.",
+          "icon": "icons/golden-enclosure.webp"
+        },
+        "art_sculpture_park": {
+          "label": "Court of Carved Stones",
+          "description": "Great discs and gods in stone, once painted in bright colours.",
+          "icon": "icons/carved-stones.webp"
+        },
+        "park": {
+          "label": "Flower Garden",
+          "description": "Marigolds, dahlias and hummingbirds, as in the gardens of the poet-king of Texcoco.",
+          "icon": "icons/flower-garden.webp"
+        },
+        "edu_university": {
+          "label": "Calmecac",
+          "description": "Temple school where future priests, judges and captains learn stars, songs and picture-writing.",
+          "icon": "icons/calmecac.webp"
+        },
+        "edu_elementary": {
+          "label": "House of Youth",
+          "description": "Neighbourhood school, for in the Aztec cities every child was taught.",
+          "icon": "icons/telpochcalli.webp"
+        },
+        "edu_library": {
+          "label": "House of Books",
+          "description": "Screenfold books of bark paper and knotted cords that remember every number.",
+          "icon": "icons/house-of-books.webp"
+        },
+        "health_hospital": {
+          "label": "Royal Healing Garden",
+          "description": "Terraces of medicinal plants from every climate, tended by physicians.",
+          "icon": "icons/healing-garden.webp"
+        },
+        "health_clinic": {
+          "label": "Temazcal Steam Bath",
+          "description": "Hot stones, herbs and steam, for the sick, the tired and new mothers.",
+          "icon": "icons/steam-bath.webp"
+        },
+        "health_cemetery": {
+          "label": "Ancestor Shrines",
+          "description": "Marigolds and copal smoke, where the living come to feed and remember the dead.",
+          "icon": "icons/ancestor-shrines.webp"
+        },
+        "police_station": {
+          "label": "Warriors’ Post",
+          "description": "Young warriors with shields and obsidian-edged clubs keep order in the market.",
+          "icon": "icons/warrior-house.webp"
+        },
+        "police_hq": {
+          "label": "Zigzag Fortress",
+          "description": "Three teeth-edged walls of giant fitted boulders above the Inca capital.",
+          "icon": "icons/zigzag-fortress.webp"
+        },
+        "fire_station": {
+          "label": "Fire Keepers’ Post",
+          "description": "Drum tower, water jars and hooks for pulling down burning thatch.",
+          "icon": "icons/fire-keepers.webp"
+        },
+        "trans_harbor": {
+          "label": "Canoe Harbour",
+          "description": "Hundreds of canoes bring maize, salt and cacao to the island city.",
+          "icon": "icons/canoe-harbor.webp"
+        },
+        "waterfront_dock": {
+          "label": "Reed Boat Landing",
+          "description": "Boats of bundled totora reeds, drying in the high mountain sun.",
+          "icon": "icons/reed-landing.webp"
+        },
+        "waterfront_ferry": {
+          "label": "Grass-Rope Bridge",
+          "description": "Swinging bridge of braided grass, rebuilt every year by the villages on both banks.",
+          "icon": "icons/rope-bridge.webp"
+        },
+        "water_pump_station": {
+          "label": "Terrace Fountains",
+          "description": "Spring water led down stone channels from basin to basin, still running today.",
+          "icon": "icons/inca-fountain.webp"
+        },
+        "water_tower": {
+          "label": "Chultun Cistern",
+          "description": "Bottle-shaped Maya tank under a plastered court that drinks every drop of rain.",
+          "icon": "icons/chultun-cistern.webp"
+        },
+        "city_wall": {
+          "label": "Fitted-Stone Wall",
+          "description": "Wall of close-fitted blocks. Roads through it pass under a sloping gate.",
+          "icon": "icons/city-wall.webp"
+        },
+        "road_dirt": {
+          "label": "Llama Path",
+          "description": "Mountain and forest path for porters and llamas.",
+          "icon": "icons/llama-train.webp"
+        },
+        "road_street": {
+          "label": "Brazier Street",
+          "description": "Plastered street lit by stone braziers.",
+          "icon": "icons/brazier-post.webp"
+        },
+        "road_avenue": {
+          "label": "Great Causeway",
+          "description": "Broad raised road for armies, pilgrims and royal litters.",
+          "icon": "icons/royal-litter.webp"
+        },
+        "zone_residential": {
+          "label": "Family Compounds",
+          "description": "Maya, Aztec and Inca homes, and garden islands.",
+          "icon": "icons/calpulli-house.webp"
+        },
+        "zone_commercial": {
+          "label": "Markets",
+          "description": "Cacao, cotton, feathers, maize and jade.",
+          "icon": "icons/great-market.webp"
+        },
+        "zone_industrial": {
+          "label": "Craft Houses",
+          "description": "Obsidian cutters, feather workers, weavers and goldsmiths.",
+          "icon": "icons/inca-looms.webp"
+        },
+        "zone_agriculture": {
+          "label": "Terraces & Chinampas",
+          "description": "Maize, beans, squash and potatoes.",
+          "icon": "icons/chinampa-farm.webp"
+        },
+        "utility_water_pipe": {
+          "label": "Stone Conduit",
+          "description": "Covered stone channel that carries spring water.",
+          "icon": "icons/inca-fountain.webp"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Walls": {
+            "label": "Stone Wall",
+            "icon": "icons/city-wall.webp"
+          },
+          "Roads": {
+            "label": "Paths & Causeways",
+            "icon": "icons/llama-train.webp"
+          },
+          "Zones": {
+            "label": "Quarters",
+            "icon": "icons/calpulli-house.webp"
+          },
+          "Parks": {
+            "label": "Gardens",
+            "icon": "icons/flower-garden.webp"
+          },
+          "Waterfront": {
+            "label": "Lake & River",
+            "icon": "icons/lake-canoe.webp"
+          },
+          "Services": {
+            "label": "City Services",
+            "icon": "icons/kallanka.webp"
+          }
+        },
+        "services": [
+          {
+            "id": "maya-government",
+            "label": "Palaces & Courts",
+            "icon": "icons/speakers-palace.webp",
+            "types": [
+              "gov_city_hall",
+              "gov_parliament",
+              "gov_courthouse",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "maya-temples",
+            "label": "Temples & Games",
+            "icon": "icons/twin-temple.webp",
+            "types": [
+              "tour_museum",
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "art_gallery",
+              "art_sculpture_park"
+            ]
+          },
+          {
+            "id": "maya-learning",
+            "label": "Schools & Books",
+            "icon": "icons/calmecac.webp",
+            "types": [
+              "edu_elementary",
+              "edu_library",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "maya-healing",
+            "label": "Healing",
+            "icon": "icons/healing-garden.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "maya-watch",
+            "label": "Warriors & Fire",
+            "icon": "icons/warrior-house.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "fire_station"
+            ]
+          },
+          {
+            "id": "maya-water",
+            "label": "Springs & Cisterns",
+            "icon": "icons/inca-fountain.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower"
+            ]
+          }
+        ],
+        "layers": {
+          "water": "Springs & Cisterns"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "exclusiveVehicles": true,
+      "exclusiveBoats": true,
+      "buildings": [
+        {
+          "id": "maya-house",
+          "name": "Maya Family Compound",
+          "description": "Oval houses of poles and palm thatch round a swept yard with a kitchen garden.",
+          "file": "models/maya-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "calpulli-house",
+          "name": "Calpulli Courtyard House",
+          "description": "Flat-roofed Aztec homes of one clan round a shared yard beside a canal.",
+          "file": "models/calpulli-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "inca-kancha",
+          "name": "Inca Kancha",
+          "description": "Walled family compound of fitted stone and steep thatch, with llamas in the yard.",
+          "file": "models/inca-kancha.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "chinampa-farm",
+          "name": "Chinampa Farm",
+          "description": "Garden islands in the shallow lake that give several harvests a year.",
+          "file": "models/chinampa-farm.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "noble-puuc-house",
+          "name": "Noble’s Stone House",
+          "description": "Long Maya residence with a carved mosaic front, for a family of scribes and lords.",
+          "file": "models/noble-puuc-house.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "speakers-palace",
+          "name": "Palace of the Great Speaker",
+          "description": "Aztec palace of courts, council rooms and gardens, home of the tlatoani.",
+          "file": "models/speakers-palace.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "kallanka",
+          "name": "Kallanka Great Hall",
+          "description": "Long Inca hall on the plaza where governors feast, count tribute and shelter crowds from the rain.",
+          "file": "models/kallanka.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "judges-hall",
+          "name": "Hall of Judges",
+          "description": "Aztec law court, where even nobles were punished, and often more harshly.",
+          "file": "models/judges-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "maya-stela",
+          "name": "Royal Stela",
+          "description": "Tall Maya stone with a king’s portrait and dates counted from the creation of the world.",
+          "file": "models/maya-stela.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "twin-temple",
+          "name": "Great Twin Temple",
+          "description": "Aztec pyramid with two stairways and two shrines: blue for the rain god, red for the god of war.",
+          "file": "models/twin-temple.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "serpent-pyramid",
+          "name": "Pyramid of the Feathered Serpent",
+          "description": "Maya pyramid with a stair on every side, where a shadow serpent slides down at the equinox.",
+          "file": "models/serpent-pyramid.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "great-ball-court",
+          "name": "Great Ball Court",
+          "description": "Rubber ball, stone rings and roaring crowds: the sacred game of all Mesoamerica.",
+          "file": "models/great-ball-court.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "dance-platform",
+          "name": "Dance Platform",
+          "description": "Stage for drums, conch trumpets and dancers in quetzal feathers.",
+          "file": "models/dance-platform.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "golden-enclosure",
+          "name": "Golden Enclosure",
+          "description": "Inca temple of the Sun: perfect stone, a band of gold, and a garden of golden maize.",
+          "file": "models/golden-enclosure.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "carved-stones",
+          "name": "Court of Carved Stones",
+          "description": "Great discs and gods in stone, once painted in bright colours.",
+          "file": "models/carved-stones.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "flower-garden",
+          "name": "Flower Garden",
+          "description": "Marigolds, dahlias and hummingbirds, as in the gardens of the poet-king of Texcoco.",
+          "file": "models/flower-garden.glb",
+          "kind": "building",
+          "buildingType": "park"
+        },
+        {
+          "id": "calmecac",
+          "name": "Calmecac",
+          "description": "Temple school where future priests, judges and captains learn stars, songs and picture-writing.",
+          "file": "models/calmecac.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "telpochcalli",
+          "name": "House of Youth",
+          "description": "Neighbourhood school, for in the Aztec cities every child was taught.",
+          "file": "models/telpochcalli.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "house-of-books",
+          "name": "House of Books",
+          "description": "Screenfold books of bark paper and knotted cords that remember every number.",
+          "file": "models/house-of-books.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "healing-garden",
+          "name": "Royal Healing Garden",
+          "description": "Terraces of medicinal plants from every climate, tended by physicians.",
+          "file": "models/healing-garden.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "steam-bath",
+          "name": "Temazcal Steam Bath",
+          "description": "Hot stones, herbs and steam, for the sick, the tired and new mothers.",
+          "file": "models/steam-bath.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "ancestor-shrines",
+          "name": "Ancestor Shrines",
+          "description": "Marigolds and copal smoke, where the living come to feed and remember the dead.",
+          "file": "models/ancestor-shrines.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "warrior-house",
+          "name": "Warriors’ Post",
+          "description": "Young warriors with shields and obsidian-edged clubs keep order in the market.",
+          "file": "models/warrior-house.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "zigzag-fortress",
+          "name": "Zigzag Fortress",
+          "description": "Three teeth-edged walls of giant fitted boulders above the Inca capital.",
+          "file": "models/zigzag-fortress.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "fire-keepers",
+          "name": "Fire Keepers’ Post",
+          "description": "Drum tower, water jars and hooks for pulling down burning thatch.",
+          "file": "models/fire-keepers.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "canoe-harbor",
+          "name": "Canoe Harbour",
+          "description": "Hundreds of canoes bring maize, salt and cacao to the island city.",
+          "file": "models/canoe-harbor.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "reed-landing",
+          "name": "Reed Boat Landing",
+          "description": "Boats of bundled totora reeds, drying in the high mountain sun.",
+          "file": "models/reed-landing.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "rope-bridge",
+          "name": "Grass-Rope Bridge",
+          "description": "Swinging bridge of braided grass, rebuilt every year by the villages on both banks.",
+          "file": "models/rope-bridge.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "cacao-shop",
+          "name": "Cacao & Cotton Stalls",
+          "description": "Chocolate, paid for in the very beans it is made of.",
+          "file": "models/cacao-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "great-market",
+          "name": "Great Market",
+          "description": "Tens of thousands trade here daily, each kind of goods in its own row, with judges to settle quarrels.",
+          "file": "models/great-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "obsidian-workshop",
+          "name": "Obsidian & Feather Workshop",
+          "description": "Blades sharper than steel, and shields made from the feathers of hummingbirds.",
+          "file": "models/obsidian-workshop.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "inca-looms",
+          "name": "House of Weavers & Goldsmiths",
+          "description": "The finest cloth in the Andes, worth more to the Inca than gold.",
+          "file": "models/inca-looms.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "tameme-porters",
+          "name": "Tameme Porters",
+          "description": "Professional carriers with cacao, maize and cotton on their backs.",
+          "file": "models/tameme-porters.glb",
+          "lengthMeters": 3.7,
+          "hasLights": false,
+          "speedFactor": 0.4,
+          "drawnBy": "human"
+        },
+        {
+          "id": "llama-train",
+          "name": "Llama Train",
+          "description": "Three llamas with bags of dried potatoes, and the herder behind them.",
+          "file": "models/llama-train.glb",
+          "lengthMeters": 5.4,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "human"
+        },
+        {
+          "id": "royal-litter",
+          "name": "Royal Litter",
+          "description": "Golden litter of the Sapa Inca, shaded with feathers.",
+          "file": "models/royal-litter.glb",
+          "lengthMeters": 4.2,
+          "hasLights": false,
+          "speedFactor": 0.36,
+          "drawnBy": "human"
+        },
+        {
+          "id": "chasqui-runner",
+          "name": "Chasqui Runner",
+          "description": "Relay messenger with a conch and a knotted-cord record.",
+          "file": "models/chasqui-runner.glb",
+          "lengthMeters": 0.9,
+          "hasLights": false,
+          "speedFactor": 0.8,
+          "drawnBy": "human"
+        },
+        {
+          "id": "eagle-patrol",
+          "name": "Eagle Warrior Patrol",
+          "description": "Two veterans of the Aztec army with feathered shields.",
+          "file": "models/eagle-patrol.glb",
+          "lengthMeters": 2.2,
+          "hasLights": false,
+          "speedFactor": 0.62,
+          "drawnBy": "human",
+          "serviceRole": "police"
+        },
+        {
+          "id": "water-carriers",
+          "name": "Water Carriers",
+          "description": "Runners with full jars, on the way to a burning roof.",
+          "file": "models/water-carriers.glb",
+          "lengthMeters": 3.7,
+          "hasLights": false,
+          "speedFactor": 0.55,
+          "drawnBy": "human",
+          "serviceRole": "fire"
+        },
+        {
+          "id": "healer-litter",
+          "name": "Healer’s Litter",
+          "description": "Net litter that brings the sick to the steam bath.",
+          "file": "models/healer-litter.glb",
+          "lengthMeters": 3.8,
+          "hasLights": false,
+          "speedFactor": 0.5,
+          "drawnBy": "human",
+          "serviceRole": "ambulance"
+        },
+        {
+          "id": "street-sweepers",
+          "name": "Street Sweepers",
+          "description": "Part of the thousand people said to clean the Aztec capital every day.",
+          "file": "models/street-sweepers.glb",
+          "lengthMeters": 3.7,
+          "hasLights": false,
+          "speedFactor": 0.4,
+          "drawnBy": "human",
+          "serviceRole": "garbage"
+        },
+        {
+          "id": "pilgrim-walkers",
+          "name": "Pilgrims",
+          "description": "Families walking to the festival with flowers.",
+          "file": "models/pilgrim-walkers.glb",
+          "lengthMeters": 3.5,
+          "hasLights": false,
+          "speedFactor": 0.4,
+          "drawnBy": "human",
+          "serviceRole": "bus"
+        },
+        {
+          "id": "carrying-chair",
+          "name": "Carrying Chair",
+          "description": "Light chair with two bearers, for hire to anyone of rank.",
+          "file": "models/carrying-chair.glb",
+          "lengthMeters": 3.6,
+          "hasLights": false,
+          "speedFactor": 0.5,
+          "drawnBy": "human",
+          "serviceRole": "taxi"
+        },
+        {
+          "id": "stone-haulers",
+          "name": "Stone Haulers",
+          "description": "A team dragging a great block over log rollers with grass ropes.",
+          "file": "models/stone-haulers.glb",
+          "lengthMeters": 5.1,
+          "hasLights": false,
+          "speedFactor": 0.32,
+          "drawnBy": "human",
+          "serviceRole": "construction"
+        }
+      ],
+      "boats": [
+        {
+          "id": "trading-canoe",
+          "name": "Great Trading Canoe",
+          "description": "Long Maya sea canoe with an awning, piled with cotton, copper bells and cacao.",
+          "file": "models/trading-canoe.glb",
+          "roles": [
+            "cargo",
+            "ferry",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "lake-canoe",
+          "name": "Lake Canoe",
+          "description": "Dugout of the island city, poled between the garden plots.",
+          "file": "models/lake-canoe.glb",
+          "roles": [
+            "fishing",
+            "yacht"
+          ]
+        },
+        {
+          "id": "totora-boat",
+          "name": "Totora Reed Boat",
+          "description": "Lake boat of bundled reeds with a mat sail.",
+          "file": "models/totora-boat.glb",
+          "roles": [
+            "sailboat"
+          ]
+        }
+      ],
+      "farmAnimals": {
+        "cattle": [],
+        "horse": []
+      },
+      "worship": {
+        "defaultStyle": "orans",
+        "gatheringLabel": "Temple Offering",
+        "sites": [
+          {
+            "buildingType": "tour_museum",
+            "style": "orans",
+            "gatheringLabel": "Festival of Rain",
+            "draw": 1.6
+          },
+          {
+            "buildingType": "tour_landmark",
+            "style": "chanting",
+            "gatheringLabel": "Watching the Serpent Descend",
+            "draw": 1.5
+          },
+          {
+            "buildingType": "art_gallery",
+            "style": "orans",
+            "gatheringLabel": "Greeting the Sun",
+            "draw": 1.2
+          },
+          {
+            "buildingType": "health_cemetery",
+            "style": "contemplation",
+            "gatheringLabel": "Marigolds for the Dead",
+            "draw": 0.9
+          }
+        ]
+      },
+      "exclusiveOutfits": true,
+      "outfits": [
+        {
+          "id": "cotton-tilma",
+          "name": "Cotton Cloak",
+          "price": 0,
+          "note": "White cloak knotted at the shoulder",
+          "outfit": {
+            "jacket": "#f3ecdc",
+            "shirt": "#a9683f",
+            "trousers": "#f3ecdc"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#f3ecdc",
+          "default": true
+        },
+        {
+          "id": "market-mantle",
+          "name": "Market Trader’s Mantle",
+          "price": 160,
+          "note": "Orange border, for a member of the traders’ guild",
+          "outfit": {
+            "jacket": "#ef8f1e",
+            "shirt": "#f3ecdc",
+            "trousers": "#e3d6ba"
+          },
+          "accessories": [
+            "cloak"
+          ],
+          "accessoryColor": "#ef8f1e",
+          "keeper": true
+        },
+        {
+          "id": "andean-tunic",
+          "name": "Andean Tunic",
+          "price": 320,
+          "note": "Fine woven wool and a warm poncho",
+          "outfit": {
+            "jacket": "#b42a5e",
+            "shirt": "#ef8f1e",
+            "trousers": "#8a5d3b"
+          },
+          "accessories": [
+            "poncho"
+          ],
+          "accessoryColor": "#b42a5e"
+        },
+        {
+          "id": "maya-lord",
+          "name": "Maya Lord’s Regalia",
+          "price": 1200,
+          "note": "Blue cotton with a broad jade collar",
+          "outfit": {
+            "jacket": "#3b93a6",
+            "shirt": "#a9683f",
+            "trousers": "#f3ecdc"
+          },
+          "accessories": [
+            "usekh"
+          ],
+          "accessoryColor": "#2f9468"
+        },
+        {
+          "id": "flower-festival",
+          "name": "Flower Festival Dress",
+          "price": 260,
+          "note": "Marigold garland over white cotton",
+          "outfit": {
+            "jacket": "#f3ecdc",
+            "shirt": "#b42a5e",
+            "trousers": "#f3ecdc"
+          },
+          "accessories": [
+            "lei"
+          ],
+          "accessoryColor": "#ef8f1e"
+        }
+      ],
+      "shopSign": {
+        "style": "terracotta",
+        "background": "#a63a28",
+        "borderColor": "#3b93a6",
+        "textColor": "#f3ecdc"
+      },
+      "shopOverrides": {
+        "clothes": {
+          "name": "Weavers’ House",
+          "icon": "🧶",
+          "color": "#b42a5e",
+          "tagline": "Cotton, llama wool and featherwork",
+          "keeper": "weaver",
+          "hours": [
+            6,
+            18
+          ],
+          "weight": 0.34,
+          "listLabel": "Cloaks & Tunics"
+        },
+        "barber": {
+          "name": "Market Barber",
+          "icon": "✂",
+          "color": "#3b93a6",
+          "tagline": "Washed and cut with an obsidian blade",
+          "keeper": "barber",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.24,
+          "listLabel": "Hair"
+        },
+        "laundry": {
+          "name": "Canal Washers",
+          "icon": "💧",
+          "color": "#2f8f98",
+          "tagline": "Soaproot and clear spring water",
+          "keeper": "washer",
+          "hours": [
+            6,
+            17
+          ],
+          "weight": 0.2,
+          "listLabel": "Washing"
+        },
+        "cars": {
+          "name": "Porters & Litters",
+          "icon": "🦙",
+          "color": "#8a5d3b",
+          "tagline": "Bearers, porters and llamas",
+          "keeper": "porter captain",
+          "hours": [
+            6,
+            19
+          ],
+          "weight": 0.22,
+          "listLabel": "Porters & Llamas"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "guns": {
+          "enabled": false
+        }
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-warrior",
+            "name": "Warrior’s Cut",
+            "price": 18,
+            "note": "Short, with a blade of obsidian",
+            "hair": {
+              "crop": 0.45
+            }
+          },
+          {
+            "id": "hair-loose",
+            "name": "Long & Combed",
+            "price": 14,
+            "note": "Shining with avocado oil",
+            "hair": {}
+          },
+          {
+            "id": "hair-indigo",
+            "name": "Indigo Black",
+            "price": 46,
+            "note": "Darkened with indigo leaves",
+            "hair": {
+              "shade": "#11131c"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-spring",
+            "name": "Spring Wash & Sun Dry",
+            "price": 9,
+            "note": "With soaproot suds"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-runner",
+            "name": "Chasqui Runner",
+            "price": 0,
+            "note": "The fastest thing on the road",
+            "vehicleId": "chasqui-runner",
+            "paint": "#f3ecdc",
+            "mark": "🏃",
+            "default": true
+          },
+          {
+            "id": "veh-llamas",
+            "name": "Llama Train",
+            "price": 1800,
+            "note": "Sure-footed, and they spit",
+            "vehicleId": "llama-train",
+            "paint": "#e8dcc4",
+            "mark": "🦙"
+          },
+          {
+            "id": "veh-chair",
+            "name": "Carrying Chair",
+            "price": 2600,
+            "note": "Two bearers",
+            "vehicleId": "carrying-chair",
+            "paint": "#c9a95e",
+            "mark": "🪑"
+          },
+          {
+            "id": "veh-litter",
+            "name": "Royal Litter",
+            "price": 9000,
+            "note": "Gold, feathers and four bearers",
+            "vehicleId": "royal-litter",
+            "paint": "#f0bb3a",
+            "mark": "👑"
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "maya-three-worlds",
+          "title": "Three Worlds, One Pack",
+          "yearLabel": "c. 1450",
+          "category": "society",
+          "summary": "The Maya, the Aztecs and the Inca never shared a city. Aztecs and Maya traded with each other, but neither is known to have had contact with the Inca.",
+          "body": "The Aztec and Inca empires were both young in 1450, and more than 4,000 kilometres apart. The largest Maya cities of the rainforest had been abandoned centuries earlier, but Maya towns were still busy in Yucatán and the highlands. This pack puts their buildings side by side so that you can compare them.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Pre-Columbian_era",
+          "relatedBuildings": [
+            "gov_monument",
+            "tour_landmark"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "maya-tenochtitlan",
+          "title": "A City on a Lake",
+          "yearLabel": "1325 – 1521",
+          "category": "politics",
+          "summary": "The Aztec capital Tenochtitlan stood on an island in Lake Texcoco, joined to the shore by causeways.",
+          "body": "By tradition it was founded in 1325. Two centuries later it was among the largest cities in the world. Mexico City stands on its ruins.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Tenochtitlan",
+          "relatedBuildings": [
+            "gov_parliament",
+            "road_avenue"
+          ],
+          "relatedMissionIds": [
+            "aztec-m1-water"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "maya-chinampas",
+          "title": "Gardens in the Water",
+          "yearLabel": "Aztec era",
+          "category": "engineering",
+          "summary": "Chinampas are narrow garden plots built up in shallow lakes from mud and plants, with willows to hold the edges.",
+          "body": "Canals kept them moist, so they could give several harvests a year. Some are still farmed at Xochimilco.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Chinampa",
+          "relatedBuildings": [
+            "zone_agriculture"
+          ],
+          "relatedMissionIds": [
+            "aztec-m2-market"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "maya-cacao",
+          "title": "Money that You Can Drink",
+          "yearLabel": "Before 1521",
+          "category": "economy",
+          "summary": "Cacao beans served as small change in the markets, and as the main ingredient of a frothy, bitter drink.",
+          "body": "Chocolate was a luxury, often spiced with chilli or flowers. Some people made counterfeit beans.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/History_of_chocolate",
+          "relatedBuildings": [
+            "zone_commercial"
+          ],
+          "relatedMissionIds": [
+            "aztec-m2-market"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "maya-market",
+          "title": "The Market of Tlatelolco",
+          "yearLabel": "15th – 16th century",
+          "category": "economy",
+          "summary": "The great market at Tlatelolco amazed the Spanish soldiers who saw it in 1519. They wrote of tens of thousands of buyers and sellers.",
+          "body": "Each kind of goods had its own street, and judges sat there to settle disputes.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Tlatelolco_(altepetl)",
+          "relatedBuildings": [
+            "zone_commercial",
+            "police_station"
+          ],
+          "relatedMissionIds": [
+            "aztec-m2-market"
+          ]
+        },
+        {
+          "id": "maya-ballgame",
+          "title": "The Ball Game",
+          "yearLabel": "From c. 1600 BC",
+          "category": "culture",
+          "summary": "People across Mesoamerica played a game with a heavy ball of solid rubber, usually striking it with the hip.",
+          "body": "More than a thousand courts have been found. The largest known, at Chichen Itza, is about 168 metres long. Some matches had religious meaning, and some ended in human sacrifice.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Mesoamerican_ballgame",
+          "relatedBuildings": [
+            "tour_stadium"
+          ]
+        },
+        {
+          "id": "maya-serpent",
+          "title": "The Serpent of Light",
+          "yearLabel": "c. 8th – 12th century",
+          "category": "engineering",
+          "summary": "Around the equinoxes, the edges of the pyramid at Chichen Itza cast a row of triangles down its northern stair, like the body of a snake.",
+          "body": "The pyramid has four stairways of 91 steps. With the top platform that makes 365. Experts debate whether the shadow was planned.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/El_Castillo,_Chichen_Itza",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "relatedMissionIds": [
+            "aztec-m5-speaker"
+          ]
+        },
+        {
+          "id": "maya-writing",
+          "title": "Books of Bark",
+          "yearLabel": "c. 3rd century BC – 16th century",
+          "category": "culture",
+          "summary": "The Maya had a full writing system of several hundred signs, and used a zero in their long count of days.",
+          "body": "They wrote on folded bark paper. Spanish priests burned most of the books, and only four are known to survive.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Maya_codices",
+          "relatedBuildings": [
+            "edu_library",
+            "gov_monument"
+          ],
+          "relatedMissionIds": [
+            "aztec-m3-school"
+          ]
+        },
+        {
+          "id": "maya-school",
+          "title": "School for Every Child",
+          "yearLabel": "Aztec era",
+          "category": "society",
+          "summary": "Aztec children had to go to school, girls as well as boys.",
+          "body": "Most went to a neighbourhood house of youth, the telpochcalli. Children of nobles, and some gifted commoners, studied at the stricter calmecac.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Aztec_society",
+          "relatedBuildings": [
+            "edu_elementary",
+            "edu_university"
+          ],
+          "relatedMissionIds": [
+            "aztec-m3-school"
+          ]
+        },
+        {
+          "id": "maya-sacrifice",
+          "title": "Blood for the Gods",
+          "yearLabel": "Aztec era",
+          "category": "culture",
+          "summary": "The Aztecs believed that the gods had given their own blood to make the world, and that human sacrifice repaid the debt.",
+          "body": "Many victims were prisoners of war. Racks of skulls dug up beside the Great Temple confirm the practice, but its scale is still argued over. The Maya and the Inca also sacrificed people, on a smaller scale.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Human_sacrifice_in_Aztec_culture",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "relatedMissionIds": [
+            "aztec-m4-temple"
+          ]
+        },
+        {
+          "id": "maya-temazcal",
+          "title": "The House of Heat",
+          "yearLabel": "Pre-Columbian to today",
+          "category": "daily-life",
+          "summary": "The temazcal is a low steam bath heated by fire and hot stones, used for healing, cleaning and after childbirth.",
+          "body": "Aztec physicians also knew hundreds of medicinal plants. The rulers kept botanical gardens, the most famous at Huaxtepec.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Temazcal",
+          "relatedBuildings": [
+            "health_clinic",
+            "health_hospital"
+          ],
+          "relatedMissionIds": [
+            "aztec-m4-temple"
+          ]
+        },
+        {
+          "id": "maya-no-wheels",
+          "title": "Wheels on Toys",
+          "yearLabel": "Before 1500",
+          "category": "engineering",
+          "summary": "People in ancient Mexico put wheels on little clay animals but did not use them for transport.",
+          "body": "They had no oxen or horses to pull a cart, and much of the land was steep or wet. Porters and canoes carried almost everything.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Tlamemeh",
+          "relatedBuildings": [
+            "road_dirt",
+            "road_street"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "inca-roads",
+          "title": "The Royal Road",
+          "yearLabel": "15th – 16th century",
+          "category": "engineering",
+          "summary": "The Inca road network ran for some 40,000 kilometres, over deserts, forests and passes above 5,000 metres.",
+          "body": "It had stairways, bridges and roadside inns with stores. Runners called chasquis carried messages in relays, perhaps 240 kilometres in a day.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Inca_road_system",
+          "relatedBuildings": [
+            "road_dirt",
+            "road_avenue"
+          ],
+          "relatedMissionIds": [
+            "inca-m3-bridge"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "inca-bridge",
+          "title": "A Bridge Made of Grass",
+          "yearLabel": "15th century to today",
+          "category": "engineering",
+          "summary": "The Inca crossed gorges on hanging bridges of braided grass.",
+          "body": "One of them, Q’eswachaka in Peru, is still rebuilt by hand by the local communities every year.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Inca_rope_bridge",
+          "relatedBuildings": [
+            "waterfront_ferry"
+          ],
+          "relatedMissionIds": [
+            "inca-m3-bridge"
+          ]
+        },
+        {
+          "id": "inca-quipu",
+          "title": "Writing with Knots",
+          "yearLabel": "Inca era",
+          "category": "society",
+          "summary": "Inca officials kept records on quipus, bundles of coloured cords with knots for numbers.",
+          "body": "They recorded people, taxes and stores. Some quipus may tell stories too, but nobody can read those yet.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Quipu",
+          "relatedBuildings": [
+            "edu_library",
+            "gov_city_hall"
+          ],
+          "relatedMissionIds": [
+            "inca-m2-hall"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "inca-stone",
+          "title": "No Mortar",
+          "yearLabel": "15th century",
+          "category": "engineering",
+          "summary": "Inca masons shaped stones so exactly that they fit together without mortar.",
+          "body": "They pounded the blocks into shape with harder stones. The leaning walls and tight joints stand up well to earthquakes. The largest boulders at Sacsayhuamán are thought to weigh more than 100 tonnes.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Sacsayhuam%C3%A1n",
+          "relatedBuildings": [
+            "police_hq",
+            "city_wall"
+          ],
+          "relatedMissionIds": [
+            "inca-m4-sun"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "inca-pachacuti",
+          "title": "He Who Shakes the Earth",
+          "yearLabel": "c. 1438 – 1471",
+          "category": "politics",
+          "summary": "Under Pachacuti the kingdom of Cusco grew into an empire. He is said to have rebuilt the capital in stone.",
+          "body": "Machu Picchu is generally thought to have been one of his country estates, built around 1450.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Pachacuti",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "art_gallery"
+          ],
+          "relatedMissionIds": [
+            "inca-m1-terraces"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "inca-gold",
+          "title": "The Golden Enclosure",
+          "yearLabel": "15th – 16th century",
+          "category": "culture",
+          "summary": "The main temple of Cusco, the Qorikancha, had walls plated with gold.",
+          "body": "Spanish writers described a garden there with maize and animals made of gold. The conquerors melted it all down, but the stone walls survive under a church.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Coricancha",
+          "relatedBuildings": [
+            "art_gallery"
+          ],
+          "relatedMissionIds": [
+            "inca-m4-sun"
+          ]
+        }
+      ],
+      "missions": [
+        {
+          "id": "aztec-m1-water",
+          "title": "Fresh Water for the Island",
+          "subtitle": "Springs & Homes",
+          "briefing": "The lake is wide, but its water is salty near the city. Lead fresh spring water in and mark out land for the first clans.",
+          "completionText": "Sweet water runs into the basins, and smoke rises from the first family hearths.",
+          "factIds": [
+            "maya-tenochtitlan"
+          ],
+          "objectives": [
+            {
+              "id": "obj-spring",
+              "description": "Build Terrace Fountains",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "obj-conduit",
+              "description": "Lay 4 stone conduits",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "obj-homes",
+              "description": "Zone 3 Family Compound lots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Founder of the Island"
+          }
+        },
+        {
+          "id": "aztec-m2-market",
+          "title": "Beans for Money",
+          "subtitle": "Chinampas & Market",
+          "briefing": "More mouths arrive every month. Build garden plots in the shallows, and open a market where a turkey can be had for a bag of cacao.",
+          "completionText": "Canoes nudge each other at the market steps, and a judge is already weighing a handful of false beans.",
+          "factIds": [
+            "maya-chinampas",
+            "maya-cacao",
+            "maya-market"
+          ],
+          "prerequisiteMissionIds": [
+            "aztec-m1-water"
+          ],
+          "objectives": [
+            {
+              "id": "obj-gardens",
+              "description": "Zone 3 Terrace & Chinampa lots",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 3
+            },
+            {
+              "id": "obj-market",
+              "description": "Zone 2 Market lots",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 2
+            },
+            {
+              "id": "obj-craft",
+              "description": "Zone 1 Craft House lot",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 20000000,
+            "badge": "Lord of the Market"
+          }
+        },
+        {
+          "id": "aztec-m3-school",
+          "title": "The House of Youth",
+          "subtitle": "School & Books",
+          "briefing": "Every child of the city must go to school. Build one for the neighbourhood, and a house for the painted books.",
+          "completionText": "Songs drift over the canals at dusk, and a scribe unfolds a book as long as the room.",
+          "factIds": [
+            "maya-school",
+            "maya-writing"
+          ],
+          "prerequisiteMissionIds": [
+            "aztec-m2-market"
+          ],
+          "objectives": [
+            {
+              "id": "obj-school",
+              "description": "Build a House of Youth",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            },
+            {
+              "id": "obj-books",
+              "description": "Build a House of Books",
+              "kind": "build",
+              "buildingType": "edu_library",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 100000000,
+            "badge": "Keeper of the Books"
+          }
+        },
+        {
+          "id": "aztec-m4-temple",
+          "title": "Rain and War",
+          "subtitle": "Twin Temple & Steam Bath",
+          "briefing": "Two gods rule the seasons of this city, one of rain and one of war. Raise a pyramid with a shrine for each, and a steam bath for the living.",
+          "completionText": "Drums roll from the top of the stairs. Far below, steam curls out of a low round house.",
+          "factIds": [
+            "maya-sacrifice",
+            "maya-temazcal"
+          ],
+          "prerequisiteMissionIds": [
+            "aztec-m3-school"
+          ],
+          "objectives": [
+            {
+              "id": "obj-temple",
+              "description": "Build the Great Twin Temple",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            },
+            {
+              "id": "obj-bath",
+              "description": "Build a Steam Bath",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 240000000,
+            "badge": "Builder of the Twin Temple"
+          }
+        },
+        {
+          "id": "aztec-m5-speaker",
+          "title": "The Great Speaker",
+          "subtitle": "Palace & Serpent Pyramid",
+          "briefing": "Envoys are coming from every coast, even from the Maya lands. Show them a palace worthy of the Great Speaker, and a pyramid like the ones they left at home.",
+          "completionText": "The Maya envoy watches the shadow of a serpent slide down the stair, and says nothing for a long time.",
+          "factIds": [
+            "maya-serpent"
+          ],
+          "prerequisiteMissionIds": [
+            "aztec-m4-temple"
+          ],
+          "objectives": [
+            {
+              "id": "obj-palace",
+              "description": "Build the Palace of the Great Speaker",
+              "kind": "build",
+              "buildingType": "gov_parliament",
+              "count": 1
+            },
+            {
+              "id": "obj-pyramid",
+              "description": "Build the Pyramid of the Feathered Serpent",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Voice of the Triple Alliance"
+          }
+        },
+        {
+          "id": "inca-m1-terraces",
+          "title": "Stairs for Potatoes",
+          "subtitle": "Fountains & Terraces",
+          "briefing": "The valley floor is narrow and the slopes are steep. Lead a spring down the mountain and cut terraces to catch the sun.",
+          "completionText": "Water sings from basin to basin, and the mountain has turned into a green staircase.",
+          "factIds": [
+            "inca-pachacuti"
+          ],
+          "objectives": [
+            {
+              "id": "obj-fountain",
+              "description": "Build Terrace Fountains",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "obj-conduit",
+              "description": "Lay 4 stone conduits",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "obj-terraces",
+              "description": "Zone 3 Terrace lots",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 15000000,
+            "badge": "Shaper of Mountains"
+          }
+        },
+        {
+          "id": "inca-m2-hall",
+          "title": "The Counting of Knots",
+          "subtitle": "Homes & Great Hall",
+          "briefing": "The Inca’s officials will come with their knotted cords to count every family and every llama. Build homes, and a great hall to receive them.",
+          "completionText": "The record keeper ties the last knot, nods, and asks if there is any maize beer.",
+          "factIds": [
+            "inca-quipu"
+          ],
+          "prerequisiteMissionIds": [
+            "inca-m1-terraces"
+          ],
+          "objectives": [
+            {
+              "id": "obj-homes",
+              "description": "Zone 3 Family Compound lots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            },
+            {
+              "id": "obj-craft",
+              "description": "Zone 1 Craft House lot",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 1
+            },
+            {
+              "id": "obj-hall",
+              "description": "Build a Kallanka Great Hall",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 30000000,
+            "badge": "Keeper of the Quipu"
+          }
+        },
+        {
+          "id": "inca-m3-bridge",
+          "title": "A Bridge of Grass",
+          "subtitle": "Rope Bridge",
+          "briefing": "The royal road stops at the gorge. Ask the villages on both banks to braid a bridge.",
+          "completionText": "The two halves meet in the middle. The first across is a runner who does not even slow down.",
+          "factIds": [
+            "inca-bridge",
+            "inca-roads"
+          ],
+          "prerequisiteMissionIds": [
+            "inca-m2-hall"
+          ],
+          "objectives": [
+            {
+              "id": "obj-bridge",
+              "description": "Build a Grass-Rope Bridge",
+              "kind": "build",
+              "buildingType": "waterfront_ferry",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 60000000,
+            "badge": "Friend of Both Banks"
+          }
+        },
+        {
+          "id": "inca-m4-sun",
+          "title": "Child of the Sun",
+          "subtitle": "Golden Enclosure & Fortress",
+          "briefing": "Pachacuti will spend the winter here. Give the Sun a temple with a band of gold, and guard the valley with walls that no earthquake can shake.",
+          "completionText": "At the solstice the first ray touches the gold, and the whole valley shouts at once.",
+          "factIds": [
+            "inca-gold",
+            "inca-stone"
+          ],
+          "prerequisiteMissionIds": [
+            "inca-m3-bridge"
+          ],
+          "objectives": [
+            {
+              "id": "obj-gold",
+              "description": "Build the Golden Enclosure",
+              "kind": "build",
+              "buildingType": "art_gallery",
+              "count": 1
+            },
+            {
+              "id": "obj-fortress",
+              "description": "Build the Zigzag Fortress",
+              "kind": "build",
+              "buildingType": "police_hq",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 20000000,
+            "badge": "Mason of the Inca"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "maya-ev-founding",
+          "title": "Land of the Feathered Serpent",
+          "yearLabel": "1450",
+          "narrative": "Traders have come up the road with green feathers from the Maya lands and black glass from the volcanoes. They ask if there will be a city here. You tell them to come back next year.",
+          "factIds": [
+            "maya-three-worlds"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "aztec-ev-famine",
+          "title": "The Years of Hunger",
+          "yearLabel": "1452",
+          "narrative": "Snow and drought have ruined the maize three years running. The granaries hold enough for the city, or for the city and the villages that beg at its gates, but then not for long.",
+          "factIds": [
+            "maya-chinampas"
+          ],
+          "scenarioId": "aztec-island-1450",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 3
+          },
+          "cue": {
+            "weather": "clear"
+          },
+          "choices": [
+            {
+              "id": "open-granaries",
+              "label": "Open the Granaries",
+              "description": "Feed the villages too, and buy what you can.",
+              "outcomeText": "The line at the granary door is still there at midnight.",
+              "moneyDelta": -400000,
+              "unlockFactIds": [
+                "maya-market"
+              ],
+              "cue": {
+                "animationCue": "parade"
+              }
+            },
+            {
+              "id": "guard-granaries",
+              "label": "Guard the Granaries",
+              "description": "Keep the maize for the city.",
+              "outcomeText": "The gates close, and the road outside grows quiet.",
+              "moneyDelta": 0,
+              "unlockFactIds": [
+                "maya-sacrifice"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "aztec-ev-shared",
+          "title": "They Remember",
+          "yearLabel": "1454",
+          "narrative": "The rain is back. Villages that ate your maize send builders, flowers and a very old woman who insists on blessing the granary door herself.",
+          "factIds": [
+            "maya-chinampas"
+          ],
+          "scenarioId": "aztec-island-1450",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "aztec-ev-famine",
+            "choiceId": "open-granaries",
+            "gameYear": 5
+          },
+          "cue": {
+            "weather": "rain",
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "aztec-ev-empty-roads",
+          "title": "Empty Villages",
+          "yearLabel": "1454",
+          "narrative": "The rain is back, but many fields have nobody to plant them. Families sold themselves to the lowlands for maize. It will be years before the market is full again.",
+          "factIds": [
+            "maya-tenochtitlan"
+          ],
+          "scenarioId": "aztec-island-1450",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "aztec-ev-famine",
+            "choiceId": "guard-granaries",
+            "gameYear": 5
+          },
+          "cue": {
+            "weather": "fog"
+          }
+        },
+        {
+          "id": "inca-ev-runner",
+          "title": "The Runner at Dawn",
+          "yearLabel": "Second Year",
+          "narrative": "A chasqui drops to one knee, gasps out a message and hands over a knotted cord. The Inca is on the road, with three thousand people, and he will want lunch.",
+          "factIds": [
+            "inca-roads",
+            "inca-quipu"
+          ],
+          "scenarioId": "inca-valley-1450",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "cue": {
+            "animationCue": "parade"
+          }
+        },
+        {
+          "id": "inca-ev-quake",
+          "title": "The Mountain Shrugs",
+          "yearLabel": "Fourth Year",
+          "narrative": "For ten heartbeats the ground moves like water. Then it stops. The mud-brick sheds are down. The stone walls have danced a little, and settled back exactly where they were.",
+          "factIds": [
+            "inca-stone"
+          ],
+          "scenarioId": "inca-valley-1450",
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 4
+          },
+          "cue": {
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "maya-ev-ballgame",
+          "title": "The Day of the Ball Game",
+          "yearLabel": "Festival Day",
+          "narrative": "The rubber ball booms off the walls. A player throws himself sideways, his hip meets the ball, and it goes through the stone ring. Nobody here has ever seen that before, and they will talk of nothing else for a year.",
+          "factIds": [
+            "maya-ballgame"
+          ],
+          "trigger": {
+            "kind": "building_built",
+            "buildingType": "tour_stadium"
+          },
+          "cue": {
+            "focusBuildingType": "tour_stadium",
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "maya-ev-serpent",
+          "title": "The Serpent Comes Down",
+          "yearLabel": "Equinox",
+          "narrative": "Late in the afternoon a line of light creeps down the pyramid until it reaches the stone head at the bottom. For a few minutes, the snake is whole.",
+          "factIds": [
+            "maya-serpent"
+          ],
+          "trigger": {
+            "kind": "building_built",
+            "buildingType": "tour_landmark"
+          },
+          "cue": {
+            "weather": "clear",
+            "focusBuildingType": "tour_landmark",
+            "animationCue": "celebration"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "aztec-island-1450",
+          "title": "The Island City, 1450",
+          "yearLabel": "1450",
+          "startYear": 1450,
+          "siteId": "oaxaca-valley",
+          "cityName": "Tenochtitlan",
+          "description": "Raise the Aztec capital from garden plots to twin temples, through the years of hunger.",
+          "historicalContext": "In 1450 Moctezuma I ruled Tenochtitlan. A flood had struck the city shortly before, and from 1450 to 1454 frost and drought brought a terrible famine. The empire recovered and grew. The site is the game’s Oaxaca Valley, south-east of the real city, which stood on a lake.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "aztec-m1-water",
+            "aztec-m2-market",
+            "aztec-m3-school",
+            "aztec-m4-temple",
+            "aztec-m5-speaker"
+          ],
+          "eventIds": [
+            "maya-ev-founding",
+            "aztec-ev-famine",
+            "aztec-ev-shared",
+            "aztec-ev-empty-roads",
+            "maya-ev-ballgame",
+            "maya-ev-serpent"
+          ],
+          "factIds": [
+            "maya-tenochtitlan",
+            "maya-chinampas",
+            "maya-cacao",
+            "maya-three-worlds"
+          ]
+        },
+        {
+          "id": "inca-valley-1450",
+          "title": "Pachacuti’s Valley, 1450",
+          "yearLabel": "1450",
+          "startYear": 1450,
+          "siteId": "sacred-valley",
+          "cityName": "Ollantaytambo",
+          "description": "Cut terraces, braid a bridge and build in stone for the emperor of the Inca.",
+          "historicalContext": "In the middle of the 15th century Pachacuti conquered the region around Cusco and built estates in the Sacred Valley and at Machu Picchu. Terraces, fountains and walls from his time can still be seen at Ollantaytambo.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "inca-m1-terraces",
+            "inca-m2-hall",
+            "inca-m3-bridge",
+            "inca-m4-sun"
+          ],
+          "eventIds": [
+            "maya-ev-founding",
+            "inca-ev-runner",
+            "inca-ev-quake",
+            "maya-ev-ballgame",
+            "maya-ev-serpent"
+          ],
+          "factIds": [
+            "inca-pachacuti",
+            "inca-roads",
+            "inca-quipu",
+            "inca-stone"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -44,8 +44,8 @@ test('the historical packs name the animals of their era', async () => {
       herds[entry.name] = culture.farmAnimals;
     }
   }
-  const camelLands = ['age-of-pyramids', 'before-the-kings', 'early-israel-1933-1950', 'hasmonean-crossroads', 'islamic-golden-age',
-    'kingdom-of-israel', 'second-temple-days'];
+  const camelLands = ['age-of-pyramids', 'before-the-kings', 'early-israel-1933-1950', 'hasmonean-crossroads', 'imperial-ethiopia',
+    'islamic-golden-age', 'kingdom-of-israel', 'second-temple-days'];
   for (const [pack, herd] of Object.entries(herds)) {
     assert.equal(!!herd?.horse?.includes('camel'), camelLands.includes(pack), `camels in ${pack}`);
     if (camelLands.includes(pack)) assert.ok(herd.horse.includes('horse'), `horses in ${pack}`);
@@ -71,8 +71,13 @@ test('the Egyptian, Israelite and Islamic packs keep their herds in a stone stab
 });
 
 test('a pack naming an unknown animal or farm is rejected', () => {
-  const errors = validateCultureConfig({ id: 'x', name: 'X', farmAnimals: { cattle: ['dragon'], horse: [], goats: ['pig'] } as any });
+  const errors = validateCultureConfig({ id: 'x', name: 'X', farmAnimals: { cattle: ['dragon'], horse: 'sheep', goats: ['pig'] } as any });
   assert.equal(errors.filter(error => error.includes('farmAnimals')).length, 3);
+});
+
+test('a pack may leave its pastures empty', () => {
+  const errors = validateCultureConfig({ id: 'x', name: 'X', farmAnimals: { cattle: [], horse: [] } } as any);
+  assert.deepEqual(errors.filter(error => error.includes('farmAnimals')), []);
 });
 
 test('the model gallery shows every animal, standing on the ground, in its coat and walking', async () => {

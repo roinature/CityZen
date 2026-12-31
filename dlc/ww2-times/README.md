@@ -26,6 +26,17 @@ npm run dlc:pack-ww2     # Pack dlc/ww2-times/cityzen-culture-ww2-times.cart.png
 npm run dev              # Auto-mounts dlc/ww2-times in the New City Era / DLC picker
 ```
 
+## Imported military vehicle
+
+`military-vehicle.glb` is available in WWII ambient traffic and the vehicle shop as **Tracked Assault Gun** (£24,000). It uses a 6.2 m road length and the original embedded textures. The import reduces the user-provided Tripo export from 4,925,558 to 302,246 triangles and normalizes it to +X forward, +Y up.
+
+Reimport from the original local file:
+
+```bash
+node --max-old-space-size=8192 scripts/import-tripo-vehicles.mjs "/path/to/military vehicle 3d model.glb" --ww2-military
+npm run dlc:pack-ww2
+```
+
 ## Model credits
 
 - `brick-terrace.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
@@ -39,3 +50,9 @@ npm run dev              # Auto-mounts dlc/ww2-times in the New City Era / DLC p
 - `war-cabinet-hall.glb`: original work for CityZen, modelled with Bob in `war-cabinet-hall.pipe` beside it.
   `scripts/build-ww2-cabinet-hall.mjs` joins its parts and draws its stone and slate pictures; nothing in it is
   third-party.
+
+- `military-vehicle.glb`: user-provided Tripo export, imported from `military vehicle 3d model.glb`. Original textures and source provenance metadata are retained; no third-party authorship or license is inferred.
+
+## Allied Motor Pool
+
+The parking lot is an open paved yard with six marked bays. Its markings match the live parking layout; WWII Jeeps, civilian sedans and staff cars occupy the bays as real, boardable vehicles. Heavy convoy vehicles stay in road traffic. Rebuild just this model with `node scripts/build-ww2-extra-models.mjs ww2-motor-pool.glb`, then repack the era.

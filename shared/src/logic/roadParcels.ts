@@ -214,3 +214,122 @@ export function sampleParcel(parcel: RoadParcel, u: number, v: number): Position
   const at = Math.max(0, Math.min(1, u)) * (parcel.front.length - 1), k = Math.min(parcel.front.length - 2, Math.floor(at)), t = at - k;
   return mix(mix(parcel.front[k], parcel.front[k + 1], t), mix(parcel.back[k], parcel.back[k + 1], t), Math.max(0, Math.min(1, v)));
 }
+
+export interface ExistingRoadLot { buildingId: string; parcel: RoadParcel }
+
+/**
+ * Rehouse legacy grid ownership in equal-area street strips. IDs and all development state
+ * stay on their original entities. Planning is pure so blocked conversions can be discarded
+ * together before any grid slot or property is changed.
+ */
+export function planExistingRoadLots(
+  state: Pick<CityState, 'grid' | 'buildings'>, changedRoads?: readonly PlacedBuilding[],
+): ExistingRoadLot[] {
+  const chains = roadChains(state.buildings);
+  if (!chains.length) return [];
+  const byId = new Map(state.buildings.map(b => [b.id, b]));
+  const legacy = state.buildings.filter(b => !b.parcel && !b.farm && isParcelZone(b.type)
+    && (!changedRoads || changedRoads.some(r => Math.abs(r.position.x - b.position.x) <= 5 && Math.abs(r.position.z - b.position.z) <= 5)));
+  const eligible = new Set(legacy.map(b => b.id));
+  const assignments = new Map<string, { parcel: RoadParcel; dependencies: Set<string> }>();
+  const occupied = new Map<string, RoadParcel[]>();
+  const cache = new Map<string, RoadParcel | null>();
+  const strip = (chain: Chain, a: number, b: number, side: number, near: number, far: number): RoadParcel => {
+    let front: Position[] = [], back: Position[] = [];
+    for (let i = 0; i < PARCEL_SAMPLES; i++) {
+      const s = sample(chain, a + (b - a) * i / (PARCEL_SAMPLES - 1));
+      front.push({x:s.point.x+s.normal.x*side*near,z:s.point.z+s.normal.z*side*near});
+      back.push({x:s.point.x+s.normal.x*side*far,z:s.point.z+s.normal.z*side*far});
+    }
+    if (side > 0) { front.reverse(); back.reverse(); }
+    const boundary = [...front,...[...back].reverse()];
+    return {version:1,front,back,boundary,width:b-a,depth:far-near,area:polygonArea(boundary),centre:polygonCentroid(boundary),access:sample(chain,(a+b)/2).point};
+  };
+  const candidate = (ci: number, side: number, slot: number, row: number): RoadParcel | null => {
+    const key = `${ci}:${side}:${slot}:${row}`;
+    if (cache.has(key)) return cache.get(key)!;
+    const chain = chains[ci], length = chain.ss.at(-1)!, count = Math.max(1,Math.round(length / 2)), step = length/count;
+    if (slot < 0 || slot >= count) return null;
+    const a = slot*step, b = (slot+1)*step;
+    // Each row inherits its predecessor's rear boundary. Solve depth by area, rather than
+    // scaling population down on the inside of a bend or inflating it on the outside.
+    let near = Math.max(sample(chain,a).half,sample(chain,b).half,sample(chain,(a+b)/2).half)+.035;
+    for (let r=0;r<=row;r++) {
+      let lo=near, hi=near+3;
+      let limit = strip(chain,a,b,side,near,hi);
+      while (!simplePolygon(limit.boundary) && hi-near > .15) { hi=(near+hi)/2; limit=strip(chain,a,b,side,near,hi); }
+      if (!simplePolygon(limit.boundary) || limit.area < 1) { cache.set(key,null); return null; }
+      for(let i=0;i<36;i++) {const mid=(lo+hi)/2;if(strip(chain,a,b,side,near,mid).area<1)lo=mid;else hi=mid;}
+      if(r===row) {
+        const p=strip(chain,a,b,side,near,(lo+hi)/2);
+        // The solve is within 1e-10 cell²; avoid losing one resident to floating-point flooring.
+        p.area=1;cache.set(key,p);return p;
+      }
+      near=(lo+hi)/2;
+    }
+    return null;
+  };
+  const addresses = legacy.flatMap(building => {
+    const centre={x:building.position.x+.5,z:building.position.z+.5};
+    let best: {ci:number; at:ReturnType<typeof nearest>} | undefined;
+    chains.forEach((chain,ci)=>{const at=nearest(chain,centre);if(!best || at.distance<best.at.distance)best={ci,at};});
+    if (!best || best.at.distance > 5.2) return [];
+    return [{building,centre,...best}];
+  }).sort((a,b)=>a.at.distance-b.at.distance || a.building.position.x-b.building.position.x || a.building.position.z-b.building.position.z || a.building.id.localeCompare(b.building.id));
+  type Option = {key:string;parcel:RoadParcel;score:number;dependencies:Set<string>};
+  const choices = new Map<string,Option[]>();
+  for(const {building,centre,ci,at} of addresses) {
+    const chain=chains[ci], length=chain.ss.at(-1)!, count=Math.max(1,Math.round(length / 2)), step=length/count;
+    const options: Option[]=[], base=Math.floor(at.s/step);
+    for(let offset=-2;offset<=2;offset++)for(let row=0;row<10;row++) {
+      const slot=chain.closed?((base+offset)%count+count)%count:base+offset;
+      const key=`${ci}:${at.side}:${slot}:${row}`;
+      const parcel=candidate(ci,at.side,slot,row);if(!parcel)continue;
+      const score=distance(centre,parcel.centre);if(score>2)continue;
+      if(!simplePolygon(parcel.boundary) || parcel.boundary.some(p=>p.x<0||p.z<0||p.x>=state.grid.length||p.z>=state.grid.length))continue;
+      const cells=parcelCells(parcel.boundary,state.grid.length), ids=new Set<string>();
+      let blocked=false;
+      for(const p of cells) {
+        const cell=state.grid[p.x][p.z];if(cell.terrain){blocked=true;break;}
+        for(const id of [cell.buildingId,cell.railId,...cell.parcelIds??[]])if(id&&id!==building.id)ids.add(id);
+      }
+      const dependencies=new Set<string>();
+      for(const id of ids) {
+        const other=byId.get(id);if(!other || !surfacePolygons(other).some(p=>polygonsOverlap(parcel.boundary,p)))continue;
+        if(eligible.has(id))dependencies.add(id);else {blocked=true;break;}
+      }
+      if(!blocked)options.push({key,parcel,score,dependencies});
+    }
+    options.sort((a,b)=>a.score-b.score || a.key.localeCompare(b.key));
+    choices.set(building.id,options);
+  }
+  // Find room for each address before changing ownership. An augmenting path can move
+  // an earlier assignment to its next-best frontage instead of stranding its neighbour.
+  const owners=new Map<string,string>(), selected=new Map<string,Option>();
+  const assign=(id:string,visited:Set<string>):boolean=>{
+    if(visited.has(id))return false;visited.add(id);
+    const options=choices.get(id)??[];
+    for(const option of options)if(!owners.has(option.key)) {
+      owners.set(option.key,id);selected.set(id,option);return true;
+    }
+    for(const option of options) {
+      const owner=owners.get(option.key)!;
+      if(assign(owner,visited)) {owners.set(option.key,id);selected.set(id,option);return true;}
+    }
+    return false;
+  };
+  for(const {building} of addresses)assign(building.id,new Set());
+  for(const {building} of addresses) {
+    const option=selected.get(building.id);if(!option)continue;
+    const cells=parcelCells(option.parcel.boundary,state.grid.length),neighbours=new Set<RoadParcel>();
+    for(const p of cells)for(const shape of occupied.get(`${p.x},${p.z}`)??[])neighbours.add(shape);
+    if([...neighbours].some(p=>polygonsOverlap(option.parcel.boundary,p.boundary)))continue;
+    assignments.set(building.id,option);
+    for(const p of cells) {const k=`${p.x},${p.z}`,list=occupied.get(k)??[];list.push(option.parcel);occupied.set(k,list);}
+  }
+  // A candidate may use a neighbour's old square only when that neighbour also moves.
+  // Prune to a fixed point so partial migration never steals land from an unchanged lot.
+  let pruned=true;
+  while(pruned) {pruned=false;for(const [id,a] of assignments)if([...a.dependencies].some(dependency=>!assignments.has(dependency))){assignments.delete(id);pruned=true;}}
+  return [...assignments].map(([buildingId,{parcel}])=>({buildingId,parcel}));
+}

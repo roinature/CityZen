@@ -757,7 +757,8 @@ export class FarmModels {
         fence(pasture.x, pasture.z, pasture.w, pasture.d);
         const count = horse ? Math.min(14, Math.max(3, Math.floor(w * d / 7))) : Math.min(20, Math.max(4, Math.floor(w * d / 4)));
         const herd = eraAnimals?.[use];
-        populateEnclosure(b.id, pasture, use, count, herd?.length ? herd.map(eraAnimal) : [use]);
+        // An empty herd means that the era kept no such animals, so its pastures stay empty.
+        populateEnclosure(b.id, pasture, use, herd?.length === 0 ? 0 : count, herd ? herd.map(eraAnimal) : [use]);
       } else {
         const rows = Math.max(1, Math.floor((d - 0.30) / 1.5));
         const rowDepth = (d - 0.45) / rows;

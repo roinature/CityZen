@@ -5128,19 +5128,27 @@ body.driving .compass-indicator {
   to { opacity: 0.45; }
 }
 
-/* Unified circular Explore status gauge: health (outer), armor (middle), oxygen (inner), weapon & ammo (center) */
+/* Unified circular Explore status gauge: health (outer), oxygen (middle), armor (inner), notched dial & weapon/ammo (center) */
 .explore-status-gauge {
   position: fixed;
   left: 20px;
   top: 82px;
   z-index: 9;
-  width: 136px;
-  height: 136px;
+  width: 156px;
+  height: 156px;
   border-radius: 50%;
-  border: 1px solid var(--hud-edge);
-  background: color-mix(in srgb, var(--hud-surface) 90%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(167, 223, 184, 0.24);
+  background: radial-gradient(
+    circle at 32% 24%,
+    color-mix(in srgb, var(--hud-surface) 92%, #294136) 0%,
+    rgba(16, 26, 22, 0.94) 68%,
+    rgba(10, 17, 14, 0.97) 100%
+  );
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1px rgba(210, 240, 220, 0.14);
   color: var(--hud-text);
   pointer-events: none;
   user-select: none;
@@ -5155,54 +5163,71 @@ body.driving .compass-indicator {
   inset: 0;
   width: 100%;
   height: 100%;
-  transform: rotate(-90deg);
+  overflow: visible;
 }
 
 .esg-track {
   fill: none;
+  stroke: rgba(7, 13, 10, 0.72);
+  stroke-width: 10.5;
   stroke-linecap: round;
 }
 
-.esg-health-track {
-  stroke: rgba(255, 255, 255, 0.13);
-  stroke-width: 6;
+.esg-track-bevel {
+  fill: none;
+  stroke: rgba(180, 215, 195, 0.09);
+  stroke-width: 11.4;
+  stroke-linecap: round;
 }
 
-.esg-armor-track {
-  stroke: rgba(255, 255, 255, 0.1);
-  stroke-width: 5;
-  opacity: 0;
-  transition: opacity 0.18s ease;
+.esg-armor-track,
+.esg-armor-bevel {
+  opacity: 0.42;
+  transition: opacity 0.2s ease;
 }
 
-.esg-has-armor .esg-armor-track {
+.esg-has-armor .esg-armor-track,
+.esg-has-armor .esg-armor-bevel {
   opacity: 1;
-}
-
-.esg-oxygen-track {
-  stroke: rgba(255, 255, 255, 0.09);
-  stroke-width: 5;
 }
 
 .esg-arc {
   fill: none;
+  stroke-width: 7.8;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.15s ease-out, stroke 0.18s ease, opacity 0.18s ease;
 }
 
 .esg-health-arc {
-  stroke: #58c26a;
-  stroke-width: 6;
+  stroke: #4ade80;
+  filter: drop-shadow(0 0 3.5px rgba(74, 222, 128, 0.55));
 }
 
 .esg-health-low .esg-health-arc {
-  stroke: #e0483a;
+  stroke: #f05248;
+  filter: drop-shadow(0 0 4.5px rgba(240, 82, 72, 0.72));
   animation: drive-breath-pulse 0.8s ease-in-out infinite alternate;
 }
 
+.esg-oxygen-arc {
+  stroke: #2dd4f7;
+  filter: drop-shadow(0 0 3.5px rgba(34, 211, 238, 0.55));
+}
+
+.esg-oxygen-scuba .esg-oxygen-arc {
+  stroke: #38bdf8;
+  filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.65));
+}
+
+.esg-oxygen-low .esg-oxygen-arc {
+  stroke: #f59e0b;
+  filter: drop-shadow(0 0 4.5px rgba(245, 158, 11, 0.7));
+  animation: drive-breath-pulse 0.7s ease-in-out infinite alternate;
+}
+
 .esg-armor-arc {
-  stroke: #4fa8ff;
-  stroke-width: 5;
+  stroke: #58a6ff;
+  filter: drop-shadow(0 0 3.5px rgba(88, 166, 255, 0.58));
   opacity: 0;
 }
 
@@ -5210,23 +5235,104 @@ body.driving .compass-indicator {
   opacity: 1;
 }
 
-.esg-oxygen-arc {
-  stroke: #22d3ee;
-  stroke-width: 5;
+.esg-tip {
+  transition: opacity 0.15s ease;
+  pointer-events: none;
 }
 
-.esg-oxygen-scuba .esg-oxygen-arc {
-  stroke: #38bdf8;
+.esg-health-tip {
+  fill: #eafff0;
+  filter: drop-shadow(0 0 3.5px #4ade80);
 }
 
-.esg-oxygen-low .esg-oxygen-arc {
-  stroke: #f59e0b;
+.esg-health-low .esg-health-tip {
+  fill: #ffe8e6;
+  filter: drop-shadow(0 0 4px #f05248);
+}
+
+.esg-oxygen-tip {
+  fill: #e6fbff;
+  filter: drop-shadow(0 0 3.5px #22d3ee);
+}
+
+.esg-oxygen-low .esg-oxygen-tip {
+  fill: #fff6df;
+  filter: drop-shadow(0 0 4px #f59e0b);
+}
+
+.esg-armor-tip {
+  fill: #eaf3ff;
+  filter: drop-shadow(0 0 3.5px #58a6ff);
+  opacity: 0;
+}
+
+.esg-has-armor .esg-armor-tip {
+  opacity: 1;
+}
+
+.esg-icon-health {
+  fill: #4ade80;
+  filter: drop-shadow(0 0 2.5px rgba(74, 222, 128, 0.5));
+  transition: fill 0.18s ease;
+}
+
+.esg-health-low .esg-icon-health {
+  fill: #f05248;
+  filter: drop-shadow(0 0 3px rgba(240, 82, 72, 0.7));
+  animation: drive-breath-pulse 0.8s ease-in-out infinite alternate;
+}
+
+.esg-icon-oxygen {
+  fill: #38e8ff;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-size: 9.2px;
+  font-weight: 800;
+  text-anchor: middle;
+  filter: drop-shadow(0 0 2.5px rgba(34, 211, 238, 0.45));
+  transition: fill 0.18s ease;
+}
+
+.esg-oxygen-low .esg-icon-oxygen {
+  fill: #fbbf24;
   animation: drive-breath-pulse 0.7s ease-in-out infinite alternate;
+}
+
+.esg-icon-armor {
+  fill: rgba(96, 165, 250, 0.22);
+  stroke: #60a5fa;
+  stroke-width: 1.35;
+  stroke-linejoin: round;
+  opacity: 0.4;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.esg-has-armor .esg-icon-armor {
+  opacity: 1;
+  filter: drop-shadow(0 0 2.8px rgba(96, 165, 250, 0.6));
+}
+
+.esg-dial-bezel {
+  fill: none;
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+}
+
+.esg-dial-tick-major {
+  stroke: rgba(226, 238, 226, 0.52);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.esg-dial-tick-minor {
+  stroke: rgba(210, 226, 214, 0.2);
+  stroke-width: 0.75;
+  stroke-linecap: round;
 }
 
 .explore-status-center {
   position: absolute;
-  inset: 22px;
+  inset: 26.5%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5244,7 +5350,7 @@ body.driving .compass-indicator {
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
 .explore-status-ammo[hidden] {
@@ -5252,9 +5358,10 @@ body.driving .compass-indicator {
 }
 
 .explore-status-ammo-mag {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
-  color: var(--hud-text);
+  color: #f4f6ef;
+  letter-spacing: -0.02em;
 }
 
 .explore-status-ammo-reserve {
@@ -5288,10 +5395,10 @@ body.driving .compass-indicator {
 
 .explore-status-weapon-img {
   display: block;
-  max-width: 66px;
-  max-height: 38px;
+  max-width: 64px;
+  max-height: 36px;
   object-fit: contain;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.78));
 }
 
 .explore-status-weapon-img[hidden] {
@@ -5302,7 +5409,7 @@ body.driving .compass-indicator {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: color-mix(in srgb, var(--hud-text) 82%, transparent);
+  color: color-mix(in srgb, var(--hud-text) 85%, transparent);
 }
 
 .explore-status-weapon-fallback[hidden] {
@@ -5310,21 +5417,22 @@ body.driving .compass-indicator {
 }
 
 .explore-status-weapon-fallback.is-emoji {
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1;
 }
 
 .explore-status-label {
-  max-width: 68px;
+  max-width: 66px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 8.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--hud-muted);
+  color: #dce7df;
   line-height: 1.1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
 @media (pointer: coarse) {
@@ -5336,7 +5444,7 @@ body.driving .compass-indicator {
   }
 
   .explore-status-center {
-    inset: 18px;
+    inset: 26%;
     padding: 3px 0 2px;
   }
 
@@ -5345,16 +5453,16 @@ body.driving .compass-indicator {
   }
 
   .explore-status-ammo-reserve {
-    font-size: 9px;
+    font-size: 8.5px;
   }
 
   .explore-status-weapon-img {
-    max-width: 54px;
-    max-height: 30px;
+    max-width: 46px;
+    max-height: 26px;
   }
 
   .explore-status-label {
-    font-size: 7.5px;
+    font-size: 7px;
   }
 }
 

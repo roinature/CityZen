@@ -17,7 +17,7 @@ const ADDED_FACT_PACKS = new Set([
   'wild-west', 'ww2-times', 'roman-times',
   'before-the-kings', 'kingdom-of-israel', 'second-temple-days',
   'hasmonean-crossroads', 'islamic-golden-age', 'early-israel-1933-1950',
-  'tibetan-plateau',
+  'tibetan-plateau', 'ming-china', 'ancient-india', 'maya-aztec-inca', 'imperial-ethiopia',
 ]);
 const VALID_BUILDINGS = new Set(Object.values(BuildingType));
 

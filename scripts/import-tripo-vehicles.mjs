@@ -1,11 +1,13 @@
 // Import local Tripo exports without interpolating their texture UVs.
 // node scripts/import-tripo-vehicles.mjs /path/to/icons-tripo
+// node --max-old-space-size=8192 scripts/import-tripo-vehicles.mjs /path/to/military.glb --ww2-military
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer';
 const source = process.argv[2];
 if (!source) throw new Error('Provide the directory containing the seven source GLBs');
-const models = [
+const ww2Military = process.argv[3] === '--ww2-military';
+const models = ww2Military ? [['military-vehicle', 'military vehicle', Math.PI / 2]] : [
   ['adventure-motorcycle', 'adventure motorcycle', 0],
   ['ducati-motorcycle', 'ducati motorcycle', 0],
   ['race-car', 'race car', Math.PI / 2],
@@ -16,12 +18,12 @@ const models = [
 ];
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const TYPES = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
-const out = resolve('client/public/models/tripo-vehicles');
+const out = resolve(ww2Military ? 'dlc/ww2-times/models' : 'client/public/models/tripo-vehicles');
 mkdirSync(out, { recursive: true });
 await MeshoptSimplifier.ready;
 for (const [id, sourceName, angle] of models) {
-  if (process.argv[3] && process.argv[3] !== id) continue;
-  const file = join(source, sourceName + ' 3d model.glb');
+  if (!ww2Military && process.argv[3] && process.argv[3] !== id) continue;
+  const file = ww2Military ? source : join(source, sourceName + ' 3d model.glb');
   const data = readFileSync(file);
   const jsonLength = data.readUInt32LE(12);
   const gltf = JSON.parse(data.subarray(20, 20 + jsonLength).toString());

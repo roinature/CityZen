@@ -8,6 +8,8 @@ import type { CityEmergency } from './emergencies.js';
 export const MAX_CITY_NAME_LENGTH = 40;
 
 export interface CityState {
+  /** Existing grid zones have been considered for equal-area road-lot adaptation. */
+  roadLotAdaptationVersion?: 1;
   streetNaming?: import('../logic/streetNames.js').StreetNaming;
   siteId?: string;
   /** Offset from the region's home site; absent means the home tile. */

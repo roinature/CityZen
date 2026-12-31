@@ -10,6 +10,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 (globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
 const { CarManager } = await import('../src/world/CarManager.ts');
 const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
+const { TRIPO_ROAD_VEHICLES } = await import('../src/world/TripoVehicles.ts');
 const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
 
 /** A full parking lot north of a street, with traffic switched off. */
@@ -60,7 +61,7 @@ test('some bays hold a cruiser without its rider; none hold a lorry or the ridde
   for (const car of parked) {
     const { slot, parked: empty } = car.mesh.userData.ambient;
     assert.equal(empty, true, 'asked for without a rider');
-    assert.ok(slot < 6 || slot === 8 || slot === 9, `slot ${slot}`);
+    assert.ok(slot < 6 || slot === 8 || slot === 9 || (slot >= 10 && slot < 10 + TRIPO_ROAD_VEHICLES.length), `slot ${slot}`);
     assert.equal(!!car.ridgeback, slot === 8);
     assert.equal(!!car.longhaul, slot === 9);
   }
@@ -320,4 +321,20 @@ test('the driven car shrugs off scrapes and its first knocks, but not a big cras
   assert.equal(absorbBump(car, 30 / 36, 40), 0);
   // A 100 km/h crash always dents, even on a fresh car.
   assert.ok(absorbBump(new THREE.Group(), 100 / 36, 0) > 0.5);
+});
+
+
+test('parked era cars keep their model instead of acquiring modern replacement flags', () => {
+  const f = fixture();
+  f.m.createAmbientMesh = () => {
+    const mesh = new THREE.Group();
+    mesh.userData.isDlcVehicle = true;
+    mesh.userData.dlcVehicleId = 'ww2-times:willys-jeep';
+    return mesh;
+  };
+  const car = f.m.createParkedCar({ key: 'era#0', lotId: 'era', x: 20, z: 20, yaw: 0, roll: 0 });
+  assert.ok(car);
+  assert.equal(car.mesh.userData.dlcVehicleId, 'ww2-times:willys-jeep');
+  assert.equal(car.pickupColor, undefined, 'the modern pickup loader must not replace this Jeep');
+  assert.equal(car.manual, 'parked');
 });

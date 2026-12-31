@@ -10,7 +10,7 @@ export function activate(ctx: DLCPluginContext): void {
   button = document.createElement('button');
   button.id = 'occupied-europe-open';
   button.textContent = 'Campaign: Resistance';
-  button.style.cssText = 'position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:90;padding:10px 18px;border:1px solid #e8b04f;'
+  button.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:90;padding:10px 18px;border:1px solid #e8b04f;'
     + 'border-radius:8px;background:#1a222bee;color:#ece4d3;font:600 14px system-ui,sans-serif;cursor:pointer';
   button.onclick = async () => {
     if (!button) return;

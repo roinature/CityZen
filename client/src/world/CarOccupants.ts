@@ -37,6 +37,15 @@ const BAKED_RIDER_VEHICLES = new Set([
   'greek-chariot', 'hoplite-patrol-chariot', 'hire-chariot',
   'yak-caravan', 'noble-pony', 'mounted-guard', 'water-yak',
   'fuel-basket-yak', 'pilgrim-yaks', 'hired-pony', 'timber-yaks',
+  // Ming China
+  'buffalo-cart', 'mule-carriage', 'scholar-rider', 'imperial-guard', 'water-vat-cart', 'night-soil-cart',
+  'passenger-cart', 'timber-cart',
+  // Ancient India
+  'bullock-cart', 'horse-chariot', 'royal-elephant', 'lancer-guard', 'water-pot-cart', 'sweeper-cart',
+  'pilgrim-wagon', 'hired-gig', 'stone-cart',
+  // Imperial Ethiopia
+  'coffee-caravan', 'salt-caravan', 'emperors-mule', 'horseman', 'guard-rider', 'water-donkeys',
+  'sweepers-donkey', 'hired-mule', 'timber-oxen',
 ]);
 /**
  * Driver seat (hips) in normalized GLB space (centered X/Z, bottom Y=0, nose +X) for every

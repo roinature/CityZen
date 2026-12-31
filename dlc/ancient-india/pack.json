@@ -1,0 +1,1790 @@
+{
+  "cultures": [
+    {
+      "id": "ancient-india",
+      "name": "Ancient India (415)",
+      "eraLabel": "Age of the Guptas",
+      "allowedLocations": {
+        "countries": [
+          "India"
+        ],
+        "label": "India"
+      },
+      "description": "A trading city of the Deccan in the golden age of ancient India, with temple towers and white stupas, painted caves, a great university, royal elephants, and ships that carry pepper and cotton across the ocean.",
+      "startYear": 415,
+      "currencySymbol": "Dn",
+      "baseStyle": "mediterranean",
+      "climate": "tropical",
+      "streetTheme": "heritage",
+      "streetNames": {
+        "roots": [
+          "Ashoka",
+          "Kamala",
+          "Surya",
+          "Chandra",
+          "Nandi",
+          "Mayura",
+          "Kalidasa",
+          "Godavari",
+          "Vasanta",
+          "Padma",
+          "Vihara",
+          "Sarathi",
+          "Champaka",
+          "Gajendra",
+          "Ratna",
+          "Indra"
+        ],
+        "xSuffixes": [
+          " Marga",
+          " Vithi"
+        ],
+        "zSuffixes": [
+          " Patha",
+          " Vithika"
+        ],
+        "separator": ""
+      },
+      "townNames": [
+        "Pratishthana",
+        "Ujjayini",
+        "Vatsagulma",
+        "Nashika",
+        "Tagara",
+        "Vidisha",
+        "Pataliputra",
+        "Varanasi",
+        "Mathura",
+        "Kanchi",
+        "Muziris",
+        "Bharuch"
+      ],
+      "palette": {
+        "asphalt": "#b39a74",
+        "dirt": "#b58a58",
+        "walk": "#d0b68a",
+        "kerb": "#a98a62",
+        "concrete": "#d9bf95",
+        "lawn": "#8fa050",
+        "paint": "#e8d8b4",
+        "centreLine": "#b8a07a",
+        "downtown": [
+          "#f3e9d3",
+          "#d9b27c",
+          "#b8623f"
+        ],
+        "apartments": [
+          "#f3e9d3",
+          "#d9983a",
+          "#e6cfa2"
+        ],
+        "shops": [
+          "#f3e9d3",
+          "#d9983a",
+          "#b02c33"
+        ],
+        "houses": [
+          "#f5ecd9",
+          "#ead0a2",
+          "#d9b27c",
+          "#b58a58"
+        ],
+        "industry": [
+          "#b58a58",
+          "#b4583a",
+          "#c9a06c"
+        ],
+        "flatRoof": "#d9b27c",
+        "houseRoofs": [
+          "#a8492f",
+          "#b85a3a",
+          "#c09a55"
+        ],
+        "leaves": [
+          "#6f9440",
+          "#87a548",
+          "#5d8a3c"
+        ],
+        "pines": [
+          "#4f7a3a",
+          "#5d8a3c",
+          "#456f35"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#f4eee0",
+          "#e58a1f",
+          "#b02c33",
+          "#147a7e",
+          "#f0b92e",
+          "#9a6540"
+        ],
+        "bottoms": [
+          "#f4eee0",
+          "#e9dcc0",
+          "#2c4a86",
+          "#d98f3a"
+        ]
+      },
+      "rules": {
+        "cityWalls": "stone",
+        "requiresPower": false,
+        "requiresWater": true,
+        "requiresSewage": false,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": false,
+        "airTraffic": false,
+        "billboards": false,
+        "aqueducts": false,
+        "waterWheels": false,
+        "roadMarkings": false,
+        "trafficSignals": false,
+        "streetFurniture": {
+          "style": "lantern",
+          "lampModel": "models/temple-lamp.glb",
+          "hideModernProps": true
+        },
+        "maxBuildingHeight": 3,
+        "pitchedRoofs": true
+      },
+      "waterworksModels": {
+        "pump": "models/stepwell.glb",
+        "tower": "models/village-well.glb"
+      },
+      "disabledBuildings": [
+        "road_highway",
+        "road_roundabout",
+        "road_roundabout_dirt",
+        "road_roundabout_avenue",
+        "road_roundabout_highway",
+        "rail_track",
+        "rail_electrified",
+        "rail_crossing",
+        "rail_depot",
+        "rail_freight_yard",
+        "parking",
+        "auto_garage",
+        "gas_station",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "utility_power_line",
+        "energy_substation",
+        "energy_wind_turbine",
+        "energy_solar_farm",
+        "energy_coal_plant",
+        "energy_nuclear_plant",
+        "fire_helicopter",
+        "trans_bus_depot",
+        "trans_taxi_station",
+        "trans_train_station",
+        "trans_small_airport",
+        "trans_airport",
+        "health_research_center",
+        "tour_amusement",
+        "waterfront_marina",
+        "waterfront_port",
+        "water_treatment",
+        "sewage_pump_station",
+        "water_sewage_plant",
+        "police_academy",
+        "fire_training",
+        "edu_high_school",
+        "art_concert_hall",
+        "police_jail",
+        "fire_hq"
+      ],
+      "buildingOverrides": {
+        "gov_parliament": {
+          "label": "Royal Palace",
+          "description": "Pillared audience hall, painted chambers and an elephant court for the king.",
+          "icon": "icons/gupta-palace.webp"
+        },
+        "gov_city_hall": {
+          "label": "City Council Hall",
+          "description": "Seat of the guild chiefs, the scribe and the governor’s officer who run the city together.",
+          "icon": "icons/city-council.webp"
+        },
+        "gov_courthouse": {
+          "label": "Hall of Justice",
+          "description": "Open pillared hall where learned judges hear both sides.",
+          "icon": "icons/justice-hall.webp"
+        },
+        "gov_monument": {
+          "label": "Iron Pillar",
+          "description": "Single shaft of forged iron that has hardly rusted in sixteen centuries.",
+          "icon": "icons/iron-pillar.webp"
+        },
+        "tour_museum": {
+          "label": "Tower Temple",
+          "description": "One of the first stone temples with a tower, carved with river goddesses at the door.",
+          "icon": "icons/tower-temple.webp"
+        },
+        "tour_landmark": {
+          "label": "Great Stupa",
+          "description": "Vast white dome over relics, ringed by a stone rail with carved gateways.",
+          "icon": "icons/great-stupa.webp"
+        },
+        "tour_stadium": {
+          "label": "Festival Arena",
+          "description": "Ground for wrestling, chariot races and the autumn procession of elephants.",
+          "icon": "icons/festival-arena.webp"
+        },
+        "art_theater": {
+          "label": "Natya Theatre",
+          "description": "Pillared stage built to the rules of the old book of drama, for plays by Kalidasa.",
+          "icon": "icons/natya-stage.webp"
+        },
+        "art_gallery": {
+          "label": "Painted Cave Hall",
+          "description": "Cave cut from a cliff and painted wall to ceiling with stories of the Buddha.",
+          "icon": "icons/painted-cave.webp"
+        },
+        "art_sculpture_park": {
+          "label": "Sculptors’ Garden",
+          "description": "River goddesses, a seated Buddha and stone elephants among flowering trees.",
+          "icon": "icons/sculptors-garden.webp"
+        },
+        "park": {
+          "label": "Banyan Green",
+          "description": "Shade, a swing and a stone bench under a spreading banyan.",
+          "icon": "icons/banyan-green.webp"
+        },
+        "edu_university": {
+          "label": "Great Monastery University",
+          "description": "Rows of brick monasteries and temples, with students from across Asia.",
+          "icon": "icons/nalanda.webp"
+        },
+        "edu_elementary": {
+          "label": "Gurukul",
+          "description": "A teacher’s thatched home, where pupils live and learn under a tree.",
+          "icon": "icons/gurukul.webp"
+        },
+        "edu_library": {
+          "label": "Palm-Leaf Library",
+          "description": "Dry stone store for books written on strips of palm leaf.",
+          "icon": "icons/palm-leaf-library.webp"
+        },
+        "health_hospital": {
+          "label": "House of Healing",
+          "description": "Charitable hospital of the kind that a Chinese pilgrim admired around 405.",
+          "icon": "icons/arogya-hospital.webp"
+        },
+        "health_clinic": {
+          "label": "Vaidya’s Clinic",
+          "description": "Physician’s house with herbs, oils and the surgeon’s fine steel tools.",
+          "icon": "icons/ayurveda-clinic.webp"
+        },
+        "health_cemetery": {
+          "label": "Memorial Ghat",
+          "description": "Steps, small shrines and floating lamps where families remember their dead.",
+          "icon": "icons/memorial-ghat.webp"
+        },
+        "police_station": {
+          "label": "City Watch",
+          "description": "Guardhouse at the crossroads that checks travellers after dark.",
+          "icon": "icons/city-watch.webp"
+        },
+        "police_hq": {
+          "label": "Elephant Barracks",
+          "description": "Walled fort for the four arms of the army: elephants, cavalry, chariots and foot.",
+          "icon": "icons/elephant-barracks.webp"
+        },
+        "fire_station": {
+          "label": "Water-Pot Guild",
+          "description": "Rows of full pots, hooks and ladders, as the old law books ask of every street.",
+          "icon": "icons/water-guild.webp"
+        },
+        "trans_harbor": {
+          "label": "Spice Port",
+          "description": "Pepper, cotton and ivory going out, and Roman gold coming in.",
+          "icon": "icons/spice-port.webp"
+        },
+        "waterfront_dock": {
+          "label": "River Ghat",
+          "description": "Broad steps to the water, for bathing, washing and small boats.",
+          "icon": "icons/bathing-ghat.webp"
+        },
+        "waterfront_ferry": {
+          "label": "River Ferry",
+          "description": "Crossing for traders, pilgrims and their bullocks.",
+          "icon": "icons/river-ferry.webp"
+        },
+        "water_pump_station": {
+          "label": "Stepwell",
+          "description": "Stairs down through cool stone galleries to water that lasts all summer.",
+          "icon": "icons/stepwell.webp"
+        },
+        "water_tower": {
+          "label": "Draw Well",
+          "description": "Deep well with a pulley frame, where the neighbourhood meets every morning.",
+          "icon": "icons/village-well.webp"
+        },
+        "city_wall": {
+          "label": "City Rampart",
+          "description": "Stone rampart with round towers. Roads through it pass under a gate.",
+          "icon": "icons/city-wall.webp"
+        },
+        "road_dirt": {
+          "label": "Bullock Track",
+          "description": "Red earth track for carts and herds.",
+          "icon": "icons/bullock-cart.webp"
+        },
+        "road_street": {
+          "label": "Lamp Street",
+          "description": "Paved street lit by stone oil lamps.",
+          "icon": "icons/temple-lamp.webp"
+        },
+        "road_avenue": {
+          "label": "Royal Road",
+          "description": "Broad shaded road for chariots, elephants and processions.",
+          "icon": "icons/royal-elephant.webp"
+        },
+        "zone_residential": {
+          "label": "Homes",
+          "description": "Courtyard homes, merchant houses, huts and high residences.",
+          "icon": "icons/merchant-house.webp"
+        },
+        "zone_commercial": {
+          "label": "Bazaars",
+          "description": "Spices, printed cotton, jewels and copper.",
+          "icon": "icons/grand-bazaar.webp"
+        },
+        "zone_industrial": {
+          "label": "Guild Workshops",
+          "description": "Weavers, dyers, smiths and bronze casters.",
+          "icon": "icons/iron-forge.webp"
+        },
+        "zone_agriculture": {
+          "label": "Millet & Cotton Fields",
+          "description": "Millet, cotton and pasture for zebu cattle.",
+          "icon": "icons/farm-huts.webp"
+        },
+        "utility_water_pipe": {
+          "label": "Water Channel",
+          "description": "Brick-lined channel that leads water from the tanks.",
+          "icon": "icons/stepwell.webp"
+        }
+      },
+      "toolbar": {
+        "categories": {
+          "Walls": {
+            "label": "City Rampart",
+            "icon": "icons/city-wall.webp"
+          },
+          "Roads": {
+            "label": "Tracks & Roads",
+            "icon": "icons/bullock-cart.webp"
+          },
+          "Zones": {
+            "label": "Quarters",
+            "icon": "icons/merchant-house.webp"
+          },
+          "Parks": {
+            "label": "Groves",
+            "icon": "icons/banyan-green.webp"
+          },
+          "Waterfront": {
+            "label": "River & Sea",
+            "icon": "icons/river-boat.webp"
+          },
+          "Services": {
+            "label": "City Services",
+            "icon": "icons/city-council.webp"
+          }
+        },
+        "services": [
+          {
+            "id": "india-government",
+            "label": "Palace & Council",
+            "icon": "icons/gupta-palace.webp",
+            "types": [
+              "gov_city_hall",
+              "gov_parliament",
+              "gov_courthouse",
+              "gov_monument"
+            ]
+          },
+          {
+            "id": "india-culture",
+            "label": "Temples & Arts",
+            "icon": "icons/tower-temple.webp",
+            "types": [
+              "tour_museum",
+              "tour_landmark",
+              "tour_stadium",
+              "art_theater",
+              "art_gallery",
+              "art_sculpture_park"
+            ]
+          },
+          {
+            "id": "india-learning",
+            "label": "Learning",
+            "icon": "icons/nalanda.webp",
+            "types": [
+              "edu_elementary",
+              "edu_library",
+              "edu_university"
+            ]
+          },
+          {
+            "id": "india-healing",
+            "label": "Healing",
+            "icon": "icons/arogya-hospital.webp",
+            "types": [
+              "health_clinic",
+              "health_hospital",
+              "health_cemetery"
+            ]
+          },
+          {
+            "id": "india-watch",
+            "label": "Watch & Fire",
+            "icon": "icons/city-watch.webp",
+            "types": [
+              "police_station",
+              "police_hq",
+              "fire_station"
+            ]
+          },
+          {
+            "id": "india-water",
+            "label": "Stepwells",
+            "icon": "icons/stepwell.webp",
+            "types": [
+              "utility_water_pipe",
+              "water_pump_station",
+              "water_tower"
+            ]
+          }
+        ],
+        "layers": {
+          "water": "Tanks & Wells"
+        }
+      },
+      "exclusiveResidentialModels": true,
+      "exclusiveVehicles": true,
+      "exclusiveBoats": true,
+      "buildings": [
+        {
+          "id": "merchant-house",
+          "name": "Merchant’s House",
+          "description": "Two storeys of plaster and teak with a balcony over the street.",
+          "file": "models/merchant-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "courtyard-home",
+          "name": "Courtyard Home",
+          "description": "Rooms round a sunny court with a sacred basil plant in the middle.",
+          "file": "models/courtyard-home.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "farm-huts",
+          "name": "Farm Huts",
+          "description": "Round huts, a bullock shed and a plot of millet and cotton.",
+          "file": "models/farm-huts.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "noble-haveli",
+          "name": "Noble’s Residence",
+          "description": "High house of a guild chief, with roof terraces, a lotus tank and a gate.",
+          "file": "models/noble-haveli.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "gupta-palace",
+          "name": "Royal Palace",
+          "description": "Pillared audience hall, painted chambers and an elephant court for the king.",
+          "file": "models/gupta-palace.glb",
+          "kind": "building",
+          "buildingType": "gov_parliament"
+        },
+        {
+          "id": "city-council",
+          "name": "City Council Hall",
+          "description": "Seat of the guild chiefs, the scribe and the governor’s officer who run the city together.",
+          "file": "models/city-council.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "justice-hall",
+          "name": "Hall of Justice",
+          "description": "Open pillared hall where learned judges hear both sides.",
+          "file": "models/justice-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "iron-pillar",
+          "name": "Iron Pillar",
+          "description": "Single shaft of forged iron that has hardly rusted in sixteen centuries.",
+          "file": "models/iron-pillar.glb",
+          "kind": "building",
+          "buildingType": "gov_monument"
+        },
+        {
+          "id": "tower-temple",
+          "name": "Tower Temple",
+          "description": "One of the first stone temples with a tower, carved with river goddesses at the door.",
+          "file": "models/tower-temple.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "great-stupa",
+          "name": "Great Stupa",
+          "description": "Vast white dome over relics, ringed by a stone rail with carved gateways.",
+          "file": "models/great-stupa.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "festival-arena",
+          "name": "Festival Arena",
+          "description": "Ground for wrestling, chariot races and the autumn procession of elephants.",
+          "file": "models/festival-arena.glb",
+          "kind": "building",
+          "buildingType": "tour_stadium"
+        },
+        {
+          "id": "natya-stage",
+          "name": "Natya Theatre",
+          "description": "Pillared stage built to the rules of the old book of drama, for plays by Kalidasa.",
+          "file": "models/natya-stage.glb",
+          "kind": "building",
+          "buildingType": "art_theater"
+        },
+        {
+          "id": "painted-cave",
+          "name": "Painted Cave Hall",
+          "description": "Cave cut from a cliff and painted wall to ceiling with stories of the Buddha.",
+          "file": "models/painted-cave.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "sculptors-garden",
+          "name": "Sculptors’ Garden",
+          "description": "River goddesses, a seated Buddha and stone elephants among flowering trees.",
+          "file": "models/sculptors-garden.glb",
+          "kind": "building",
+          "buildingType": "art_sculpture_park"
+        },
+        {
+          "id": "banyan-green",
+          "name": "Banyan Green",
+          "description": "Shade, a swing and a stone bench under a spreading banyan.",
+          "file": "models/banyan-green.glb",
+          "kind": "building",
+          "buildingType": "park"
+        },
+        {
+          "id": "nalanda",
+          "name": "Great Monastery University",
+          "description": "Rows of brick monasteries and temples, with students from across Asia.",
+          "file": "models/nalanda.glb",
+          "kind": "building",
+          "buildingType": "edu_university"
+        },
+        {
+          "id": "gurukul",
+          "name": "Gurukul",
+          "description": "A teacher’s thatched home, where pupils live and learn under a tree.",
+          "file": "models/gurukul.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "palm-leaf-library",
+          "name": "Palm-Leaf Library",
+          "description": "Dry stone store for books written on strips of palm leaf.",
+          "file": "models/palm-leaf-library.glb",
+          "kind": "building",
+          "buildingType": "edu_library"
+        },
+        {
+          "id": "arogya-hospital",
+          "name": "House of Healing",
+          "description": "Charitable hospital of the kind that a Chinese pilgrim admired around 405.",
+          "file": "models/arogya-hospital.glb",
+          "kind": "building",
+          "buildingType": "health_hospital"
+        },
+        {
+          "id": "ayurveda-clinic",
+          "name": "Vaidya’s Clinic",
+          "description": "Physician’s house with herbs, oils and the surgeon’s fine steel tools.",
+          "file": "models/ayurveda-clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "memorial-ghat",
+          "name": "Memorial Ghat",
+          "description": "Steps, small shrines and floating lamps where families remember their dead.",
+          "file": "models/memorial-ghat.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
+          "id": "city-watch",
+          "name": "City Watch",
+          "description": "Guardhouse at the crossroads that checks travellers after dark.",
+          "file": "models/city-watch.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "elephant-barracks",
+          "name": "Elephant Barracks",
+          "description": "Walled fort for the four arms of the army: elephants, cavalry, chariots and foot.",
+          "file": "models/elephant-barracks.glb",
+          "kind": "building",
+          "buildingType": "police_hq"
+        },
+        {
+          "id": "water-guild",
+          "name": "Water-Pot Guild",
+          "description": "Rows of full pots, hooks and ladders, as the old law books ask of every street.",
+          "file": "models/water-guild.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        },
+        {
+          "id": "spice-port",
+          "name": "Spice Port",
+          "description": "Pepper, cotton and ivory going out, and Roman gold coming in.",
+          "file": "models/spice-port.glb",
+          "kind": "building",
+          "buildingType": "trans_harbor"
+        },
+        {
+          "id": "bathing-ghat",
+          "name": "River Ghat",
+          "description": "Broad steps to the water, for bathing, washing and small boats.",
+          "file": "models/bathing-ghat.glb",
+          "kind": "building",
+          "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "river-ferry",
+          "name": "River Ferry",
+          "description": "Crossing for traders, pilgrims and their bullocks.",
+          "file": "models/river-ferry.glb",
+          "kind": "building",
+          "buildingType": "waterfront_ferry"
+        },
+        {
+          "id": "spice-shop",
+          "name": "Spice & Cloth Shops",
+          "description": "Heaped spices, printed cotton and copper pots under striped awnings.",
+          "file": "models/spice-shop.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "grand-bazaar",
+          "name": "Grand Bazaar",
+          "description": "Pillared arcade of jewellers, weavers and perfumers round a busy square.",
+          "file": "models/grand-bazaar.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "cotton-loom",
+          "name": "Weavers’ & Dyers’ Yard",
+          "description": "Pit looms, dye vats and long cloths of indigo and madder drying in the sun.",
+          "file": "models/cotton-loom.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "iron-forge",
+          "name": "Iron & Bronze Foundry",
+          "description": "Clay furnaces, bellows and the finest steel of the ancient world.",
+          "file": "models/iron-forge.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "bullock-cart",
+          "name": "Bullock Cart",
+          "description": "Pair of zebu bulls with sacks of rice and pepper.",
+          "file": "models/bullock-cart.glb",
+          "lengthMeters": 4.9,
+          "hasLights": false,
+          "speedFactor": 0.45,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "horse-chariot",
+          "name": "Horse Chariot",
+          "description": "Light chariot of a noble, with a parasol and a driver.",
+          "file": "models/horse-chariot.glb",
+          "lengthMeters": 4.5,
+          "hasLights": false,
+          "speedFactor": 0.8,
+          "drawnBy": "horse",
+          "draftBuild": "light"
+        },
+        {
+          "id": "royal-elephant",
+          "name": "Royal Elephant",
+          "description": "Painted elephant with a gilded howdah.",
+          "file": "models/royal-elephant.glb",
+          "lengthMeters": 3.6,
+          "hasLights": false,
+          "speedFactor": 0.45,
+          "drawnBy": "ox",
+          "draftBuild": "heavy"
+        },
+        {
+          "id": "palanquin",
+          "name": "Palanquin",
+          "description": "Curtained litter on the shoulders of four bearers.",
+          "file": "models/palanquin.glb",
+          "lengthMeters": 4.2,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "human"
+        },
+        {
+          "id": "lancer-guard",
+          "name": "Mounted Guard",
+          "description": "Horseman of the city watch with lance and round shield.",
+          "file": "models/lancer-guard.glb",
+          "lengthMeters": 2.4,
+          "hasLights": false,
+          "speedFactor": 0.75,
+          "drawnBy": "horse",
+          "draftBuild": "light",
+          "serviceRole": "police"
+        },
+        {
+          "id": "water-pot-cart",
+          "name": "Water-Pot Cart",
+          "description": "Bullock cart stacked with full pots for a fire.",
+          "file": "models/water-pot-cart.glb",
+          "lengthMeters": 4.9,
+          "hasLights": false,
+          "speedFactor": 0.52,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "fire"
+        },
+        {
+          "id": "vaidya-litter",
+          "name": "Physician’s Litter",
+          "description": "Brings the sick to the House of Healing.",
+          "file": "models/vaidya-litter.glb",
+          "lengthMeters": 3.8,
+          "hasLights": false,
+          "speedFactor": 0.5,
+          "drawnBy": "human",
+          "serviceRole": "ambulance"
+        },
+        {
+          "id": "sweeper-cart",
+          "name": "Sweeper’s Cart",
+          "description": "Gathers dung and sweepings for the fields.",
+          "file": "models/sweeper-cart.glb",
+          "lengthMeters": 4.9,
+          "hasLights": false,
+          "speedFactor": 0.42,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "garbage"
+        },
+        {
+          "id": "pilgrim-wagon",
+          "name": "Pilgrim Wagon",
+          "description": "Hooded bullock wagon taking a family to the stupa.",
+          "file": "models/pilgrim-wagon.glb",
+          "lengthMeters": 5.7,
+          "hasLights": false,
+          "speedFactor": 0.46,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "bus"
+        },
+        {
+          "id": "hired-gig",
+          "name": "Hired Bullock Gig",
+          "description": "Light trotting bullock with a seat for two.",
+          "file": "models/hired-gig.glb",
+          "lengthMeters": 4.4,
+          "hasLights": false,
+          "speedFactor": 0.55,
+          "drawnBy": "ox",
+          "draftBuild": "light",
+          "serviceRole": "taxi"
+        },
+        {
+          "id": "stone-cart",
+          "name": "Stone Cart",
+          "description": "Bullocks with carved blocks for the temple masons.",
+          "file": "models/stone-cart.glb",
+          "lengthMeters": 5.3,
+          "hasLights": false,
+          "speedFactor": 0.4,
+          "drawnBy": "ox",
+          "draftBuild": "heavy",
+          "serviceRole": "construction"
+        }
+      ],
+      "boats": [
+        {
+          "id": "ocean-trader",
+          "name": "Ocean Trader",
+          "description": "Three-masted ship with painted eyes, bound for Ceylon, Arabia or Java.",
+          "file": "models/ocean-trader.glb",
+          "roles": [
+            "cargo",
+            "superyacht"
+          ]
+        },
+        {
+          "id": "river-boat",
+          "name": "River Boat",
+          "description": "Poled boat with a mat hood.",
+          "file": "models/river-boat.glb",
+          "roles": [
+            "fishing",
+            "sailboat"
+          ]
+        },
+        {
+          "id": "peacock-barge",
+          "name": "Peacock Barge",
+          "description": "Pleasure barge with a peacock’s head at the bow and a canopy amidships.",
+          "file": "models/peacock-barge.glb",
+          "roles": [
+            "ferry",
+            "yacht"
+          ]
+        }
+      ],
+      "farmAnimals": {
+        "cattle": [
+          "brown-cow",
+          "sheep"
+        ],
+        "horse": [
+          "horse"
+        ]
+      },
+      "worship": {
+        "defaultStyle": "chanting",
+        "gatheringLabel": "Temple Worship",
+        "sites": [
+          {
+            "buildingType": "tour_museum",
+            "style": "chanting",
+            "gatheringLabel": "Puja at the Temple",
+            "draw": 1.6
+          },
+          {
+            "buildingType": "tour_landmark",
+            "style": "prostration",
+            "gatheringLabel": "Walking Round the Stupa",
+            "draw": 1.5
+          },
+          {
+            "buildingType": "art_gallery",
+            "style": "contemplation",
+            "gatheringLabel": "Meditation in the Cave",
+            "draw": 0.9
+          },
+          {
+            "buildingType": "health_cemetery",
+            "style": "contemplation",
+            "gatheringLabel": "Lamps for the Departed",
+            "draw": 0.8
+          }
+        ]
+      },
+      "exclusiveOutfits": true,
+      "outfits": [
+        {
+          "id": "cotton-dhoti",
+          "name": "Cotton Dhoti",
+          "price": 0,
+          "note": "White wrap and a light shoulder cloth",
+          "outfit": {
+            "jacket": "#f4eee0",
+            "shirt": "#9a6540",
+            "trousers": "#f4eee0"
+          },
+          "accessories": [
+            "toga-drape"
+          ],
+          "accessoryColor": "#f4eee0",
+          "default": true
+        },
+        {
+          "id": "trader-tunic",
+          "name": "Trader’s Tunic",
+          "price": 180,
+          "note": "Peacock-blue tunic with a yellow sash",
+          "outfit": {
+            "jacket": "#147a7e",
+            "shirt": "#f0b92e",
+            "trousers": "#f4eee0"
+          },
+          "accessories": [
+            "haori-sash"
+          ],
+          "accessoryColor": "#f0b92e",
+          "keeper": true
+        },
+        {
+          "id": "monk-robe",
+          "name": "Monk’s Robe",
+          "price": 60,
+          "note": "Saffron robe over one shoulder",
+          "outfit": {
+            "jacket": "#e58a1f",
+            "shirt": "#9a6540",
+            "trousers": "#e58a1f"
+          },
+          "accessories": [
+            "toga-drape"
+          ],
+          "accessoryColor": "#e58a1f"
+        },
+        {
+          "id": "festival-silk",
+          "name": "Festival Silk",
+          "price": 640,
+          "note": "Madder red with a gold border",
+          "outfit": {
+            "jacket": "#b02c33",
+            "shirt": "#e3ab35",
+            "trousers": "#f4eee0"
+          },
+          "accessories": [
+            "lei"
+          ],
+          "accessoryColor": "#e58a1f"
+        },
+        {
+          "id": "court-dress",
+          "name": "Court Dress",
+          "price": 1500,
+          "note": "Fine muslin and a broad jewelled collar",
+          "outfit": {
+            "jacket": "#f3e9d3",
+            "shirt": "#b02c33",
+            "trousers": "#e3ab35"
+          },
+          "accessories": [
+            "usekh"
+          ],
+          "accessoryColor": "#e3ab35"
+        }
+      ],
+      "shopSign": {
+        "style": "terracotta",
+        "background": "#a8492f",
+        "borderColor": "#e3ab35",
+        "textColor": "#f7ecd0"
+      },
+      "shopOverrides": {
+        "clothes": {
+          "name": "Cotton & Silk House",
+          "icon": "🧵",
+          "color": "#b02c33",
+          "tagline": "Muslin, printed cotton and silk",
+          "keeper": "cloth seller",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.3,
+          "listLabel": "Wraps & Tunics"
+        },
+        "barber": {
+          "name": "Barber & Oil Massage",
+          "icon": "✂",
+          "color": "#147a7e",
+          "tagline": "Sesame oil, combs and garlands",
+          "keeper": "barber",
+          "hours": [
+            7,
+            18
+          ],
+          "weight": 0.22,
+          "listLabel": "Hair & Oils"
+        },
+        "laundry": {
+          "name": "Riverside Washers",
+          "icon": "💧",
+          "color": "#3f8fa8",
+          "tagline": "Washed at the ghat before noon",
+          "keeper": "washer",
+          "hours": [
+            6,
+            17
+          ],
+          "weight": 0.18,
+          "listLabel": "Washing"
+        },
+        "cars": {
+          "name": "Bullock & Chariot Yard",
+          "icon": "🐂",
+          "color": "#6f4125",
+          "tagline": "Carts, chariots and an elephant",
+          "keeper": "stable master",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.2,
+          "listLabel": "Carts & Animals"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "guns": {
+          "enabled": false
+        }
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-oiled",
+            "name": "Oiled & Combed",
+            "price": 16,
+            "note": "With warm sesame oil",
+            "hair": {}
+          },
+          {
+            "id": "hair-monk",
+            "name": "Monk’s Shave",
+            "price": 20,
+            "note": "Close-shaved",
+            "hair": {
+              "crop": 0.85
+            }
+          },
+          {
+            "id": "hair-henna",
+            "name": "Henna Red",
+            "price": 48,
+            "note": "A copper shine",
+            "hair": {
+              "shade": "#6e2f1c"
+            }
+          },
+          {
+            "id": "hair-raven",
+            "name": "Raven Black",
+            "price": 50,
+            "note": "Dark as the monsoon",
+            "hair": {
+              "shade": "#120f0e"
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-ghat",
+            "name": "Ghat Wash & Sun Bleach",
+            "price": 10,
+            "note": "Spread on the steps to dry"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-chariot",
+            "name": "Horse Chariot",
+            "price": 0,
+            "note": "Quick and light on its wheels",
+            "vehicleId": "horse-chariot",
+            "paint": "#b02c33",
+            "mark": "🐎",
+            "default": true
+          },
+          {
+            "id": "veh-bullock",
+            "name": "Bullock Cart",
+            "price": 1500,
+            "note": "Carries anything, slowly",
+            "vehicleId": "bullock-cart",
+            "paint": "#e9e1d2",
+            "mark": "🐂"
+          },
+          {
+            "id": "veh-palanquin",
+            "name": "Palanquin",
+            "price": 4600,
+            "note": "Four bearers and silk curtains",
+            "vehicleId": "palanquin",
+            "paint": "#147a7e",
+            "mark": "🛋"
+          },
+          {
+            "id": "veh-elephant",
+            "name": "Royal Elephant",
+            "price": 12000,
+            "note": "Everyone will make way",
+            "vehicleId": "royal-elephant",
+            "paint": "#726a68",
+            "mark": "🐘"
+          }
+        ]
+      },
+      "facts": [
+        {
+          "id": "india-guptas",
+          "title": "The Gupta Age",
+          "yearLabel": "c. 320 – 550",
+          "category": "politics",
+          "summary": "The Gupta kings ruled much of northern India from the 4th century to the 6th. Art, science and literature flourished in their time.",
+          "body": "Around 415 the throne passed to Kumaragupta I. The Deccan belonged to the Vakatakas, who were allied with the Guptas by marriage.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Gupta_Empire",
+          "relatedBuildings": [
+            "gov_parliament",
+            "gov_city_hall"
+          ],
+          "relatedMissionIds": [
+            "india-m5-tower"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-vakatakas",
+          "title": "Kings of the Deccan",
+          "yearLabel": "3rd – 5th century",
+          "category": "politics",
+          "summary": "The Vakataka dynasty ruled the Deccan plateau. Prabhavatigupta, a Gupta princess, governed there for her young sons.",
+          "body": "The painted caves of the later group at Ajanta were cut under Vakataka rule, in the 5th century.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Vakataka_dynasty",
+          "relatedBuildings": [
+            "gov_parliament",
+            "gov_courthouse"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-ajanta",
+          "title": "The Painted Caves of Ajanta",
+          "yearLabel": "2nd century BC – 5th century AD",
+          "category": "culture",
+          "summary": "About thirty Buddhist halls and monasteries were cut into a horseshoe-shaped cliff at Ajanta.",
+          "body": "Their wall paintings show stories of the Buddha’s earlier lives, with palaces, ships, elephants and crowds. They are among the finest that survive from the ancient world.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Ajanta_Caves",
+          "relatedBuildings": [
+            "art_gallery"
+          ],
+          "relatedMissionIds": [
+            "india-m3-stupa"
+          ]
+        },
+        {
+          "id": "india-nalanda",
+          "title": "Nalanda",
+          "yearLabel": "5th – 12th century",
+          "category": "society",
+          "summary": "The monastery of Nalanda was founded in the 5th century and became a famous centre of learning.",
+          "body": "A seal names a Gupta king, probably Kumaragupta I, as its founder. Chinese scholars such as Xuanzang later studied there for years.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Nalanda_mahavihara",
+          "relatedBuildings": [
+            "edu_university"
+          ]
+        },
+        {
+          "id": "india-iron",
+          "title": "The Pillar that Does Not Rust",
+          "yearLabel": "c. 400",
+          "category": "engineering",
+          "summary": "The Iron Pillar of Delhi is over seven metres tall, weighs more than six tonnes, and has resisted rust for some sixteen centuries.",
+          "body": "Its iron contains a good deal of phosphorus, which helped a thin protective film to form. An inscription praises a king called Chandra, usually taken to be Chandragupta II.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Iron_pillar_of_Delhi",
+          "relatedBuildings": [
+            "gov_monument",
+            "zone_industrial"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-stupa",
+          "title": "What Is a Stupa?",
+          "yearLabel": "3rd century BC onward",
+          "category": "culture",
+          "summary": "A stupa is a solid mound that holds Buddhist relics. Pilgrims walk round it clockwise.",
+          "body": "The Great Stupa at Sanchi was begun under Ashoka in the 3rd century BC. It was later enlarged and given four carved gateways.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Sanchi",
+          "relatedBuildings": [
+            "tour_landmark"
+          ],
+          "relatedMissionIds": [
+            "india-m3-stupa"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-temples",
+          "title": "The First Stone Towers",
+          "yearLabel": "c. 500",
+          "category": "engineering",
+          "summary": "Early Hindu stone temples were small square shrines. In the Gupta age some began to rise into towers.",
+          "body": "The Dashavatara temple at Deogarh is one of the earliest known with a tower. Later temples grew much taller.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Dashavatara_Temple,_Deogarh",
+          "relatedBuildings": [
+            "tour_museum"
+          ],
+          "relatedMissionIds": [
+            "india-m5-tower"
+          ]
+        },
+        {
+          "id": "india-zero",
+          "title": "Counting with Nothing",
+          "yearLabel": "5th – 7th century",
+          "category": "society",
+          "summary": "Indian mathematicians wrote numbers with place values and came to treat zero as a number.",
+          "body": "Aryabhata wrote his great work in 499, and Brahmagupta set out rules for zero in 628. The digits used around the world today descend from Indian ones.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Hindu%E2%80%93Arabic_numeral_system",
+          "relatedBuildings": [
+            "edu_elementary",
+            "edu_library"
+          ],
+          "relatedMissionIds": [
+            "india-m4-healing"
+          ]
+        },
+        {
+          "id": "india-kalidasa",
+          "title": "Kalidasa",
+          "yearLabel": "c. 4th – 5th century",
+          "category": "culture",
+          "summary": "Kalidasa, often called the greatest poet of classical Sanskrit, wrote plays and poems that are still performed.",
+          "body": "His play about Shakuntala tells of a king who forgets the woman he loves. Little is known about his life.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Kalidasa",
+          "relatedBuildings": [
+            "art_theater"
+          ]
+        },
+        {
+          "id": "india-faxian",
+          "title": "A Pilgrim’s Report",
+          "yearLabel": "c. 399 – 412",
+          "category": "society",
+          "summary": "The Chinese monk Faxian walked to India to find Buddhist books and wrote about what he saw.",
+          "body": "At Pataliputra he described houses where the poor and sick were given food and medicine free of charge, paid for by wealthy citizens.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Faxian",
+          "relatedBuildings": [
+            "health_hospital",
+            "road_avenue"
+          ]
+        },
+        {
+          "id": "india-sushruta",
+          "title": "The Surgeon’s Book",
+          "yearLabel": "Antiquity",
+          "category": "society",
+          "summary": "The Sushruta Samhita, an old Sanskrit medical text, describes surgical tools and operations in detail.",
+          "body": "It includes a way to rebuild a nose with a flap of skin. Surgeons in Europe took an interest in the Indian method in the 1790s.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Sushruta_Samhita",
+          "relatedBuildings": [
+            "health_clinic",
+            "health_hospital"
+          ],
+          "relatedMissionIds": [
+            "india-m4-healing"
+          ]
+        },
+        {
+          "id": "india-guilds",
+          "title": "The Guilds",
+          "yearLabel": "Ancient era",
+          "category": "economy",
+          "summary": "Merchants and craftsmen belonged to guilds, called shreni, that set rules, trained members and held money on trust.",
+          "body": "An inscription from Mandasor tells how a guild of silk weavers paid for a temple of the Sun in the 430s.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Shreni",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "zone_industrial",
+            "zone_commercial"
+          ],
+          "relatedMissionIds": [
+            "india-m2-guilds"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-trade",
+          "title": "Pepper for Gold",
+          "yearLabel": "1st century BC onward",
+          "category": "economy",
+          "summary": "Ships used the monsoon winds to cross between India and the Red Sea. Pepper, cotton and ivory went west, and gold and wine came back.",
+          "body": "Muziris on the Kerala coast was among the best-known ports. By the 5th century trade with Southeast Asia was growing too.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Muziris",
+          "relatedBuildings": [
+            "trans_harbor",
+            "waterfront_dock"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-cotton",
+          "title": "The Cloth of India",
+          "yearLabel": "Ancient era",
+          "category": "economy",
+          "summary": "Cotton was grown and woven in South Asia thousands of years ago.",
+          "body": "Indian dyers learned to make colours that did not wash out. Their cloth was worn from Egypt to Indonesia.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/History_of_cotton",
+          "relatedBuildings": [
+            "zone_agriculture",
+            "zone_industrial"
+          ],
+          "relatedMissionIds": [
+            "india-m2-guilds"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-stepwells",
+          "title": "Stairs to the Water",
+          "yearLabel": "Ancient era onward",
+          "category": "engineering",
+          "summary": "Stepwells and stepped tanks let people walk down to the water as its level fell in the dry season.",
+          "body": "The most splendid ones, with carved galleries many storeys deep, were built in Gujarat and Rajasthan some centuries after this era.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Stepwell",
+          "relatedBuildings": [
+            "water_pump_station",
+            "water_tower"
+          ],
+          "relatedMissionIds": [
+            "india-m1-water"
+          ],
+          "unlockOnStart": true
+        },
+        {
+          "id": "india-elephants",
+          "title": "Four Arms of War",
+          "yearLabel": "Ancient era",
+          "category": "military",
+          "summary": "Old Indian texts count four parts of an army: elephants, chariots, cavalry and infantry.",
+          "body": "Elephants broke lines and carried commanders. By Gupta times cavalry had grown in importance and chariots had faded from battle.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/War_elephant",
+          "relatedBuildings": [
+            "police_hq",
+            "tour_stadium"
+          ]
+        }
+      ],
+      "missions": [
+        {
+          "id": "india-m1-water",
+          "title": "Steps to the Water",
+          "subtitle": "Stepwell & First Homes",
+          "briefing": "The monsoon is months away and the ground is hard. Build a stepwell that will not run dry, lead its water into town and mark out the first homes.",
+          "completionText": "Copper pots flash on the steps, and a sacred basil is planted in every new courtyard.",
+          "factIds": [
+            "india-stepwells"
+          ],
+          "objectives": [
+            {
+              "id": "obj-well",
+              "description": "Build a Stepwell",
+              "kind": "build",
+              "buildingType": "water_pump_station",
+              "count": 1
+            },
+            {
+              "id": "obj-channels",
+              "description": "Lay 4 water channels",
+              "kind": "build",
+              "buildingType": "utility_water_pipe",
+              "count": 4
+            },
+            {
+              "id": "obj-homes",
+              "description": "Zone 3 Home lots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Keeper of the Tank"
+          }
+        },
+        {
+          "id": "india-m2-guilds",
+          "title": "The Guilds Arrive",
+          "subtitle": "Cotton, Iron & Bazaar",
+          "briefing": "Weavers and smiths will settle here if they can find cotton, charcoal and customers. Give them fields, workshops and a bazaar.",
+          "completionText": "Looms knock, hammers ring, and the bazaar smells of pepper and sandalwood.",
+          "factIds": [
+            "india-guilds",
+            "india-cotton"
+          ],
+          "prerequisiteMissionIds": [
+            "india-m1-water"
+          ],
+          "objectives": [
+            {
+              "id": "obj-fields",
+              "description": "Zone 2 Millet & Cotton Field lots",
+              "kind": "zone_count",
+              "zone": "agriculture",
+              "count": 2
+            },
+            {
+              "id": "obj-workshop",
+              "description": "Zone 1 Guild Workshop lot",
+              "kind": "zone_count",
+              "zone": "industrial",
+              "count": 1
+            },
+            {
+              "id": "obj-bazaar",
+              "description": "Zone 2 Bazaar lots",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 2
+            }
+          ],
+          "reward": {
+            "money": 20000000,
+            "badge": "Friend of the Guilds"
+          }
+        },
+        {
+          "id": "india-m3-stupa",
+          "title": "The White Dome",
+          "subtitle": "Stupa & Painted Cave",
+          "briefing": "Monks have come from the hills with a casket of relics. Raise a stupa over it, and let their painters have a cave hall to fill with stories.",
+          "completionText": "Pilgrims walk round the dome at dawn. In the cave a painter holds up a lamp, and a whole palace appears on the wall.",
+          "factIds": [
+            "india-stupa",
+            "india-ajanta"
+          ],
+          "prerequisiteMissionIds": [
+            "india-m2-guilds"
+          ],
+          "objectives": [
+            {
+              "id": "obj-stupa",
+              "description": "Build the Great Stupa",
+              "kind": "build",
+              "buildingType": "tour_landmark",
+              "count": 1
+            },
+            {
+              "id": "obj-cave",
+              "description": "Build a Painted Cave Hall",
+              "kind": "build",
+              "buildingType": "art_gallery",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 80000000,
+            "badge": "Patron of Painters"
+          }
+        },
+        {
+          "id": "india-m4-healing",
+          "title": "Medicine and Numbers",
+          "subtitle": "Clinic & Gurukul",
+          "briefing": "A travelling physician and a teacher of arithmetic both ask for a roof. Give each of them one.",
+          "completionText": "The physician grinds turmeric while next door the pupils argue about how to write down nothing at all.",
+          "factIds": [
+            "india-sushruta",
+            "india-zero"
+          ],
+          "prerequisiteMissionIds": [
+            "india-m3-stupa"
+          ],
+          "objectives": [
+            {
+              "id": "obj-clinic",
+              "description": "Build a Vaidya’s Clinic",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            },
+            {
+              "id": "obj-gurukul",
+              "description": "Build a Gurukul",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 260000000,
+            "badge": "Friend of the Learned"
+          }
+        },
+        {
+          "id": "india-m5-tower",
+          "title": "Towers of the Golden Age",
+          "subtitle": "Palace & Temple",
+          "briefing": "The king will hold court here if the city is worthy. Build him a palace, and beside it a temple with a tower of stone.",
+          "completionText": "Elephants kneel at the palace gate, bells ring from the tower, and a poet is already looking for a rhyme.",
+          "factIds": [
+            "india-temples",
+            "india-guptas"
+          ],
+          "prerequisiteMissionIds": [
+            "india-m4-healing"
+          ],
+          "objectives": [
+            {
+              "id": "obj-palace",
+              "description": "Build the Royal Palace",
+              "kind": "build",
+              "buildingType": "gov_parliament",
+              "count": 1
+            },
+            {
+              "id": "obj-temple",
+              "description": "Build the Tower Temple",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 10000000,
+            "badge": "Light of the Deccan"
+          }
+        }
+      ],
+      "storyEvents": [
+        {
+          "id": "india-ev-founding",
+          "title": "Where the Trade Roads Meet",
+          "yearLabel": "415",
+          "narrative": "Bullock carts creak in from the coast with sea salt on their wheels, and others come down from the north with news of the Gupta court. This is a good place for a city. First, it needs water.",
+          "factIds": [
+            "india-guptas"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "construction_boom"
+          }
+        },
+        {
+          "id": "india-ev-monsoon",
+          "title": "The Late Monsoon",
+          "yearLabel": "Second Year",
+          "narrative": "The clouds pile up every evening and drift away every night. The fields are cracking. The guilds offer to dig new tanks if the treasury feeds the diggers.",
+          "factIds": [
+            "india-stepwells"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "cue": {
+            "weather": "clear"
+          },
+          "choices": [
+            {
+              "id": "dig-tanks",
+              "label": "Dig the Tanks",
+              "description": "Feed the diggers from the treasury and store every drop.",
+              "outcomeText": "A thousand baskets of earth go up the bank before the first thunder.",
+              "moneyDelta": -250000,
+              "unlockFactIds": [
+                "india-guilds"
+              ],
+              "cue": {
+                "animationCue": "construction_boom"
+              }
+            },
+            {
+              "id": "hold-festival",
+              "label": "Wait for the Rain",
+              "description": "Keep the gold and ask the temples to pray.",
+              "outcomeText": "Drums and chanting go on through the night.",
+              "moneyDelta": 0,
+              "unlockFactIds": [
+                "india-faxian"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "india-ev-full-tanks",
+          "title": "Every Tank Is Full",
+          "yearLabel": "Second Year",
+          "narrative": "The rain comes all at once and the new tanks catch it. Lotuses open on water that was dust a month ago.",
+          "factIds": [
+            "india-stepwells"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "india-ev-monsoon",
+            "choiceId": "dig-tanks"
+          },
+          "cue": {
+            "weather": "rain",
+            "animationCue": "celebration"
+          }
+        },
+        {
+          "id": "india-ev-thin-harvest",
+          "title": "A Thin Harvest",
+          "yearLabel": "Second Year",
+          "narrative": "The rain comes late and most of it runs away to the river. The harvest is thin, and rich families open their doors to feed their neighbours until spring.",
+          "factIds": [
+            "india-faxian"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "india-ev-monsoon",
+            "choiceId": "hold-festival"
+          },
+          "cue": {
+            "weather": "storm"
+          }
+        },
+        {
+          "id": "india-ev-ship",
+          "title": "A Ship with Painted Eyes",
+          "yearLabel": "Trade Season",
+          "narrative": "The first big trader of the season ties up with silver, coral and wine. Her captain swears that he steered by the wind alone, straight across the open sea.",
+          "factIds": [
+            "india-trade"
+          ],
+          "trigger": {
+            "kind": "building_built",
+            "buildingType": "trans_harbor"
+          },
+          "cue": {
+            "focusBuildingType": "trans_harbor",
+            "animationCue": "parade"
+          }
+        },
+        {
+          "id": "india-ev-festival",
+          "title": "The Procession of Elephants",
+          "yearLabel": "Festival Day",
+          "narrative": "Forty elephants in red and gold walk from the palace to the temple. The youngest one steals a garland, and the whole city laughs.",
+          "factIds": [
+            "india-elephants",
+            "india-kalidasa"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "india-m5-tower"
+          },
+          "cue": {
+            "weather": "clear",
+            "focusBuildingType": "tour_museum",
+            "animationCue": "celebration"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "india-pratishthana-415",
+          "title": "Pratishthana, 415: City of Guilds",
+          "yearLabel": "415",
+          "startYear": 415,
+          "siteId": "deccan-plateau",
+          "cityName": "Pratishthana",
+          "description": "Turn a crossroads on the Deccan into a golden-age city, from its first stepwell to its temple tower.",
+          "historicalContext": "Pratishthana, today’s Paithan, was an old trading city on the Godavari river. Around 415 northern India was ruled by the Guptas, and the Deccan by their allies the Vakatakas. The site is the game’s Deccan Plateau, west of the real city.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "india-m1-water",
+            "india-m2-guilds",
+            "india-m3-stupa",
+            "india-m4-healing",
+            "india-m5-tower"
+          ],
+          "eventIds": [
+            "india-ev-founding",
+            "india-ev-monsoon",
+            "india-ev-full-tanks",
+            "india-ev-thin-harvest",
+            "india-ev-ship",
+            "india-ev-festival"
+          ],
+          "factIds": [
+            "india-guptas",
+            "india-vakatakas",
+            "india-guilds",
+            "india-trade"
+          ]
+        }
+      ]
+    }
+  ]
+}

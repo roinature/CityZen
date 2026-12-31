@@ -1,4 +1,4 @@
-import { quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
+import { planExistingRoadLots, quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
 import { isValidFreeformPath, planFreeformTransport, supportsFreeformTransport } from '../logic/freeformTransport.js';
 import { isStuntPiece } from '../logic/stuntTrack.js';
 import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
@@ -174,7 +174,28 @@ export class CityRoom {
       if (this.state.resources) this.state.resources = toRealMoney(this.state.resources);
       const { resources } = this.state;
       if (resources?.utilityContracts) resources.utilityContracts = resources.utilityContracts.map(toRealUnits);
+      if (!this.state.roadLotAdaptationVersion) this.adaptExistingRoadLots(false);
     }
+    this.state.roadLotAdaptationVersion = 1;
+  }
+
+  /** Preserve each property's identity, people, development, clock and invested money. */
+  private adaptExistingRoadLots(notify: boolean, changedRoads?: readonly PlacedBuilding[]): PlacedBuilding[] {
+    const changes = planExistingRoadLots(this.state, changedRoads);
+    const byId = new Map(this.state.buildings.map(b => [b.id, b]));
+    const buildings = changes.map(change => byId.get(change.buildingId)!);
+    for (const b of buildings) clearGridBuilding(this.state.grid, b);
+    for (const change of changes) {
+      const b = byId.get(change.buildingId)!;
+      b.parcel = change.parcel; setGridBuilding(this.state.grid, b);
+    }
+    if (buildings.length) {
+      normalizeGridSlots(this.state.grid, this.state.buildings);
+      this.zoneSummary = null;
+      this.state.updatedAt = Date.now();
+      if (notify) for (const building of buildings) this.broadcast(S2C.BUILDING_UPDATED, {building, resources:this.state.resources});
+    }
+    return buildings;
   }
 
   /**
@@ -799,6 +820,7 @@ export class CityRoom {
       result.building.freeformSegments = piece.segments;
       placed.push(result.building);
     }
+    if (isRoad(type) && (placed.length || updated.length)) this.adaptExistingRoadLots(true, [...placed, ...updated]);
     scheduleConstruction(placed, this.state.clock.gameTimeMs);
     this.state.updatedAt = Date.now();
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;

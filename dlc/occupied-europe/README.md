@@ -12,7 +12,7 @@ A culture and campaign DLC for CityZen. Build a Polish town from 1930; in 1939 t
 
 Rudniki forest near Vilna, autumn 1943. Collect explosives at the partisan camp, reach the railway unseen, lay a charge, let the passenger train go by, stop the supply train, and bring Mira and Dovid home.
 
-Press **Campaign: Resistance** at the top of the game while the pack is mounted. The town underneath is not drawn meanwhile, but its simulation keeps running: a DLC has no way to pause it.
+Press **Campaign: Resistance** at the bottom of the game while the pack is mounted. The town underneath is not drawn meanwhile, but its simulation keeps running: a DLC has no way to pause it.
 
 WASD and mouse, Shift run, C crouch, E use, Q hold or follow, G stone, R reload, right mouse aim, left mouse or F shoot, M sound, Esc pause.
 

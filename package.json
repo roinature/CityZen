@@ -24,6 +24,8 @@
     "dlc:edo-models": "node scripts/build-edo-models.mjs",
     "dlc:tibet-models": "node scripts/build-tibet-models.mjs",
     "dlc:tibet-art": "node scripts/render-tibet-art.mjs",
+    "dlc:world-build": "node scripts/build-world-dlcs.mjs",
+    "dlc:world-art": "node scripts/render-world-dlc-art.mjs",
     "dlc:cyberpunk-capsule": "node scripts/build-cyberpunk-capsule-stack.mjs",
     "dlc:cyberpunk-ferry": "node scripts/build-cyberpunk-ferry.mjs",
     "dlc:fjord-dock": "node scripts/build-fjord-dock.mjs",

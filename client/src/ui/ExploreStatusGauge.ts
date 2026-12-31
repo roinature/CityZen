@@ -4,15 +4,40 @@ import { createGun, disposeGun, onGunModel } from '../world/explore/PlayerAppear
 import type { GunShape } from '../world/explore/PlayerWallet.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const GAUGE_SIZE = 136;
-const CENTER = GAUGE_SIZE / 2;
+const GAUGE_VIEWBOX = 200;
+const CENTER = GAUGE_VIEWBOX / 2;
 
-export const HEALTH_RING_R = 63;
-export const OXYGEN_RING_R = 56.5;
-export const ARMOR_RING_R = 50.5;
+export const HEALTH_RING_R = 88;
+export const OXYGEN_RING_R = 74.5;
+export const ARMOR_RING_R = 61;
+
+/** Horizontal half-gap (in viewBox units) from 12 o'clock to each ring's stroke endpoint so all three caps align around the top icons. */
+const TOP_ICON_HALF_GAP = 15.75;
 
 const THUMB_W = 160;
 const THUMB_H = 112;
+
+let nextSvgId = 1;
+
+interface RingGeometry {
+  radius: number;
+  startDeg: number;
+  sweepDeg: number;
+  arcLength: number;
+  circumference: number;
+}
+
+function ringGeometry(radius: number): RingGeometry {
+  const circumference = 2 * Math.PI * radius;
+  const startDeg = (TOP_ICON_HALF_GAP / radius) * (180 / Math.PI);
+  const sweepDeg = 360 - 2 * startDeg;
+  const arcLength = circumference * (sweepDeg / 360);
+  return { radius, startDeg, sweepDeg, arcLength, circumference };
+}
+
+const HEALTH_GEO = ringGeometry(HEALTH_RING_R);
+const OXYGEN_GEO = ringGeometry(OXYGEN_RING_R);
+const ARMOR_GEO = ringGeometry(ARMOR_RING_R);
 
 export interface ExploreWeaponDisplay {
   gun: GunShape | null;
@@ -172,20 +197,78 @@ function renderGunThumbnail(shape: GunShape, modelUrl?: string | null): CachedTh
   }
 }
 
-function makeCircle(radius: number, className: string): SVGCircleElement {
-  const c = document.createElementNS(SVG_NS, 'circle');
-  c.setAttribute('cx', String(CENTER));
-  c.setAttribute('cy', String(CENTER));
-  c.setAttribute('r', String(radius));
-  c.setAttribute('class', className);
-  const circ = 2 * Math.PI * radius;
-  c.style.strokeDasharray = `${circ.toFixed(2)}`;
+function svgEl<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | number> = {},
+): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, String(v));
+  }
+  return el;
+}
+
+function makeArcCircle(geo: RingGeometry, className: string): SVGCircleElement {
+  const c = svgEl('circle', {
+    cx: CENTER,
+    cy: CENTER,
+    r: geo.radius,
+    class: className,
+    transform: `rotate(${(geo.startDeg - 90).toFixed(2)} ${CENTER} ${CENTER})`,
+  });
+  c.style.strokeDasharray = `${geo.arcLength.toFixed(2)} ${geo.circumference.toFixed(2)}`;
   c.style.strokeDashoffset = '0';
   return c;
 }
 
+function updateArc(
+  arc: SVGCircleElement,
+  tip: SVGCircleElement,
+  geo: RingGeometry,
+  fraction: number,
+): void {
+  const f = Math.max(0, Math.min(1, fraction));
+  if (f <= 0.001) {
+    arc.style.strokeDashoffset = geo.arcLength.toFixed(2);
+    arc.style.visibility = 'hidden';
+    tip.style.visibility = 'hidden';
+    return;
+  }
+  arc.style.visibility = '';
+  arc.style.strokeDashoffset = (geo.arcLength * (1 - f)).toFixed(2);
+  const angleRad = ((geo.startDeg + f * geo.sweepDeg - 90) * Math.PI) / 180;
+  tip.setAttribute('cx', (CENTER + geo.radius * Math.cos(angleRad)).toFixed(2));
+  tip.setAttribute('cy', (CENTER + geo.radius * Math.sin(angleRad)).toFixed(2));
+  tip.style.visibility = f > 0.02 ? '' : 'hidden';
+}
+
+function buildDialTicks(): SVGGElement {
+  const group = svgEl('g', { class: 'esg-dial-ticks' });
+  const outerR = 45.6;
+  for (let i = 1; i < 60; i++) {
+    const deg = i * 6;
+    // Leave clear space right around the 12 o'clock bezel notch.
+    if (deg < 10 || deg > 350) continue;
+    const major = i % 5 === 0;
+    const innerR = major ? 40.2 : 43.2;
+    const rad = ((deg - 90) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    group.appendChild(
+      svgEl('line', {
+        x1: (CENTER + innerR * cos).toFixed(2),
+        y1: (CENTER + innerR * sin).toFixed(2),
+        x2: (CENTER + outerR * cos).toFixed(2),
+        y2: (CENTER + outerR * sin).toFixed(2),
+        class: major ? 'esg-dial-tick-major' : 'esg-dial-tick-minor',
+      }),
+    );
+  }
+  return group;
+}
+
 const FIST_SVG = `
-<svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<svg viewBox="0 0 36 36" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M11 16V12.5a2 2 0 0 1 4 0V15" />
   <path d="M15 15V11a2 2 0 0 1 4 0v4" />
   <path d="M19 15v-3.5a2 2 0 0 1 4 0V16" />
@@ -195,18 +278,20 @@ const FIST_SVG = `
 
 /**
  * Unified circular Explore HUD gauge:
- * - Outer ring: Health (life)
- * - Inner ring (1px gap): Oxygen (breath / O₂ tank)
- * - Third inner ring (1px gap, shown when equipped): Ballistic armor
- * - Center: 3D model of the equipped weapon (or fist icon when unarmed)
- * - Top of center (above weapon): Bullet count (`mag / reserve`)
+ * - Outer ring: Health (life) with 12 o'clock heart icon
+ * - Middle ring: Oxygen (breath / O₂ tank) with 12 o'clock O₂ mark
+ * - Inner ring: Ballistic armor with 12 o'clock shield icon
+ * - Center notched watch dial: Ammo readout, 3D weapon render (or fist), and weapon label
  */
 export class ExploreStatusGauge {
   readonly element: HTMLDivElement;
 
   private healthArc: SVGCircleElement;
-  private armorArc: SVGCircleElement;
+  private healthTip: SVGCircleElement;
   private oxygenArc: SVGCircleElement;
+  private oxygenTip: SVGCircleElement;
+  private armorArc: SVGCircleElement;
+  private armorTip: SVGCircleElement;
 
   private ammoEl: HTMLDivElement;
   private ammoMagEl: HTMLSpanElement;
@@ -235,22 +320,128 @@ export class ExploreStatusGauge {
     this.element.setAttribute('aria-label', 'Explorer vitals and weapon');
     this.element.hidden = true;
 
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${GAUGE_SIZE} ${GAUGE_SIZE}`);
-    svg.setAttribute('class', 'explore-status-svg');
-    svg.setAttribute('aria-hidden', 'true');
+    const uid = `esg-${nextSvgId++}`;
+    const svg = svgEl('svg', {
+      viewBox: `0 0 ${GAUGE_VIEWBOX} ${GAUGE_VIEWBOX}`,
+      class: 'explore-status-svg',
+      'aria-hidden': 'true',
+    });
 
-    const healthTrack = makeCircle(HEALTH_RING_R, 'esg-track esg-health-track');
-    this.healthArc = makeCircle(HEALTH_RING_R, 'esg-arc esg-health-arc');
+    const defs = svgEl('defs');
 
-    const oxygenTrack = makeCircle(OXYGEN_RING_R, 'esg-track esg-oxygen-track');
-    this.oxygenArc = makeCircle(OXYGEN_RING_R, 'esg-arc esg-oxygen-arc');
+    const dialGrad = svgEl('radialGradient', { id: `${uid}-dial`, cx: '45%', cy: '35%', r: '65%' });
+    dialGrad.append(
+      svgEl('stop', { offset: '0%', 'stop-color': '#23362b' }),
+      svgEl('stop', { offset: '62%', 'stop-color': '#14221a' }),
+      svgEl('stop', { offset: '100%', 'stop-color': '#0c1510' }),
+    );
 
-    const armorTrack = makeCircle(ARMOR_RING_R, 'esg-track esg-armor-track');
-    this.armorArc = makeCircle(ARMOR_RING_R, 'esg-arc esg-armor-arc');
-    this.armorArc.style.strokeDashoffset = `${ringDashOffset(0, ARMOR_RING_R).toFixed(2)}`;
+    const bezelGrad = svgEl('linearGradient', { id: `${uid}-bezel`, x1: '15%', y1: '5%', x2: '85%', y2: '95%' });
+    bezelGrad.append(
+      svgEl('stop', { offset: '0%', 'stop-color': '#8aa08e' }),
+      svgEl('stop', { offset: '38%', 'stop-color': '#4c5f51' }),
+      svgEl('stop', { offset: '72%', 'stop-color': '#27352d' }),
+      svgEl('stop', { offset: '100%', 'stop-color': '#657a6b' }),
+    );
 
-    svg.append(healthTrack, this.healthArc, oxygenTrack, this.oxygenArc, armorTrack, this.armorArc);
+    const sheenGrad = svgEl('linearGradient', { id: `${uid}-sheen`, x1: '20%', y1: '0%', x2: '75%', y2: '85%' });
+    sheenGrad.append(
+      svgEl('stop', { offset: '0%', 'stop-color': '#ffffff', 'stop-opacity': '0.09' }),
+      svgEl('stop', { offset: '52%', 'stop-color': '#ffffff', 'stop-opacity': '0.02' }),
+      svgEl('stop', { offset: '100%', 'stop-color': '#ffffff', 'stop-opacity': '0' }),
+    );
+
+    const dialClip = svgEl('clipPath', { id: `${uid}-dial-clip` });
+    dialClip.appendChild(svgEl('circle', { cx: CENTER, cy: CENTER, r: 47.6 }));
+
+    defs.append(dialGrad, bezelGrad, sheenGrad, dialClip);
+    svg.appendChild(defs);
+
+    // Recessed dark tracks + subtle bevels for all three rings
+    const healthBevel = makeArcCircle(HEALTH_GEO, 'esg-track-bevel esg-health-bevel');
+    const healthTrack = makeArcCircle(HEALTH_GEO, 'esg-track esg-health-track');
+    this.healthArc = makeArcCircle(HEALTH_GEO, 'esg-arc esg-health-arc');
+    this.healthTip = svgEl('circle', { r: 2.3, class: 'esg-tip esg-health-tip' });
+
+    const oxygenBevel = makeArcCircle(OXYGEN_GEO, 'esg-track-bevel esg-oxygen-bevel');
+    const oxygenTrack = makeArcCircle(OXYGEN_GEO, 'esg-track esg-oxygen-track');
+    this.oxygenArc = makeArcCircle(OXYGEN_GEO, 'esg-arc esg-oxygen-arc');
+    this.oxygenTip = svgEl('circle', { r: 2.2, class: 'esg-tip esg-oxygen-tip' });
+
+    const armorBevel = makeArcCircle(ARMOR_GEO, 'esg-track-bevel esg-armor-bevel');
+    const armorTrack = makeArcCircle(ARMOR_GEO, 'esg-track esg-armor-track');
+    this.armorArc = makeArcCircle(ARMOR_GEO, 'esg-arc esg-armor-arc');
+    this.armorTip = svgEl('circle', { r: 2.1, class: 'esg-tip esg-armor-tip' });
+
+    updateArc(this.healthArc, this.healthTip, HEALTH_GEO, 1);
+    updateArc(this.oxygenArc, this.oxygenTip, OXYGEN_GEO, 1);
+    updateArc(this.armorArc, this.armorTip, ARMOR_GEO, 0);
+
+    // 12 o'clock micro-icons aligned with each ring
+    const heartIcon = svgEl('path', {
+      class: 'esg-icon-health',
+      d: 'M100 16.4l-0.6-0.55C96.9 13.65 95.3 12.2 95.3 10.45 95.3 9.05 96.4 8 97.8 8c0.8 0 1.6 0.38 2.2 1.02 0.6-0.64 1.4-1.02 2.2-1.02 1.4 0 2.5 1.05 2.5 2.45 0 1.75-1.6 3.2-4.1 5.4L100 16.4z',
+    });
+
+    const oxygenIcon = svgEl('text', {
+      x: CENTER,
+      y: 28.4,
+      class: 'esg-icon-oxygen',
+    });
+    oxygenIcon.textContent = 'O';
+    const o2Sub = svgEl('tspan', { dy: 2.1, 'font-size': 6.4 });
+    o2Sub.textContent = '2';
+    oxygenIcon.appendChild(o2Sub);
+
+    const shieldIcon = svgEl('path', {
+      class: 'esg-icon-armor',
+      d: 'M100 34.4l4.1 1.6v3.1c0 2.55-1.72 4.72-4.1 5.5-2.38-0.78-4.1-2.95-4.1-5.5V36l4.1-1.6z',
+    });
+
+    // Center recessed dial face, glass sheen, watch ticks, and notched metallic bezel
+    const dialBg = svgEl('circle', {
+      cx: CENTER,
+      cy: CENTER,
+      r: 48.2,
+      fill: `url(#${uid}-dial)`,
+    });
+    const dialSheen = svgEl('ellipse', {
+      cx: 112,
+      cy: 76,
+      rx: 38,
+      ry: 24,
+      transform: 'rotate(-24 112 76)',
+      fill: `url(#${uid}-sheen)`,
+      'clip-path': `url(#${uid}-dial-clip)`,
+    });
+    const dialTicks = buildDialTicks();
+    const dialBezel = svgEl('path', {
+      class: 'esg-dial-bezel',
+      stroke: `url(#${uid}-bezel)`,
+      d: 'M 102.5 50.56 A 49.5 49.5 0 1 1 97.5 50.56 L 97.5 54.6 A 2.5 2.5 0 0 0 102.5 54.6 Z',
+    });
+
+    svg.append(
+      healthBevel,
+      healthTrack,
+      this.healthArc,
+      this.healthTip,
+      oxygenBevel,
+      oxygenTrack,
+      this.oxygenArc,
+      this.oxygenTip,
+      armorBevel,
+      armorTrack,
+      this.armorArc,
+      this.armorTip,
+      heartIcon,
+      oxygenIcon,
+      shieldIcon,
+      dialBg,
+      dialSheen,
+      dialTicks,
+      dialBezel,
+    );
 
     const center = document.createElement('div');
     center.className = 'explore-status-center';
@@ -307,7 +498,7 @@ export class ExploreStatusGauge {
     this.healthVal = rounded;
     this.maxHealthVal = maxHealth;
     const frac = maxHealth > 0 ? rounded / maxHealth : 0;
-    this.healthArc.style.strokeDashoffset = `${ringDashOffset(frac, HEALTH_RING_R).toFixed(2)}`;
+    updateArc(this.healthArc, this.healthTip, HEALTH_GEO, frac);
     this.element.classList.toggle('esg-health-low', low);
     this.syncTitle();
   }
@@ -319,7 +510,7 @@ export class ExploreStatusGauge {
     if (key === this.armorKey) return;
     this.armorKey = key;
     this.armorPct = pct;
-    this.armorArc.style.strokeDashoffset = `${ringDashOffset(frac, ARMOR_RING_R).toFixed(2)}`;
+    updateArc(this.armorArc, this.armorTip, ARMOR_GEO, frac);
     this.element.classList.toggle('esg-has-armor', pct > 0);
     this.syncTitle();
   }
@@ -332,7 +523,7 @@ export class ExploreStatusGauge {
     this.oxygenKey = key;
     this.oxygenPct = pct;
     this.scubaActive = scuba;
-    this.oxygenArc.style.strokeDashoffset = `${ringDashOffset(frac, OXYGEN_RING_R).toFixed(2)}`;
+    updateArc(this.oxygenArc, this.oxygenTip, OXYGEN_GEO, frac);
     this.element.classList.toggle('esg-oxygen-low', low);
     this.element.classList.toggle('esg-oxygen-scuba', scuba);
     this.syncTitle();

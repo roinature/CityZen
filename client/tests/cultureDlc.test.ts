@@ -485,7 +485,11 @@ describe('Year & Culture DLC support', () => {
     assert.equal(getActiveDLCBuildingModel(BuildingType.PARK)?.id, `${fullId}:victory-garden`);
     assert.equal(getDLCResidentialModelIds().length, 3);
     assert.equal(isExclusiveCultureVehicleMode(), true);
-    assert.equal(getActiveDLCVehicleSpecs().length, 6);
+    assert.equal(getActiveDLCVehicleSpecs().length, 7);
+    const militaryVehicle = getActiveDLCVehicleSpecs().find(spec => spec.id === `${fullId}:military-vehicle`);
+    assert.equal(militaryVehicle?.lengthMeters, 6.2);
+    assert.equal(militaryVehicle?.url, '/__dev_dlc/ww2-times/models/military-vehicle.glb');
+    assert.ok(ww2.shopProducts.cars.some((car: { vehicleId: string }) => car.vehicleId === 'military-vehicle'));
     assert.equal(getActiveDLCServiceVehicleSpec('police')?.id, `${fullId}:mp-armored-car`);
     assert.equal(getActiveDLCServiceVehicleSpec('fire')?.id, `${fullId}:afs-fire-engine`);
     assert.equal(getActiveDLCServiceVehicleSpec('ambulance')?.id, `${fullId}:field-ambulance`);

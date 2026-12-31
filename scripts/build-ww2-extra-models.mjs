@@ -3,6 +3,7 @@
  * Generates the remaining era-adapted building & zone models for WW2 Times (dlc/ww2-times).
  */
 import path from 'node:path';
+import { buildWw2MotorPool } from './lib/ww2MotorPool.mjs';
 import {
   THREE, mat, addBox, addCyl, addCone, addGableRoof, addDockPier, exportGLB,
 } from './lib/dlcModelKit.mjs';
@@ -83,7 +84,7 @@ function buildNavalPier(name, w, d, cranes = false) {
 const MODELS = [
   ['ww2-rail-depot.glb', () => buildWartimeHall('ww2-rail-depot', 16, 16, 5.4, { wall: M.brick, gable: true, bays: true, stacks: true })],
   ['ww2-freight-yard.glb', () => buildWartimeHall('ww2-freight-yard', 17, 17, 4.8, { wall: M.olive, nissen: true, bays: true, sandbags: true })],
-  ['ww2-motor-pool.glb', () => buildWartimeHall('ww2-motor-pool', 12, 12, 3.4, { wall: M.olive, nissen: true, sandbags: true })],
+  ['ww2-motor-pool.glb', buildWw2MotorPool],
   ['ww2-auto-garage.glb', () => buildWartimeHall('ww2-auto-garage', 11, 11, 4.2, { wall: M.brick, gable: true, bays: true })],
   ['ww2-fuel-depot.glb', () => {
     const g = new THREE.Group();
@@ -150,6 +151,7 @@ const MODELS = [
 ];
 
 for (const [file, fn] of MODELS) {
+  if (process.argv[2] && process.argv[2] !== file) continue;
   await exportGLB(fn(), path.join(OUT, file));
   console.log(`Built dlc/ww2-times/models/${file}`);
 }

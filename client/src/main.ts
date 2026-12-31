@@ -2133,6 +2133,7 @@ connect({
         prev.position.x !== payload.building.position.x
         || prev.position.z !== payload.building.position.z
         || prev.orientation !== payload.building.orientation
+        || JSON.stringify(prev.parcel) !== JSON.stringify(payload.building.parcel)
       ) {
         clearGridBuilding(cityState.grid, prev);
         setGridBuilding(cityState.grid, payload.building);

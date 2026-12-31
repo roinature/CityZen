@@ -816,6 +816,16 @@
           "hasLights": true
         },
         {
+          "id": "military-vehicle",
+          "name": "Tracked Assault Gun",
+          "description": "Olive-drab tracked assault gun with an armored casemate and forward-mounted cannon.",
+          "file": "models/military-vehicle.glb",
+          "lengthMeters": 6.2,
+          "speedFactor": 0.52,
+          "hasLights": true,
+          "drawnBy": "none"
+        },
+        {
           "id": "vintage-sedan",
           "name": "1940s Civilian Sedan",
           "description": "Dark navy pre-war touring sedan with running boards and chrome grille.",
@@ -1544,6 +1554,15 @@
             "vehicleId": "willys-jeep",
             "paint": "#55613a",
             "mark": "🚙"
+          },
+          {
+            "id": "veh-military-vehicle",
+            "name": "Tracked Assault Gun",
+            "price": 24000,
+            "note": "Tracked armored assault vehicle",
+            "vehicleId": "military-vehicle",
+            "paint": "#55613a",
+            "mark": "🛡"
           },
           {
             "id": "veh-staff-car",

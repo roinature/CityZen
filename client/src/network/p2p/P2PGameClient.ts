@@ -573,6 +573,7 @@ export class P2PGameClient implements CityConnection {
             prev.position.x !== building.position.x
             || prev.position.z !== building.position.z
             || prev.orientation !== building.orientation
+            || JSON.stringify(prev.parcel) !== JSON.stringify(building.parcel)
           ) {
             clearGridBuilding(this.activeRemoteCity.grid, prev);
             setGridBuilding(this.activeRemoteCity.grid, building);

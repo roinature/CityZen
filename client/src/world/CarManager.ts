@@ -1951,6 +1951,8 @@ export class CarManager {
     }
     // Models still loading: try again on the next refresh.
     if (!mesh) return null;
+    // DLC cars must never be replaced later by a modern model from the same ambient slot.
+    if (mesh.userData.isDlcVehicle) model = -1;
     // A tractor and a cruiser come at their own scale.
     if (!slot.tractor && !slot.police) mesh.scale.setScalar(mesh.userData.trafficScale ?? CAR_SCALE);
     placeOnGround(mesh, slot.x, slot.z, slot.yaw, slot.tractor ? FARM_YARD_Y : LOT_CAR_Y, CAR_REACH);
@@ -2003,7 +2005,10 @@ export class CarManager {
     if (isExclusiveCultureVehicleMode()) {
       const dlcSpecs = getActiveDLCVehicleSpecs();
       if (!dlcSpecs.length) return null;
-      return createDLCVehicleMesh(dlcSpecs[slot % dlcSpecs.length], createContactShadow);
+      // One bay is 4.8 m deep: keep heavy convoy vehicles out when the era has passenger cars.
+      const passengerCars = parked ? dlcSpecs.filter(spec => spec.lengthMeters !== undefined && spec.lengthMeters <= 4.8) : [];
+      const pool = passengerCars.length ? passengerCars : dlcSpecs;
+      return createDLCVehicleMesh(pool[slot % pool.length], createContactShadow);
     }
     const tripo = TRIPO_ROAD_VEHICLES[slot - 10];
     if (tripo) {

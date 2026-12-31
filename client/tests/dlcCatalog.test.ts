@@ -9,7 +9,7 @@ import {
 } from '../src/ui/dlcCatalogData.ts';
 
 describe('Era DLC catalog promotion data', () => {
-  it('promotes all 12 official Era DLCs with Abyssal Reef featured and preview art on disk', async () => {
+  it('promotes all 16 official Era DLCs with Abyssal Reef featured and preview art on disk', async () => {
     const ids = OFFICIAL_DLC_CATALOG.map(e => e.id);
     assert.deepEqual(ids, [
       'abyssal-reef',
@@ -24,6 +24,10 @@ describe('Era DLC catalog promotion data', () => {
       'medieval-europe',
       'viking-norse',
       'tibetan-plateau',
+      'ming-china',
+      'ancient-india',
+      'maya-aztec-inca',
+      'imperial-ethiopia',
     ]);
     assert.equal(OFFICIAL_DLC_CATALOG[0].featured, true);
     assert.equal(OFFICIAL_DLC_CATALOG[0].badge, 'NEW');
@@ -123,6 +127,7 @@ describe('Era DLC catalog promotion data', () => {
       'hasmonean-crossroads',
       'islamic-golden-age',
       'kingdom-of-israel',
+      'occupied-europe',
       'second-temple-days',
     ];
     const mounted: CultureConfig[] = ids.map(id => ({ id: `dev-${id}:${id}`, name: id, startYear: 1000 }));

@@ -1,7 +1,7 @@
 let zs = null, GD = null;
 function WcA(s) {
   const { dlc: A } = s, t = (e) => A.fileUrls?.[e] ?? `${A.base.replace(/\/?$/, "/")}${e}`;
-  zs = document.createElement("button"), zs.id = "occupied-europe-open", zs.textContent = "Campaign: Resistance", zs.style.cssText = "position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:90;padding:10px 18px;border:1px solid #e8b04f;border-radius:8px;background:#1a222bee;color:#ece4d3;font:600 14px system-ui,sans-serif;cursor:pointer", zs.onclick = async () => {
+  zs = document.createElement("button"), zs.id = "occupied-europe-open", zs.textContent = "Campaign: Resistance", zs.style.cssText = "position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:90;padding:10px 18px;border:1px solid #e8b04f;border-radius:8px;background:#1a222bee;color:#ece4d3;font:600 14px system-ui,sans-serif;cursor:pointer", zs.onclick = async () => {
     if (!zs) return;
     zs.hidden = !0, zs.blur();
     const e = () => {
