@@ -87,6 +87,12 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['shotgun/shotgun', 'Pump shotgun', 'Weapons', 'The pump shotgun sold in the gun shop and carried by the player: an Ithaca Model 37 with a blued steel barrel and receiver, a walnut stock and a ribbed walnut pump forend.'],
   ['awm-sniper/awm-sniper', 'Accuracy International AWM', 'Weapons', 'The sniper rifle sold in the gun shop and carried by the player: an olive-drab polymer thumbhole chassis and stock, parkerized steel barrel, receiver and muzzle brake, and a matte black sniper scope with blue-green coated lenses mounted on the top rail.'],
   ['hk-416/hk-416', 'HK416', 'Weapons', 'The HK416 sold in the gun shop and carried by the player: a tactical 5.56 carbine with a railed handguard, flash hider, telescoping stock and 30-round magazine.'],
+  ['m4-carbine/m4-carbine', 'M4 carbine', 'Weapons', 'Sold in the gun shop beside the HK416 and handled like it: a black 5.56 carbine with a railed handguard, a fixed front sight and a telescoping stock.'],
+  ['walnut-pump-shotgun/walnut-pump-shotgun', 'Walnut pump shotgun', 'Weapons', 'Sold in the gun shop: a pump shotgun with a blued steel barrel and receiver, a ribbed walnut forend and a full walnut stock.'],
+  ['glock-19/glock-19', 'Glock 19', 'Weapons', 'Sold in the gun shop: a 9 mm pistol with a shorter frame than the Glock 17.'],
+  ['knightly-longsword/knightly-longsword', 'Knightly longsword', 'Weapons', 'Carried by Footmen and Men-at-Arms in medieval warfare and sold by the medieval armourer: a long straight blade with an engraved base, a flared crossguard and a leather grip.'],
+  ['infantry-spear/infantry-spear', 'Infantry spear', 'Weapons', 'Carried by the Town Militia in medieval warfare and sold by the medieval armourer: a leaf-shaped iron head on an ash shaft.'],
+  ['field-ballista/field-ballista', 'Field ballista', 'Weapons', 'The wheeled siege engine built at the Blacksmith in medieval warfare: a great bow on a timber carriage, with a windlass to draw it.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
 
   ['kawasaki-ninja/kawasaki-ninja', 'Kawasaki Ninja', 'Vehicles', 'A Kawasaki-green sport motorcycle with black seat and lower fairing, alloy wheels and forks, shown without a rider; in traffic an explorer rides it.'],

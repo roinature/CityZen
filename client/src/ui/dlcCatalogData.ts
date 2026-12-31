@@ -543,6 +543,11 @@ export function resolveDlcCatalog(
   return items;
 }
 
+/** "Edo Japan (1603)" without its year, for use where the year is already shown. */
+export function nameWithoutYear(name: string): string {
+  return name.replace(/\s*\(\d+\)$/, '');
+}
+
 /** Oldest era first; packs with no known year come last. */
 export function timelineOrder(items: readonly ResolvedDlcCatalogItem[]): ResolvedDlcCatalogItem[] {
   const year = (item: ResolvedDlcCatalogItem) => item.entry.startYear ?? Number.MAX_SAFE_INTEGER;

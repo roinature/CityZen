@@ -520,7 +520,8 @@ function baseUrl(): string {
 }
 
 export function loadGunModel(shape: GunShape, customModelUrl?: string | null): Promise<THREE.Group | null> {
-  const url = customModelUrl || (GUN_MODEL_FILES[shape] ? `${baseUrl()}models/${GUN_MODEL_FILES[shape]}` : null);
+  const custom = customModelUrl?.startsWith('models/') ? `${baseUrl()}${customModelUrl}` : customModelUrl;
+  const url = custom || (GUN_MODEL_FILES[shape] ? `${baseUrl()}models/${GUN_MODEL_FILES[shape]}` : null);
   if (!url) return Promise.resolve(null);
   const cacheKey = customModelUrl ? `url:${customModelUrl}` : shape;
   const ready = templates.get(cacheKey);
@@ -550,6 +551,9 @@ export function loadGunModel(shape: GunShape, customModelUrl?: string | null): P
   return load;
 }
 
+/** A weapon model by its path under the client's base URL, shared: clone it before changing it. Null if it cannot be loaded. */
+export const loadWeaponModel = (path: string): Promise<THREE.Group | null> => loadGunModel('bat', path);
+
 function installGunModel(gun: THREE.Group, template: THREE.Group, modelId: string): boolean {
   if (gun.userData.disposed || gun.userData.model) return false;
   for (const child of [...gun.children]) {
@@ -571,6 +575,11 @@ function installGunModel(gun: THREE.Group, template: THREE.Group, modelId: strin
   gun.add(model);
   const shape = gun.userData.shape as GunShape;
   gun.userData.model = modelId;
+  // A model may say where its own support hand and muzzle are, as glTF node extras.
+  model.traverse(node => {
+    if (Array.isArray(node.userData.forend)) gun.userData.forend = node.userData.forend;
+    if (Array.isArray(node.userData.muzzle)) gun.userData.muzzle = node.userData.muzzle;
+  });
   if (!gun.userData.customModelUrl && MODEL_MUZZLES[shape]) gun.userData.muzzle = MODEL_MUZZLES[shape];
   return true;
 }

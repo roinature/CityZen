@@ -6,7 +6,7 @@ import {
   type CultureConfig,
   type EarthSite,
 } from '@cityzen/shared';
-import { MODERN_ENTRY, resolveDlcCatalog } from './dlcCatalogData.js';
+import { MODERN_ENTRY, nameWithoutYear, resolveDlcCatalog } from './dlcCatalogData.js';
 import type { PreviewArt } from './dlcPreviewArt.js';
 
 export interface EraOption {
@@ -46,7 +46,7 @@ export function eraOptions(cultures: readonly CultureConfig[], site?: EarthSite)
     return {
       id: c.id,
       // The era line already gives the year, so "Edo Japan (1603)" need not repeat it.
-      name: dated ? c.name.replace(/\s*\(\d+\)$/, '') : c.name,
+      name: dated ? nameWithoutYear(c.name) : c.name,
       era: [dated ? formatCalendarYear(1, c.startYear) : '', c.eraLabel].filter(Boolean).join(' · '),
       description: c.description ?? '',
       locked,

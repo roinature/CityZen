@@ -1,0 +1,21 @@
+{
+  "source": "spear weapon 3d model.glb",
+  "sourceBytes": 610056,
+  "sourceTriangles": 1418,
+  "triangles": 1418,
+  "bytes": 29596,
+  "compression": "KHR_draco_mesh_compression",
+  "textures": "512x512 WebP: color",
+  "boundsMin": [
+    -0.798,
+    -0.032,
+    -0.0218
+  ],
+  "boundsMax": [
+    1.102,
+    0.032,
+    0.0218
+  ],
+  "axis": "Y-up, barrel or blade along +X, grip origin at (0, 0, 0)",
+  "license": "Generated with Tripo and supplied by the project owner."
+}

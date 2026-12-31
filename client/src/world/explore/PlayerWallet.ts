@@ -340,6 +340,10 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'gun-rifle', shop: 'guns', name: 'Rifle', price: 2400, note: 'Full length', gun: 'rifle' },
   { id: 'gun-sniper', shop: 'guns', name: 'Sniper rifle', price: 4800, note: 'AWM with sniper scope', gun: 'sniper' },
   { id: 'gun-hk416', shop: 'guns', name: 'HK416', price: 2900, note: 'Tactical 5.56 carbine · fast and accurate', gun: 'hk416' },
+  // Guns with a body of their own that handle, and share ammunition, like the shape they name (scripts/import-tripo-weapons.mjs).
+  { id: 'gun-glock19', shop: 'guns', name: 'Glock 19', price: 520, note: 'Short-frame 9 mm pistol', gun: 'pistol', model: 'models/glock-19/glock-19.glb' },
+  { id: 'gun-walnut-pump', shop: 'guns', name: 'Walnut pump shotgun', price: 1250, note: 'Blued steel, long walnut stock', gun: 'shotgun', model: 'models/walnut-pump-shotgun/walnut-pump-shotgun.glb' },
+  { id: 'gun-m4', shop: 'guns', name: 'M4 carbine', price: 2750, note: 'Railed 5.56 carbine with iron sights', gun: 'hk416', model: 'models/m4-carbine/m4-carbine.glb' },
 
   // Ammunition, optics/laser upgrade & tactical consumables sold at the Gun shop.
   { id: 'ammo-pack', shop: 'guns', name: 'Ammo pack', price: 95, note: 'Refills reserve ammunition for every gun you own', ammoPack: true },
@@ -662,7 +666,7 @@ export interface PlayerLook {
   /** 1 clean, 0 filthy; in steps, so the look changes only now and then. */
   clean: number;
   gun: GunShape | null;
-  /** Optional custom GLB URL for a DLC weapon replacing the base gun shape mesh. */
+  /** Optional custom GLB URL for a weapon replacing the base gun shape mesh: a DLC asset URL, or `models/…` under the client's base URL. */
   gunModel?: string | null;
   /** Optional custom display name for the currently equipped weapon (e.g. DLC melee weapon). */
   gunName?: string | null;
@@ -1167,7 +1171,7 @@ export class PlayerWallet {
       clean: Math.ceil(d.clean / CLEAN_STEP) * CLEAN_STEP,
       gun: isGunWeaponItem(gun) ? gun.gun : null,
       ...(isGunWeaponItem(gun) && gun.model ? { gunModel: gun.model } : {}),
-      ...(isGunWeaponItem(gun) && gun.cultureId ? { gunName: gun.name } : {}),
+      ...(isGunWeaponItem(gun) && (gun.cultureId || gun.model) ? { gunName: gun.name } : {}),
       ...(isGunWeaponItem(gun) && gun.mark ? { gunIcon: gun.mark } : {}),
       scuba: Boolean(clothes?.scuba),
       ...(clothes?.accessories?.length ? { accessories: clothes.accessories } : {}),

@@ -14,6 +14,7 @@ import { HORSE_HEIGHT } from './GrazingAnimals.js';
 import { HORSE, HorseFigure, standing as standingHorsePose, type HorsePose } from './explore/HorseFigure.js';
 import { gaitIndex } from './explore/HorseGait.js';
 import { PlayerFigure } from './explore/PlayerFigure.js';
+import { loadWeaponModel } from './explore/PlayerAppearance.js';
 import type { PlayerLook } from './explore/PlayerWallet.js';
 import { riderRig } from './KawasakiNinja.js';
 
@@ -87,6 +88,31 @@ const _gripR = new THREE.Vector3();
 function mat(color: number, roughness = 0.75, metalness = 0.1): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
 }
+
+const SWORD_MODEL = 'models/knightly-longsword/knightly-longsword.glb';
+const SPEAR_MODEL = 'models/infantry-spear/infantry-spear.glb';
+const BALLISTA_MODEL = 'models/field-ballista/field-ballista.glb';
+/** Overall length of a ballista, in human heights. */
+const BALLISTA_LENGTH = 2.1;
+
+/** Puts a loaded model in place of what `holder` shows; the stand-in stays if it cannot be loaded. */
+function swapInModel(holder: THREE.Group, path: string, fit: (model: THREE.Group) => void): THREE.Group {
+  void loadWeaponModel(path).then(template => {
+    if (!template) return;
+    const model = template.clone(true);
+    model.traverse(node => { if (node instanceof THREE.Mesh) node.castShadow = true; });
+    fit(model);
+    holder.clear();
+    holder.add(model);
+  });
+  return holder;
+}
+
+/** Hand weapons are modelled in metres with the blade along +X; the kit holds them upright, +Y. */
+const heldWeapon = (standIn: THREE.Group, path: string): THREE.Group => swapInModel(standIn.clone(), path, model => {
+  model.rotation.z = Math.PI / 2;
+  model.scale.setScalar(H / 1.8);
+});
 
 interface MedievalKitCache {
   helmCap: THREE.Group;
@@ -265,9 +291,9 @@ function dressUnitAvatar(figure: PlayerFigure, type: UnitType, faction: 'player'
     const lance = faction === 'player' ? kit.lancePlayer : kit.lanceEnemy;
     avatar.attach('Bip01_R_Hand', lance.clone(), hand => new THREE.Vector3(hand.x, hand.y, hand.z + 0.02 * H));
   } else if (type === 'militia') {
-    avatar.attach('Bip01_R_Hand', kit.spear.clone(), hand => new THREE.Vector3(hand.x + 0.02 * H, hand.y, hand.z));
+    avatar.attach('Bip01_R_Hand', heldWeapon(kit.spear, SPEAR_MODEL), hand => new THREE.Vector3(hand.x + 0.02 * H, hand.y, hand.z));
   } else {
-    avatar.attach('Bip01_R_Hand', kit.sword.clone(), hand => new THREE.Vector3(hand.x + 0.02 * H, hand.y, hand.z));
+    avatar.attach('Bip01_R_Hand', heldWeapon(kit.sword, SWORD_MODEL), hand => new THREE.Vector3(hand.x + 0.02 * H, hand.y, hand.z));
   }
 
   // Shield on left forearm (melee & cavalry)
@@ -277,7 +303,7 @@ function dressUnitAvatar(figure: PlayerFigure, type: UnitType, faction: 'player'
   }
 }
 
-function buildSiegeOrCartMesh(type: 'battering_ram' | 'harvester', faction: 'player' | 'enemy'): THREE.Group {
+function buildSiegeOrCartMesh(type: 'battering_ram' | 'ballista' | 'harvester', faction: 'player' | 'enemy'): THREE.Group {
   const g = new THREE.Group();
   const teamColor = faction === 'player' ? PLAYER_PRIMARY : ENEMY_PRIMARY;
   // Scaled to explore human height (ram ~2.9m tall, cart ~1.6m tall)
@@ -309,6 +335,28 @@ function buildSiegeOrCartMesh(type: 'battering_ram' | 'harvester', faction: 'pla
         g.add(w);
       }
     }
+    return g;
+  }
+
+  if (type === 'ballista') {
+    // Rough stand-in until the model loads: a wheeled bed, a post and a bow across it.
+    const engine = new THREE.Group();
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(H * 0.8, H * 0.22, H * 1.9), mat(WOOD_COLOR));
+    bed.position.y = H * 0.35;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(H * 0.45, H * 0.6, H * 0.2), mat(0x523720));
+    post.position.set(0, H * 0.75, H * 0.2);
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(H * 0.2, H * 0.12, H * 1.2), mat(0x4a3520));
+    stock.position.set(0, H * 1.1, H * 0.3);
+    const bow = new THREE.Mesh(new THREE.BoxGeometry(H * 1.8, H * 0.08, H * 0.1), mat(0x3a2818));
+    bow.position.set(0, H * 1.1, H * 0.7);
+    engine.add(bed, post, stock, bow);
+    g.add(swapInModel(engine, BALLISTA_MODEL, model => model.scale.setScalar(H * BALLISTA_LENGTH)));
+    // Team pennant on the back corner.
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.012, H * 0.012, H * 1.1, 6), mat(0x3a2818));
+    pole.position.set(H * 0.34, H * 0.9, -H * 0.85);
+    const pennant = new THREE.Mesh(new THREE.BoxGeometry(H * 0.02, H * 0.22, H * 0.42), mat(teamColor));
+    pennant.position.set(H * 0.34, H * 1.32, -H * 0.63);
+    g.add(pole, pennant);
     return g;
   }
 
@@ -851,7 +899,7 @@ export class ArmyRenderer {
     let horse: HorseFigure | undefined;
     let horsePose: HorsePose | undefined;
 
-    if (u.type === 'battering_ram' || u.type === 'harvester') {
+    if (u.type === 'battering_ram' || u.type === 'ballista' || u.type === 'harvester') {
       body.add(buildSiegeOrCartMesh(u.type, u.faction));
     } else if (u.type === 'scout_rider' || u.type === 'knight') {
       // HorseFigure & PlayerFigure face +X; rotate -PI/2 around Y so +X maps to +Z (u.heading convention)

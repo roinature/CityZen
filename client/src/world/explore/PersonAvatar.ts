@@ -1084,7 +1084,7 @@ export class PersonAvatar {
     gun.updateWorldMatrix(false, true);
 
     // Left (support) hand under the forend — slides back/forward on shotgun pump, or runs reload choreography.
-    const forendSpec: [number, number, number] = [...hold.forend];
+    const forendSpec: [number, number, number] = [...((gun.userData.forend as [number, number, number] | undefined) ?? hold.forend)];
     if (shape === 'shotgun' && this.recoil.cycle > 0.12) {
       const pump = Math.sin(THREE.MathUtils.clamp((this.recoil.cycle - 0.12) / 0.88, 0, 1) * Math.PI);
       forendSpec[0] -= 0.095 * pump;

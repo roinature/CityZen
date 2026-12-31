@@ -1,0 +1,21 @@
+{
+  "source": "weapon collection 3d model.glb",
+  "sourceBytes": 165466040,
+  "sourceTriangles": 1207744,
+  "triangles": 10000,
+  "bytes": 301860,
+  "compression": "KHR_draco_mesh_compression",
+  "textures": "1024x1024 WebP: color, orm, normal",
+  "boundsMin": [
+    -0.2831,
+    -0.1186,
+    -0.0244
+  ],
+  "boundsMax": [
+    0.6605,
+    0.0573,
+    0.0244
+  ],
+  "axis": "Y-up, barrel or blade along +X, grip origin at (0, 0, 0)",
+  "license": "Generated with Tripo and supplied by the project owner."
+}

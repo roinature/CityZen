@@ -1,7 +1,7 @@
 import { formatCalendarYear } from '@cityzen/shared';
-import { timelineOrder, type ResolvedDlcCatalogItem } from './dlcCatalogData.js';
+import { nameWithoutYear, timelineOrder, type ResolvedDlcCatalogItem } from './dlcCatalogData.js';
 
-/** Era cards pinned to a horizontal timeline, moved by swiping, the arrows or the slider under it. */
+/** Era cards pinned to a horizontal timeline, moved by swiping, the arrows or the slider above it. */
 export class DlcTimeline {
   private track: HTMLElement;
   private slider: HTMLInputElement;
@@ -16,7 +16,6 @@ export class DlcTimeline {
 
   constructor(host: HTMLElement) {
     host.innerHTML = `
-      <div class="dlc-timeline-track" role="list" aria-label="Eras in order of time"></div>
       <div class="dlc-timeline-controls">
         <button type="button" class="dlc-btn dlc-btn-ghost dlc-timeline-prev" aria-label="Earlier era">←</button>
         <div class="dlc-timeline-scrub">
@@ -24,7 +23,8 @@ export class DlcTimeline {
           <span class="dlc-timeline-label" aria-hidden="true"></span>
         </div>
         <button type="button" class="dlc-btn dlc-btn-ghost dlc-timeline-next" aria-label="Later era">→</button>
-      </div>`;
+      </div>
+      <div class="dlc-timeline-track" role="list" aria-label="Eras in order of time"></div>`;
     this.track = host.querySelector('.dlc-timeline-track')!;
     this.slider = host.querySelector('.dlc-timeline-slider')!;
     this.prev = host.querySelector('.dlc-timeline-prev')!;
@@ -80,7 +80,7 @@ export class DlcTimeline {
       pin.textContent = year;
       el.append(pin, card(item));
       nodes.push(el);
-      this.stops.push({ id, label: `${year} · ${name}`, el });
+      this.stops.push({ id, label: `${year} · ${nameWithoutYear(name)}`, el });
     }
     this.track.replaceChildren(...nodes);
     // From the very start stay there, so packs that finish loading do not push the oldest era out of view.

@@ -1126,6 +1126,9 @@ export function simulateWarfareTick(city: CityState): {
   return { completedUnits, completedTech, raidSpawned, ...(rivalAlerted ? { rivalAlerted: true } : {}) };
 }
 
+/** Units whose attacks fly: archers' arrows and the ballista's bolts. */
+const shootsArrows = (u: ArmyUnit): boolean => u.role === 'archer' || u.type === 'ballista';
+
 export interface RealTimeCombatEvent {
   kind: 'arrow' | 'hit' | 'unit_died' | 'camp_destroyed' | 'wall_breached';
   fromX: number;
@@ -1223,7 +1226,7 @@ export function stepWarfareRealTime(
     const dmg = Math.max(3, Math.round(raw));
     target.hp -= dmg;
     events.push({
-      kind: attacker.role === 'archer' ? 'arrow' : 'hit',
+      kind: shootsArrows(attacker) ? 'arrow' : 'hit',
       fromX: attacker.x,
       fromZ: attacker.z,
       toX: target.x,
@@ -1396,7 +1399,7 @@ export function stepWarfareRealTime(
             camp.hp -= Math.max(8, Math.round(u.attack * (u.role === 'siege' ? 2.5 : 1)));
             u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
             events.push({
-              kind: u.role === 'archer' ? 'arrow' : 'hit',
+              kind: shootsArrows(u) ? 'arrow' : 'hit',
               fromX: u.x,
               fromZ: u.z,
               toX: camp.x,
@@ -1444,7 +1447,7 @@ export function stepWarfareRealTime(
             fac.hp = Math.max(0, fac.hp - Math.max(8, Math.round(u.attack * siegeMult)));
             u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
             events.push({
-              kind: u.role === 'archer' ? 'arrow' : 'hit',
+              kind: shootsArrows(u) ? 'arrow' : 'hit',
               fromX: u.x,
               fromZ: u.z,
               toX: fx,
@@ -1522,7 +1525,7 @@ export function stepWarfareRealTime(
             fort.hp = Math.max(0, fort.hp - Math.max(6, Math.round(u.attack * siegeMult)));
             u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
             events.push({
-              kind: u.role === 'archer' ? 'arrow' : 'hit',
+              kind: shootsArrows(u) ? 'arrow' : 'hit',
               fromX: u.x,
               fromZ: u.z,
               toX: c.x,
@@ -1614,7 +1617,7 @@ export function stepWarfareRealTime(
           war.strongholdHp = Math.max(0, war.strongholdHp - Math.max(8, Math.round(u.attack * siegeMult)));
           u.attackCooldown = UNIT_DEFS[u.type].attackInterval;
           events.push({
-            kind: u.role === 'archer' ? 'arrow' : 'hit',
+            kind: shootsArrows(u) ? 'arrow' : 'hit',
             fromX: u.x,
             fromZ: u.z,
             toX: war.strongholdX,

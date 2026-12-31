@@ -1,6 +1,7 @@
 import { getActiveCulture, listCultures, MODERN_CULTURE, onActiveCultureChanged, onCulturesChanged } from '../cart/cultureRegistry.js';
 import {
   MODERN_ENTRY,
+  nameWithoutYear,
   resolveDlcCatalog,
   type RegistryCartEntry,
   type ResolvedDlcCatalogItem,
@@ -171,7 +172,7 @@ export class DlcCatalogPage {
             ${entry.swatches.map(c => `<i style="background:${escapeHtml(c)}"></i>`).join('')}
           </div>
         </div>
-        <h4 class="dlc-card-title">${escapeHtml(entry.name)}</h4>
+        <h4 class="dlc-card-title">${escapeHtml(nameWithoutYear(entry.name))}</h4>
         <p class="dlc-card-desc">${escapeHtml(entry.description)}</p>
         <div class="dlc-stats">
           ${entry.stats.map(s => `<span class="dlc-stat-chip">${escapeHtml(s)}</span>`).join('')}
@@ -188,11 +189,12 @@ export class DlcCatalogPage {
   private makeActionButton(item: ResolvedDlcCatalogItem, isActive: boolean, prominent: boolean): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
+    const name = nameWithoutYear(item.entry.name);
     if (item.mounted) {
       btn.className = `dlc-btn ${prominent ? 'dlc-btn-primary' : 'dlc-btn-install'}`;
       btn.textContent = isActive
-        ? `Pick a Site for ${item.entry.name} →`
-        : `Play ${item.entry.name} →`;
+        ? `Pick a Site for ${name} →`
+        : `Play ${name} →`;
       btn.onclick = () => {
         this.callbacks.onSelectCulture(item.mounted!.id);
         this.hide();

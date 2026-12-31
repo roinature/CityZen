@@ -204,6 +204,25 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
     attackInterval: 3.8,
     description: 'Covered timber siege ram — deals 2.5× damage to walls, gates, and enemy outposts.',
   },
+  ballista: {
+    type: 'ballista',
+    label: 'Field Ballista',
+    role: 'siege',
+    rank: 3,
+    trainedAt: BuildingType.MIL_BLACKSMITH,
+    requiresTech: 'bodkin_arrows',
+    cost: { money: 150_000, food: 20, iron: 45, stone: 0, manpower: 4 },
+    trainTicks: 6,
+    foodUpkeepPerTick: 0.35,
+    maxHp: 150,
+    attack: 32,
+    defense: 4,
+    range: 6.5,
+    speed: 0.42,
+    attackInterval: 4.8,
+    bonusVs: { cavalry: 1.3 },
+    description: 'Wheeled bolt thrower — outranges archers and deals 2.5× damage to walls and enemy outposts, but is slow and fragile up close.',
+  },
   harvester: {
     type: 'harvester',
     label: 'Supply Cart',
@@ -232,6 +251,7 @@ export const TRAINABLE_UNIT_TYPES: readonly UnitType[] = [
   'scout_rider',
   'knight',
   'battering_ram',
+  'ballista',
   'harvester',
 ];
 

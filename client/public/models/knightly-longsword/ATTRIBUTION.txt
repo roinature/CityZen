@@ -1,0 +1,5 @@
+Knightly longsword
+Source: "elegant longsword 3d model.glb", generated with Tripo and supplied by the project owner.
+Changes: simplified from 123,308 to 7,000 triangles;
+turned, scaled and re-centred for the game; 512 px WebP textures; Draco-compressed.
+Built by scripts/import-tripo-weapons.mjs.

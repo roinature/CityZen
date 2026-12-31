@@ -1,0 +1,21 @@
+{
+  "source": "ballista weapon 3d model_Clone1.glb",
+  "sourceBytes": 7999956,
+  "sourceTriangles": 11229,
+  "triangles": 11229,
+  "bytes": 256100,
+  "compression": "KHR_draco_mesh_compression",
+  "textures": "1024x1024 WebP: color, orm, normal",
+  "boundsMin": [
+    -0.4609,
+    0,
+    -0.5
+  ],
+  "boundsMax": [
+    0.4609,
+    0.5926,
+    0.5
+  ],
+  "axis": "Y-up, wheels on y = 0, bolts along +Z, 1 unit long",
+  "license": "Generated with Tripo and supplied by the project owner."
+}

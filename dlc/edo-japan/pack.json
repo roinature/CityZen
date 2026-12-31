@@ -1174,7 +1174,17 @@
           "listLabel": "Palanquins & Carts"
         },
         "guns": {
-          "enabled": false
+          "name": "Katana-kaji",
+          "icon": "⚔",
+          "color": "#4a4e57",
+          "tagline": "Swords from the forge and medicine for the road",
+          "keeper": "swordsmith",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.12,
+          "listLabel": "Swords & Remedies"
         }
       },
       "outfits": [
@@ -1417,6 +1427,35 @@
             "vehicleId": "gissha-oxcart",
             "paint": "#8c2f27",
             "mark": "🛞"
+          }
+        ],
+        "guns": [
+          {
+            "id": "weapon-katana",
+            "name": "Katana",
+            "price": 420,
+            "note": "Curved steel blade, cord-wrapped grip · melee",
+            "gun": "bat",
+            "model": "models/katana.glb",
+            "mark": "⚔"
+          },
+          {
+            "id": "edo-cotton-bandage",
+            "name": "Cotton Bandages (×2)",
+            "price": 60,
+            "note": "Clean sarashi cloth · +25 health each",
+            "consumable": "item-bandage",
+            "quantity": 2,
+            "mark": "🩹"
+          },
+          {
+            "id": "edo-medicine-chest",
+            "name": "Toyama Medicine Chest",
+            "price": 110,
+            "note": "Herbal remedies · +50 health",
+            "consumable": "item-medkit",
+            "quantity": 1,
+            "mark": "✚"
           }
         ]
       },

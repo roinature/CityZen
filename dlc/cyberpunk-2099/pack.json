@@ -1537,7 +1537,8 @@
             "price": 3200,
             "note": "Tactical 5.56 smart carbine",
             "gun": "hk416",
-            "mark": "🔫"
+            "mark": "🔫",
+            "model": "models/pulse-carbine.glb"
           },
           {
             "id": "gun-rail-sniper",

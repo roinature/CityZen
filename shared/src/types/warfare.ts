@@ -9,6 +9,7 @@ export type UnitType =
   | 'scout_rider'
   | 'knight'
   | 'battering_ram'
+  | 'ballista'
   | 'harvester';
 
 export type UnitRole = 'infantry' | 'archer' | 'cavalry' | 'siege' | 'harvester';

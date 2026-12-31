@@ -152,6 +152,8 @@ describe('Medieval Europe (1200) DLC Pack', () => {
       'models/medieval-cog.glb',
       'models/noble-carriage.glb',
       'models/medieval-torch-lamp.glb',
+      'models/infantry-spear.glb',
+      'models/knightly-longsword.glb',
       'models/medieval-falchion.glb',
       'models/medieval-battle-axe.glb',
       'models/medieval-war-hammer.glb',
@@ -165,16 +167,18 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     }
   });
 
-  it('configures Blacksmith Armoury with 4 custom 3D medieval melee weapons', async () => {
+  it('configures Blacksmith Armoury with 6 custom 3D medieval melee weapons', async () => {
     const raw = JSON.parse(await readFile(path.join(PACK_DIR, 'pack.json'), 'utf8'));
     const culture = raw.cultures[0];
     assert.equal(culture.shopOverrides.guns.name, 'Blacksmith Armoury');
     const weapons = culture.shopProducts.guns.filter((g: { gun?: string }) => g.gun);
-    assert.equal(weapons.length, 4);
+    assert.equal(weapons.length, 6);
     assert.deepEqual(
       weapons.map((w: { model?: string }) => w.model),
       [
+        'models/infantry-spear.glb',
         'models/medieval-falchion.glb',
+        'models/knightly-longsword.glb',
         'models/medieval-battle-axe.glb',
         'models/medieval-war-hammer.glb',
         'models/medieval-hex-shield.glb',

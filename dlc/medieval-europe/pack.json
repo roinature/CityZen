@@ -1190,7 +1190,7 @@
           "name": "Blacksmith Armoury",
           "icon": "⚔",
           "color": "#5c4d42",
-          "tagline": "Forged falchions, battle axes, war hammers & shields",
+          "tagline": "Forged swords, spears, battle axes, war hammers & shields",
           "keeper": "master armourer",
           "hours": [
             7,
@@ -1410,6 +1410,15 @@
         ],
         "guns": [
           {
+            "id": "weapon-spear",
+            "name": "Infantry Spear",
+            "price": 90,
+            "note": "Leaf-shaped iron head on an ash shaft · melee",
+            "gun": "bat",
+            "model": "models/infantry-spear.glb",
+            "mark": "🔱"
+          },
+          {
             "id": "weapon-falchion",
             "name": "Medieval Falchion",
             "price": 140,
@@ -1417,6 +1426,15 @@
             "gun": "bat",
             "model": "models/medieval-falchion.glb",
             "mark": "⚔"
+          },
+          {
+            "id": "weapon-longsword",
+            "name": "Knightly Longsword",
+            "price": 360,
+            "note": "Long straight blade with an engraved base · melee",
+            "gun": "bat",
+            "model": "models/knightly-longsword.glb",
+            "mark": "🗡"
           },
           {
             "id": "weapon-battle-axe",
