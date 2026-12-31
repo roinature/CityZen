@@ -1,7 +1,7 @@
 import { BuildingType, ZoneDensity, isRoad, isZone, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
-import { getEffectiveSize } from './placement.js';
+import { getEffectiveSize, normalizeGridSlots, getReplacedBuildings } from './placement.js';
 import { clipTransportPolygon, freeformHalfWidth, transportBand } from './freeformTransport.js';
 import { polygonArea, polygonBounds, polygonCentroid, polygonsOverlap, rectanglePolygon, simplePolygon, pointInPolygon } from './parcelGeometry.js';
 import { ZONE_DENSITY_COSTS } from '../constants/buildings.js';
@@ -66,10 +66,10 @@ function clipLine(a: Position, b: Position, x: number, z: number, w: number, d: 
   }
   return hi - lo > 1e-7 ? [mix(a, b, lo), mix(a, b, hi)] : null;
 }
-interface Chain { points: Position[]; widths: number[]; ss: number[]; closed: boolean }
+interface Chain { ids: Set<string>; points: Position[]; widths: number[]; ss: number[]; closed: boolean }
 function roadChains(buildings: readonly PlacedBuilding[]): Chain[] {
   const nodes = new Map<string, { p: Position; edges: number[] }>();
-  const edges: Array<{ a: string; b: string; half: number }> = [], keys = new Set<string>();
+  const edges: Array<{ a: string; b: string; half: number; id: string }> = [], keys = new Set<string>();
   for (const b of buildings) {
     if (!isRoad(b.type) || !b.freeformSegments || b.elevation) continue;
     const { w, d } = getEffectiveSize(b.type, b.orientation);
@@ -77,7 +77,7 @@ function roadChains(buildings: readonly PlacedBuilding[]): Chain[] {
       const clipped = clipLine(segment.a, segment.b, b.position.x, b.position.z, w, d); if (!clipped) continue;
       const a = pointKey(clipped[0]), c = pointKey(clipped[1]), key = a < c ? a + ':' + c : c + ':' + a;
       if (keys.has(key)) continue; keys.add(key);
-      const id = edges.length; edges.push({ a, b: c, half: freeformHalfWidth(b.type) });
+      const id = edges.length; edges.push({ a, b: c, half: freeformHalfWidth(b.type), id: b.id });
       for (const [k, p] of [[a, clipped[0]], [c, clipped[1]]] as const) {
         let n = nodes.get(k); if (!n) nodes.set(k, n = { p, edges: [] }); n.edges.push(id);
       }
@@ -85,15 +85,15 @@ function roadChains(buildings: readonly PlacedBuilding[]): Chain[] {
   }
   const used = new Set<number>(), chains: Chain[] = [];
   const walk = (start: string, first: number) => {
-    const points = [nodes.get(start)!.p], widths: number[] = [], ss = [0]; let at = start, edge = first;
+    const ids = new Set<string>(), points = [nodes.get(start)!.p], widths: number[] = [], ss = [0]; let at = start, edge = first;
     while (!used.has(edge)) {
       used.add(edge); const e = edges[edge], next = e.a === at ? e.b : e.a, n = nodes.get(next)!;
-      widths.push(e.half); points.push(n.p); ss.push(ss.at(-1)! + distance(points.at(-2)!, n.p));
+      ids.add(e.id); widths.push(e.half); points.push(n.p); ss.push(ss.at(-1)! + distance(points.at(-2)!, n.p));
       if (next === start || n.edges.length !== 2) break;
       const following = n.edges.find(id => !used.has(id)); if (following === undefined) break;
       at = next; edge = following;
     }
-    if (points.length > 1 && ss.at(-1)! >= .75) chains.push({ points, widths, ss, closed: pointKey(points[0]) === pointKey(points.at(-1)!) });
+    if (points.length > 1 && ss.at(-1)! >= .75) chains.push({ ids, points, widths, ss, closed: pointKey(points[0]) === pointKey(points.at(-1)!) });
   };
   const ordered = [...nodes.keys()].sort();
   for (const key of ordered) if (nodes.get(key)!.edges.length !== 2) for (const edge of nodes.get(key)!.edges) if (!used.has(edge)) walk(key, edge);
@@ -223,12 +223,12 @@ export interface ExistingRoadLot { buildingId: string; parcel: RoadParcel }
  * together before any grid slot or property is changed.
  */
 export function planExistingRoadLots(
-  state: Pick<CityState, 'grid' | 'buildings'>, changedRoads?: readonly PlacedBuilding[],
+  state: Pick<CityState, 'grid' | 'buildings'>, changedRoads?: readonly PlacedBuilding[], reflowIds: ReadonlySet<string> = new Set(),
 ): ExistingRoadLot[] {
   const chains = roadChains(state.buildings);
   if (!chains.length) return [];
   const byId = new Map(state.buildings.map(b => [b.id, b]));
-  const legacy = state.buildings.filter(b => !b.parcel && !b.farm && isParcelZone(b.type)
+  const legacy = state.buildings.filter(b => (!b.parcel || reflowIds.has(b.id)) && !b.farm && isParcelZone(b.type)
     && (!changedRoads || changedRoads.some(r => Math.abs(r.position.x - b.position.x) <= 5 && Math.abs(r.position.z - b.position.z) <= 5)));
   const eligible = new Set(legacy.map(b => b.id));
   const assignments = new Map<string, { parcel: RoadParcel; dependencies: Set<string> }>();
@@ -245,8 +245,8 @@ export function planExistingRoadLots(
     const boundary = [...front,...[...back].reverse()];
     return {version:1,front,back,boundary,width:b-a,depth:far-near,area:polygonArea(boundary),centre:polygonCentroid(boundary),access:sample(chain,(a+b)/2).point};
   };
-  const candidate = (ci: number, side: number, slot: number, row: number): RoadParcel | null => {
-    const key = `${ci}:${side}:${slot}:${row}`;
+  const candidate = (ci: number, side: number, slot: number, row: number, area: number): RoadParcel | null => {
+    const key = `${ci}:${side}:${slot}:${row}:${area}`;
     if (cache.has(key)) return cache.get(key)!;
     const chain = chains[ci], length = chain.ss.at(-1)!, count = Math.max(1,Math.round(length / 2)), step = length/count;
     if (slot < 0 || slot >= count) return null;
@@ -258,19 +258,19 @@ export function planExistingRoadLots(
       let lo=near, hi=near+3;
       let limit = strip(chain,a,b,side,near,hi);
       while (!simplePolygon(limit.boundary) && hi-near > .15) { hi=(near+hi)/2; limit=strip(chain,a,b,side,near,hi); }
-      if (!simplePolygon(limit.boundary) || limit.area < 1) { cache.set(key,null); return null; }
-      for(let i=0;i<36;i++) {const mid=(lo+hi)/2;if(strip(chain,a,b,side,near,mid).area<1)lo=mid;else hi=mid;}
+      if (!simplePolygon(limit.boundary) || limit.area < area) { cache.set(key,null); return null; }
+      for(let i=0;i<36;i++) {const mid=(lo+hi)/2;if(strip(chain,a,b,side,near,mid).area<area)lo=mid;else hi=mid;}
       if(r===row) {
         const p=strip(chain,a,b,side,near,(lo+hi)/2);
         // The solve is within 1e-10 cell²; avoid losing one resident to floating-point flooring.
-        p.area=1;cache.set(key,p);return p;
+        p.area=area;cache.set(key,p);return p;
       }
       near=(lo+hi)/2;
     }
     return null;
   };
   const addresses = legacy.flatMap(building => {
-    const centre={x:building.position.x+.5,z:building.position.z+.5};
+    const centre=building.parcel?.centre ?? {x:building.position.x+.5,z:building.position.z+.5};
     let best: {ci:number; at:ReturnType<typeof nearest>} | undefined;
     chains.forEach((chain,ci)=>{const at=nearest(chain,centre);if(!best || at.distance<best.at.distance)best={ci,at};});
     if (!best || best.at.distance > 5.2) return [];
@@ -284,7 +284,7 @@ export function planExistingRoadLots(
     for(let offset=-2;offset<=2;offset++)for(let row=0;row<10;row++) {
       const slot=chain.closed?((base+offset)%count+count)%count:base+offset;
       const key=`${ci}:${at.side}:${slot}:${row}`;
-      const parcel=candidate(ci,at.side,slot,row);if(!parcel)continue;
+      const parcel=candidate(ci,at.side,slot,row,building.parcel?.area ?? 1);if(!parcel)continue;
       const score=distance(centre,parcel.centre);if(score>2)continue;
       if(!simplePolygon(parcel.boundary) || parcel.boundary.some(p=>p.x<0||p.z<0||p.x>=state.grid.length||p.z>=state.grid.length))continue;
       const cells=parcelCells(parcel.boundary,state.grid.length), ids=new Set<string>();
@@ -332,4 +332,95 @@ export function planExistingRoadLots(
   let pruned=true;
   while(pruned) {pruned=false;for(const [id,a] of assignments)if([...a.dependencies].some(dependency=>!assignments.has(dependency))){assignments.delete(id);pruned=true;}}
   return [...assignments].map(([buildingId,{parcel}])=>({buildingId,parcel}));
+}
+
+
+/** Select one uninterrupted freeform road, ending at junctions and tiled connections. */
+export function freeformRoadIdsAt(buildings: readonly PlacedBuilding[], point: Position): string[] {
+  let best: { chain: Chain; distance: number } | undefined;
+  for (const chain of roadChains(buildings)) {
+    const d=nearest(chain,point).distance;
+    if(d < Math.max(...chain.widths)+.2 && (!best || d<best.distance))best={chain,distance:d};
+  }
+  if(!best)return [];
+  const chains=roadChains(buildings);
+  return [...best.chain.ids].filter(id=>chains.filter(chain=>chain.ids.has(id)).length===1);
+}
+
+/** Pure preview and preflight shared by the editor and authoritative placement. */
+export function planLiveRoadLots(
+  state: Pick<CityState, 'grid'|'buildings'>, roads: readonly PlacedBuilding[], removedIds: readonly string[] = [],
+): { changes: ExistingRoadLot[]; buildings: PlacedBuilding[]; grid: Grid; reason?: string } {
+  const removed=new Set(removedIds), replacements=new Map(roads.map(b=>[b.id,b]));
+  for(const road of roads)for(const old of getReplacedBuildings(state.grid,road.position,road.type,state.buildings,road.orientation)) {
+    if(isRoad(old.type) && !replacements.has(old.id))removed.add(old.id);
+  }
+  const future=state.buildings.filter(b=>!removed.has(b.id)).map(b=>replacements.get(b.id)??b);
+  const ids=new Set(future.map(b=>b.id));for(const road of roads)if(!ids.has(road.id))future.push(road);
+  const grid=state.grid.map(column=>column.map(cell=>({...cell,parcelIds:cell.parcelIds?.slice()})));
+  normalizeGridSlots(grid,future);
+  const shapes=roads.flatMap(surfacePolygons), reflow=new Set<string>();
+  for(const b of future)if(b.parcel && roads.some(r=>distance(r.position,b.parcel!.centre)<8)) {
+    const attachment=parcelRoadAccess({buildings:future.map(r=>r.construction?{...r,construction:undefined}:r)},b.parcel);
+    if(!attachment || shapes.some(p=>polygonsOverlap(p,b.parcel!.boundary)))reflow.add(b.id);
+  }
+  // Bend existing frontage strips with the edited centreline first. Shared old corners
+  // project to shared road distances, so a row keeps its neighbours and its order.
+  const oldChains=roadChains(state.buildings), nextChains=roadChains(future);
+  const direct=new Map<string,RoadParcel>();
+  for(const b of future)if(b.parcel && reflow.has(b.id)) {
+    const old=b.parcel;
+    const closest=(chains:Chain[])=>chains.map(chain=>({chain,at:nearest(chain,old.access)})).sort((a,b)=>a.at.distance-b.at.distance)[0];
+    const previous=closest(oldChains),next=closest(nextChains);if(!previous||!next||next.at.distance>3)continue;
+    const side=nearest(previous.chain,old.centre).side;
+    let a=nearest(next.chain,old.front[0]).s,bound=nearest(next.chain,old.front.at(-1)!).s;
+    const length=next.chain.ss.at(-1)!;
+    if(next.chain.closed && Math.abs(bound-a)>length/2) {if(a<bound)a+=length;else bound+=length;}
+    const loS=Math.min(a,bound),hiS=Math.max(a,bound);if(hiS-loS<.35)continue;
+    const oldMid=old.front[Math.floor(old.front.length/2)],oldOffset=nearest(previous.chain,oldMid).distance;
+    const oldHalf=sample(previous.chain,previous.at.s).half,newHalf=sample(next.chain,next.at.s).half;
+    const near=Math.max(newHalf+.035,oldOffset-oldHalf+newHalf);
+    const build=(far:number):RoadParcel=>{
+      let front:Position[]=[],back:Position[]=[];
+      for(let i=0;i<PARCEL_SAMPLES;i++) {const q=sample(next.chain,loS+(hiS-loS)*i/(PARCEL_SAMPLES-1));
+        front.push({x:q.point.x+q.normal.x*side*near,z:q.point.z+q.normal.z*side*near});
+        back.push({x:q.point.x+q.normal.x*side*far,z:q.point.z+q.normal.z*side*far});}
+      if(side>0){front.reverse();back.reverse();}
+      const boundary=[...front,...[...back].reverse()];
+      return {version:1,front,back,boundary,width:hiS-loS,depth:far-near,area:polygonArea(boundary),centre:polygonCentroid(boundary),access:sample(next.chain,(loS+hiS)/2).point};
+    };
+    let lo=near,hi=near+Math.max(3,old.depth*2),limit=build(hi);
+    while(!simplePolygon(limit.boundary)&&hi-near>.15){hi=(near+hi)/2;limit=build(hi);}
+    if(limit.area<old.area||!simplePolygon(limit.boundary))continue;
+    for(let i=0;i<36;i++){const mid=(lo+hi)/2;if(build(mid).area<old.area)lo=mid;else hi=mid;}
+    const parcel=build((lo+hi)/2);parcel.area=old.area;
+    if(parcel.boundary.some(p=>p.x<0||p.z<0||p.x>=grid.length||p.z>=grid.length)||parcelCells(parcel.boundary,grid.length).some(p=>grid[p.x][p.z].terrain))continue;
+    direct.set(b.id,parcel);
+  }
+  let prune=true;
+  while(prune){prune=false;for(const [id,p] of direct)if(future.some(b=>b.id!==id&&surfacePolygons(direct.has(b.id)?{...b,parcel:direct.get(b.id)!}:b).some(q=>polygonsOverlap(p.boundary,q)))){direct.delete(id);prune=true;}}
+  const bent=future.map(b=>direct.has(b.id)?{...b,parcel:direct.get(b.id)!}:b);
+  normalizeGridSlots(grid,bent);
+  const fallback=new Set([...reflow].filter(id=>!direct.has(id)));
+  const changes=[...[...direct].map(([buildingId,parcel])=>({buildingId,parcel})),...planExistingRoadLots({grid,buildings:bent},roads,fallback)];
+  const changed=new Map(changes.map(c=>[c.buildingId,c.parcel]));
+  const buildings=future.map(b=>changed.has(b.id)?{...b,parcel:changed.get(b.id)!}:b);
+  if([...reflow].some(id=>!changed.has(id)))return {changes:[],buildings:state.buildings,grid:state.grid,reason:'Not enough room to reshape the neighbouring lots'};
+  normalizeGridSlots(grid,buildings);
+  for(const b of buildings)if(isParcelZone(b.type) && surfacePolygons(b).some(lot=>shapes.some(p=>polygonsOverlap(p,lot)))) {
+    return {changes:[],buildings:state.buildings,grid:state.grid,reason:'Not enough room to reshape the neighbouring lots'};
+  }
+  return {changes,buildings,grid};
+}
+
+/** Proposed road geometry without mutating existing pieces, including curve merges. */
+export function proposedFreeformRoads(state: Pick<CityState,'grid'|'buildings'>, type: BuildingType, pieces: readonly {position:Position;segments:NonNullable<PlacedBuilding['freeformSegments']>}[], removedIds: readonly string[] = []): PlacedBuilding[] {
+  const removed=new Set(removedIds),byId=new Map(state.buildings.map(b=>[b.id,b]));
+  return pieces.map(piece=>{
+    const old=byId.get(state.grid[piece.position.x]?.[piece.position.z]?.buildingId??'');
+    if(old && !removed.has(old.id) && old.type===type && !old.elevation && old.position.x===piece.position.x && old.position.z===piece.position.z) {
+      return old.freeformSegments ? {...old,freeformSegments:[...old.freeformSegments,...piece.segments]} : old;
+    }
+    return {id:`__proposed_${piece.position.x}_${piece.position.z}`,type,position:piece.position,orientation:'EW',placedBy:'',placedAt:0,freeformSegments:piece.segments};
+  });
 }

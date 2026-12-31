@@ -86,6 +86,8 @@ export interface PlaceBuildingsPayload extends Omit<PlaceBuildingPayload, 'posit
   positions: Position[];
   /** Continuous cell-space road/rail path; occupied cells are recomputed by the host. */
   freeformPath?: Position[];
+  /** Replace this selected freeform road rather than appending another route. */
+  replaceFreeformIds?: string[];
   /** Host computes parcel ownership polygons from the live road and this zoning gesture. */
   parcelStroke?: import('../logic/roadParcels.js').ParcelStroke;
   farmUse?: import('../constants/agriculture.js').FarmUse;

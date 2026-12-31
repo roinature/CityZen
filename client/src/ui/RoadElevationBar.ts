@@ -13,11 +13,13 @@ export class RoadElevationBar {
   private level = 0;
   private modeButtons: HTMLButtonElement[] = [];
   private drawHint: HTMLSpanElement;
+  private editLabel: HTMLLabelElement;
 
   constructor(
     parent: HTMLElement,
     private onChange: (level: number) => void,
     onDrawModeChange?: (mode: TransportDrawMode) => void,
+    onEditModeChange?: (enabled: boolean) => void,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'road-elevation-bar';
@@ -41,6 +43,11 @@ export class RoadElevationBar {
       drawing.append(button);
       this.modeButtons.push(button);
     }
+    const edit = this.editLabel = document.createElement('label'); edit.className='freeform-road-edit';
+    const checkbox=document.createElement('input'); checkbox.type='checkbox';checkbox.setAttribute('aria-label','Reshape existing freeform road');
+    checkbox.onchange=()=>onEditModeChange?.(checkbox.checked);
+    edit.append(checkbox,document.createTextNode('Reshape road'));drawing.append(edit);
+    edit.title='Start at an end of a freeform road, then redraw its full route. Neighbouring lots adapt when applied.';
     this.drawHint = document.createElement('span');
     this.drawHint.className = 'transport-draw-hint';
     this.drawHint.title = 'Vehicles follow the curves and buildings face nearby roads. Choose Road lots in the zoning tool to create curved properties.';
@@ -93,7 +100,8 @@ export class RoadElevationBar {
     this.sync();
   }
 
-  setState(level: number, visible: boolean): void {
+  setState(level: number, visible: boolean, canEditRoad = true): void {
+    this.editLabel.style.display = canEditRoad ? '' : 'none';
     this.level = Math.max(0, Math.min(MAX_ROAD_ELEVATION, Math.round(level)));
     this.root.hidden = !visible;
     this.sync();
@@ -102,7 +110,7 @@ export class RoadElevationBar {
   setDrawMode(mode: TransportDrawMode): void {
     this.root.dataset.drawMode = mode;
     for (const button of this.modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-    this.drawHint.textContent = mode === 'freeform' ? 'Draw a curve · ground level · experimental' : '';
+    this.drawHint.textContent = mode === 'freeform' ? 'Draw a curve · lots adapt live' : '';
   }
 
   private sync(): void {

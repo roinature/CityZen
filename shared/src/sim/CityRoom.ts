@@ -1,4 +1,4 @@
-import { planExistingRoadLots, quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
+import { planLiveRoadLots, proposedFreeformRoads, planExistingRoadLots, quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
 import { isValidFreeformPath, planFreeformTransport, supportsFreeformTransport } from '../logic/freeformTransport.js';
 import { isStuntPiece } from '../logic/stuntTrack.js';
 import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
@@ -193,7 +193,7 @@ export class CityRoom {
       normalizeGridSlots(this.state.grid, this.state.buildings);
       this.zoneSummary = null;
       this.state.updatedAt = Date.now();
-      if (notify) for (const building of buildings) this.broadcast(S2C.BUILDING_UPDATED, {building, resources:this.state.resources});
+      if (notify) this.broadcast(S2C.BUILDINGS_UPDATED, {buildings, resources:this.state.resources});
     }
     return buildings;
   }
@@ -656,7 +656,7 @@ export class CityRoom {
     return { success: true };
   }
 
-  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse, elevation, freeformPath, parcelStroke }: PlaceBuildingsPayload): {
+  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse, elevation, freeformPath, parcelStroke, replaceFreeformIds }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
     if (!isBuildingAllowedInEra(type, this.state)) {
@@ -664,7 +664,7 @@ export class CityRoom {
     }
     if (parcelStroke !== undefined) return this.placeRoadParcels(playerId, type, density, parcelStroke);
     if (freeformPath !== undefined) {
-      return this.placeFreeformTransport(playerId, type, freeformPath, elevation);
+      return this.placeFreeformTransport(playerId, type, freeformPath, elevation, replaceFreeformIds);
     }
     if (type === BuildingType.ZONE_AGRICULTURE) {
       const quote = quoteFarmParcel(this.state, positions, farmUse, this.unlimitedMoney);
@@ -768,7 +768,7 @@ export class CityRoom {
     return { success: true, buildings: [...placed, ...updated] };
   }
 
-  private placeFreeformTransport(playerId: string, type: BuildingType, path: Position[], elevation?: number): {
+  private placeFreeformTransport(playerId: string, type: BuildingType, path: Position[], elevation?: number, replaceIds: string[] = []): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
     const fail = (error: string) => ({ success: false, buildings: [] as PlacedBuilding[], error });
@@ -777,33 +777,47 @@ export class CityRoom {
     }
     const pieces = planFreeformTransport(path, type, this.state.grid.length);
     if (!pieces.length) return fail('Draw a longer route');
+    if (replaceIds.length && (!isRoad(type) || replaceIds.some(id => !this.state.buildings.some(b => b.id === id && isRoad(b.type) && b.freeformSegments && !b.elevation)))) return fail('Select an existing freeform road to reshape');
+    const removed = new Set(replaceIds);
+    const live = isRoad(type) ? planLiveRoadLots(this.state, proposedFreeformRoads(this.state,type,pieces,replaceIds),replaceIds) : null;
+    if (live?.reason) return fail(live.reason);
+    const changes = new Map(live?.changes.map(c => [c.buildingId,c.parcel]) ?? []);
+    const validationBuildings = this.state.buildings.filter(b => !removed.has(b.id)).map(b => changes.has(b.id) ? {...b,parcel:changes.get(b.id)!} : b);
+    const validationGrid = this.state.grid.map(column => column.map(cell => ({...cell,parcelIds:cell.parcelIds?.slice()})));
+    normalizeGridSlots(validationGrid,validationBuildings);
     const { w, d } = getEffectiveSize(type, 'EW');
     const existing = new Map<string, PlacedBuilding>();
-    const byId = new Map(this.state.buildings.map(b => [b.id, b]));
+    const byId = new Map(validationBuildings.map(b => [b.id, b]));
     let total = 0;
     const leveled = new Set<string>();
     // Validate the entire corridor before taking money, replacing zones, or changing paths.
     for (const piece of pieces) {
       const p = piece.position;
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
-        if (this.state.grid[p.x + dx]?.[p.z + dz]?.terrain === 'water') return fail('Freeform routes need dry ground');
+        if (validationGrid[p.x + dx]?.[p.z + dz]?.terrain === 'water') return fail('Freeform routes need dry ground');
       }
-      const cell = this.state.grid[p.x]?.[p.z];
+      const cell = validationGrid[p.x]?.[p.z];
       const old = byId.get((isRailTrack(type) ? cell?.railId : cell?.buildingId) ?? '');
       if (old && old.type === type && !old.elevation && old.position.x === p.x && old.position.z === p.z
         && (!old.orientation || old.orientation === 'EW' || w === d)) {
         existing.set(`${p.x},${p.z}`, old);
       }
       const shape = surfacePolygons({ id: '__quote__', type, position: p, orientation: 'EW', placedBy: playerId, placedAt: 0, freeformSegments: piece.segments });
-      const check = canPlaceBuilding(this.state.grid, p, type, this.state.resources, true, this.state.buildings, undefined, 'EW', existing.get(`${p.x},${p.z}`)?.id, this.state, 0, shape);
+      const check = canPlaceBuilding(validationGrid, p, type, this.state.resources, true, validationBuildings, undefined, 'EW', existing.get(`${p.x},${p.z}`)?.id, this.state, 0, shape);
       if (!check.valid) return fail(check.reason ?? 'Route is blocked');
       if (existing.has(`${p.x},${p.z}`)) continue;
-      const quote = getPlacementCost(this.state.grid, p, type, undefined, 'EW', leveled);
-      const upgrade = getRoadUpgradeCredit(this.state.grid, p, type, this.state.buildings, 'EW');
+      const quote = getPlacementCost(validationGrid, p, type, undefined, 'EW', leveled);
+      const upgrade = getRoadUpgradeCredit(validationGrid, p, type, this.state.buildings, 'EW');
       total += Math.max(0, quote.totalCost - upgrade.credit);
       for (const cell of quote.gradedCells) leveled.add(`${cell.x},${cell.z}`);
     }
     if (!this.unlimitedMoney && total > this.state.resources.money) return fail('Not enough money');
+    const adapted: PlacedBuilding[] = [];
+    for (const b of this.state.buildings) if (changes.has(b.id)) clearGridBuilding(this.state.grid,b);
+    for (const b of this.state.buildings) if (changes.has(b.id)) { b.parcel=changes.get(b.id)!;setGridBuilding(this.state.grid,b);adapted.push(b); }
+    for (const id of replaceIds) {
+      const road=this.state.buildings.find(b=>b.id===id);if(road)this.demolishBuildingByEntity(road,road.position,false);
+    }
     const placed: PlacedBuilding[] = [], updated: PlacedBuilding[] = [];
     for (const piece of pieces) {
       const old = existing.get(`${piece.position.x},${piece.position.z}`);
@@ -820,11 +834,11 @@ export class CityRoom {
       result.building.freeformSegments = piece.segments;
       placed.push(result.building);
     }
-    if (isRoad(type) && (placed.length || updated.length)) this.adaptExistingRoadLots(true, [...placed, ...updated]);
+    if (adapted.length) { normalizeGridSlots(this.state.grid,this.state.buildings); this.zoneSummary=null; }
     scheduleConstruction(placed, this.state.clock.gameTimeMs);
     this.state.updatedAt = Date.now();
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
-    for (const building of updated) this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+    if (adapted.length || updated.length) this.broadcast(S2C.BUILDINGS_UPDATED, {buildings:[...updated,...adapted],resources:this.state.resources});
     for (let i = 0; i < placed.length; i += 128) {
       this.broadcast(S2C.BUILDINGS_PLACED, { buildings: placed.slice(i, i + 128), resources: this.state.resources });
     }

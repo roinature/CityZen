@@ -764,7 +764,7 @@ const terrainEditor = new TerrainEditorController(terrainRaycaster, terrainBrush
 });
 const terrainEditorBar = new TerrainEditorBar(uiRoot, terrainEditor, () => setToolMode('pointer'));
 const zoneLayoutBar = new ZoneLayoutBar(uiRoot, (mode, width, depth) => buildMode.setZoneLayout(mode, width, depth));
-const roadElevationBar = new RoadElevationBar(uiRoot, (level) => buildMode.setRoadElevation(level), (mode) => buildMode.setTransportDrawMode(mode));
+const roadElevationBar = new RoadElevationBar(uiRoot, (level) => buildMode.setRoadElevation(level), (mode) => buildMode.setTransportDrawMode(mode), (enabled) => buildMode.setFreeformEditMode(enabled));
 mapInput.terrainEditor = terrainEditor;
 const touchConfirmBar = new TouchConfirmBar(uiRoot, {
   onConfirm: () => buildMode.confirmTouch(),
@@ -2163,9 +2163,17 @@ connect({
   onBuildingsUpdated: ({ buildings, resources }) => {
     if (!cityState) return;
     const updated = new Map(buildings.map(b => [b.id, b]));
+    for (const b of cityState.buildings) if (updated.has(b.id)) clearGridBuilding(cityState.grid,b);
     cityState.buildings = cityState.buildings.map(b => updated.get(b.id) ?? b);
+    for (const b of buildings) setGridBuilding(cityState.grid,b);
     cityState.resources = resources;
     cityRenderer.syncState(cityState);
+    utilityLayerEditor.update(cityState);
+    refreshConnectionPoints(cityState);
+    if (buildingCard.isVisible()) {
+      const selected=cityState.buildings.find(b=>b.id===buildingCard.getBuildingId());
+      if(selected)cityRenderer.setSelectedBuilding(selected);
+    }
     resourceBar.update(cityState.resources, cityState);
     if (financePanel.isVisible()) financePanel.update(cityState);
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
@@ -2515,7 +2523,7 @@ buildMode.onZoneLayoutChange = () => zoneLayoutBar.setState(buildMode.zoneLayout
 buildMode.onTransportDrawModeChange = (mode) => roadElevationBar.setDrawMode(mode);
 buildMode.onRoadElevationChange = (elevation, visible) => {
   roadElevationBar.setDrawMode(buildMode.getTransportDrawMode());
-  roadElevationBar.setState(elevation, visible && !isReadOnlyCity);
+  roadElevationBar.setState(elevation, visible && !isReadOnlyCity, !!buildMode.getSelectedType() && isRoad(buildMode.getSelectedType()!));
 };
 
 buildMode.onPlace = (pos, type, density, orientation, heading, elevation) => {

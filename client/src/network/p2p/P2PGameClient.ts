@@ -594,7 +594,9 @@ export class P2PGameClient implements CityConnection {
       case S2C.BUILDINGS_UPDATED: {
         const { buildings, resources } = data as BuildingsUpdatedPayload;
         const updated = new Map(buildings.map(b => [b.id, b]));
+        for (const b of this.activeRemoteCity.buildings) if (updated.has(b.id)) clearGridBuilding(this.activeRemoteCity.grid,b);
         this.activeRemoteCity.buildings = this.activeRemoteCity.buildings.map(b => clone(updated.get(b.id) ?? b));
+        for (const b of buildings) setGridBuilding(this.activeRemoteCity.grid,b);
         this.activeRemoteCity.resources = clone(resources);
         this.persistActiveRemoteCache(false);
         break;

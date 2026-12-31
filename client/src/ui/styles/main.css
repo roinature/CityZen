@@ -10069,3 +10069,6 @@ body:has(:is(.terrain-editor-bar, .touch-confirm-bar):not([hidden])) .news-ticke
   .news-ticker-track { mask-image: none; }
   .news-ticker-item { padding-left: 2px; }
 }
+
+.road-elevation-bar:not([data-draw-mode='freeform']) .freeform-road-edit { display: none; }
+.freeform-road-edit { display: flex; align-items: center; gap: 3px; white-space: nowrap; margin-left: 4px; }

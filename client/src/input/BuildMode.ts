@@ -1,3 +1,4 @@
+import { freeformRoadIdsAt, planLiveRoadLots, proposedFreeformRoads, normalizeGridSlots } from '@cityzen/shared';
 import { quoteRoadParcels, isParcelZone, parcelAt, surfacePolygons, type ParcelStroke } from '@cityzen/shared';
 import { parcelOverlay } from '../world/ParcelOverlay.js';
 import { planFreeformTransport, smoothTransportStroke, supportsFreeformTransport, type TransportDrawMode } from '@cityzen/shared';
@@ -663,6 +664,17 @@ export class BuildMode {
     return { start: { x: start.x / CELL_SIZE, z: start.z / CELL_SIZE }, end: { x: end.x / CELL_SIZE, z: end.z / CELL_SIZE }, width: this.parcelWidth, depth: this.parcelDepth };
   }
 
+  freeformEditMode = false;
+  private editRoadIds: string[] = [];
+  setFreeformEditMode(enabled: boolean): void {
+    this.cancelTouch();this.cancelInteraction();this.freeformEditMode=enabled;this.lastPreviewKey=null;
+    if(this.currentCityState)this.updatePreview(this.currentCityState);
+  }
+  private beginFreeformEdit(world: Position): void {
+    this.editRoadIds=this.freeformEditMode && this.selectedType && isRoad(this.selectedType) && this.currentCityState
+      ? freeformRoadIdsAt(this.currentCityState.buildings,{x:world.x/CELL_SIZE,z:world.z/CELL_SIZE}) : [];
+  }
+
   getTransportDrawMode(): TransportDrawMode { return this.transportDrawMode; }
 
   setTransportDrawMode(mode: TransportDrawMode): void {
@@ -702,31 +714,37 @@ export class BuildMode {
     return smoothTransportStroke(points);
   }
 
-  private freeformQuote(state: CityState): { pieces: ReturnType<typeof planFreeformTransport>; valid: boolean; cost: number; reason?: string } {
+  private freeformQuote(state: CityState): { pieces: ReturnType<typeof planFreeformTransport>; changes?: ReturnType<typeof planLiveRoadLots>['changes']; valid: boolean; cost: number; reason?: string } {
     const type = this.selectedType!;
     const pieces = planFreeformTransport(this.freeformPath(), type, state.grid.length);
+    const live = isRoad(type) && pieces.length ? planLiveRoadLots(state,proposedFreeformRoads(state,type,pieces,this.editRoadIds),this.editRoadIds) : null;
+    const changed = new Map(live?.changes.map(c=>[c.buildingId,c.parcel]) ?? []);
+    const validationBuildings = state.buildings.filter(b=>!this.editRoadIds.includes(b.id)).map(b=>changed.has(b.id)?{...b,parcel:changed.get(b.id)!}:b);
+    const validationGrid=state.grid.map(column=>column.map(cell=>({...cell,parcelIds:cell.parcelIds?.slice()})));
+    normalizeGridSlots(validationGrid,validationBuildings);
     const { w, d } = getEffectiveSize(type, 'EW');
     const leveled = new Set<string>();
-    let cost = 0, reason: string | undefined;
+    let cost = 0, reason: string | undefined = live?.reason;
+    if(this.freeformEditMode && isRoad(type) && !this.editRoadIds.length) reason = 'Start on a freeform road to reshape it';
     for (const piece of pieces) {
       const p = piece.position;
-      const cell = state.grid[p.x]?.[p.z];
-      const existing = state.buildings.find(b => b.id === (isRailTrack(type) ? cell?.railId : cell?.buildingId));
+      const cell = validationGrid[p.x]?.[p.z];
+      const existing = validationBuildings.find(b => b.id === (isRailTrack(type) ? cell?.railId : cell?.buildingId));
       const matches = existing?.type === type && !existing.elevation && existing.position.x === p.x && existing.position.z === p.z
         && (!existing.orientation || existing.orientation === 'EW' || w === d);
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
-        if (state.grid[p.x + dx]?.[p.z + dz]?.terrain === 'water') reason ??= 'Freeform routes need dry ground';
+        if (validationGrid[p.x + dx]?.[p.z + dz]?.terrain === 'water') reason ??= 'Freeform routes need dry ground';
       }
-      const check = canPlaceBuilding(state.grid, p, type, state.resources, true, state.buildings, undefined, 'EW', matches ? existing?.id : undefined, undefined, undefined, surfacePolygons({ id: '__preview', type, position: p, orientation: 'EW', placedAt: 0, placedBy: '', freeformSegments: piece.segments }));
+      const check = canPlaceBuilding(validationGrid, p, type, state.resources, true, validationBuildings, undefined, 'EW', matches ? existing?.id : undefined, undefined, undefined, surfacePolygons({ id: '__preview', type, position: p, orientation: 'EW', placedAt: 0, placedBy: '', freeformSegments: piece.segments }));
       if (!check.valid) reason ??= check.reason ?? 'Route is blocked';
       if (matches) continue;
-      const quote = getPlacementCost(state.grid, p, type, undefined, 'EW', leveled);
-      const upgrade = getRoadUpgradeCredit(state.grid, p, type, state.buildings, 'EW');
+      const quote = getPlacementCost(validationGrid, p, type, undefined, 'EW', leveled);
+      const upgrade = getRoadUpgradeCredit(validationGrid, p, type, validationBuildings, 'EW');
       cost += Math.max(0, quote.totalCost - upgrade.credit);
       for (const cell of quote.gradedCells) leveled.add(`${cell.x},${cell.z}`);
     }
     if (!this.canAfford(state, cost)) reason ??= 'Not enough money';
-    return { pieces, cost, valid: !!pieces.length && !reason, reason };
+    return { pieces, changes: live?.changes, cost, valid: !!pieces.length && !reason, reason };
   }
 
   getRoadElevation(): number {
@@ -812,7 +830,7 @@ export class BuildMode {
       this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity, this.farmUse, this.areaSelectActive,
       previewed === BuildingType.ZONE_AGRICULTURE ? state?.updatedAt : undefined,
       this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
-      this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.roadElevation, this.styleId, this.transportDrawMode,
+      this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.roadElevation, this.styleId, this.transportDrawMode, this.freeformEditMode,
       this.toolMode === 'bulldoze' ? JSON.stringify(this.currentHoverWorld) : '', this.freeformPoints.length, this.zoneLayout, this.parcelWidth, this.parcelDepth, (this.usesFreeform() || this.usesRoadLots()) ? JSON.stringify(this.currentHoverWorld) : '',
       pos(this.currentHoverPos), this.stationSideKey(), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
@@ -1699,7 +1717,7 @@ export class BuildMode {
     }
     if (!this.selectedType) return false;
     this.isDragging = true;
-    if (this.usesFreeform() && this.currentHoverWorld) this.appendFreeformPoint(this.currentHoverWorld);
+    if (this.usesFreeform() && this.currentHoverWorld) {this.beginFreeformEdit(this.currentHoverWorld);this.appendFreeformPoint(this.currentHoverWorld);}
     this.dragStartWorld = this.currentHoverWorld ? { ...this.currentHoverWorld } : null;
     if (isRectDragType(this.selectedType)) {
       this.rectDragStart = this.currentHoverPos;
@@ -1734,7 +1752,7 @@ export class BuildMode {
       }
       if (this.lineDragStart && this.usesFreeform() && this.currentCityState) {
         const quote = this.freeformQuote(this.currentCityState);
-        if (quote.valid) this.onPaint?.({ type, positions: quote.pieces.map(p => p.position), freeformPath: this.freeformPath() });
+        if (quote.valid) this.onPaint?.({ type, positions: quote.pieces.map(p => p.position), freeformPath: this.freeformPath(), ...(this.editRoadIds.length ? {replaceFreeformIds:this.editRoadIds.slice()} : {}) });
         return;
       }
       if (this.lineDragStart && isLineDragType(type)) {
@@ -1791,6 +1809,7 @@ export class BuildMode {
     this.isDragging = false;
     this.lineDragStart = null;
     this.freeformPoints = [];
+    this.editRoadIds = [];
     this.dragStartWorld = null;
     this.rectDragStart = null;
     this.lastPreviewKey = null;
@@ -1898,7 +1917,7 @@ export class BuildMode {
     if (!this.touchPending) {
       if (this.canDraw() && (this.selectedType || this.areaSelectActive)) {
         this.isDragging = true;
-        if (this.usesFreeform()) this.appendFreeformPoint(world);
+        if (this.usesFreeform()) {this.beginFreeformEdit(world);this.appendFreeformPoint(world);}
         this.dragStartWorld = { ...world };
         if (this.areaSelectActive || (this.selectedType && isRectDragType(this.selectedType))) this.rectDragStart = pos;
         else this.lineDragStart = pos;
@@ -2065,6 +2084,7 @@ export class BuildMode {
         freeformSegments: piece.segments,
       }));
       this.lineDragPreviewGroup = buildFreeformTransport(buildings, quote.valid);
+      for (const change of quote.changes ?? []) this.lineDragPreviewGroup.add(parcelOverlay(change.parcel.boundary, quote.valid ? 0x72dbaf : 0xe96359, .28, getGround()));
       this.scene.add(this.lineDragPreviewGroup);
       this.onDragCostUpdate?.(quote.cost, quote.valid, 0, quote.reason);
       return;
