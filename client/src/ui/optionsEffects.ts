@@ -10,6 +10,7 @@ export function optionsEffects(reason?: OptionsChangeReason) {
     traffic: culture || changed('showCars', 'maxCars'),
     look: culture || changed('cityStyle', 'skyline', 'crossings', 'trees'),
     trees: culture || changed('trees'), terrain: culture || changed('terrainRelief'),
+    historicalSymbols: changed('historicalSymbols'),
     buildStyle: culture || changed('cityStyle'), camera: changed('cameraView'), dayCycle: changed('dayCycle'),
     headlights: changed('dayHeadlights'), cameraSpeed: changed('cameraSpeed'),
     money: changed('unlimitedMoney'), shadows: changed('shadowsEnabled'), post: changed('postEffects'), resolution: changed('adaptiveResolution'),

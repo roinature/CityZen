@@ -677,9 +677,245 @@
             "zone_commercial"
           ],
           "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-11",
+          "title": "The Torchlight Parade of 30 January 1933",
+          "yearLabel": "30 January 1933",
+          "summary": "Hitler’s appointment as Chancellor was marked by SA torchlight marches and the rapid display of party banners on public buildings.",
+          "body": "On 30 January 1933 President Paul von Hindenburg appointed Adolf Hitler Chancellor of Germany. That night tens of thousands of SA stormtroopers paraded through Berlin and other German cities, signalling the swift end of Weimar democracy and the beginning of state-sanctioned persecution of Jews and political opponents.",
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/hitler-comes-to-power",
+          "category": "politics",
+          "relatedMissionIds": [
+            "early-israel-1933-1950-prologue-m1"
+          ],
+          "unlockOnStart": false
+        },
+        {
+          "id": "early-israel-1933-1950-fact-12",
+          "title": "The April 1933 Anti-Jewish Boycott",
+          "yearLabel": "1 April 1933",
+          "summary": "On 1 April 1933, SA pickets stood outside Jewish-owned shops across Germany with placards and painted slogans on windows.",
+          "body": "The Nazi leadership ordered a nationwide boycott of Jewish businesses, doctors, and lawyers on Saturday, 1 April 1933. SA members stood at shop doors carrying signs reading 'Deutsche! Wehrt Euch! Kauft nicht bei Juden!' and daubed 'Jude' and Stars of David on shopfronts. Though the official boycott lasted one day, economic exclusion continued relentlessly.",
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/boycott-of-jewish-businesses",
+          "category": "society",
+          "relatedBuildings": [
+            "zone_commercial"
+          ],
+          "relatedMissionIds": [
+            "early-israel-1933-1950-prologue-m1"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-fact-13",
+          "title": "The Nuremberg Race Laws",
+          "yearLabel": "15 September 1935",
+          "summary": "The 1935 Nuremberg Laws stripped German Jews of citizenship and codified racial exclusion in law.",
+          "body": "Announced at the annual Nazi party rally in Nuremberg on 15 September 1935, the Reich Citizenship Law and the Law for the Protection of German Blood and German Honor revoked the citizenship of German Jews and barred them from public life, accelerating expulsions from civil service posts, professions, and state schools.",
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/nuremberg-laws",
+          "category": "politics",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "edu_elementary"
+          ],
+          "relatedMissionIds": [
+            "early-israel-1933-1950-prologue-m2"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-fact-14",
+          "title": "Reich Flight Tax and the Haavara Agreement",
+          "yearLabel": "1933–1939",
+          "summary": "Emigrating Jews faced punitive exit taxes and forced below-value sales, while the Haavara Agreement let some transfer assets as goods to Palestine.",
+          "body": "Originally introduced in 1931 to stem capital flight, the Reich Flight Tax (Reichsfluchtsteuer) was tightened by the Nazi state to confiscate 25 percent of emigrants' assets, compounded by forced 'Aryanization' sales and steep currency discounts. Under the 1933 Haavara Agreement, roughly 50,000–60,000 German Jews transferred a portion of their wealth to Mandate Palestine in the form of exported German goods.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Reich_Flight_Tax",
+          "category": "economy",
+          "relatedBuildings": [
+            "gov_city_hall",
+            "trans_train_station"
+          ],
+          "relatedMissionIds": [
+            "early-israel-1933-1950-prologue-m4"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-fact-15",
+          "title": "Kristallnacht: The November Pogrom",
+          "yearLabel": "9–10 November 1938",
+          "summary": "Over two nights in November 1938, hundreds of synagogues were burned, thousands of Jewish shops were smashed, and 30,000 Jewish men were arrested.",
+          "body": "In a coordinated pogrom across Germany and Austria on 9–10 November 1938, SA and SS units burned or destroyed more than 1,400 synagogues and prayer rooms—including Hamburg’s Bornplatz synagogue—shattered over 7,000 Jewish-owned businesses, murdered dozens of people, and deported roughly 30,000 Jewish men to Dachau, Buchenwald, and Sachsenhausen.",
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/kristallnacht",
+          "category": "society",
+          "relatedBuildings": [
+            "health_clinic",
+            "tour_museum"
+          ],
+          "relatedMissionIds": [
+            "early-israel-1933-1950-prologue-m3"
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-fact-16",
+          "title": "Grindel: Hamburg’s Jewish Quarter",
+          "yearLabel": "1933–1938",
+          "summary": "Hamburg’s Grindel neighbourhood was the heart of northern German Jewish life until persecution and deportation emptied its streets.",
+          "body": "Centered around Grindelallee and the Bornplatz synagogue, the Grindel quarter was home to Jewish shops, schools, charities, and cultural institutions for generations. Between 1933 and 1939 thousands of residents left via Hamburg’s stations and port—many sailing from Trieste or Hamburg toward Palestine—before the remaining community was deported during the Holocaust.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Grindel_(Hamburg)",
+          "category": "daily-life",
+          "relatedBuildings": [
+            "trans_train_station"
+          ],
+          "relatedMissionIds": [
+            "early-israel-1933-1950-prologue-m4"
+          ]
         }
       ],
       "missions": [
+        {
+          "id": "early-israel-1933-1950-prologue-m1",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "Keep the Shop Open",
+          "subtitle": "Grindelallee, Spring 1933",
+          "briefing": "The iron shutters on Grindelallee still roll up at seven. Lay out the family’s commercial street and the surrounding flats so neighbours can keep trading while everyone weighs whether to wait out the new regime or prepare to leave.",
+          "completionText": "Old customers still slip in through the courtyard entrance, though the placards outside have thinned the foot traffic. Every week the ledger closes a little earlier.",
+          "factIds": [
+            "early-israel-1933-1950-fact-11",
+            "early-israel-1933-1950-fact-12"
+          ],
+          "objectives": [
+            {
+              "id": "prologue-m1-commercial",
+              "description": "Zone 3 commercial plots along Grindelallee",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 3
+            },
+            {
+              "id": "prologue-m1-residential",
+              "description": "Zone 3 residential plots in the Grindel quarter",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 3
+            }
+          ],
+          "reward": {
+            "money": 30000000,
+            "unlockFactIds": [
+              "early-israel-1933-1950-fact-11",
+              "early-israel-1933-1950-fact-12"
+            ]
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-m2",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "Papers, Stamps, and a School",
+          "subtitle": "Consulates and Bornplatz, 1935",
+          "briefing": "After the Nuremberg decrees, every exit permit requires fresh municipal, tax, and consular stamps, and Jewish children are pushed out of state classrooms. Open a civic registry office for emigration papers and a Jewish community school.",
+          "completionText": "Queues form before dawn for tax-clearance stamps and British Mandate certificates. Across the square, the children learn Hebrew alongside German arithmetic in a crowded community classroom.",
+          "factIds": [
+            "early-israel-1933-1950-fact-13"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-prologue-m1"
+          ],
+          "objectives": [
+            {
+              "id": "prologue-m2-office",
+              "description": "Build a Municipal & Emigration Registry (City Hall)",
+              "kind": "build",
+              "buildingType": "gov_city_hall",
+              "count": 1
+            },
+            {
+              "id": "prologue-m2-school",
+              "description": "Build a Community School (Elementary School)",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 55000000,
+            "unlockFactIds": [
+              "early-israel-1933-1950-fact-13"
+            ]
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-m3",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "Shelter After November",
+          "subtitle": "Grindel Quarter, November 1938",
+          "briefing": "The night of 9 November leaves the Bornplatz synagogue gutted and glass ankle-deep down Grindelallee. Open a community clinic for the beaten and a records archive to safeguard birth certificates, affidavits, and visa lists.",
+          "completionText": "Bandages, telegrams to relatives abroad, and family papers sewn into coat linings. After November, nobody at the kitchen table argues any longer about staying.",
+          "factIds": [
+            "early-israel-1933-1950-fact-15"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-prologue-m2"
+          ],
+          "objectives": [
+            {
+              "id": "prologue-m3-clinic",
+              "description": "Build a Community Clinic",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            },
+            {
+              "id": "prologue-m3-archive",
+              "description": "Build a Community Aid Archive (Museum)",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            }
+          ],
+          "reward": {
+            "money": 65000000,
+            "unlockFactIds": [
+              "early-israel-1933-1950-fact-15"
+            ]
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-m4",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "The Night Train to Trieste",
+          "subtitle": "Hamburg Dammtor Station, 1938",
+          "briefing": "Two suitcases each, ten Reichsmarks in the pocket, and a lift van crated under the Haavara transfer. Lay the railway line and open Dammtor Station so the family can board the southbound train toward the ship for Palestine.",
+          "completionText": "The iron platform roof of Dammtor echoes with the departure bell. Ahead lie Trieste, the Mediterranean steamer, and the white sand of Tel Aviv—open Mandate Years in the Scenarios tab to continue the family’s journey.",
+          "factIds": [
+            "early-israel-1933-1950-fact-14",
+            "early-israel-1933-1950-fact-16"
+          ],
+          "prerequisiteMissionIds": [
+            "early-israel-1933-1950-prologue-m3"
+          ],
+          "objectives": [
+            {
+              "id": "prologue-m4-station",
+              "description": "Build Hamburg Dammtor Station (Train Station)",
+              "kind": "build",
+              "buildingType": "trans_train_station",
+              "count": 1
+            },
+            {
+              "id": "prologue-m4-track",
+              "description": "Lay 4 tiles of railway track",
+              "kind": "build",
+              "buildingType": "rail_track",
+              "count": 4
+            }
+          ],
+          "reward": {
+            "money": 25000000,
+            "unlockFactIds": [
+              "early-israel-1933-1950-fact-14",
+              "early-israel-1933-1950-fact-16"
+            ]
+          }
+        },
         {
           "id": "early-israel-1933-1950-mission-1",
           "title": "Sand Between the Houses",
@@ -954,6 +1190,156 @@
       ],
       "storyEvents": [
         {
+          "id": "early-israel-1933-1950-prologue-torchlight",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "Torches on the Alster",
+          "yearLabel": "30 January 1933",
+          "narrative": "Adolf Hitler is appointed Chancellor in Berlin. That evening SA columns march through Hamburg with pitch torches, and long red banners appear on civic facades and lampposts. In the flat above the shop on Grindelallee, the family turns down the radio and listens to the boots below.",
+          "factIds": [
+            "early-israel-1933-1950-fact-11"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "animationCue": "parade",
+            "weather": "fog"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-boycott",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "The Saturday Boycott",
+          "yearLabel": "1 April 1933",
+          "narrative": "At ten in the morning, two SA men in brown shirts take up posts outside the shop door holding placards urging Germans not to buy from Jews. Paint drips down the display glass. Inside, the family keeps the counter lamps on so nobody can say they ran.",
+          "factIds": [
+            "early-israel-1933-1950-fact-12"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "early-israel-1933-1950-prologue-m1"
+          },
+          "cue": {
+            "animationCue": "parade",
+            "weather": "rain"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-nuremberg",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "The Nuremberg Decrees",
+          "yearLabel": "September 1935",
+          "narrative": "The Reich Citizenship Law reduces German Jews to subjects without political rights. Your brother-in-law receives his dismissal notice from the municipal archive, and the headmaster quietly advises you to move the children to the Jewish school on Bornplatz.",
+          "factIds": [
+            "early-israel-1933-1950-fact-13"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "early-israel-1933-1950-prologue-m2"
+          },
+          "cue": {
+            "weather": "fog"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-house-sale",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "Selling the House Below Value",
+          "yearLabel": "Summer 1938",
+          "narrative": "To obtain an emigration tax clearance, the family must liquidate the Grindelallee shop and house. Prospective 'Aryanization' buyers offer less than a third of its 1932 value, and the Reich Flight Tax claims a quarter of what remains.",
+          "factIds": [
+            "early-israel-1933-1950-fact-14"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 2
+          },
+          "choices": [
+            {
+              "id": "haavara",
+              "label": "Transfer via Haavara",
+              "description": "Route the sale through the Haavara transfer agreement into machinery and goods bound for Palestine.",
+              "outcomeText": "You lose a heavy share to taxes and fees, but part of the family’s savings survives the border in crates addressed to Tel Aviv.",
+              "moneyDelta": -8000000,
+              "unlockFactIds": [
+                "early-israel-1933-1950-fact-14"
+              ]
+            },
+            {
+              "id": "sell_fast",
+              "label": "Accept the Buyer’s Cash Offer",
+              "description": "Sign immediately, pay the Reich Flight Tax and blocked-mark exchange penalty, and secure tickets at once.",
+              "outcomeText": "The notary stamps the deed in ten minutes. Almost nothing leaves Germany in cash, but the exit passports are finally in your hands.",
+              "moneyDelta": -12000000,
+              "unlockFactIds": [
+                "early-israel-1933-1950-fact-14"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-house-haavara",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "The Lift Van Crates",
+          "yearLabel": "Autumn 1938",
+          "narrative": "A customs inspector checks off every book, sewing machine, and porcelain cup packed into the wooden lift van. The customs seal snaps shut—your household is now cargo waiting on the Elbe docks for a ship south.",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "early-israel-1933-1950-prologue-house-sale",
+            "choiceId": "haavara",
+            "gameYear": 3
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-house-fast",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "Ten Reichsmarks at the Border",
+          "yearLabel": "Autumn 1938",
+          "narrative": "After the Reich Flight Tax and the blocked-mark discount, the bank hands you a stamped slip allowing ten Reichsmarks per traveller. Everything else stays behind in Hamburg, except the family keys and a single address in Tel Aviv.",
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "early-israel-1933-1950-prologue-house-sale",
+            "choiceId": "sell_fast",
+            "gameYear": 3
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-kristallnacht",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "The Night of Broken Glass",
+          "yearLabel": "9–10 November 1938",
+          "narrative": "Shattered plate glass glints down Grindelallee. Smoke rises from the burned shell of the Bornplatz synagogue while fire engines hose only the neighbouring roofs. By morning, neighbours whisper the names of men arrested and sent to Sachsenhausen.",
+          "factIds": [
+            "early-israel-1933-1950-fact-15"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "early-israel-1933-1950-prologue-m3"
+          },
+          "cue": {
+            "animationCue": "fire_alert",
+            "weather": "storm",
+            "triggerEmergency": "fire"
+          }
+        },
+        {
+          "id": "early-israel-1933-1950-prologue-departure",
+          "scenarioId": "early-israel-1933-1950-prologue",
+          "title": "Departure for the Ship at Anchor",
+          "yearLabel": "December 1938",
+          "narrative": "Under the dark-blue Hamburg Dammtor board, the family lifts two worn suitcases into a third-class compartment bound for Trieste and the Mediterranean crossing. From here, their story continues on the sand dunes of Tel Aviv—activate 'Mandate Years' in the Scenarios tab to meet the ship at anchor.",
+          "factIds": [
+            "early-israel-1933-1950-fact-16"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "early-israel-1933-1950-prologue-m4"
+          },
+          "cue": {
+            "weather": "clear"
+          }
+        },
+        {
           "id": "early-israel-1933-1950-opening",
           "title": "The Ship at Anchor",
           "narrative": "The passengers have dressed in their best clothes for the landing: wool coats, in this heat. A piano is lowered into a rowing boat while its owner covers her eyes. On the shore, porters from Jaffa shout instructions in Arabic, Hebrew and a kind of German. Your town begins on this beach.",
@@ -1092,6 +1478,43 @@
         }
       ],
       "scenarios": [
+        {
+          "id": "early-israel-1933-1950-prologue",
+          "title": "Prologue: Leaving Germany",
+          "yearLabel": "1933–1938",
+          "startYear": 1933,
+          "cityName": "Hamburg (Grindel)",
+          "description": "Keep a Jewish family’s neighbourhood shop and community standing through five tightening years in Hamburg’s Grindel quarter—and reach Dammtor Station before the doors close.",
+          "historicalContext": "In January 1933 about 500,000 Jews lived in Germany, including roughly 17,000 in Hamburg’s Grindel quarter. Over the next five years, SA boycotts, the Nuremberg Laws, the Reich Flight Tax, and the November 1938 pogrom forced families to sell their homes for a fraction of their worth and flee toward Palestine and abroad.",
+          "difficulty": "story",
+          "startingMoney": 110000000,
+          "nextScenarioId": "early-israel-1933-1950-scenario-1",
+          "missionIds": [
+            "early-israel-1933-1950-prologue-m1",
+            "early-israel-1933-1950-prologue-m2",
+            "early-israel-1933-1950-prologue-m3",
+            "early-israel-1933-1950-prologue-m4"
+          ],
+          "eventIds": [
+            "early-israel-1933-1950-prologue-torchlight",
+            "early-israel-1933-1950-prologue-boycott",
+            "early-israel-1933-1950-prologue-nuremberg",
+            "early-israel-1933-1950-prologue-house-sale",
+            "early-israel-1933-1950-prologue-house-haavara",
+            "early-israel-1933-1950-prologue-house-fast",
+            "early-israel-1933-1950-prologue-kristallnacht",
+            "early-israel-1933-1950-prologue-departure"
+          ],
+          "factIds": [
+            "early-israel-1933-1950-fact-11",
+            "early-israel-1933-1950-fact-12",
+            "early-israel-1933-1950-fact-13",
+            "early-israel-1933-1950-fact-14",
+            "early-israel-1933-1950-fact-15",
+            "early-israel-1933-1950-fact-16",
+            "early-israel-1933-1950-fact-2"
+          ]
+        },
         {
           "id": "early-israel-1933-1950-scenario-1",
           "title": "Mandate Years",

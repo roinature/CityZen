@@ -25,7 +25,7 @@ for (const id of ids) {
     assert.equal(culture.id, id);
     assert.deepEqual(validateCultureConfig(culture, validTypes, files), []);
     assert.equal(culture.buildings?.length, 4);
-    assert.equal(culture.scenarios?.length, 2);
+    assert.equal(culture.scenarios?.length, id === 'early-israel-1933-1950' ? 3 : 2);
     assert.ok((culture.missions?.length ?? 0) >= 5);
     assert.ok((culture.facts?.length ?? 0) >= 8);
     assert.ok((culture.storyEvents?.length ?? 0) >= 5);

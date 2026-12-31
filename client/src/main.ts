@@ -102,6 +102,7 @@ import { UnconnectedRoadOverlay } from './scene/UnconnectedRoadOverlay.js';
 import { createTerrain } from './world/Terrain.js';
 import { setTerrainRelief, terrainScale } from './world/terrainScale.js';
 import { CityRenderer } from './world/CityRenderer.js';
+import { setHistoricalSymbolsSetting } from './world/historicalSymbols.js';
 import { MIN_STRIKE_SPEED } from './world/people/Crowd.js';
 import { BuildMode } from './input/BuildMode.js';
 import { MapInput } from './input/MapInput.js';
@@ -3285,6 +3286,10 @@ function applyOptions(options: GameOptions, reason?: OptionsChangeReason): void 
   }
   if (effects.trees) setTreesVisible(options.trees);
   if (effects.terrain) { setTerrainRelief(options.terrainRelief); refreshHeightField(); }
+  if (effects.historicalSymbols) {
+    setHistoricalSymbolsSetting(options.historicalSymbols);
+    cityRenderer.setHistoricalSymbols(options.historicalSymbols);
+  }
   if (effects.buildStyle) buildMode.setStyle(options.cityStyle);
   if (effects.camera) cameraController.setView(options.cameraView);
   if (effects.dayCycle) dayCycle.setSource(options.dayCycle);

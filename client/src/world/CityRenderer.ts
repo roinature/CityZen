@@ -35,6 +35,8 @@ import { EmergencyEffects } from './EmergencyEffects.js';
 import { WorkerFigures } from './people/WorkerFigures.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { CityWalls } from './CityWalls.js';
+import { GermanyPrologueDressing } from './GermanyPrologueDressing.js';
+import type { HistoricalSymbolsSetting } from './historicalSymbols.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
 import type { CrowdReactions } from './explore/ExploreWorld.js';
 import { ConstructionSites } from './ConstructionSites.js';
@@ -80,6 +82,7 @@ export class CityRenderer {
   private bridges = new BridgeStructures();
   private tunnels = new TunnelStructures();
   private walls = new CityWalls();
+  private prologueDressing = new GermanyPrologueDressing();
   private furniture = new StreetFurniture();
   private wildGrass = new WildGrass();
   private snowWait = 0;
@@ -149,6 +152,7 @@ export class CityRenderer {
       this.bridges.group,
       this.tunnels.group,
       this.walls.group,
+      this.prologueDressing.group,
       this.furniture.group,
       this.wildGrass.group,
       this.utilities.powerLinesGroup,
@@ -270,6 +274,10 @@ export class CityRenderer {
         }
       });
     }
+  }
+
+  setHistoricalSymbols(setting: HistoricalSymbolsSetting): void {
+    this.prologueDressing.setHistoricalSymbols(setting);
   }
 
   setLook(look: CityLook): void {
@@ -779,6 +787,7 @@ export class CityRenderer {
       }
       // Vehicle crews keep progressing while hidden so their vehicles can collect them.
       this.workers.update(deltaTime, this.state, this.transportView);
+      this.prologueDressing.update(deltaTime);
       if (this.distant) {
         // Seen from afar only planes move, on their way between towns. Besides that, the windows follow the night, and roads and track being laid grow.
         this.syncImpostor();
@@ -884,6 +893,7 @@ export class CityRenderer {
     const wallStyle = activeRules?.cityWalls ?? townCulture.rules?.cityWalls;
     this.townCultureId = townCulture.id;
     this.workers.setCulture(townCulture);
+    this.prologueDressing.sync(state, this.ground);
     this.construction.setCulture(townCulture.id);
     this.townEraRules = activeRules;
     this.furniture.setCulture(townCulture);

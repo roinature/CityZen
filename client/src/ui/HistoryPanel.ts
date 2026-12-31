@@ -568,7 +568,7 @@ export class HistoryPanel {
     }
 
     if (this.tab === 'missions') {
-      this.renderMissions(missionEvals, culture);
+      this.renderMissions(missionEvals, culture, activeScenario);
     } else if (this.tab === 'facts') {
       this.renderFacts(culture, progress);
     } else {
@@ -576,10 +576,33 @@ export class HistoryPanel {
     }
   }
 
-  private renderMissions(evals: MissionEvaluation[], culture: CultureConfig): void {
+  private renderMissions(evals: MissionEvaluation[], culture: CultureConfig, activeScenario?: HistoricalScenario): void {
     if (!evals.length) {
       this.bodyEl.innerHTML = '<div class="history-empty">No missions are bundled with this era yet.</div>';
       return;
+    }
+
+    const allDone = evals.length > 0 && evals.every(e => e.status === 'completed');
+    if (allDone && activeScenario?.nextScenarioId && this.callbacks.onStartScenario) {
+      const nextSc = culture.scenarios?.find(s => s.id === activeScenario.nextScenarioId);
+      if (nextSc) {
+        const banner = document.createElement('div');
+        banner.className = 'history-card active-scenario';
+        banner.innerHTML = `
+          <div class="history-card-top">
+            <span class="history-card-title">Continue: ${escapeHtml(nextSc.title)}</span>
+            <span class="history-pill active">${escapeHtml(nextSc.yearLabel)}</span>
+          </div>
+          <p class="history-card-text">${escapeHtml(nextSc.description)}</p>
+        `;
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'history-action-btn';
+        nextBtn.textContent = `Continue to ${nextSc.title} →`;
+        nextBtn.addEventListener('click', () => this.callbacks.onStartScenario?.(nextSc));
+        banner.appendChild(nextBtn);
+        this.bodyEl.appendChild(banner);
+      }
     }
 
     // Active first, then locked, then completed.
