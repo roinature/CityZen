@@ -1,0 +1,5 @@
+Breacher shotgun
+Source: "shotgun 3d model (1).glb", generated with Tripo and supplied by the project owner.
+Changes: simplified from 30,000 to 14,000 triangles;
+turned, scaled and re-centred for the game; 1024 px WebP textures; Draco-compressed.
+Built by scripts/import-tripo-weapons.mjs.

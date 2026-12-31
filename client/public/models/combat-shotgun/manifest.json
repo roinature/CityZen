@@ -1,0 +1,21 @@
+{
+  "source": "shotgun 3d model.glb",
+  "sourceBytes": 68397076,
+  "sourceTriangles": 1976032,
+  "triangles": 14000,
+  "bytes": 277244,
+  "compression": "KHR_draco_mesh_compression",
+  "textures": "1024x1024 WebP: color, orm, normal",
+  "boundsMin": [
+    -0.2755,
+    -0.1288,
+    -0.0402
+  ],
+  "boundsMax": [
+    0.6745,
+    0.0781,
+    0.0402
+  ],
+  "axis": "Y-up, barrel or blade along +X, grip origin at (0, 0, 0)",
+  "license": "Generated with Tripo and supplied by the project owner."
+}

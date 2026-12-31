@@ -260,7 +260,7 @@ export type ShopItem = ItemBase & (
   | { shop: 'tattoo'; tattoo: string; mark?: string; cultureId?: string }
   | { shop: 'cars'; car: CarModelId; paint: number; mark?: string; cultureId?: string; default?: boolean }
   | { shop: 'guns'; gun: GunShape; model?: string; mark?: string; cultureId?: string }
-  | { shop: 'guns'; ammoPack: true; mark?: string; cultureId?: string }
+  | { shop: 'guns'; ammoPack: true; model?: string; mark?: string; cultureId?: string }
   | { shop: 'guns'; laserUpgrade: true; mark?: string; cultureId?: string }
   | { shop: 'guns'; consumable: UsableItemId; quantity: number; mark?: string; cultureId?: string }
   | { shop: 'saddles'; saddle: SaddleStyle; swatch: readonly number[]; cultureId?: string }
@@ -343,10 +343,12 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   // Guns with a body of their own that handle, and share ammunition, like the shape they name (scripts/import-tripo-weapons.mjs).
   { id: 'gun-glock19', shop: 'guns', name: 'Glock 19', price: 520, note: 'Short-frame 9 mm pistol', gun: 'pistol', model: 'models/glock-19/glock-19.glb' },
   { id: 'gun-walnut-pump', shop: 'guns', name: 'Walnut pump shotgun', price: 1250, note: 'Blued steel, long walnut stock', gun: 'shotgun', model: 'models/walnut-pump-shotgun/walnut-pump-shotgun.glb' },
+  { id: 'gun-combat-shotgun', shop: 'guns', name: 'Combat shotgun', price: 1650, note: 'Black 12-gauge with ghost-ring sights', gun: 'shotgun', model: 'models/combat-shotgun/combat-shotgun.glb' },
+  { id: 'gun-breacher', shop: 'guns', name: 'Breacher shotgun', price: 1500, note: 'Short barrel, spare shells on the receiver', gun: 'shotgun', model: 'models/breacher-shotgun/breacher-shotgun.glb' },
   { id: 'gun-m4', shop: 'guns', name: 'M4 carbine', price: 2750, note: 'Railed 5.56 carbine with iron sights', gun: 'hk416', model: 'models/m4-carbine/m4-carbine.glb' },
 
   // Ammunition, optics/laser upgrade & tactical consumables sold at the Gun shop.
-  { id: 'ammo-pack', shop: 'guns', name: 'Ammo pack', price: 95, note: 'Refills reserve ammunition for every gun you own', ammoPack: true },
+  { id: 'ammo-pack', shop: 'guns', name: 'Ammo pack', price: 95, note: 'Refills reserve ammunition for every gun you own', ammoPack: true, model: 'models/shotgun-shells/shotgun-shells.glb' },
   { id: 'gear-laser', shop: 'guns', name: 'Green tactical laser', price: 220, note: 'Upgrades your weapon laser sight (L) to high-visibility green', laserUpgrade: true },
   { id: 'buy-medkit', shop: 'guns', name: 'First-aid kit', price: 120, note: 'Restores +50 health from the weapon wheel (Tab)', consumable: 'item-medkit', quantity: 1 },
   { id: 'buy-bandage', shop: 'guns', name: 'Field bandages (×2)', price: 75, note: 'Two quick patches · +25 health each', consumable: 'item-bandage', quantity: 2 },
@@ -498,7 +500,7 @@ export function registerCultureClothing(
           cultureId: id,
         };
       } else if (spec.ammoPack) {
-        item = { id: fullId, shop: 'guns', name: spec.name, price: spec.price, note: spec.note, ammoPack: true, ...(spec.mark ? { mark: spec.mark } : {}), cultureId: id };
+        item = { id: fullId, shop: 'guns', name: spec.name, price: spec.price, note: spec.note, ammoPack: true, ...(spec.model ? { model: spec.model } : {}), ...(spec.mark ? { mark: spec.mark } : {}), cultureId: id };
       } else if (spec.laserUpgrade) {
         item = { id: fullId, shop: 'guns', name: spec.name, price: spec.price, note: spec.note, laserUpgrade: true, ...(spec.mark ? { mark: spec.mark } : {}), cultureId: id };
       } else if (spec.consumable) {

@@ -159,6 +159,7 @@ test('gun shop ammo-pack refills owned guns and refuses when no guns owned or re
   model.reset('guns');
   assert.equal(model.select('ammo-pack'), true);
   assert.equal(model.previewGunShape(), 'pistol');
+  assert.equal(model.previewGunModel(), 'models/shotgun-shells/shotgun-shells.glb', 'the turntable shows the ammunition');
 });
 
 test('older saves without ammo or items load cleanly with backward-compatible defaults', () => {

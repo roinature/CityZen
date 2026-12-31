@@ -1,0 +1,21 @@
+{
+  "source": "blue shotgun shells 3d model.glb",
+  "sourceBytes": 17945084,
+  "sourceTriangles": 502872,
+  "triangles": 31980,
+  "bytes": 441840,
+  "compression": "KHR_draco_mesh_compression",
+  "textures": "1024x1024 WebP: color, orm, normal",
+  "boundsMin": [
+    -0.1,
+    0,
+    -0.0703
+  ],
+  "boundsMax": [
+    0.1,
+    0.0731,
+    0.0703
+  ],
+  "axis": "Y-up, standing on y = 0, centred",
+  "license": "Generated with Tripo and supplied by the project owner."
+}

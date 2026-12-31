@@ -1395,6 +1395,25 @@
             "price": 550,
             "note": "Six-shot frontier wheelgun",
             "gun": "revolver",
+            "model": "models/peacemaker-revolver.glb",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-blued-navy",
+            "name": "Blued Navy Revolver",
+            "price": 620,
+            "note": "Long octagonal barrel, brass trigger guard",
+            "gun": "revolver",
+            "model": "models/blued-navy-revolver.glb",
+            "mark": "🔫"
+          },
+          {
+            "id": "gun-engraved-navy",
+            "name": "Engraved Navy Revolver",
+            "price": 980,
+            "note": "Scrollwork from hammer to muzzle, ebony grip",
+            "gun": "revolver",
+            "model": "models/engraved-navy-revolver.glb",
             "mark": "🔫"
           },
           {
@@ -1411,6 +1430,7 @@
             "price": 1800,
             "note": "Long-barrel frontier repeater",
             "gun": "rifle",
+            "model": "models/lever-action-rifle.glb",
             "mark": "🔫"
           },
           {

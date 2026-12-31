@@ -1656,6 +1656,7 @@
             "price": 4200,
             "note": "Scoped long-range rifle",
             "gun": "sniper",
+            "model": "models/marksman-rifle.glb",
             "mark": "🔫"
           },
           {

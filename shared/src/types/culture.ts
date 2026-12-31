@@ -268,7 +268,7 @@ export interface CultureWeaponShopItemSpec {
   price: number;
   note: string;
   gun?: CultureWeaponShape;
-  /** Optional pack-relative .glb/.gltf weapon model replacing the base weapon mesh (grip at origin, blade/barrel along +X, up along +Y). */
+  /** Optional pack-relative .glb/.gltf weapon model replacing the base weapon mesh (grip at origin, blade/barrel along +X, up along +Y); on an ammo pack, what the shop shows for it. */
   model?: string;
   ammoPack?: true;
   laserUpgrade?: true;

@@ -135,7 +135,7 @@ describe('Abyssal Reef Colony (2085) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
-    assert.equal(glbs.length, 57, 'expected 57 Abyssal Reef GLB models');
+    assert.equal(glbs.length, 58, 'expected 58 Abyssal Reef GLB models');
     assert.equal(icons.length, 10, 'expected 10 custom underwater WebP icons');
 
     for (const f of glbs) {

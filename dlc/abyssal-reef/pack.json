@@ -1400,6 +1400,15 @@
             "mark": "🔫"
           },
           {
+            "id": "gun-boarding-shotgun",
+            "name": "Boarding Shotgun",
+            "price": 1400,
+            "note": "Heat-shielded airlock defense scattergun",
+            "gun": "shotgun",
+            "model": "models/boarding-shotgun.glb",
+            "mark": "🔫"
+          },
+          {
             "id": "gun-harpoon-carbine",
             "name": "Harpoon Carbine",
             "price": 2800,

@@ -522,9 +522,9 @@ export function declareWar(
     targetCampIds.push(camp.id);
   }
 
-  // Launch opening vanguard raid (includes a Battering Ram on difficulty >= 2)
+  // Launch opening vanguard raid (a Battering Ram on difficulty >= 2, and a Field Ballista behind it on 3)
   const openingComp: UnitType[] = difficulty >= 2
-    ? ['militia', 'bowman', 'footman', 'battering_ram', 'scout_rider']
+    ? ['militia', 'bowman', 'footman', 'battering_ram', 'scout_rider', ...(difficulty >= 3 ? ['ballista' as const] : [])]
     : ['militia', 'bowman', 'footman', 'militia'];
   spawnRaidWave(city, {
     title: `${factionName} Vanguard`,
@@ -710,6 +710,8 @@ export function launchRivalAttackWave(city: CityState): ActiveRaid | null {
   if (hasArchery) {
     comp.push('bowman');
     if (rival.wavesSent >= 3) comp.push('bowman');
+    // Bolts come from the Archery Range: razing it ends the ballistas along with the bowmen.
+    if (rival.wavesSent >= 5) comp.push('ballista');
   }
   if (comp.length === 0) {
     comp.push('militia', 'militia');
@@ -1202,6 +1204,17 @@ export function stepWarfareRealTime(
     return false;
   };
 
+  /** The first wall or tower standing across the straight way to (tx, tz) within `reach` cells. */
+  const wallAhead = (u: ArmyUnit, tx: number, tz: number, reach: number): PlacedBuilding | null => {
+    const dist = Math.hypot(tx - u.x, tz - u.z);
+    const end = Math.min(dist, reach);
+    for (let d = 0.25; d <= end; d += 0.25) {
+      const wall = findBlockingWall(u.x + ((tx - u.x) / dist) * d, u.z + ((tz - u.z) / dist) * d, u.faction);
+      if (wall) return wall;
+    }
+    return null;
+  };
+
   const findNearestEnemy = (u: ArmyUnit, maxRange: number): ArmyUnit | null => {
     let best: ArmyUnit | null = null;
     let bestDist = maxRange;
@@ -1598,6 +1611,18 @@ export function stepWarfareRealTime(
           continue;
         }
       }
+    }
+
+    // Enemy ballistas stand off: they shoot down the wall in their way, or the Stronghold, from bolt range.
+    if (u.faction === 'enemy' && u.type === 'ballista' && (u.order.kind === 'attack_move' || u.order.kind === 'idle')) {
+      const war = w.activeWar?.status === 'active' ? w.activeWar : null;
+      const goal = u.order.kind === 'attack_move' ? u.order : war ? { x: war.strongholdX, z: war.strongholdZ } : null;
+      const wall = goal && wallAhead(u, goal.x, goal.z, effectiveRange);
+      if (wall) {
+        u.order = { kind: 'attack_building', buildingId: wall.id };
+        continue;
+      }
+      if (war && Math.hypot(war.strongholdX - u.x, war.strongholdZ - u.z) <= effectiveRange) u.order = { kind: 'idle' };
     }
 
     if (u.order.kind === 'attack_move') {

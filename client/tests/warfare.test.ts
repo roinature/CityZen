@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   BuildingType,
   UNIT_DEFS,
+  createArmyUnit,
   createEmptyGrid,
   createInitialHistoryProgress,
   declareWar,
@@ -243,6 +244,53 @@ describe('DLC Warfare & Army System', () => {
     const events = stepWarfareRealTime(city, 0.1);
     assert.ok(events.some(e => e.kind === 'arrow' && e.faction === 'player'));
     assert.equal(before - camp.hp, Math.round(ballista.attack * 2.5));
+  });
+
+  it('rival warbands bring a ballista from the fifth wave, for as long as their Archery Range stands', () => {
+    const city = makeWarfareCity();
+    const rival = ensureRivalCity(city, { distanceTiles: 1 });
+    const ballistas = () => city.warfare!.units.filter(u => u.faction === 'enemy' && u.type === 'ballista').length;
+    for (let i = 0; i < 4; i++) launchRivalAttackWave(city);
+    assert.equal(ballistas(), 0);
+    launchRivalAttackWave(city);
+    assert.equal(ballistas(), 1);
+    rival.facilities.find(f => f.kind === 'archery_range')!.destroyed = true;
+    launchRivalAttackWave(city);
+    assert.equal(ballistas(), 1);
+  });
+
+  it('only the hardest wars open with a ballista', () => {
+    for (const difficulty of [1, 2, 3] as const) {
+      const city = makeWarfareCity();
+      declareWar(city, { difficulty });
+      assert.equal(city.warfare!.units.some(u => u.type === 'ballista'), difficulty === 3, `difficulty ${difficulty}`);
+    }
+  });
+
+  it('an enemy ballista breaches a wall, then besieges the Stronghold, both from bolt range', () => {
+    const city = makeWarfareCity();
+    const w = ensureWarfareState(city);
+    syncFortifications(city);
+    const war = declareWar(city, { campCount: 1, difficulty: 1 });
+    // The wall at (10, 12) stands between the ballista and a Stronghold due north of it.
+    war.strongholdX = 10.5;
+    war.strongholdZ = 2.5;
+    const ballista = createArmyUnit('ballista', 'enemy', 10.5, 22);
+    ballista.order = { kind: 'attack_move', x: war.strongholdX, z: war.strongholdZ };
+    w.units = [ballista];
+
+    const wall = w.fortifications['b-wall-1'];
+    const wallHp = wall.hp, keepHp = war.strongholdHp;
+    let nearestToWall = Infinity, sawBolt = false;
+    for (let i = 0; i < 2000 && war.strongholdHp === keepHp; i++) {
+      if (wall.hp > 0) nearestToWall = Math.min(nearestToWall, ballista.z - 12.5);
+      if (stepWarfareRealTime(city, 0.25).some(e => e.kind === 'arrow' && e.faction === 'enemy')) sawBolt = true;
+    }
+    assert.ok(wallHp > 0 && wall.hp <= 0, 'the wall falls');
+    assert.ok(nearestToWall > 4, `it kept its distance from the wall: ${nearestToWall}`);
+    assert.ok(sawBolt);
+    assert.ok(war.strongholdHp < keepHp, 'then it turns on the Stronghold');
+    assert.ok(ballista.z - war.strongholdZ > 5, `from range: ${ballista.z - war.strongholdZ}`);
   });
 
   it('resolves a full War to Victory with war spoils when camps & enemies are eliminated', () => {

@@ -1529,6 +1529,7 @@
             "price": 1350,
             "note": "Heavy close-quarters scattergun",
             "gun": "shotgun",
+            "model": "models/riot-shotgun.glb",
             "mark": "🔫"
           },
           {
