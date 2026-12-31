@@ -1287,7 +1287,14 @@ const historyPanel = new HistoryPanel(uiRoot, {
     if (choice.outcomeText) {
       footerIndicator.toast(choice.outcomeText, 4200);
     }
-    historyPanel.update(cityState, culture ?? null);
+    // Advance missions that wait on this decision immediately. The story modal
+    // queues any newly triggered events behind the current one.
+    if (culture?.missions?.some(m => m.objectives.some(o => o.kind === 'story_choice' && o.eventId === event.id))
+        || culture?.storyEvents?.some(e => e.trigger.kind === 'choice_made' && e.trigger.eventId === event.id && e.trigger.choiceId === undefined)) {
+      refreshCityHistory(cityState);
+    } else {
+      historyPanel.update(cityState, culture ?? null);
+    }
   },
   onClose: () => secondaryToolbar.setHistoryOpen(false),
 });

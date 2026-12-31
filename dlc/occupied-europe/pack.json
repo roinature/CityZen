@@ -1,12 +1,11 @@
 {
-  "module": "plugin.js",
   "cultures": [
     {
       "id": "occupied-europe",
       "name": "Poland, 1930s",
       "eraLabel": "Interwar Poland",
       "startYear": 1930,
-      "description": "Build a Polish town from 1930: plastered townhouses, a market square, wooden houses, a church and a synagogue, a brick mill and horse wagons. In 1939 the war reaches it. Includes the partisan campaign.",
+      "description": "Build a Polish town from 1930: plastered townhouses, a market square, wooden houses, a church and a synagogue, a brick mill and horse wagons. In 1939 the war reaches it. Includes the partisan story, The Rudniki line, in the Chronicle.",
       "streetTheme": "ww2",
       "townNames": [
         "Wilno",
@@ -503,6 +502,16 @@
           "body": "Led by Abba Kovner, they fought from the forest south of Vilna. The United States Holocaust Memorial Museum credits them with destroying more than 180 miles of railway track and five bridges.",
           "unlockOnStart": true,
           "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/abba-kovner"
+        },
+        {
+          "id": "oe-rudniki-forest",
+          "title": "The Rudniki forest",
+          "yearLabel": "1943–1944",
+          "category": "military",
+          "summary": "Jewish partisans fought from the Rudniki forest south of Vilna.",
+          "body": "After the Vilna ghetto was destroyed in September 1943, Jewish partisans led by Abba Kovner fought from the Rudniki forest and sabotaged railways. The story of The Rudniki line, Mira and Dovid are invented.",
+          "sourceUrl": "https://yadvashem.org/vilna/during/partisans/rudniki-forest.html",
+          "unlockOnStart": true
         }
       ],
       "vehicles": [
@@ -681,7 +690,7 @@
           "id": "oe-ev-1943",
           "title": "Word from the forest",
           "yearLabel": "1943",
-          "narrative": "The railway was cut again last night. Nobody says who did it. Bread has gone missing from three kitchens, and nobody is asking about that either. Play the partisan mission with the Campaign: Resistance button.",
+          "narrative": "The railway was cut again last night. Nobody says who did it. Bread has gone missing from three kitchens, and nobody is asking about that either.",
           "factIds": [
             "oe-rudniki",
             "oe-kempner"
@@ -690,9 +699,554 @@
             "kind": "game_year",
             "gameYear": 14
           }
+        },
+        {
+          "scenarioId": "occupied-europe-rudniki-line",
+          "yearLabel": "Autumn 1943",
+          "id": "oe-r-ev-start",
+          "title": "The Rudniki line",
+          "narrative": "Rudniki forest, near Vilna, autumn 1943. You and two others have escaped the ghetto and joined the Jewish partisans. Tonight a German supply train is due on the line through the forest. Get to the railway unseen, stop the train, and bring everyone home. The setting is historical. This mission, Mira and Dovid are invented.",
+          "factIds": [
+            "oe-vilna-ghetto",
+            "oe-rudniki"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          },
+          "cue": {
+            "weather": "fog"
+          }
+        },
+        {
+          "scenarioId": "occupied-europe-rudniki-line",
+          "yearLabel": "Autumn 1943",
+          "id": "oe-r-ev-cross",
+          "title": "Patrol on the road",
+          "narrative": "A patrol walks the road, and another is in the trees past it. Mira says: \"Patrol on the road, another in the trees past it. Stay low and we stay close.\"",
+          "factIds": [
+            "oe-rudniki-forest"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "oe-rudniki-camp"
+          },
+          "choices": [
+            {
+              "id": "stay-close",
+              "label": "With me. Stay low.",
+              "description": "Lead Mira and Dovid together across the road while the patrol looks away.",
+              "outcomeText": "You whisper, \"With me.\" The three of you keep low and cross between the patrols."
+            },
+            {
+              "id": "wait-turn",
+              "label": "Stay down. Wait here.",
+              "description": "Leave Mira and Dovid hidden, cross first, and signal when the road is clear.",
+              "outcomeText": "You whisper, \"Stay down. Wait here.\" When you signal, Mira and Dovid follow you quietly across the road."
+            }
+          ]
+        },
+        {
+          "scenarioId": "occupied-europe-rudniki-line",
+          "yearLabel": "Autumn 1943",
+          "id": "oe-r-ev-plant",
+          "title": "The fallen trunk",
+          "narrative": "You lie behind the fallen trunk above the railway. Mira says: \"Two guards walk the line. Tell us to wait here, then go when they turn.\"",
+          "factIds": [
+            "oe-kempner"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "oe-rudniki-approach"
+          },
+          "choices": [
+            {
+              "id": "wait-patrol",
+              "label": "Wait until the guards turn",
+              "description": "Leave the others at the trunk and go down to the track when the guards walk away.",
+              "outcomeText": "The guards turn. You lay the charge and run the wire back to the fallen trunk. \"Done. Back to the trunk.\""
+            },
+            {
+              "id": "distract",
+              "label": "Throw a stone to distract the guards",
+              "description": "Draw one guard away from the track, then approach while he investigates.",
+              "outcomeText": "The stone lands among the trees, and one guard goes to look. You lay the charge and run the wire back to the fallen trunk. \"Done. Back to the trunk.\""
+            }
+          ]
+        },
+        {
+          "scenarioId": "occupied-europe-rudniki-line",
+          "yearLabel": "Autumn 1943",
+          "id": "oe-r-ev-passenger",
+          "title": "Lit windows",
+          "narrative": "Dovid says: \"Train. From the west.\" Mira looks hard at the carriages. \"Lit windows. Look, that is a passenger train. Hold your fire!\"",
+          "factIds": [],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "oe-rudniki-plant"
+          },
+          "choices": [
+            {
+              "id": "hold-fire",
+              "label": "Hold your fire and let it pass",
+              "description": "There are civilians aboard. Wait for the German supply train.",
+              "outcomeText": "You hold your fire. The lit carriages pass, and the passenger train disappears into the forest."
+            },
+            {
+              "id": "stay-down",
+              "label": "Stay down and keep watching",
+              "description": "Keep everyone hidden behind the trunk until the passenger train has gone.",
+              "outcomeText": "Everyone stays down behind the trunk. The passenger train goes by, and no one aboard is harmed."
+            }
+          ]
+        },
+        {
+          "scenarioId": "occupied-europe-rudniki-line",
+          "yearLabel": "Autumn 1943",
+          "id": "oe-r-ev-supply",
+          "title": "The supply train",
+          "narrative": "Another train comes from the west. Mira says: \"Another. No lit carriages, only wagons. That is the supply train.\" Dovid adds: \"Wait until the engine is on the charge.\"",
+          "factIds": [
+            "oe-rudniki",
+            "oe-kempner"
+          ],
+          "trigger": {
+            "kind": "choice_made",
+            "eventId": "oe-r-ev-passenger"
+          },
+          "choices": [
+            {
+              "id": "wait-engine",
+              "label": "Wait until the engine is on the charge",
+              "description": "Stop the German supply train.",
+              "outcomeText": "When the engine reaches the charge, you stop the supply train. Dovid says: \"It is off the rails! Go, go. Back to the trail!\""
+            },
+            {
+              "id": "check-again",
+              "label": "Check the wagons, then stop the supply train",
+              "description": "Make certain no passenger carriages are attached before acting.",
+              "outcomeText": "There are no lit carriages, only wagons. You stop the supply train on the line. Dovid says: \"It is off the rails! Go, go. Back to the trail!\""
+            }
+          ]
+        },
+        {
+          "scenarioId": "occupied-europe-rudniki-line",
+          "yearLabel": "Autumn 1943",
+          "id": "oe-r-ev-escape",
+          "title": "You are being followed",
+          "narrative": "Soldiers from along the line work south through the trees, towards the trail. One of your companions stumbles; nobody can enter the camp while the soldiers are still following.",
+          "factIds": [
+            "oe-rudniki-forest"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "oe-rudniki-trains"
+          },
+          "choices": [
+            {
+              "id": "hide",
+              "label": "Hide and lose them",
+              "description": "Stay hidden together until the soldiers have passed.",
+              "outcomeText": "You help your companion up. \"I can walk. Go.\" The soldiers pass, and you lead Mira and Dovid back along the trail."
+            },
+            {
+              "id": "detour",
+              "label": "Take the longer way through the trees",
+              "description": "Lead everyone away from the trail and circle back to camp.",
+              "outcomeText": "You help your companion up. \"I can walk. Go.\" By the longer way through the trees, you lose the soldiers and bring Mira and Dovid home."
+            }
+          ]
+        },
+        {
+          "scenarioId": "occupied-europe-rudniki-line",
+          "yearLabel": "Autumn 1943",
+          "id": "oe-r-ev-end",
+          "title": "Everyone came home",
+          "narrative": "The line is cut, and Mira and Dovid are back by the fire. This mission is invented, but the fighters it is based on were real. After the Vilna ghetto was destroyed in September 1943, Jewish partisans led by Abba Kovner fought from the Rudniki forest. The United States Holocaust Memorial Museum credits them with destroying more than 180 miles of railway track and five bridges. Earlier, from inside the ghetto, Vitka Kempner smuggled out a bomb used against a railway line.",
+          "factIds": [
+            "oe-rudniki",
+            "oe-kempner",
+            "oe-rudniki-forest"
+          ],
+          "trigger": {
+            "kind": "mission_completed",
+            "missionId": "oe-rudniki-home"
+          }
         }
       ],
-      "exclusiveResidentialModels": true
+      "exclusiveResidentialModels": true,
+      "missions": [
+        {
+          "id": "oe-town-market",
+          "title": "Market day",
+          "subtitle": "Poland, 1930",
+          "briefing": "Wagons have been coming in since before light. Lay out homes and shops around the square for the Polish, Jewish and Belarusian families who live and trade here.",
+          "completionText": "The square fills every market morning. Nobody is buying much lamp oil yet.",
+          "factIds": [
+            "oe-independence",
+            "oe-many-peoples"
+          ],
+          "objectives": [
+            {
+              "id": "oe-town-homes",
+              "description": "Zone 2 residential plots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 2
+            },
+            {
+              "id": "oe-town-shops",
+              "description": "Zone 2 commercial plots",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 2
+            }
+          ],
+          "scenarioId": "occupied-europe-town-1930",
+          "reward": {
+            "unlockFactIds": [
+              "oe-independence",
+              "oe-many-peoples"
+            ]
+          }
+        },
+        {
+          "id": "oe-town-community",
+          "title": "A town of many peoples",
+          "subtitle": "Poland, 1930s",
+          "briefing": "Children from every street need somewhere to learn. Build a school, and give the community a wooden synagogue.",
+          "completionText": "The school bell and the sound of prayer carry over the same rooftops.",
+          "factIds": [
+            "oe-yivo"
+          ],
+          "objectives": [
+            {
+              "id": "oe-town-school",
+              "description": "Build a School",
+              "kind": "build",
+              "buildingType": "edu_elementary",
+              "count": 1
+            },
+            {
+              "id": "oe-town-synagogue",
+              "description": "Build a Wooden Synagogue",
+              "kind": "build",
+              "buildingType": "tour_museum",
+              "count": 1
+            }
+          ],
+          "scenarioId": "occupied-europe-town-1930",
+          "prerequisiteMissionIds": [
+            "oe-town-market"
+          ],
+          "reward": {
+            "unlockFactIds": [
+              "oe-yivo"
+            ]
+          }
+        },
+        {
+          "id": "oe-town-occupation",
+          "title": "Behind a wall",
+          "subtitle": "Poland under occupation, 1941",
+          "briefing": "The war has reached the town. Open a clinic for people who have lost their homes, and find room for neighbours who need somewhere to hide.",
+          "completionText": "Some people look away. In your town, some doors open after dark.",
+          "factIds": [
+            "oe-vilna-ghetto",
+            "oe-dispossession"
+          ],
+          "objectives": [
+            {
+              "id": "oe-town-1941",
+              "description": "Reach 1941",
+              "kind": "reach_year",
+              "gameYear": 12
+            },
+            {
+              "id": "oe-town-clinic",
+              "description": "Build a Clinic",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            },
+            {
+              "id": "oe-town-more-homes",
+              "description": "Zone 4 residential plots",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 4
+            }
+          ],
+          "scenarioId": "occupied-europe-town-1930",
+          "prerequisiteMissionIds": [
+            "oe-town-community"
+          ],
+          "reward": {
+            "unlockFactIds": [
+              "oe-vilna-ghetto",
+              "oe-dispossession"
+            ]
+          }
+        },
+        {
+          "id": "oe-town-1943",
+          "title": "Word from the forest",
+          "subtitle": "Poland, autumn 1943",
+          "briefing": "The railway was cut again last night. Keep the market supplied so that food can quietly reach the people hiding in the forest.",
+          "completionText": "Bread has gone missing from three kitchens, and nobody is asking about that either. Beyond the town, the partisans of the Rudniki forest are watching the railway.",
+          "factIds": [
+            "oe-rudniki",
+            "oe-kempner"
+          ],
+          "objectives": [
+            {
+              "id": "oe-town-year-1943",
+              "description": "Reach 1943",
+              "kind": "reach_year",
+              "gameYear": 14
+            },
+            {
+              "id": "oe-town-more-shops",
+              "description": "Zone 3 commercial plots",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 3
+            }
+          ],
+          "scenarioId": "occupied-europe-town-1930",
+          "prerequisiteMissionIds": [
+            "oe-town-occupation"
+          ],
+          "reward": {
+            "unlockFactIds": [
+              "oe-rudniki",
+              "oe-kempner"
+            ]
+          }
+        },
+        {
+          "id": "oe-rudniki-camp",
+          "title": "The partisan camp",
+          "subtitle": "Rudniki forest, autumn 1943",
+          "briefing": "You and two others have escaped the ghetto and joined the Jewish partisans. Prepare the camp with Mira and Dovid, gather supplies, and take the explosives from the crate by the fire.",
+          "completionText": "You take the explosives from the crate by the fire. Mira whispers: \"Patrol on the road, another in the trees past it. Stay low and we stay close.\"",
+          "factIds": [
+            "oe-vilna-ghetto",
+            "oe-kempner"
+          ],
+          "objectives": [
+            {
+              "id": "oe-r-camp-shelter",
+              "description": "Zone 2 residential plots to shelter people who escaped the ghetto",
+              "kind": "zone_count",
+              "zone": "residential",
+              "count": 2
+            },
+            {
+              "id": "oe-r-camp-supplies",
+              "description": "Zone 2 commercial plots to gather supplies for the partisan camp",
+              "kind": "zone_count",
+              "zone": "commercial",
+              "count": 2
+            }
+          ],
+          "scenarioId": "occupied-europe-rudniki-line",
+          "reward": {
+            "unlockFactIds": [
+              "oe-vilna-ghetto",
+              "oe-kempner"
+            ]
+          }
+        },
+        {
+          "id": "oe-rudniki-approach",
+          "title": "Across the forest",
+          "subtitle": "The trail to the railway, 1943",
+          "briefing": "Cross the forest to the fallen trunk above the railway, and get there unseen. A patrol walks the road, and another moves through the trees beyond it.",
+          "completionText": "The three of you reach the fallen trunk above the railway unseen. Mira says: \"Two guards walk the line. Tell us to wait here, then go when they turn.\"",
+          "factIds": [
+            "oe-rudniki-forest"
+          ],
+          "objectives": [
+            {
+              "id": "oe-r-cross",
+              "description": "Decide how to cross the forest unseen",
+              "kind": "story_choice",
+              "eventId": "oe-r-ev-cross"
+            }
+          ],
+          "scenarioId": "occupied-europe-rudniki-line",
+          "prerequisiteMissionIds": [
+            "oe-rudniki-camp"
+          ],
+          "reward": {
+            "unlockFactIds": [
+              "oe-rudniki-forest"
+            ]
+          }
+        },
+        {
+          "id": "oe-rudniki-plant",
+          "title": "Between patrols",
+          "subtitle": "The railway line, 1943",
+          "briefing": "Lay the charge on the track between patrols, then run the wire back to the fallen trunk. Leave no one behind.",
+          "completionText": "The charge is on the track and the wire runs back to the fallen trunk. Dovid says: \"The wire is good. Now we wait.\"",
+          "factIds": [
+            "oe-kempner"
+          ],
+          "objectives": [
+            {
+              "id": "oe-r-lay",
+              "description": "Lay the charge between patrols and return to the fallen trunk",
+              "kind": "story_choice",
+              "eventId": "oe-r-ev-plant"
+            }
+          ],
+          "scenarioId": "occupied-europe-rudniki-line",
+          "prerequisiteMissionIds": [
+            "oe-rudniki-approach"
+          ],
+          "reward": {
+            "unlockFactIds": [
+              "oe-kempner"
+            ]
+          }
+        },
+        {
+          "id": "oe-rudniki-trains",
+          "title": "Two trains",
+          "subtitle": "The fallen trunk above the railway, 1943",
+          "briefing": "Wait for the supply train. Check every train before you act: the first one through may carry civilians.",
+          "completionText": "Dovid says: \"It is off the rails! Go, go. Back to the trail!\"",
+          "factIds": [
+            "oe-rudniki"
+          ],
+          "objectives": [
+            {
+              "id": "oe-r-train",
+              "description": "Let the passenger train pass and stop the supply train",
+              "kind": "story_choice",
+              "eventId": "oe-r-ev-supply"
+            }
+          ],
+          "scenarioId": "occupied-europe-rudniki-line",
+          "prerequisiteMissionIds": [
+            "oe-rudniki-plant"
+          ],
+          "reward": {
+            "unlockFactIds": [
+              "oe-rudniki"
+            ]
+          }
+        },
+        {
+          "id": "oe-rudniki-home",
+          "title": "The way home",
+          "subtitle": "Back through the forest, 1943",
+          "briefing": "Soldiers are searching the woods towards the trail. Lose them before entering camp, look after anyone who is hurt, and get everyone back.",
+          "completionText": "The line is cut, and Mira and Dovid are back by the fire.",
+          "factIds": [
+            "oe-rudniki",
+            "oe-kempner",
+            "oe-rudniki-forest"
+          ],
+          "objectives": [
+            {
+              "id": "oe-r-escape",
+              "description": "Lose the pursuers and lead Mira and Dovid home",
+              "kind": "story_choice",
+              "eventId": "oe-r-ev-escape"
+            },
+            {
+              "id": "oe-r-clinic",
+              "description": "Build a Clinic to care for the wounded",
+              "kind": "build",
+              "buildingType": "health_clinic",
+              "count": 1
+            }
+          ],
+          "scenarioId": "occupied-europe-rudniki-line",
+          "prerequisiteMissionIds": [
+            "oe-rudniki-trains"
+          ],
+          "reward": {
+            "unlockFactIds": [
+              "oe-rudniki",
+              "oe-kempner",
+              "oe-rudniki-forest"
+            ],
+            "badge": "Everyone came home"
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "occupied-europe-town-1930",
+          "title": "Poland: market day to occupation",
+          "yearLabel": "1930–1943",
+          "startYear": 1930,
+          "cityName": "Wilno",
+          "description": "Build a Polish town from 1930 and care for its people as the war reaches it.",
+          "historicalContext": "Wilno, now Vilnius, belonged to Poland between the wars. Germany attacked Poland on 1 September 1939, and the Soviet Union followed on 17 September. Germany occupied Vilna in June 1941.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "oe-town-market",
+            "oe-town-community",
+            "oe-town-occupation",
+            "oe-town-1943"
+          ],
+          "eventIds": [
+            "oe-ev-start",
+            "oe-ev-1939",
+            "oe-ev-1941",
+            "oe-ev-1943"
+          ],
+          "factIds": [
+            "oe-independence",
+            "oe-many-peoples",
+            "oe-yivo",
+            "oe-invasion",
+            "oe-dispossession",
+            "oe-vilna-ghetto",
+            "oe-rudniki",
+            "oe-kempner"
+          ],
+          "nextScenarioId": "occupied-europe-rudniki-line"
+        },
+        {
+          "id": "occupied-europe-rudniki-line",
+          "title": "The Rudniki line",
+          "yearLabel": "Autumn 1943",
+          "startYear": 1943,
+          "cityName": "Wilno",
+          "description": "Join the Jewish partisans of the Rudniki forest. Reach the railway unseen with Mira and Dovid, let the passenger train pass, stop the supply train, and bring everyone home.",
+          "historicalContext": "After the Vilna ghetto was destroyed in September 1943, Jewish partisans led by Abba Kovner fought from the Rudniki forest and sabotaged railways. This mission, Mira and Dovid are invented.",
+          "startingMoney": 75000000,
+          "difficulty": "story",
+          "missionIds": [
+            "oe-rudniki-camp",
+            "oe-rudniki-approach",
+            "oe-rudniki-plant",
+            "oe-rudniki-trains",
+            "oe-rudniki-home"
+          ],
+          "eventIds": [
+            "oe-r-ev-start",
+            "oe-r-ev-cross",
+            "oe-r-ev-plant",
+            "oe-r-ev-passenger",
+            "oe-r-ev-supply",
+            "oe-r-ev-escape",
+            "oe-r-ev-end"
+          ],
+          "factIds": [
+            "oe-vilna-ghetto",
+            "oe-rudniki",
+            "oe-kempner",
+            "oe-rudniki-forest"
+          ]
+        }
+      ]
     }
   ]
 }
