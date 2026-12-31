@@ -26,6 +26,7 @@ export class MissionSound {
     sway.connect(depth).connect(wind.gain); sway.start();
     this.rumble = loop(120, 0);
   }
+  stop(): void { void this.ctx?.close(); this.ctx = null; }
   toggle(): boolean {
     this.muted = !this.muted;
     if (this.ctx) this.out.gain.value = this.muted ? 0 : 0.7;

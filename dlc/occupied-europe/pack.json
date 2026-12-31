@@ -1,0 +1,698 @@
+{
+  "module": "plugin.js",
+  "cultures": [
+    {
+      "id": "occupied-europe",
+      "name": "Poland, 1930s",
+      "eraLabel": "Interwar Poland and the occupation",
+      "startYear": 1930,
+      "description": "Build a Polish town from 1930: plastered townhouses, a market square, wooden houses, a church and a synagogue, a brick mill and horse wagons. In 1939 the war reaches it. Includes the partisan campaign.",
+      "streetTheme": "ww2",
+      "townNames": [
+        "Wilno",
+        "Lublin",
+        "Białystok",
+        "Kraków",
+        "Łódź",
+        "Lwów",
+        "Grodno",
+        "Tarnów",
+        "Radom",
+        "Zamość",
+        "Kazimierz",
+        "Sandomierz"
+      ],
+      "streetNames": {
+        "roots": [
+          "Rynkowa",
+          "Lipowa",
+          "Młyńska",
+          "Kościelna",
+          "Szkolna",
+          "Ogrodowa",
+          "Leśna",
+          "Polna",
+          "Długa",
+          "Krótka",
+          "Piekarska",
+          "Szewska",
+          "Kolejowa",
+          "Zamkowa",
+          "Żydowska",
+          "Wodna"
+        ],
+        "prefixes": [
+          "ulica"
+        ]
+      },
+      "citizenColors": {
+        "tops": [
+          "#5c5448",
+          "#4b4a42",
+          "#6b6559",
+          "#3f4650",
+          "#7a6855",
+          "#8a4f45",
+          "#d8cdb6"
+        ],
+        "bottoms": [
+          "#33383d",
+          "#423a31",
+          "#2c3138",
+          "#4d4b42"
+        ]
+      },
+      "baseStyle": "classic",
+      "palette": {
+        "asphalt": "#52565c",
+        "dirt": "#77654c",
+        "walk": "#9c9a92",
+        "kerb": "#7e7d76",
+        "concrete": "#8c8b84",
+        "lawn": "#5e7a44",
+        "paint": "#d8d2be",
+        "centreLine": "#c9bfa3",
+        "downtown": [
+          "#d3b071",
+          "#c0897a",
+          "#e3d8bf"
+        ],
+        "apartments": [
+          "#d3b071",
+          "#c0897a",
+          "#9fae8d",
+          "#e3d8bf"
+        ],
+        "shops": [
+          "#8a5b48",
+          "#766f63",
+          "#9b8d7a"
+        ],
+        "houses": [
+          "#945b48",
+          "#877c6e",
+          "#a19482",
+          "#7a4c3e"
+        ],
+        "industry": [
+          "#635d56",
+          "#54504b",
+          "#73695f"
+        ],
+        "flatRoof": "#585c60",
+        "houseRoofs": [
+          "#43484f",
+          "#524944",
+          "#3d4249",
+          "#5c463e"
+        ],
+        "leaves": [
+          "#475e3a",
+          "#536942",
+          "#3b5031"
+        ],
+        "pines": [
+          "#2f442c",
+          "#263824"
+        ]
+      },
+      "rules": {
+        "requiresPower": true,
+        "requiresWater": true,
+        "requiresSewage": true,
+        "aqueducts": false,
+        "waterWheels": false,
+        "streetFurniture": "modern",
+        "maxBuildingHeight": 1.8,
+        "pitchedRoofs": true,
+        "roadVehicles": true,
+        "boats": true,
+        "railTraffic": true,
+        "airTraffic": false,
+        "billboards": false,
+        "roadMarkings": false,
+        "trafficSignals": false
+      },
+      "disabledBuildings": [
+        "energy_nuclear_plant",
+        "energy_solar_farm",
+        "energy_wind_turbine",
+        "rail_electrified",
+        "fire_helicopter",
+        "trans_airport",
+        "stunt_ramp",
+        "stunt_straight",
+        "stunt_climb",
+        "stunt_landing",
+        "stunt_turn_left",
+        "stunt_turn_right",
+        "stunt_loop",
+        "stunt_corkscrew",
+        "stunt_wall_ride",
+        "tour_amusement",
+        "police_academy",
+        "fire_training",
+        "waterfront_marina",
+        "art_sculpture_park"
+      ],
+      "buildings": [
+        {
+          "id": "kamienica-row",
+          "name": "Townhouse Row",
+          "description": "Three plastered townhouses with shops below and a shared courtyard behind.",
+          "file": "models/kamienica-row.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "kind": "residential"
+        },
+        {
+          "id": "kamienica-grand",
+          "name": "Grand Townhouses",
+          "description": "Four floors over shops, with wings around a yard.",
+          "file": "models/kamienica-grand.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "densities": [
+            "high"
+          ],
+          "kind": "residential"
+        },
+        {
+          "id": "wooden-house",
+          "name": "Wooden House",
+          "description": "A log house with blue shutters, a well and a kitchen garden.",
+          "file": "models/wooden-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "densities": [
+            "low"
+          ],
+          "kind": "residential"
+        },
+        {
+          "id": "market-houses",
+          "name": "Market Town Houses",
+          "description": "Small gabled houses, each with a trade at the front.",
+          "file": "models/market-houses.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "kind": "residential"
+        },
+        {
+          "id": "market-stalls",
+          "name": "Market Stalls",
+          "description": "A row of shops with stalls set out in front.",
+          "file": "models/market-stalls.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "textile-mill",
+          "name": "Textile Mill",
+          "description": "A brick mill of the kind that made Łódź.",
+          "file": "models/textile-mill.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "town-hall",
+          "name": "Town Hall",
+          "description": "A plastered hall with a copper-topped clock tower.",
+          "file": "models/town-hall.glb",
+          "kind": "building",
+          "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "parish-church",
+          "name": "Parish Church",
+          "description": "A baroque church with two towers.",
+          "file": "models/parish-church.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
+        },
+        {
+          "id": "wooden-synagogue",
+          "name": "Wooden Synagogue",
+          "description": "A timber synagogue with tiered roofs. The Germans burned almost all of those still standing.",
+          "file": "models/wooden-synagogue.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "railway-station",
+          "name": "Railway Station",
+          "description": "A brick station with a canopy over the platform.",
+          "file": "models/railway-station.glb",
+          "kind": "building",
+          "buildingType": "trans_train_station"
+        },
+        {
+          "id": "school",
+          "name": "School",
+          "description": "A brick primary school.",
+          "file": "models/school.glb",
+          "kind": "building",
+          "buildingType": "edu_elementary"
+        },
+        {
+          "id": "clinic",
+          "name": "Clinic",
+          "description": "The town clinic.",
+          "file": "models/clinic.glb",
+          "kind": "building",
+          "buildingType": "health_clinic"
+        },
+        {
+          "id": "police-post",
+          "name": "Police Post",
+          "description": "The post of the State Police.",
+          "file": "models/police-post.glb",
+          "kind": "building",
+          "buildingType": "police_station"
+        },
+        {
+          "id": "brick-firehouse",
+          "name": "Fire Station",
+          "description": "The volunteer fire brigade.",
+          "file": "models/brick-firehouse.glb",
+          "kind": "building",
+          "buildingType": "fire_station"
+        }
+      ],
+      "outfits": [
+        {
+          "id": "worn-wool",
+          "name": "Worn Wool",
+          "price": 0,
+          "note": "A mended jacket and heavy trousers",
+          "outfit": {
+            "jacket": "#5c4a36",
+            "shirt": "#8a7f6a",
+            "trousers": "#3a3630"
+          },
+          "default": true
+        },
+        {
+          "id": "forest-coat",
+          "name": "Forest Coat",
+          "price": 60,
+          "note": "Dull green cloth, made over from a blanket",
+          "outfit": {
+            "jacket": "#4b4a36",
+            "shirt": "#6b6552",
+            "trousers": "#2f2d2a"
+          }
+        },
+        {
+          "id": "railway-jacket",
+          "name": "Railway Work Jacket",
+          "price": 80,
+          "note": "Dark cloth, oil on the cuffs",
+          "outfit": {
+            "jacket": "#2f353b",
+            "shirt": "#6b6559",
+            "trousers": "#2c3138"
+          }
+        },
+        {
+          "id": "courier-coat",
+          "name": "Courier's Coat",
+          "price": 120,
+          "note": "Plain enough to pass a checkpoint",
+          "outfit": {
+            "jacket": "#3f4c58",
+            "shirt": "#94604f",
+            "trousers": "#35322f"
+          },
+          "keeper": true
+        }
+      ],
+      "exclusiveOutfits": true,
+      "shopOverrides": {
+        "clothes": {
+          "name": "Mending Shop",
+          "icon": "🧵",
+          "color": "#5c5448",
+          "tagline": "Old cloth made over"
+        },
+        "barber": {
+          "name": "Barber"
+        },
+        "laundry": {
+          "name": "Wash House"
+        },
+        "cars": {
+          "name": "Wheelwright"
+        },
+        "tattoo": {
+          "enabled": false
+        },
+        "guns": {
+          "enabled": false
+        }
+      },
+      "facts": [
+        {
+          "id": "oe-independence",
+          "title": "A country put back together",
+          "yearLabel": "1918",
+          "category": "politics",
+          "summary": "Poland returned to the map after 123 years.",
+          "body": "Russia, Prussia and Austria had divided the country between them by 1795. The new state had to join three railways, legal systems and currencies into one. The złoty was introduced in 1924.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-many-peoples",
+          "title": "A country of many peoples",
+          "yearLabel": "1931",
+          "category": "society",
+          "summary": "About a third of the people in interwar Poland were not ethnic Poles.",
+          "body": "Ukrainians, Jews, Belarusians and Germans lived alongside Poles. More than three million Jews made up about a tenth of the population, and Warsaw had the largest Jewish community in Europe. Minorities also faced discrimination, which grew worse in the later 1930s.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-yivo",
+          "title": "Scholars of Yiddish in Wilno",
+          "yearLabel": "1925",
+          "category": "culture",
+          "summary": "YIVO, an institute for Yiddish language and Jewish life, made its home in Wilno.",
+          "body": "Wilno, now Vilnius, belonged to Poland between the wars. YIVO collected folklore, letters and documents there. Under the occupation Jewish workers risked their lives to hide books and papers from the Germans.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-gdynia",
+          "title": "A port from a fishing village",
+          "yearLabel": "1920s–1930s",
+          "category": "engineering",
+          "summary": "Poland built a new harbour at Gdynia in little more than a decade.",
+          "body": "By the 1930s Gdynia was one of the busiest ports on the Baltic.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-enigma",
+          "title": "Enigma is broken",
+          "yearLabel": "1932",
+          "category": "military",
+          "summary": "Marian Rejewski worked out the wiring of the German Enigma machine.",
+          "body": "With Jerzy Różycki and Henryk Zygalski he read German messages for years. In July 1939 the Poles gave their methods to Britain and France.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-dispossession",
+          "title": "Robbery by paperwork",
+          "yearLabel": "1933–1945",
+          "category": "economy",
+          "summary": "The Nazi state turned persecution into revenue.",
+          "body": "Jews were driven from their work, made to register their property, and stripped of businesses, homes and savings through forced sales, special taxes and confiscation. Officials, banks, companies and neighbours took part.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-invasion",
+          "title": "Invaded from both sides",
+          "yearLabel": "1939",
+          "category": "military",
+          "summary": "Germany attacked on 1 September 1939. The Soviet Union followed on 17 September.",
+          "body": "Poland was divided between them. Its government never surrendered and continued in exile, while an underground state grew at home.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-elser",
+          "title": "Georg Elser acts alone",
+          "yearLabel": "1939",
+          "category": "military",
+          "summary": "A carpenter tried to kill Hitler with a bomb he built himself.",
+          "body": "On 8 November 1939 Georg Elser's bomb exploded in a Munich beer hall. Hitler had left minutes earlier. Eight people died. Elser was imprisoned and murdered at Dachau in April 1945.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-oneg-shabbat",
+          "title": "The buried archive of Warsaw",
+          "yearLabel": "1940–1943",
+          "category": "culture",
+          "summary": "Emanuel Ringelblum's group recorded life in the Warsaw ghetto and hid the evidence.",
+          "body": "The group, called Oneg Shabbat, collected diaries, reports, posters and testimony, and buried them in metal boxes and milk cans. Two of the three caches were found after the war, in 1946 and 1950.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-vilna-ghetto",
+          "title": "The Vilna ghetto",
+          "yearLabel": "1941",
+          "category": "society",
+          "summary": "German forces confined the Jews of Vilna to two ghettos.",
+          "body": "Germany occupied Vilna in June 1941. In September the city's Jews were forced into two ghettos. Tens of thousands were shot at nearby Ponary by German units and Lithuanian collaborators. The ghetto was destroyed in September 1943.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-kempner",
+          "title": "Vitka Kempner",
+          "yearLabel": "1942–1944",
+          "category": "military",
+          "summary": "A member of the Vilna ghetto underground who became a partisan.",
+          "body": "Vitka Kempner smuggled a bomb out of the ghetto for an attack on a railway line. She later fought with the Jewish partisans in the Rudniki forest.",
+          "unlockOnStart": true,
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/vitka-kempner"
+        },
+        {
+          "id": "oe-warsaw-uprising",
+          "title": "The Warsaw ghetto uprising",
+          "yearLabel": "1943",
+          "category": "military",
+          "summary": "Jewish fighters resisted the final deportations.",
+          "body": "The uprising began on 19 April 1943, when German forces entered the ghetto to deport those who remained. Poorly armed fighters held out for weeks. On 16 May the Germans blew up the Great Synagogue and declared the operation over.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-denmark",
+          "title": "The boats to Sweden",
+          "yearLabel": "1943",
+          "category": "society",
+          "summary": "Danes helped most of the country's Jews escape.",
+          "body": "In October 1943, warned of coming arrests, Danish Jews were hidden and carried across the water to neutral Sweden. About 7,200 Jews reached safety, with several hundred non-Jewish relatives.",
+          "unlockOnStart": true
+        },
+        {
+          "id": "oe-rudniki",
+          "title": "Partisans of the Rudniki forest",
+          "yearLabel": "1943–1944",
+          "category": "military",
+          "summary": "Jewish fighters who escaped the Vilna ghetto sabotaged the railways.",
+          "body": "Led by Abba Kovner, they fought from the forest south of Vilna. The United States Holocaust Memorial Museum credits them with destroying more than 180 miles of railway track and five bridges.",
+          "unlockOnStart": true,
+          "sourceUrl": "https://encyclopedia.ushmm.org/content/en/article/abba-kovner"
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "farm-wagon",
+          "name": "Farm Wagon",
+          "description": "An open wooden wagon. Horses still did most of the hauling.",
+          "file": "models/buckboard-wagon.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.52,
+          "hasLights": false,
+          "drawnBy": "horse",
+          "draftBuild": "coach"
+        },
+        {
+          "id": "town-sedan",
+          "name": "Saloon Car",
+          "description": "A rare sight outside the big cities.",
+          "file": "models/vintage-sedan.glb",
+          "lengthMeters": 4.3,
+          "speedFactor": 0.78,
+          "hasLights": true
+        },
+        {
+          "id": "town-van",
+          "name": "Delivery Van",
+          "description": "A shopkeeper's motor van.",
+          "file": "models/delivery-van.glb",
+          "lengthMeters": 4.8,
+          "speedFactor": 0.76,
+          "hasLights": true
+        },
+        {
+          "id": "town-fire-engine",
+          "name": "Fire Engine",
+          "description": "The brigade’s motor engine, with ladder and hose reel.",
+          "file": "models/brass-fire-engine.glb",
+          "lengthMeters": 7.4,
+          "speedFactor": 0.82,
+          "serviceRole": "fire",
+          "hasLights": true
+        }
+      ],
+      "exclusiveVehicles": true,
+      "shopSign": {
+        "style": "wartime",
+        "background": "#3a3630",
+        "borderColor": "#8a7f6a",
+        "textColor": "#ece4d3"
+      },
+      "shopProducts": {
+        "barber": [
+          {
+            "id": "hair-plain",
+            "name": "Plain Cut",
+            "price": 10,
+            "note": "Short and tidy",
+            "hair": {}
+          },
+          {
+            "id": "hair-cropped",
+            "name": "Close Crop",
+            "price": 10,
+            "note": "Easy to keep clean",
+            "hair": {
+              "crop": 0.6
+            }
+          }
+        ],
+        "laundry": [
+          {
+            "id": "wash-tub",
+            "name": "Tub Wash",
+            "price": 5,
+            "note": "Hot water and a little soap"
+          }
+        ],
+        "cars": [
+          {
+            "id": "veh-farm-wagon",
+            "name": "Farm Wagon",
+            "price": 0,
+            "note": "Goes wherever the horse will",
+            "vehicleId": "farm-wagon",
+            "paint": "#8f6239",
+            "mark": "🛞",
+            "default": true
+          },
+          {
+            "id": "veh-town-sedan",
+            "name": "Saloon Car",
+            "price": 6000,
+            "note": "Turns heads on market day",
+            "vehicleId": "town-sedan",
+            "paint": "#2c3440",
+            "mark": "🚗"
+          }
+        ]
+      },
+      "currencySymbol": "zł",
+      "buildingOverrides": {
+        "gov_city_hall": {
+          "label": "Town Hall",
+          "description": "A plastered hall with a copper-topped clock tower."
+        },
+        "tour_landmark": {
+          "label": "Parish Church",
+          "description": "A baroque church with two towers."
+        },
+        "tour_museum": {
+          "label": "Wooden Synagogue",
+          "description": "A timber synagogue with tiered roofs. The Germans burned almost all of those still standing."
+        },
+        "trans_train_station": {
+          "label": "Railway Station",
+          "description": "A brick station with a canopy over the platform."
+        },
+        "edu_elementary": {
+          "label": "School",
+          "description": "A brick primary school."
+        },
+        "health_clinic": {
+          "label": "Clinic",
+          "description": "The town clinic."
+        },
+        "police_station": {
+          "label": "Police Post",
+          "description": "The post of the State Police."
+        },
+        "fire_station": {
+          "label": "Fire Station",
+          "description": "The volunteer fire brigade."
+        }
+      },
+      "storyEvents": [
+        {
+          "id": "oe-ev-start",
+          "title": "Market day",
+          "yearLabel": "1930",
+          "narrative": "Wagons have been coming in since before light. Polish, Yiddish and Belarusian are all being shouted across the square, mostly about the price of potatoes. The town is yours to build.",
+          "factIds": [
+            "oe-many-peoples"
+          ],
+          "trigger": {
+            "kind": "on_start"
+          }
+        },
+        {
+          "id": "oe-ev-1939",
+          "title": "The first of September",
+          "yearLabel": "1939",
+          "narrative": "The radio says German troops crossed the border at dawn. The reservists are already at the station. People are buying flour, salt and lamp oil, and nobody is haggling.",
+          "factIds": [
+            "oe-invasion"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 10
+          }
+        },
+        {
+          "id": "oe-ev-1941",
+          "title": "Behind a wall",
+          "yearLabel": "1941",
+          "narrative": "Your neighbours have been ordered from their homes and shut into a few streets. Their shops have new names over the doors. Some people look away. Some are hiding a child in the attic.",
+          "factIds": [
+            "oe-vilna-ghetto",
+            "oe-dispossession"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 12
+          }
+        },
+        {
+          "id": "oe-ev-1943",
+          "title": "Word from the forest",
+          "yearLabel": "1943",
+          "narrative": "The railway was cut again last night. Nobody says who did it. Bread has gone missing from three kitchens, and nobody is asking about that either. Play the partisan mission with the Campaign: Resistance button.",
+          "factIds": [
+            "oe-rudniki",
+            "oe-kempner"
+          ],
+          "trigger": {
+            "kind": "game_year",
+            "gameYear": 14
+          }
+        }
+      ],
+      "exclusiveResidentialModels": true
+    }
+  ]
+}

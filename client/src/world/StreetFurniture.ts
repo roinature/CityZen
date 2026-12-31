@@ -224,6 +224,12 @@ export class StreetFurniture {
     this.crowdView.setCitizenColors(colors);
   }
 
+  /** Sets the active town culture for citizen palettes and temple/sacred-site worship. */
+  setCulture(culture: import('@cityzen/shared').CultureConfig): void {
+    this.crowdView.setCitizenColors(culture.citizenColors);
+    this.crowd.setCulture(culture);
+  }
+
   readonly crowd = new Crowd();
   /** What snow settles on: everything but the people. */
   get snowy(): THREE.Object3D[] { return this.group.children.filter(child => child !== this.crowdView.group); }

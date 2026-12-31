@@ -23,25 +23,27 @@ function fixture(speed = 1) {
   });
   const clock = { ...rooms[0].state.clock, gameTimeMs: 86_400_000, speed };
   const worked: string[] = [];
+  const workedIds: string[] = [];
   const host = new LocalCityHost('w', 'owner', {
     version: 2, worldId: 'w', clock, population: [], savedAt: 1, cities: rooms.map(r => ({ city: r.state, createdAt: 1, savedAt: 1 })),
-  }, { onCityEvent() {}, onOwnedSummariesChanged() {}, onRemoteMigration() {}, onAutoMaintained: name => worked.push(name), persist: async () => {} });
+  }, { onCityEvent() {}, onOwnedSummariesChanged() {}, onRemoteMigration() {}, onAutoMaintained: (name, _cost, cityId) => { worked.push(name); workedIds.push(cityId); }, persist: async () => {} });
   // A stopped clock: every look takes no time, so how fast this machine is cannot change when towns are looked at.
   (host as unknown as { now: () => number }).now = () => 0;
   // And a plan's work is ordered at once rather than a few frames apart.
   (host as unknown as { later: (step: () => void) => () => void }).later = step => { step(); return () => {}; };
   const run = (ticks: number) => { for (let i = 0; i < ticks; i++) (host as unknown as { engine: { step(): void } }).engine.step(); };
-  return { host, worked, run };
+  return { host, worked, workedIds, run };
 }
 
 test('Auto maintain runs by itself in every town in turn, and orders nothing twice', () => {
-  const { host, worked, run } = fixture();
+  const { host, worked, workedIds, run } = fixture();
   try {
     run(30);
     assert.deepEqual(worked, [], 'off unless turned on');
     host.setAutoMaintenance(EVERYWHERE);
     run(120);
     assert.deepEqual([...worked].sort(), ['Dryden', 'Wellford']);
+    assert.deepEqual([...workedIds].sort(), ['Dryden', 'Wellford'], 'and says which town it was');
     for (const id of worked) assert.ok(host.getCityState(id)!.resources.utilities!.powerGenerationMW > 0);
   } finally { host.stop(); }
 });

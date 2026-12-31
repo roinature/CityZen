@@ -381,6 +381,21 @@ export class CityRenderer {
     return this.furniture.crowd.startProtest(buildingId);
   }
 
+  /** Active congregational worship gathering in this town, if any. */
+  worship() {
+    return this.furniture.crowd.worship();
+  }
+
+  /** Believers currently heading to or worshipping at a specific temple or sacred site. */
+  worshippersAt(buildingId: string) {
+    return this.furniture.crowd.worshippersAt(buildingId);
+  }
+
+  /** Starts a congregational worship gathering outside a temple or sacred site. */
+  startWorship(buildingId: string): boolean {
+    return this.furniture.crowd.startWorship(buildingId);
+  }
+
   /** Everyone out walking in town, for a bullet to find. */
   walkers(): readonly Walker[] {
     return this.furniture.crowd.walkers;
@@ -871,7 +886,7 @@ export class CityRenderer {
     this.workers.setCulture(townCulture);
     this.construction.setCulture(townCulture.id);
     this.townEraRules = activeRules;
-    this.furniture.setCitizenColors(townCulture.citizenColors);
+    this.furniture.setCulture(townCulture);
     const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');
     const commonPrefix = `${state.grid.length}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     let layoutKey = `${state.grid.length}:${landClimateKey()}:${wallStyle ?? ''}`;

@@ -1,17 +1,22 @@
 import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import type { Input, Mission as MissionType } from '../src/partisans/mission.ts';
+import type { Input, Mission as MissionType } from '../src/mission.ts';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/'))
+    if (specifier.startsWith('.') && specifier.endsWith('.js') && /\/(client|shared|occupied-europe)\/src\//.test(context.parentURL ?? ''))
       return nextResolve(specifier.slice(0, -3) + '.ts', context);
     return nextResolve(specifier, context);
   },
 });
-const { IDLE, Mission, WAY_HOME } = await import('../src/partisans/mission.ts');
-const map = await import('../src/partisans/map.ts');
+const { IDLE, Mission, WAY_HOME } = await import('../src/mission.ts');
+const map = await import('../src/map.ts');
+const { registerSiteRegion } = await import('@cityzen/shared');
+registerSiteRegion(map.SITE, new Uint8Array(readFileSync(new URL(`../../../client/public/terrain/${map.SITE}.bin`, import.meta.url))));
+const town = map.buildTown();
+map.prepareLand(town);
 type P = { x: number; z: number };
 const DT = 1 / 30;
 const gap = (a: P, b: P) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -50,13 +55,13 @@ function toTrains(m: MissionType): void {
 
 test('the trail is clear of trees and the key places can be reached', () => {
   for (const tree of map.TREES) assert.ok(map.trailDistance(tree) > 2);
-  assert.ok(map.TREES.length > 900);
+  assert.ok(map.TREES.length > 2000, `${map.TREES.length} trees`);
 });
 
 test('the mission can be finished with everyone home', () => {
   const m = quiet();
   toTrains(m);
-  while (m.state.trainClock < 50) wait(m, DT);
+  while (m.state.trainClock < 56) wait(m, DT);
   wait(m, DT, { use: true });
   assert.equal(m.state.failed, null);
   assert.equal(m.state.stage, 'escape');
@@ -70,7 +75,7 @@ test('the mission can be finished with everyone home', () => {
 test('firing on the passenger train fails, and a retry returns to the firing position', () => {
   const m = quiet();
   toTrains(m);
-  while (m.state.trainClock < 16) wait(m, DT);
+  while (m.state.trainClock < 23) wait(m, DT);
   wait(m, DT, { use: true });
   assert.match(m.state.failed ?? '', /passenger/);
   m.retry();
@@ -82,7 +87,7 @@ test('firing on the passenger train fails, and a retry returns to the firing pos
 test('letting the supply train pass fails', () => {
   const m = quiet();
   toTrains(m);
-  wait(m, 75);
+  wait(m, 95);
   assert.match(m.state.failed ?? '', /got through/);
 });
 

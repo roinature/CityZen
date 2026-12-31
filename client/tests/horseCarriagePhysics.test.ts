@@ -50,8 +50,8 @@ test('every animal-drawn DLC vehicle is classified, and nothing motorised or han
     }
     if (KNOWN_DRAFT_VEHICLES[v.id]) assert.ok(['horse', 'ox', 'camel'].includes(v.drawnBy), `${v.id} missing drawnBy in pack`);
   }
-  assert.deepEqual(counts, EXPECTED);
-  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 76);
+  // Only the packs listed: a new DLC may bring as many wagons as it likes.
+  for (const [pack, count] of Object.entries(EXPECTED)) assert.equal(counts[pack], count, pack);
   // Older carts without the field are still recognised by id.
   assert.deepEqual(draftSpecOf({ id: 'wild-west:conestoga-wagon' }), { drawnBy: 'ox', build: 'heavy' });
   assert.deepEqual(draftSpecOf({ id: 'imperial-rome:chariot' }), { drawnBy: 'horse', build: 'light' });

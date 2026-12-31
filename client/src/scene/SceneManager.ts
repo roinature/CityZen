@@ -165,7 +165,7 @@ export class SceneManager {
     const k = this.closeness;
     const between = (street: number, overview: number) => Math.exp(THREE.MathUtils.lerp(Math.log(overview), Math.log(street), k));
     perspectiveCamera.aspect = aspect;
-    perspectiveCamera.near = between(0.03, Math.max(0.2, distance * 0.04));
+    perspectiveCamera.near = between(0.03, Math.max(0.03, distance * 0.04));
     perspectiveCamera.far = Math.max(3000, distance + this.frustumSize * 3 + 500);
     perspectiveCamera.updateProjectionMatrix();
     const baseNear = between(24, distance + 60);

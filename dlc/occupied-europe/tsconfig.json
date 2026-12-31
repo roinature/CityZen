@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "declaration": false, "declarationMap": false, "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["vite/client"] },
+  "include": ["src", "../../client/src/vite-env.d.ts", "../../client/src/version.d.ts"]
+}

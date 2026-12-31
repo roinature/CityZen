@@ -71,6 +71,8 @@ import {
   isRailStation,
   isRoad,
   getFactsForBuilding,
+  resolveWorshipSite,
+  type WorshipStyle,
   isWaterFacilityBuilding,
   isZone,
   type BuildingUpgradeTier,
@@ -121,6 +123,10 @@ export interface BuildingCardCallbacks {
   /** The demonstration going on in town, if any, and a way to start one outside a government building. */
   getProtest?: () => { building: string; protesters: number; rallying: number } | null;
   onStartProtest?: (buildingId: string) => boolean;
+  /** Active worship gathering & believers at temples / sacred sites, and a way to call a gathering. */
+  getWorship?: () => { building: string; style: WorshipStyle; label: string; believers: number; praying: number } | null;
+  getWorshippersAt?: (buildingId: string) => { believers: number; praying: number; style: WorshipStyle; label: string } | null;
+  onStartWorship?: (buildingId: string) => boolean;
   /** Opens a correlated historical fact in the Chronicle panel. */
   onOpenFact?: (factId: string) => void;
 }
@@ -1275,6 +1281,8 @@ export class BuildingCard {
     const fleetCfg = SERVICE_BUILDING_FLEETS[building.type];
 
     if (drawsProtests(building.type)) this.renderProtest(building, state);
+    const worshipSite = resolveWorshipSite(building.type, getCulture(state.cultureId));
+    if (worshipSite) this.renderWorship(building, state, worshipSite.gatheringLabel);
 
     // 0. Rail Network Telemetry (Train Station, Train Depot, Freight Yard)
     if (isRailStation(building.type)) {
@@ -1531,6 +1539,51 @@ export class BuildingCard {
         const ok = this.callbacks.onStartProtest?.(building.id) ?? false;
         this.setFeedback(ok
           ? 'Locals are heading over with their placards.'
+          : 'Nobody can walk here: it needs a street with sidewalks out front.');
+        this.refresh(state);
+      });
+      row.appendChild(btn);
+    }
+    this.fleetEl.appendChild(row);
+  }
+
+  /** Temples & sacred sites: believers praying outside, and a button to call a gathering. */
+  private renderWorship(building: PlacedBuilding, state: CityState, label: string): void {
+    const gathering = this.callbacks.getWorship?.() ?? null;
+    const atSite = this.callbacks.getWorshippersAt?.(building.id) ?? null;
+    const here = gathering?.building === building.id;
+    const praying = atSite?.praying ?? (here ? gathering!.praying : 0);
+    const believers = atSite?.believers ?? (here ? gathering!.believers : 0);
+    const arriving = Math.max(0, believers - praying);
+
+    const row = document.createElement('div');
+    row.className = 'fleet-control-row';
+    let status: string;
+    if (here) {
+      status = `${label} under way · ${praying} worshipping${arriving > 0 ? `, ${arriving} arriving` : ''}`;
+    } else if (believers > 0) {
+      status = `${praying} worshipping${arriving > 0 ? `, ${arriving} on their way` : ''}`;
+    } else if (gathering) {
+      status = 'A gathering is under way elsewhere in town';
+    } else {
+      status = 'Quiet sanctuary · believers visit throughout the day';
+    }
+    row.innerHTML = `
+      <div class="fleet-control-meta">
+        <strong>🙏 ${label}</strong>
+        <small>${status}</small>
+      </div>
+    `;
+    if (this.callbacks.onStartWorship && !this.readOnly) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hud-button fleet-action-btn';
+      btn.textContent = 'Call Believers';
+      btn.disabled = Boolean(gathering);
+      btn.addEventListener('click', () => {
+        const ok = this.callbacks.onStartWorship?.(building.id) ?? false;
+        this.setFeedback(ok
+          ? `Believers are gathering for ${label}.`
           : 'Nobody can walk here: it needs a street with sidewalks out front.');
         this.refresh(state);
       });

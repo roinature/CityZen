@@ -158,6 +158,8 @@ import { FinancePanel } from './ui/FinancePanel.js';
 import { MaslowPanel } from './ui/MaslowPanel.js';
 import { ShareModal } from './ui/ShareModal.js';
 import { FooterIndicator } from './ui/FooterIndicator.js';
+import { NewsTicker } from './ui/NewsTicker.js';
+import { townsOnMap } from './world/townsOnMap.js';
 import { TouchConfirmBar } from './ui/TouchConfirmBar.js';
 import { CompassIndicator } from './ui/CompassIndicator.js';
 import { ZoomControl } from './ui/ZoomControl.js';
@@ -231,6 +233,26 @@ let restoreExploreOnArrival = true;
 let exploreSaveElapsed = 0;
 let exploreRestoreElapsed = 0;
 const PLAYER_ID_KEY = 'cityzen_player_id';
+const PLAYER_NAME_KEY = 'cityzen_player_name';
+
+function loadSavedPlayerName(): string | null {
+  try {
+    const raw = localStorage.getItem(PLAYER_NAME_KEY)?.trim();
+    return raw ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePlayerName(name: string): void {
+  const clean = name.trim();
+  if (!clean) return;
+  try {
+    localStorage.setItem(PLAYER_NAME_KEY, clean);
+  } catch {
+    // Storage unavailable (private mode or quota)
+  }
+}
 
 interface SavedSession {
   cityId: string;
@@ -415,6 +437,7 @@ exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
 // CSS hides them unless <body> has the "in-city" class.
 function setInCity(inCity: boolean): void {
   document.body.classList.toggle('in-city', inCity);
+  if (!inCity) newsTicker.clear();
 }
 
 // --- Entering a city ---
@@ -591,6 +614,7 @@ cityHud.className = 'city-hud';
 uiRoot.appendChild(cityHud);
 const resourceBar = new ResourceBar(cityHud);
 const footerIndicator = new FooterIndicator(uiRoot, cityHud);
+const newsTicker = new NewsTicker(cityHud);
 const compassIndicator = new CompassIndicator(cityHud);
 // Mounted on #ui-root (not .city-hud) so the weather pill and its open dropdown
 // share a stacking context with the build dock: .city-hud is z-index 28 while
@@ -984,6 +1008,9 @@ const buildingCard = new BuildingCard(uiRoot, {
   getLineRidership: (lineId) => cityRenderer.lineRidership(lineId),
   getProtest: () => cityRenderer.protest(),
   onStartProtest: (buildingId) => cityRenderer.startProtest(buildingId),
+  getWorship: () => cityRenderer.worship(),
+  getWorshippersAt: (buildingId) => cityRenderer.worshippersAt(buildingId),
+  onStartWorship: (buildingId) => cityRenderer.startWorship(buildingId),
   getMaritimeStatus: (buildingId) => boatManager.getBuildingMaritimeStatus(buildingId, cityState),
   getRailStatus: (buildingId) => trainManager.getStationRailStatus(buildingId, cityState),
   onSetFleetSize: (buildingId, fleetSize) => gameClient.setBuildingFleet(buildingId, fleetSize, playerId),
@@ -1424,11 +1451,44 @@ function pickExploreStart(clientX: number, clientY: number): void {
   // A trip runs into buildings, so they have to be seen.
   if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
   setExplorePicking(null);
+  newsTicker.clear();
   mapInput.enabled = false;
   refreshExploreButton();
   footerIndicator.toast(`${EXPLORE_MODES[kind].label} · Esc to stop`);
   saveExploreSession();
 }
+
+function dropIntoExploreAt(clientX: number, clientY: number): void {
+  if (!cityState || exploreMode.isActive() || explorePicking || terrainEditor.isActive() || commandMode.isActive()) return;
+  const point = exploreRaycaster.getWorldPosition(clientX, clientY, sceneManager.camera);
+  if (!point) return;
+  const state = cityRenderer.getOperatingCity() ?? cityState;
+  const cell = { x: Math.floor(point.x / CELL_SIZE), z: Math.floor(point.z / CELL_SIZE) };
+  const at = { x: cell.x + 0.5, z: cell.z + 0.5 };
+  const preferred = exploreMode.getLastUsedKind() ?? 'walk';
+  let used: ExploreKind | null = null;
+  if (exploreMode.canStart(preferred, state) && exploreMode.start(preferred, state, at)) {
+    used = preferred;
+  } else if (preferred !== 'walk' && exploreMode.start('walk', state, at)) {
+    used = 'walk';
+  }
+  if (!used) {
+    footerIndicator.toast(EXPLORE_MODES[preferred].none);
+    return;
+  }
+  buildingCard.hide();
+  cityRenderer.setSelectedBuilding(null);
+  toolbar.close();
+  secondaryToolbar.setExploreOpen(false);
+  // A trip runs into buildings, so they have to be seen.
+  if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
+  newsTicker.clear();
+  mapInput.enabled = false;
+  refreshExploreButton();
+  footerIndicator.toast(`${EXPLORE_MODES[used].label} · Esc to stop`);
+  saveExploreSession();
+}
+mapInput.onDoubleTap = dropIntoExploreAt;
 
 function toggleExplore(kind: ExploreKind): void {
   secondaryToolbar.setExploreOpen(false);
@@ -1865,7 +1925,7 @@ function shareWorldInvite(): void {
 const soundControl = new SoundControl(resourceBar.actions, patch => optionsPanel.updateSound(patch), () => optionsPanel.show());
 
 // --- Session ---
-let currentPlayerName = 'Player';
+let currentPlayerName = loadSavedPlayerName() ?? 'Player';
 
 // --- Network ---
 let gameClient!: CityConnection;
@@ -1938,6 +1998,7 @@ connect({
     normalizeGridSlots(city.grid, city.buildings);
     showClimate(city);
     setTerrainEdits(city.terrainEdits);
+    if (cityState?.siteId !== city.siteId) newsTicker.clear();
     setSite(city.siteId, city.grid, city.tile);
     const arrived = cityState?.id !== city.id;
     // Back to street: keep the spot only within this city, moved into a neighbouring town the trip ended in.
@@ -2379,8 +2440,11 @@ connect({
       footerIndicator.toast(`✅ ${outcome.summary}`, 3500);
     }
   },
-  onAutoMaintained: (cityName, cost) => {
-    footerIndicator.toast(`Auto maintain: work worth ${formatMoney(cost)} started in ${cityName}`, 3500);
+  onAutoMaintained: (cityName, cost, cityId) => {
+    // Every town the player owns is looked after, on other sites too: only those on this map are news here.
+    if (exploreMode.isActive() || !optionsPanel.getOptions().showToasts) return;
+    if (!townsOnMap(cityState, worldState).some(town => town.cityId === cityId)) return;
+    newsTicker.add({ key: cityId, place: cityName, cost });
   },
 }).then((client) => {
   gameClient = client;
@@ -2398,14 +2462,34 @@ connect({
     beginCityLoad('Loading city…');
     gameClient.joinCity(urlCityId, currentPlayerName, playerId);
   } else {
-    // Auto-rejoin saved session or show lobby
+    // Auto-rejoin saved session, or skip the name prompt if the player is already known
     const savedSession = loadSession();
     // The saved city may not be cached locally yet.
     const sessionCityExists = worldState?.cities.some(c => c.cityId === savedSession?.cityId);
+    const knownPlayerName = loadSavedPlayerName() ?? savedSession?.playerName ?? null;
     if (savedSession && sessionCityExists) {
       currentPlayerName = savedSession.playerName;
+      savePlayerName(savedSession.playerName);
       beginCityLoad('Loading your city…');
       gameClient.joinCity(savedSession.cityId, savedSession.playerName, playerId);
+    } else if (knownPlayerName) {
+      currentPlayerName = knownPlayerName;
+      savePlayerName(knownPlayerName);
+      beginCityLoad('Loading Earth…');
+      gameClient.fetchWorldState().then((loaded) => {
+        cityLoading.hide();
+        if (loaded) {
+          lobby.hide();
+          worldMap.show();
+        } else {
+          lobby.show('Could not load Earth. Try again.');
+        }
+      }).catch(() => {
+        cityLoading.hide();
+        lobby.show('Could not load Earth. Try again.');
+      });
+    } else {
+      lobby.show();
     }
   }
 });
@@ -2663,8 +2747,7 @@ function autoMaintained(town: { cityId: string; ownerId: string }): boolean {
 function syncCameraWorldBounds(): void {
   if (!cityState) return;
   const home = tileOf(cityState);
-  const towns = (worldState?.cities ?? [])
-    .filter(town => cityState!.siteId ? town.siteId === cityState!.siteId : town.cityId === cityState!.id)
+  const towns = townsOnMap(cityState, worldState)
     .map(town => {
       const tile = tileOf(town);
       return { dx: tile.tx - home.tx, dz: tile.tz - home.tz };
@@ -2725,8 +2808,10 @@ buildMode.onOutsideTap = (x, z) => {
 
 // --- Earth lobby ---
 const lobby = new Lobby(uiRoot, {
+  initialName: currentPlayerName,
   onEnterWorld: async (playerName) => {
     currentPlayerName = playerName;
+    savePlayerName(playerName);
     if (!gameClient) {
       throw new Error('Game client is not connected yet');
     }
@@ -2738,6 +2823,10 @@ const lobby = new Lobby(uiRoot, {
     worldMap.show();
   },
 });
+// Don't flash the name prompt if we already know who is playing or are deep-linking into a city.
+if (loadSavedPlayerName() || loadSession() || new URLSearchParams(window.location.search).has('cityId')) {
+  lobby.hide();
+}
 
 // --- Era DLC Showcase ---
 const dlcCatalogPage = new DlcCatalogPage(uiRoot, {

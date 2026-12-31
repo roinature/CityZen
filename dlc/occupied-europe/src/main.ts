@@ -1,18 +1,70 @@
-/** The partisan mission's page: input, HUD and the loop. Served by `npm run dev` at /dev/partisans.html. */
+/**
+ * Runs the partisan mission over the game: its page, input, HUD and loop. The game underneath
+ * gets neither keys nor frames meanwhile, though its simulation keeps ticking.
+ */
 import * as THREE from 'three';
-import { heightAt, type Point } from './map.js';
+import { buildTown, cellX, cellZ, prepareLand, type Point } from './map.js';
 import { Mission, NAMES, newMission, type Input, type MissionEvent } from './mission.js';
-import { MissionScene } from './scene.js';
+import { OVERLAY } from './overlay.js';
+import { loadGround, MissionScene } from './scene.js';
 import { MissionSound } from './sound.js';
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+/** The game's own frames wait in here while the mission runs. */
+function holdFrames(): () => void {
+  const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
+  const waiting = new Map<number, FrameRequestCallback>();
+  let id = -1;
+  window.requestAnimationFrame = callback => { waiting.set(--id, callback); return id; };
+  window.cancelAnimationFrame = handle => { if (!waiting.delete(handle)) cancel.call(window, handle); };
+  return () => {
+    window.requestAnimationFrame = request; window.cancelAnimationFrame = cancel;
+    for (const callback of waiting.values()) request.call(window, callback);
+  };
+}
+
+/** Opens the mission; resolves to a function that closes it. `asset` finds a file of this DLC. */
+export async function openMission(asset: (file: string) => string, onClose: () => void): Promise<() => void> {
+const host = document.createElement('div');
+host.id = 'occupied-europe';
+const root = host.attachShadow({ mode: 'open' });
+root.innerHTML = OVERLAY;
+document.body.append(host);
+const nextFrame = window.requestAnimationFrame.bind(window);
+const releaseFrames = holdFrames();
+const listening = new AbortController();
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
-const scene = new MissionScene(canvas), sound = new MissionSound();
+$('card').innerHTML = '<h1>The Rudniki line</h1><p>Growing the forest…</p>';
+let open = true;
+function close(): void {
+  if (!open) return;
+  open = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  listening.abort(); sound.stop(); scene?.dispose(); host.remove(); releaseFrames(); onClose();
+}
+/** Hears an event before the game does, and keeps it from the game. */
+function on<K extends keyof WindowEventMap>(type: K, act: (e: WindowEventMap[K]) => void): void {
+  window.addEventListener(type, e => { e.stopImmediatePropagation(); act(e); }, { capture: true, signal: listening.signal });
+}
+const sound = new MissionSound();
+let scene: MissionScene | undefined;
+try {
+  await loadGround();
+  const town = buildTown();
+  prepareLand(town);
+  scene = new MissionScene(canvas, town, asset);
+  await scene.load();
+} catch (error) {
+  close();
+  throw error;
+}
+const view3d = scene;
 let mission = new Mission();
 let mode: 'menu' | 'play' | 'pause' | 'failed' | 'done' = 'menu';
 const held = new Set<string>();
 const pressed = new Set<string>();
 const view = { yaw: Math.PI, pitch: -0.06, aim: false, moving: false };
+let locked = false;
 let crouch = false, dragging = false, hurt = 0, lineLeft = 0;
 const lines: { who: string; text: string }[] = [];
 
@@ -29,7 +81,9 @@ function show(html: string, button: string, act: () => void): void {
   const b = document.createElement('button');
   b.textContent = button;
   b.onclick = act;
-  $('card').append(b);
+  const leave = document.createElement('button');
+  leave.textContent = 'Back to CityZen'; leave.className = 'quiet'; leave.onclick = close;
+  $('card').append(b, leave);
   $('screen').hidden = false;
   b.focus();
 }
@@ -71,7 +125,7 @@ function finish(): void {
   'Play again', () => { mission = new Mission(newMission()); view.yaw = Math.PI; crouch = false; lines.length = 0; lineLeft = 0; play(); });
 }
 
-window.addEventListener('keydown', e => {
+on('keydown', e => {
   if (mode !== 'play') return;
   if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.code === 'Escape') { pause(); return; }
@@ -80,14 +134,14 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyC') crouch = !crouch;
   if (e.code === 'KeyM') sound.toggle();
 });
-window.addEventListener('keyup', e => held.delete(e.code));
-window.addEventListener('blur', pause);
+on('keyup', e => { held.delete(e.code); });
+// Buttons losing focus pass through here too; only the window itself pauses.
+on('blur', e => { if (e.target === window) pause(); });
 document.addEventListener('pointerlockchange', () => {
   // Esc lets go of the pointer without a keydown.
   if (document.pointerLockElement) locked = true;
   else if (locked) { locked = false; pause(); }
-});
-let locked = false;
+}, { signal: listening.signal });
 canvas.addEventListener('mousedown', e => {
   if (mode !== 'play') return;
   if (e.button === 2) view.aim = true;
@@ -97,15 +151,14 @@ canvas.addEventListener('mousedown', e => {
     else { dragging = true; grabPointer(); }
   }
 });
-window.addEventListener('mouseup', e => { if (e.button === 2) view.aim = false; else dragging = false; });
-window.addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefault(); });
-window.addEventListener('mousemove', e => {
+on('mouseup', e => { if (e.button === 2) view.aim = false; else dragging = false; });
+on('contextmenu', e => e.preventDefault());
+on('mousemove', e => {
   if (mode !== 'play' || !(locked || dragging)) return;
   const rate = view.aim ? 0.0012 : 0.0023;
   view.yaw -= e.movementX * rate;
   view.pitch = THREE.MathUtils.clamp(view.pitch - e.movementY * rate, -0.85, 0.7);
 });
-window.addEventListener('resize', () => scene.resize());
 
 function readInput(): Input {
   const key = (...codes: string[]) => codes.some(c => held.has(c));
@@ -117,7 +170,7 @@ function readInput(): Input {
   let yaw = view.yaw;
   if (view.aim || (pressed.has('Fire') || pressed.has('KeyF')) || pressed.has('KeyG')) {
     // The camera is beside the shoulder: turn towards what it points at.
-    const to = scene.aimPoint(28), p = mission.state.player;
+    const to = view3d.aimPoint(28), p = mission.state.player;
     yaw = Math.atan2(to.x - p.x, to.z - p.z);
   }
   const input: Input = {
@@ -130,7 +183,7 @@ function readInput(): Input {
 
 const away = (p: Point) => Math.hypot(p.x - mission.state.player.x, p.z - mission.state.player.z);
 function handle(e: MissionEvent): void {
-  scene.handle(e);
+  view3d.handle(e);
   switch (e.type) {
     case 'say': lines.push(e); break;
     case 'step': sound.step(e.loud); break;
@@ -165,7 +218,7 @@ function drawHud(dt: number): void {
   const marker = $('marker');
   marker.hidden = !objective.at;
   if (objective.at) {
-    projected.set(objective.at.x, heightAt(objective.at.x, objective.at.z) + 2.2, objective.at.z).project(scene.camera);
+    projected.copy(view3d.at(objective.at, 2.2)).project(view3d.camera);
     const behind = projected.z > 1;
     let x = behind ? -projected.x : projected.x, y = behind ? -0.8 : projected.y;
     if (behind && Math.abs(x) < 0.9) x = x < 0 ? -0.9 : 0.9;
@@ -215,16 +268,18 @@ function advance(dt: number): void {
   }
   const t = mission.state.train;
   sound.train(t && t.speed > 0.5 && mode === 'play' ? Math.max(0, 1 - Math.max(0, Math.hypot(t.front - t.length / 2 - mission.state.player.x, -90 - mission.state.player.z) - 40) / 170) : 0);
-  scene.draw(mission.state, mode === 'pause' ? 0 : dt, view);
+  view3d.draw(mission.state, mode === 'pause' ? 0 : dt, view);
 }
 function frame(now: number): void {
+  if (!open) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   advance(dt);
-  requestAnimationFrame(frame);
+  nextFrame(frame);
 }
-// For checking the page from the console or an automated browser.
-Object.assign(window, { partisans: { get mission() { return mission; }, view, scene, get mode() { return mode; } } });
-scene.resize();
+// For checking the mission from the console or an automated browser.
+Object.assign(host, { partisans: { get mission() { return mission; }, view, scene: view3d, get mode() { return mode; } } });
 menu();
-requestAnimationFrame(frame);
+nextFrame(frame);
+return close;
+}

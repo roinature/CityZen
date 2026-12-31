@@ -76,7 +76,8 @@ export interface Action { kind: 'help' | 'takedown' | 'collect' | 'plant' | 'det
 export const NAMES: Record<CompanionId, string> = { mira: 'Mira', dovid: 'Dovid' };
 const MAGAZINE = 5;
 const TRAIN_LENGTH: Record<TrainKind, number> = { passenger: 78, supply: 96 };
-const TRAIN_START = -190;
+/** Off the western edge of the tile. */
+const TRAIN_START = -390;
 const HELP_SECONDS = 45;
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -108,8 +109,8 @@ export function newMission(): MissionState {
       makeGuard(0, [road(-50), road(-25), road(0), road(25), road(50)]),
       makeGuard(1, [{ x: 18, z: -24 }, { x: -34, z: -20 }, { x: -38, z: -46 }, { x: 14, z: -48 }]),
       makeGuard(2, [{ x: -58, z: -86 }, { x: 4, z: -86 }]),
-      makeGuard(3, [{ x: 60, z: -94 }, { x: -2, z: -94 }]),
-      makeGuard(4, [{ x: 36, z: -81 }], -1.6),
+      makeGuard(3, [{ x: 60, z: -101 }, { x: -2, z: -101 }]),
+      makeGuard(4, [{ x: 36, z: -83 }], -1.6),
     ],
     train: null, trainClock: 0, passengerGone: false,
     use: 0, useKind: null, useSpent: false, charge: 'crate', failed: null,
@@ -324,6 +325,8 @@ export class Mission {
     for (const g of s.guards) {
       if (g.mode === 'down') continue;
       if (dist(g, CHARGE_SPOT) < 45) { g.mode = 'stunned'; g.timer = 5 + this.random() * 2; }
+      // The guard in the woods runs for the burning wagons, not across the only way out.
+      else if (dist(g, CHARGE_SPOT) < 80) this.investigate(g, { x: 34, z: -84 }, 30);
       else this.investigate(g, CHARGE_SPOT, 16);
       g.awareness = 0.45;
     }
@@ -331,7 +334,7 @@ export class Mission {
     const sweeps = [[-82, -30, -22], [82, 34, 20], [-70, -8, 4], [72, 12, -10]];
     sweeps.forEach(([start, middle, end], i) => {
       const g = makeGuard(10 + i, [{ x: start, z: -82 }, { x: middle, z: -38 }, { x: end, z: 4 }, { x: end * 1.6, z: 36 }]);
-      g.pause = 4 + i * 3; g.awareness = 0.3;
+      g.pause = 12 + i * 4; g.awareness = 0.3;
       s.guards.push(g);
     });
     s.holding = false;
@@ -549,15 +552,15 @@ export class Mission {
       s.trainClock += dt;
       const at = (t: number) => before < t && s.trainClock >= t;
       if (at(4)) {
-        s.train = { kind: 'passenger', front: TRAIN_START, length: TRAIN_LENGTH.passenger, speed: 17, derailed: false };
+        s.train = { kind: 'passenger', front: TRAIN_START, length: TRAIN_LENGTH.passenger, speed: 22, derailed: false };
         this.say('Dovid', 'Train. From the west.');
       }
-      if (at(9)) this.say('Mira', 'Lit windows. Look, that is a passenger train. Hold your fire!');
-      if (at(34)) {
-        s.train = { kind: 'supply', front: TRAIN_START, length: TRAIN_LENGTH.supply, speed: 13, derailed: false };
-        this.say('Mira', 'Another. No lights, flat wagons. That is the supply train.');
+      if (at(15)) this.say('Mira', 'Lit windows. Look, that is a passenger train. Hold your fire!');
+      if (at(30)) {
+        s.train = { kind: 'supply', front: TRAIN_START, length: TRAIN_LENGTH.supply, speed: 16, derailed: false };
+        this.say('Mira', 'Another. No lit carriages, only wagons. That is the supply train.');
       }
-      if (at(46)) this.say('Dovid', 'Wait until the engine is on the charge.');
+      if (at(49)) this.say('Dovid', 'Wait until the engine is on the charge.');
     }
     const t = s.train;
     if (!t) return;
@@ -569,7 +572,7 @@ export class Mission {
       if (t.kind === 'passenger') s.passengerGone = true;
       else if (t.front - t.length > 8) this.fail('The supply train got through.');
     }
-    if (t.front - t.length > 190) s.train = null;
+    if (t.front - t.length > 390) s.train = null;
   }
 
   private progress(): void {

@@ -33,6 +33,7 @@ export type {
 export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export {
   DEFAULT_CULTURE_ID,
+  WORSHIP_STYLES,
   CULTURE_FARM_ANIMALS, CULTURE_FARM_BARNS,
   CULTURE_SHOP_KINDS,
   CULTURE_SHOP_SIGN_STYLES,
@@ -90,9 +91,19 @@ export type {
   CultureEnvironmentConfig,
   ResolvedCultureEnvironmentConfig,
   CultureLocationRestriction,
+  WorshipStyle,
+  CultureWorshipSite,
+  CultureWorshipConfig,
   CultureConfig,
   CityEra,
 } from './types/culture.js';
+export {
+  CULTURE_WORSHIP_DEFAULTS,
+  resolveWorshipSite,
+  drawsWorshippers,
+  getCultureWorshipSites,
+} from './logic/worship.js';
+export type { ResolvedWorshipSite } from './logic/worship.js';
 export {
   CLIMATE_GROUND_KEYS, CLIMATE_PRESETS, CLIMATE_SEASONS, TEMPERATE_CLIMATE, WEATHER_KINDS, resolveClimate, validateClimate,
 } from './types/climate.js';

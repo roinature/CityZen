@@ -72,7 +72,7 @@ export class CameraController {
   private sceneManager: SceneManager;
   private keys = new Set<string>();
   private panSpeed = 30;
-  private minZoom = 5;
+  private minZoom = 0.5;
   private maxZoom = MAX_VIEW_HEIGHT;
   private openingZoom = 50;
   private targetZoom: number;
@@ -165,7 +165,7 @@ export class CameraController {
     // Smooth zoom toward the target frustum size
     const currentZoom = this.sceneManager.getFrustumSize();
     const zoomDiff = this.targetZoom - currentZoom;
-    if (Math.abs(zoomDiff) > 0.01) {
+    if (Math.abs(zoomDiff) > 0.001) {
       const t = Math.min(1, this.zoomAnimSpeed * deltaTime);
       this.sceneManager.setFrustumSize(currentZoom + zoomDiff * t);
     } else if (zoomDiff !== 0) {
@@ -229,7 +229,8 @@ export class CameraController {
     const camera = this.sceneManager.camera;
     camera.position.copy(this.target).add(this.offset);
     // A low view over hills could otherwise stand inside the slope in front of it.
-    const floor = this.groundUnder(camera.position) + CAMERA_CLEARANCE;
+    const clearance = Math.min(CAMERA_CLEARANCE, Math.max(0.1, distance * 0.14));
+    const floor = this.groundUnder(camera.position) + clearance;
     if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(this.target);
     camera.updateMatrixWorld();
@@ -281,8 +282,10 @@ export class CameraController {
    * even when the view is orthographic: where a glide down to the street sets off from.
    */
   overviewPose(): CameraPose {
-    const position = this.offset.clone().setLength(this.sceneManager.getViewDistance()).add(this.target);
-    position.y = Math.max(position.y, this.groundUnder(position) + CAMERA_CLEARANCE);
+    const distance = this.sceneManager.getViewDistance();
+    const position = this.offset.clone().setLength(distance).add(this.target);
+    const clearance = Math.min(CAMERA_CLEARANCE, Math.max(0.1, distance * 0.14));
+    position.y = Math.max(position.y, this.groundUnder(position) + clearance);
     const quaternion = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().lookAt(position, this.target, THREE.Object3D.DEFAULT_UP));
     return { position, quaternion };
@@ -314,7 +317,7 @@ export class CameraController {
   // Map equal slider steps to equal changes in magnification.
   getZoomPercent(): number {
     const limit = this.getZoomOutLimit();
-    return Math.round(100 * Math.log(limit / this.targetZoom) / Math.log(limit / this.minZoom));
+    return clamp(Math.round(100 * Math.log(limit / this.targetZoom) / Math.log(limit / this.minZoom)), 0, 100);
   }
 
   setZoomPercent(percent: number): void {

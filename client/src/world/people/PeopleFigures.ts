@@ -85,6 +85,8 @@ export interface Figure {
   idles: ClipData[];
   /** Idles that go with a placard: no phone. */
   protestIdles: ClipData[];
+  /** Gentle head-nod clip (e.g. `Yes`), used for bowing/shuckling prayer. */
+  nod?: ClipData;
   /** Knocked down; children have none. */
   fall?: ClipData;
   /** Reactions to the player; a pack may lack some. */
@@ -347,6 +349,7 @@ export function createFigure(people: People, index: number, capacity: number, fa
   return {
     mesh, attributes, child: Boolean(figure.child), scale: people.scale,
     walks: clips.filter(c => c.walk && !c.act), idles, protestIdles: protestIdles.length ? protestIdles : idles,
+    nod: clips.find(c => c.name === 'Yes'),
     fall: clips.find(c => c.name === fallClip),
     acts: Object.fromEntries(clips.filter(c => c.act).map(c => [c.act, c])),
   };

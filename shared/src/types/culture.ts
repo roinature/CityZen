@@ -507,6 +507,40 @@ export function resolveCultureEnvironment(
   };
 }
 
+/** Worship animation & ritual styles performed by believers at temples and sacred sites. */
+export const WORSHIP_STYLES = [
+  'shuckling',
+  'bowing',
+  'prostration',
+  'prayer-wheel',
+  'kneeling',
+  'orans',
+  'chanting',
+  'contemplation',
+] as const;
+export type WorshipStyle = typeof WORSHIP_STYLES[number];
+
+/** Declares a building type that draws believers and defines how they worship there. */
+export interface CultureWorshipSite {
+  buildingType: BuildingType;
+  /** Worship animation & prop style (defaults to the culture's defaultStyle). */
+  style?: WorshipStyle;
+  /** Display label for a gathering at this site (e.g. "Mass", "Shinto Prayer", "Kora"). */
+  gatheringLabel?: string;
+  /** Relative believer draw weight (default 1; major temples/cathedrals can be > 1). */
+  draw?: number;
+}
+
+/** Optional culture-level worship configuration for temples, shrines, churches, mosques, and sacred sites. */
+export interface CultureWorshipConfig {
+  /** Default worship style for this culture's sacred sites. */
+  defaultStyle: WorshipStyle;
+  /** Optional default label for worship gatherings (e.g. "Temple Service"). */
+  gatheringLabel?: string;
+  /** Explicit sacred sites in this culture. */
+  sites?: CultureWorshipSite[];
+}
+
 export interface CultureConfig {
   id: string;
   name: string;
@@ -618,6 +652,8 @@ export interface CultureConfig {
   scenarios?: HistoricalScenario[];
   /** Narrative story events triggered by year, buildings, population, or mission completion. */
   storyEvents?: HistoricalStoryEvent[];
+  /** Optional worship styles and sacred sites that draw believers in this culture. */
+  worship?: CultureWorshipConfig;
   /** Runtime metadata: registered CityStyle id for this culture. */
   styleId?: string;
 }
@@ -1238,6 +1274,22 @@ export function validateCultureConfig(
       const scenarioSite = getSite(sc.siteId);
       if (scenarioSite && !isSiteAllowedForCulture(scenarioSite, culture)) {
         errors.push(`Culture "${tag}": scenario "${sc.id}" siteId "${sc.siteId}" is not allowed by allowedLocations`);
+      }
+    }
+  }
+
+  if (culture.worship) {
+    const validStyles = new Set<string>(WORSHIP_STYLES);
+    if (!validStyles.has(culture.worship.defaultStyle)) {
+      errors.push(`Culture "${tag}": worship.defaultStyle "${String(culture.worship.defaultStyle)}" is not a valid WorshipStyle`);
+    }
+    for (const site of culture.worship.sites ?? []) {
+      checkBuildingType(site.buildingType, 'worship.sites');
+      if (site.style && !validStyles.has(site.style)) {
+        errors.push(`Culture "${tag}": worship site "${site.buildingType}" has invalid style "${String(site.style)}"`);
+      }
+      if (site.draw !== undefined && (!Number.isFinite(site.draw) || site.draw <= 0)) {
+        errors.push(`Culture "${tag}": worship site "${site.buildingType}" draw must be a positive finite number`);
       }
     }
   }

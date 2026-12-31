@@ -23,7 +23,7 @@ export interface GameCallbacks {
   onMigrationEvent?: (payload: MigrationEventPayload) => void;
   onWorldTick?: (payload: WorldTickPayload) => void;
   /** Auto maintain, running by itself, has ordered work in one of the player's towns. */
-  onAutoMaintained?: (cityName: string, cost: number) => void;
+  onAutoMaintained?: (cityName: string, cost: number, cityId: string) => void;
   onEmergencyStarted?: (payload: EmergencyStartedPayload) => void;
   onEmergencyResponding?: (payload: EmergencyRespondingPayload) => void;
   onEmergencyOutcome?: (payload: EmergencyOutcomePayload) => void;

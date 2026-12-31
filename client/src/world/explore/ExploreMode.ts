@@ -1400,6 +1400,11 @@ export class ExploreMode {
     return this.traveller?.kind ?? null;
   }
 
+  /** The explore method last used by the player, or null if none has been used yet. */
+  getLastUsedKind(): ExploreKind | null {
+    return this.lastUsedKind ?? this.lastStreet.get()?.kind ?? null;
+  }
+
   /** Whether the explore camera is currently below the water surface, and how deep (world units). */
   underwaterState(): Readonly<{ active: boolean; depth: number }> {
     return this.underwater;
@@ -1510,8 +1515,11 @@ export class ExploreMode {
     }
   }
 
+  private lastUsedKind: ExploreKind | null = null;
+
   private mount(traveller: Traveller): void {
     this.traveller = traveller;
+    this.lastUsedKind = traveller.kind;
     this.aircraftPicker.hidden = traveller.kind !== 'fly';
     this.scene.add(traveller.object);
     if (traveller.environment) this.scene.add(traveller.environment);

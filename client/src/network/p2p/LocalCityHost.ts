@@ -104,7 +104,7 @@ export interface CityEventSink {
   /** Called when residents of an owned city want to migrate to a remote peer's city. */
   onRemoteMigration(fromCityId: string, toCityId: string, personIds: string[]): void;
   /** Called when Auto maintain, running by itself, has ordered work in a town. */
-  onAutoMaintained?(cityName: string, cost: number): void;
+  onAutoMaintained?(cityName: string, cost: number, cityId: string): void;
   /** Persist our owned world state to IndexedDB. The record holds the live cities: copy it before waiting for anything slow. */
   persist(record: OwnedWorldRecord): Promise<void>;
 }
@@ -482,7 +482,7 @@ export class LocalCityHost {
         if (res.success) {
           this.settleMaintenance(room, playerId, res);
           this.maintainIdle.delete(cityId);
-          this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0);
+          this.sink.onAutoMaintained?.(room.state.name, res.cost ?? 0, cityId);
         } else {
           this.maintainIdle.set(cityId, { signature: maintenanceSignature(room.state), until: room.state.tick + AUTO_MAINTAIN_IDLE_TICKS });
         }

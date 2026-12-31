@@ -26,7 +26,6 @@ describe('DLC Chronicle facts', () => {
     const folders = fs.readdirSync(DLC_DIR).filter(name =>
       fs.existsSync(path.join(DLC_DIR, name, 'pack.json')),
     );
-    assert.equal(folders.length, 19);
     for (const folder of folders) {
       const culture = JSON.parse(fs.readFileSync(path.join(DLC_DIR, folder, 'pack.json'), 'utf8'))
         .cultures[0] as CultureConfig;

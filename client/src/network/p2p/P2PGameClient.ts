@@ -243,7 +243,7 @@ export class P2PGameClient implements CityConnection {
       onRemoteMigration: (fromCityId, toCityId, personIds) => {
         void this.sendRemoteMigration(fromCityId, toCityId, personIds);
       },
-      onAutoMaintained: (cityName, cost) => this.callbacks.onAutoMaintained?.(cityName, cost),
+      onAutoMaintained: (cityName, cost, cityId) => this.callbacks.onAutoMaintained?.(cityName, cost, cityId),
       persist: async (record) => {
         await this.store.saveOwnedWorld(record);
       },

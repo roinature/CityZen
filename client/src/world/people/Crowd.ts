@@ -1,4 +1,12 @@
-import { BuildingType, ZoneDensity, type PlacedBuilding } from '@cityzen/shared';
+import {
+  BuildingType,
+  ZoneDensity,
+  resolveWorshipSite,
+  type CultureConfig,
+  type PlacedBuilding,
+  type ResolvedWorshipSite,
+  type WorshipStyle,
+} from '@cityzen/shared';
 import type { SidewalkGraph, WalkDoor } from './SidewalkGraph.js';
 import type { Obstacles } from '../explore/ObstacleMap.js';
 import type { ActKind } from './PeopleFigures.js';
@@ -78,6 +86,26 @@ export const CHILD_SHARE = 0.14;
 export const CHILD_SCALE = 0.79;
 /** Shoulder room between protesters. */
 const RALLY_SPACING = 0.05;
+
+/** Worship gatherings & ambient believers at temples, shrines, churches, mosques, and sacred sites. */
+const WORSHIP_EVERY = 360;
+const WORSHIP_MIN_SECONDS = 140;
+const WORSHIP_MAX_SECONDS = 260;
+const WORSHIP_GATHER = 35;
+const WORSHIP_MIN = 5;
+const WORSHIP_MAX = 18;
+const RESIDENTS_PER_BELIEVER = 180;
+/** Believers walk further than protesters to reach a temple. */
+const WORSHIP_WALK = 14;
+/** Forecourt & sidewalk zone in front of a temple door. */
+const WORSHIP_ALONG = 0.44;
+const WORSHIP_NEAR = -0.05;
+const WORSHIP_FAR = 0.14;
+const WORSHIP_SPACING = 0.06;
+/** Ambient believers visit temples steadily even between major services. */
+const AMBIENT_WORSHIP_CHECK = 3.5;
+const AMBIENT_STAY_MIN = 28;
+const AMBIENT_STAY_MAX = 65;
 
 /** How far off, in cells, someone notices a wave or a threat, and how wide of straight ahead (as a cosine). */
 const ACT_REACH = 0.7;
@@ -322,6 +350,40 @@ export interface Walker {
   child?: boolean;
   /** Reacting to the player: how, and the seconds into it (below 0 while still turning round). */
   act?: { readonly kind: ActKind; readonly age: number };
+  /** Set while a believer is actively worshipping outside a temple or sacred site. */
+  worship?: { readonly style: WorshipStyle; readonly phase: number };
+}
+
+/** A congregational worship gathering outside a temple or sacred site. */
+interface WorshipGathering {
+  id: number;
+  building: string;
+  style: WorshipStyle;
+  label: string;
+  road: { x: number; z: number };
+  side: number;
+  elapsed: number;
+  duration: number;
+  toCome: number;
+  spots: Array<{ x: number; z: number }>;
+}
+
+interface Worshipper {
+  /** Gathering id, or 0 for an ambient believer visiting on their own. */
+  gathering: number;
+  stage: 'approaching' | 'praying' | 'leaving';
+  home: string;
+  style: WorshipStyle;
+  /** Facing while worshipping: toward the sanctuary door. */
+  fx: number;
+  fz: number;
+  /** Personal animation phase offset in [0, 1). */
+  phase: number;
+  /** Seconds spent worshipping so far, and total stay duration. */
+  elapsed: number;
+  stay: number;
+  road: { x: number; z: number };
+  side: number;
 }
 
 /** A demonstration outside a government building. */
@@ -373,6 +435,8 @@ interface Agent extends Walker {
   cab?: CabTrip;
   /** Set on someone out demonstrating. */
   protester?: Protester;
+  /** Set on a believer heading to, worshipping at, or leaving a temple/sacred site. */
+  worshipper?: Worshipper;
 }
 
 export interface CrowdDemand {
@@ -392,15 +456,22 @@ export function makeRandom(seed = 1): () => number {
   };
 }
 
-/** Walking along, rather than waiting, riding or demonstrating. */
+/** Walking along, rather than waiting, riding, demonstrating, or worshipping. */
 function onTheWalk(a: Agent): boolean {
-  return (!a.ride || a.ride.stage === 'to-stop') && (!a.cab || a.cab.stage === 'to-kerb') && a.protester?.stage !== 'rallying';
+  return (!a.ride || a.ride.stage === 'to-stop')
+    && (!a.cab || a.cab.stage === 'to-kerb')
+    && a.protester?.stage !== 'rallying'
+    && a.worshipper?.stage !== 'praying';
 }
 
 /** Whether someone can stand a moment for the player: not out on a crossing, nor getting into a bus or a cab. */
 function canStop(a: Agent): boolean {
   if (a.legs[a.leg]?.crossing && a.t > 0) return false;
-  return onTheWalk(a) || a.ride?.stage === 'waiting' || a.cab?.stage === 'hailing' || a.protester?.stage === 'rallying';
+  return onTheWalk(a)
+    || a.ride?.stage === 'waiting'
+    || a.cab?.stage === 'hailing'
+    || a.protester?.stage === 'rallying'
+    || a.worshipper?.stage === 'praying';
 }
 
 type Purpose = 'home' | 'work' | 'shop' | 'leisure' | 'civic';
@@ -506,8 +577,71 @@ export class Crowd {
   private protestIds = 0;
   /** Seconds until the next demonstration may start; drawn once there is a government building. */
   private protestIn = -1;
+  private culture: Pick<CultureConfig, 'id' | 'worship' | 'buildingOverrides'> | null = null;
+  private worshipNow: WorshipGathering | null = null;
+  private worshipIds = 0;
+  private worshipIn = -1;
+  private ambientWorshipIn = 1;
 
   constructor(private random: () => number = Math.random) {}
+
+  /** Sets the active town culture so temples and sacred sites draw believers with matching worship rituals. */
+  setCulture(culture: Pick<CultureConfig, 'id' | 'worship' | 'buildingOverrides'> | null): void {
+    this.culture = culture;
+    if (this.worshipNow) {
+      const door = this.worshipDoor(this.worshipNow.building, this.worshipNow.road, this.worshipNow.side);
+      const site = door ? resolveWorshipSite(door.building.type, this.culture) : null;
+      if (!site) {
+        this.worshipNow = null;
+      } else {
+        this.worshipNow.style = site.style;
+        this.worshipNow.label = site.gatheringLabel;
+      }
+    }
+    // Update any active believers' worship style if the culture changed underneath them.
+    if (this.graph) {
+      for (const a of this.agents) {
+        if (!a.worshipper) continue;
+        const door = this.worshipDoor(a.to, a.worshipper.road, a.worshipper.side);
+        const site = door ? resolveWorshipSite(door.building.type, this.culture) : null;
+        if (!site) {
+          a.worship = undefined;
+          a.worshipper.stay = 0;
+        } else {
+          a.worshipper.style = site.style;
+          if (a.worship) a.worship = { style: site.style, phase: a.worshipper.phase };
+        }
+      }
+    }
+    this.reweigh();
+  }
+
+  /** Active congregational worship gathering, if any. */
+  worship(): { building: string; style: WorshipStyle; label: string; believers: number; praying: number } | null {
+    const w = this.worshipNow;
+    if (!w) return null;
+    let believers = 0, praying = 0;
+    for (const a of this.agents) {
+      if (a.worshipper?.gathering !== w.id || a.worshipper.stage === 'leaving') continue;
+      believers++;
+      if (a.worshipper.stage === 'praying') praying++;
+    }
+    return { building: w.building, style: w.style, label: w.label, believers, praying };
+  }
+
+  /** Counts all believers (both ambient and congregational) heading to or praying at a specific building. */
+  worshippersAt(buildingId: string): { believers: number; praying: number; style: WorshipStyle; label: string } | null {
+    const door = this.graph?.doors.find(d => d.building.id === buildingId);
+    const site = door ? resolveWorshipSite(door.building.type, this.culture) : null;
+    if (!site) return null;
+    let believers = 0, praying = 0;
+    for (const a of this.agents) {
+      if (!a.worshipper || a.worshipper.stage === 'leaving' || a.to !== buildingId) continue;
+      believers++;
+      if (a.worshipper.stage === 'praying') praying++;
+    }
+    return { believers, praying, style: site.style, label: site.gatheringLabel };
+  }
 
   /** The demonstration going on, if any: the building it stands outside, and how many are there or on their way. */
   protest(): { building: string; protesters: number; rallying: number } | null {
@@ -612,6 +746,9 @@ export class Crowd {
     this.reweigh();
     this.agents = this.agents.filter(a => !a.ride || (this.stops.has(a.ride.board) && this.stops.has(a.ride.alight)));
     if (this.protestNow && !this.rallyDoor(this.protestNow)) this.protestNow = null;
+    if (this.worshipNow && !this.worshipDoor(this.worshipNow.building, this.worshipNow.road, this.worshipNow.side)) {
+      this.worshipNow = null;
+    }
     this.seeded = this.agents.length > 0;
   }
 
@@ -641,6 +778,7 @@ export class Crowd {
     this.hitsSince = [];
     this.seeded = false;
     this.protestNow = null;
+    this.worshipNow = null;
   }
 
   /** How many should be out now. */
@@ -669,15 +807,16 @@ export class Crowd {
       for (let i = 0; i < target; i++) this.spawn(true);
     }
     this.spawnBudget = Math.min(MAX_SPAWNS_PER_SECOND, this.spawnBudget + dt * MAX_SPAWNS_PER_SECOND);
-    // Demonstrators come on top of the everyday crowd.
+    // Demonstrators and believers come on top of the everyday crowd.
     let regular = 0;
-    for (const a of this.agents) if (!a.protester) regular++;
+    for (const a of this.agents) if (!a.protester && !a.worshipper) regular++;
     while (regular < target && this.spawnBudget >= 1) {
       this.spawnBudget--;
       if (!this.spawn(false)) break;
       regular++;
     }
     this.runProtest(dt);
+    this.runWorship(dt);
 
     const buses = this.busControl?.buses() ?? [];
     this.loads.clear();
@@ -906,7 +1045,7 @@ export class Crowd {
     const leg = a.legs[a.leg];
     const towards = leg && (leg.bx - leg.ax) * (x - a.x) + (leg.bz - leg.az) * (z - a.z) > 0;
     // Only a plain walk that began at a door can be walked back.
-    if (!towards || a.ride || a.cab || a.protester || a.legs[0].door !== 'out') return true;
+    if (!towards || a.ride || a.cab || a.protester || a.worshipper || a.legs[0].door !== 'out') return true;
     a.legs = a.legs.slice(0, a.leg + 1).reverse().map(l => ({
       ...l, ax: l.bx, az: l.bz, bx: l.ax, bz: l.az,
       crossing: l.crossing && [...l.crossing].reverse(),
@@ -1046,6 +1185,7 @@ export class Crowd {
   /** Moves one person on; false once they have gone in. */
   private step(a: Agent, dt: number, cars: readonly CrowdCar[], buses: readonly CrowdBus[]): boolean {
     if (a.protester?.stage === 'rallying') return this.rally(a, a.protester, dt);
+    if (a.worshipper?.stage === 'praying') return this.pray(a, a.worshipper, dt);
     const cab = a.cab;
     if (cab && cab.stage !== 'to-kerb' && cab.stage !== 'boarding') return this.stepCab(a, cab, dt);
     if (cab?.stage === 'boarding' && this.cabControl?.cab(cab.id)?.stage !== 'waiting') {
@@ -1132,6 +1272,18 @@ export class Crowd {
       a.ox = a.oz = 0;
       a.protester.stage = 'rallying';
       a.idle = true;
+      return true;
+    }
+    if (a.worshipper?.stage === 'approaching') {
+      const last = a.legs[a.legs.length - 1];
+      if (last) {
+        a.x = last.bx;
+        a.z = last.bz;
+      }
+      a.ox = a.oz = 0;
+      a.worshipper.stage = 'praying';
+      a.idle = true;
+      a.worship = { style: a.worshipper.style, phase: a.worshipper.phase };
       return true;
     }
     return false;
@@ -1629,6 +1781,246 @@ export class Crowd {
     const p = this.protestNow?.id === me.protest ? this.protestNow : null;
     const at = (p && this.rallyDoor(p)) || this.graph!.doors.find(d => d.building.id === a.to);
     const nodes = home && at && graph.route(at.node, home.node, PROTEST_WALK * 3);
+    if (!home || !at || !nodes) return false;
+    me.stage = 'leaving';
+    a.idle = false;
+    a.legs = this.legsFor({ x: a.x, z: a.z }, nodes, home);
+    a.leg = 0;
+    a.t = 0;
+    a.ox = a.oz = 0;
+    a.keys = nodes.map(n => graph.nodes[n].key);
+    a.from = a.to;
+    a.to = home.building.id;
+    return a.legs.length > 0;
+  }
+
+  /**
+   * Starts a congregational worship gathering outside a temple or sacred site
+   * (`buildingId`'s doors, or any worship site in town); false if none exists
+   * or a gathering is already underway.
+   */
+  startWorship(buildingId?: string): boolean {
+    const graph = this.graph;
+    if (!graph || this.worshipNow) return false;
+    const candidates: Array<{ door: WalkDoor; site: ResolvedWorshipSite }> = [];
+    for (const d of graph.doors) {
+      if (buildingId && d.building.id !== buildingId) continue;
+      const site = resolveWorshipSite(d.building.type, this.culture);
+      if (site) candidates.push({ door: d, site });
+    }
+    if (!candidates.length) return false;
+    const chosen = candidates[Math.floor(this.random() * candidates.length)];
+    const base = Math.max(WORSHIP_MIN, Math.min(WORSHIP_MAX, (this.demand.population / RESIDENTS_PER_BELIEVER) * chosen.site.draw));
+    const size = Math.round(base * (0.8 + this.random() * 0.4));
+    this.worshipNow = {
+      id: ++this.worshipIds,
+      building: chosen.door.building.id,
+      style: chosen.site.style,
+      label: chosen.site.gatheringLabel,
+      road: { ...chosen.door.road },
+      side: chosen.door.side,
+      elapsed: 0,
+      duration: WORSHIP_MIN_SECONDS + this.random() * (WORSHIP_MAX_SECONDS - WORSHIP_MIN_SECONDS),
+      toCome: Math.max(WORSHIP_MIN, Math.min(WORSHIP_MAX, size)),
+      spots: [],
+    };
+    return true;
+  }
+
+  /**
+   * Draws both steady ambient believers to temples/sacred sites and periodic
+   * larger congregations based on the town's culture.
+   */
+  private runWorship(dt: number): void {
+    const graph = this.graph;
+    if (!graph) return;
+
+    // 1. Periodic congregational services
+    const w = this.worshipNow;
+    if (!w) {
+      const worshipBuildings = new Set<string>();
+      for (const d of graph.doors) {
+        if (resolveWorshipSite(d.building.type, this.culture)) worshipBuildings.add(d.building.id);
+      }
+      if (worshipBuildings.size > 0 && this.night <= 0.6) {
+        if (this.worshipIn < 0) this.worshipIn = WORSHIP_EVERY * (0.25 + this.random() * 0.55);
+        this.worshipIn -= dt * Math.sqrt(worshipBuildings.size);
+        if (this.worshipIn <= 0) {
+          this.worshipIn = WORSHIP_EVERY * (0.6 + this.random() * 0.8);
+          this.startWorship();
+        }
+      }
+    } else {
+      w.elapsed += dt;
+      const due = Math.ceil((w.spots.length + w.toCome) * Math.min(1, w.elapsed / WORSHIP_GATHER));
+      while (w.toCome > 0 && w.spots.length < due && this.agents.length < MAX_CROWD) {
+        w.toCome--;
+        const door = this.worshipDoor(w.building, w.road, w.side);
+        if (!door) break;
+        this.spawnWorshipper(door, w.style, w.id, w.duration * (0.75 + this.random() * 0.25), w.spots);
+      }
+      if (w.elapsed >= w.duration) {
+        if (!this.agents.some(a => a.worshipper?.gathering === w.id && a.worshipper.stage !== 'leaving')) {
+          this.worshipNow = null;
+        }
+      }
+    }
+
+    // 2. Steady ambient believers visiting temples & shrines
+    const siteDoors = new Map<string, { doors: WalkDoor[]; site: ResolvedWorshipSite }>();
+    for (const d of graph.doors) {
+      const site = resolveWorshipSite(d.building.type, this.culture);
+      if (!site) continue;
+      let entry = siteDoors.get(d.building.id);
+      if (!entry) {
+        entry = { doors: [], site };
+        siteDoors.set(d.building.id, entry);
+      }
+      entry.doors.push(d);
+    }
+    if (!siteDoors.size) return;
+
+    this.ambientWorshipIn -= dt;
+    if (this.ambientWorshipIn > 0) return;
+    this.ambientWorshipIn = AMBIENT_WORSHIP_CHECK * (0.7 + this.random() * 0.6);
+
+    const nightFactor = 1 - 0.6 * this.night;
+    const popScale = Math.max(0.5, Math.min(2.0, this.demand.population / 250));
+    for (const [buildingId, { doors, site }] of siteDoors) {
+      if (this.agents.length >= MAX_CROWD) break;
+      const activeSpots: Array<{ x: number; z: number }> = [];
+      let activeCount = 0;
+      for (const a of this.agents) {
+        if (a.worshipper && a.worshipper.stage !== 'leaving' && a.to === buildingId) {
+          activeCount++;
+          const last = a.legs[a.legs.length - 1];
+          activeSpots.push(last ? { x: last.bx, z: last.bz } : { x: a.x, z: a.z });
+        }
+      }
+      const desired = Math.max(1, Math.round(3 * site.draw * popScale * nightFactor));
+      if (activeCount < desired) {
+        const door = doors[Math.floor(this.random() * doors.length)];
+        const stay = AMBIENT_STAY_MIN + this.random() * (AMBIENT_STAY_MAX - AMBIENT_STAY_MIN);
+        this.spawnWorshipper(door, site.style, 0, stay, activeSpots);
+      }
+    }
+  }
+
+  private worshipDoor(buildingId: string, road: { x: number; z: number }, side: number): WalkDoor | undefined {
+    return this.graph?.doors.find(d => d.building.id === buildingId && d.road.x === road.x && d.road.z === road.z && d.side === side)
+      ?? this.graph?.doors.find(d => d.building.id === buildingId);
+  }
+
+  private spawnWorshipper(
+    door: WalkDoor,
+    style: WorshipStyle,
+    gatheringId: number,
+    stay: number,
+    takenSpots: Array<{ x: number; z: number }>,
+  ): boolean {
+    const graph = this.graph!;
+    const near = (d: { door: WalkDoor; purpose: Purpose }) => d.door.building.id !== door.building.id
+      && Math.hypot(d.door.x - door.x, d.door.z - door.z) <= WORSHIP_WALK;
+    let origins = this.doorWeights.filter(d => d.purpose === 'home' && near(d));
+    if (!origins.length) origins = this.doorWeights.filter(d => !resolveWorshipSite(d.door.building.type, this.culture) && near(d));
+    for (let attempt = 0; attempt < 4 && origins.length; attempt++) {
+      const origin = origins[this.pick(origins)];
+      const nodes = graph.route(origin.door.node, door.node, WORSHIP_WALK * 2);
+      if (!nodes) continue;
+      const spot = this.worshipSpot(door, takenSpots);
+      const legs = this.legsFor(origin.door, nodes, null);
+      const last = graph.nodes[door.node];
+      const length = Math.hypot(spot.x - last.x, spot.z - last.z);
+      if (length > 1e-6) legs.push({ ax: last.x, az: last.z, bx: spot.x, bz: spot.z, length, exact: true });
+      if (!legs.length) continue;
+      // Believers face reverently toward the sanctuary door with subtle natural variation.
+      const [ux, uz] = SIDE_DIRS[door.side];
+      const turn = (this.random() - 0.5) * 0.28;
+      const scale = 0.9 + this.random() * 0.2;
+      const first = legs[0];
+      const len = Math.hypot(first.bx - first.ax, first.bz - first.az) || 1;
+      const agent: Agent = {
+        x: origin.door.x, z: origin.door.z,
+        fx: (first.bx - first.ax) / len, fz: (first.bz - first.az) / len,
+        look: this.random(),
+        stride: this.random(),
+        scale,
+        idle: false, onRoad: false, presence: 0,
+        legs, leg: 0, t: 0,
+        speed: WALK_SPEED * scale * (0.9 + this.random() * 0.16),
+        wait: 0,
+        keys: nodes.map(n => graph.nodes[n].key),
+        from: origin.door.building.id,
+        to: door.building.id,
+        ox: 0, oz: 0,
+        worshipper: {
+          gathering: gatheringId,
+          stage: 'approaching',
+          home: origin.door.building.id,
+          style,
+          fx: ux * Math.cos(turn) - uz * Math.sin(turn),
+          fz: uz * Math.cos(turn) + ux * Math.sin(turn),
+          phase: this.random(),
+          elapsed: 0,
+          stay,
+          road: { ...door.road },
+          side: door.side,
+        },
+      };
+      takenSpots.push(spot);
+      this.place(agent, 0);
+      this.agents.push(agent);
+      return true;
+    }
+    return false;
+  }
+
+  private worshipSpot(door: WalkDoor, takenSpots: readonly { x: number; z: number }[]): { x: number; z: number } {
+    const node = this.graph!.nodes[door.node];
+    const [ux, uz] = SIDE_DIRS[door.side];
+    const ex = -uz, ez = ux;
+    let best = { x: node.x + ux * 0.04, z: node.z + uz * 0.04 }, room = -1;
+    for (let i = 0; i < 18; i++) {
+      const along = (this.random() + this.random() - 1) * WORSHIP_ALONG;
+      const depth = WORSHIP_NEAR + this.random() * (WORSHIP_FAR - WORSHIP_NEAR);
+      const x = node.x + ux * depth + ex * along, z = node.z + uz * depth + ez * along;
+      let nearest = Infinity;
+      for (const s of takenSpots) nearest = Math.min(nearest, Math.hypot(s.x - x, s.z - z));
+      if (nearest >= WORSHIP_SPACING) return { x, z };
+      if (nearest > room) {
+        room = nearest;
+        best = { x, z };
+      }
+    }
+    return best;
+  }
+
+  private pray(a: Agent, me: Worshipper, dt: number): boolean {
+    a.idle = true;
+    a.onRoad = false;
+    a.presence = 1;
+    a.worship = { style: me.style, phase: me.phase };
+    me.elapsed += dt;
+    const turn = Math.min(1, dt * 3.5);
+    const hx = a.fx + (me.fx - a.fx) * turn, hz = a.fz + (me.fz - a.fz) * turn;
+    const h = Math.hypot(hx, hz) || 1;
+    a.fx = hx / h;
+    a.fz = hz / h;
+    if (me.gathering > 0) {
+      const w = this.worshipNow;
+      if (w?.id === me.gathering && w.elapsed < me.stay) return true;
+    } else if (me.elapsed < me.stay) {
+      return true;
+    }
+    return this.leaveWorship(a, me);
+  }
+
+  private leaveWorship(a: Agent, me: Worshipper): boolean {
+    const graph = this.graph!;
+    a.worship = undefined;
+    const home = this.doorOf(me.home);
+    const at = this.worshipDoor(a.to, me.road, me.side);
+    const nodes = home && at && graph.route(at.node, home.node, WORSHIP_WALK * 3);
     if (!home || !at || !nodes) return false;
     me.stage = 'leaving';
     a.idle = false;

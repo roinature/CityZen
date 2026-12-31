@@ -3,6 +3,10 @@ import type { BuildMode } from './BuildMode.js';
 import type { TerrainEditorController } from './TerrainEditorController.js';
 
 const TAP_SLOP = 8;
+/** Maximum time between two taps to count as a double-click / double-tap. */
+const DOUBLE_TAP_MS = 320;
+/** Maximum distance (px) between two taps to count as a double-click / double-tap. */
+const DOUBLE_TAP_SLOP = 16;
 /** How long to wait for the release after a move reports that no button is held. */
 const RELEASE_GRACE_MS = 120;
 /** Radians turned by dragging the height of the map. */
@@ -30,8 +34,12 @@ export class MapInput {
   private adjusting = false;
   /** Set once a move says the button is up but its pointerup has not arrived. */
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Most recent primary single tap on the map, for double-click / double-tap detection. */
+  private lastTap: { time: number; x: number; y: number } | null = null;
   /** When set, a left-click tap on the map goes here instead of the build tools. */
   onTap: ((clientX: number, clientY: number) => void) | null = null;
+  /** When set, a primary double-click / double-tap in pointer mode goes here. */
+  onDoubleTap: ((clientX: number, clientY: number) => void) | null = null;
   /** Off while the player is exploring the city: the map is not being edited or panned. */
   enabled = true;
   /** When set, camera gestures go here instead of to the city camera. */
@@ -245,20 +253,46 @@ export class MapInput {
     if (this.sculpting) {
       this.terrainEditor?.finishStroke();
       this.sculpting = false;
+      this.lastTap = null;
     } else if (this.drawing) {
       // Commit even if released over a panel or past the map edge.
       this.build.finishDraw(event.clientX, event.clientY);
+      this.lastTap = null;
     } else if (this.terrainEditor?.isActive()) {
       // No-op on right-click release in terrain editor (avoid accidental demolish).
+      this.lastTap = null;
     } else if (onMap && !this.cameraOnly && !this.moved && !this.exceedsTapSlop(event)) {
-      if (event.button === 0 && this.onTap) this.onTap(event.clientX, event.clientY);
-      else if (event.button === 0 && event.pointerType === 'touch' && this.build.touchTap(event.clientX, event.clientY)) {
+      if (event.button === 0 && this.onTap) {
+        this.lastTap = null;
+        this.onTap(event.clientX, event.clientY);
+      } else if (event.button === 0 && event.pointerType === 'touch' && this.build.touchTap(event.clientX, event.clientY)) {
         // Placed or moved the pending stroke/ghost; it waits for confirmation.
-      } else if (event.button === 0) this.build.tap(event.clientX, event.clientY);
+        this.lastTap = null;
+      } else if (event.button === 0) {
+        const now = performance.now();
+        const isDouble = this.onDoubleTap !== null
+          && this.build.getToolMode() === 'pointer'
+          && !this.build.isMoving()
+          && this.lastTap !== null
+          && now - this.lastTap.time <= DOUBLE_TAP_MS
+          && Math.hypot(event.clientX - this.lastTap.x, event.clientY - this.lastTap.y) <= DOUBLE_TAP_SLOP;
+        if (isDouble) {
+          this.lastTap = null;
+          this.onDoubleTap!(event.clientX, event.clientY);
+        } else {
+          this.lastTap = this.build.getToolMode() === 'pointer' && !this.build.isMoving()
+            ? { time: now, x: event.clientX, y: event.clientY }
+            : null;
+          this.build.tap(event.clientX, event.clientY);
+        }
+      }
       if (event.button === 2) {
+        this.lastTap = null;
         if (this.build.isMoving()) this.build.cancelMove(true);
         else this.build.demolishAt(event.clientX, event.clientY);
       }
+    } else {
+      this.lastTap = null;
     }
     this.reset();
     if (onMap && event.pointerType !== 'touch') {

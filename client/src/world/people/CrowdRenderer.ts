@@ -12,6 +12,7 @@ import {
   createFigure, disposeFigure, dress, loadPeople, outfitOf, pick, setFrame, traits, upload,
   type Figure, type People,
 } from './PeopleFigures.js';
+import { computeWorshipPose, WorshipPropsRenderer, type WorshipPose } from './WorshipAnimations.js';
 
 export { traits } from './PeopleFigures.js';
 
@@ -148,7 +149,10 @@ export class CrowdRenderer {
   private feet = createFootShadows();
   /** Made when the first demonstrator turns up. */
   private placards: THREE.InstancedMesh[] | null = null;
+  private worshipProps = new WorshipPropsRenderer();
   private bob = new THREE.Matrix4();
+  private worshipTransform = new THREE.Matrix4();
+  private worshipRot = new THREE.Matrix4();
   private colour = new THREE.Color();
   /** Walkable decks people stand on, such as the plinths under buildings on sloping ground: their sidewalks run over them. */
   private decks: () => readonly Obstacle[] = () => [];
@@ -166,7 +170,7 @@ export class CrowdRenderer {
 
   constructor() {
     this.group.name = 'crowd';
-    this.group.add(this.feet, this.blood.group);
+    this.group.add(this.feet, this.blood.group, this.worshipProps.group);
   }
 
   setCarriageway(test: (x: number, z: number) => boolean): void {
@@ -192,6 +196,12 @@ export class CrowdRenderer {
       this.placeFallback(walkers, fallen);
     }
     this.placePlacards(walkers);
+    this.worshipProps.update(
+      this.clock,
+      walkers,
+      w => this.matrixFor(w, false),
+      (w, pose) => this.applyWorshipPose(this.matrixFor(w, false), pose),
+    );
     this.blood.update(dt, hits, fallen);
   }
 
@@ -316,6 +326,16 @@ export class CrowdRenderer {
     return t.matrix;
   }
 
+  /** Applies a cultural worship pose (kneel/prostration drop, bow pitch, gentle sway) to a walker's matrix. */
+  private applyWorshipPose(base: THREE.Matrix4, pose: WorshipPose): THREE.Matrix4 {
+    this.worshipTransform.copy(base);
+    if (pose.dropY) this.worshipTransform.multiply(this.worshipRot.makeTranslation(0, -pose.dropY, 0));
+    if (pose.yawDelta) this.worshipTransform.multiply(this.worshipRot.makeRotationY(pose.yawDelta));
+    if (pose.pitchX) this.worshipTransform.multiply(this.worshipRot.makeRotationX(pose.pitchX));
+    if (pose.rollZ) this.worshipTransform.multiply(this.worshipRot.makeRotationZ(pose.rollZ));
+    return this.worshipTransform;
+  }
+
   private place(walkers: readonly Walker[], fallen: readonly Fallen[]): void {
     const counts = new Array<number>(this.figures.length).fill(0);
     const customColors = this.townCitizenColors ?? getActiveCulture().citizenColors;
@@ -337,15 +357,21 @@ export class CrowdRenderer {
       const figure = this.figures[f];
       const n = counts[f];
       if (n >= MAX_CROWD) continue;
-      const matrix = this.matrixFor(w);
+      const baseMatrix = this.matrixFor(w);
+      const worshipPose = w.worship && w.idle
+        ? computeWorshipPose(w.worship.style, this.clock, w.worship.phase, HUMAN_HEIGHT)
+        : null;
+      const matrix = worshipPose ? this.applyWorshipPose(baseMatrix, worshipPose) : baseMatrix;
       figure.mesh.setMatrixAt(n, matrix);
-      if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, matrix);
+      if (shadows < MAX_CROWD) this.feet.setMatrixAt(shadows++, baseMatrix);
 
       const act = w.act && figure.acts[w.act.kind];
       if (w.act && act?.oneShot && w.idle && w.act.age >= 0 && w.act.age < act.duration) {
         setFrame(figure.attributes.frame, n, act, Math.min(w.act.age / act.duration, (act.frames - 1) / act.frames));
       } else if (w.idle) {
-        const clip = pick(w.placard === undefined ? figure.idles : figure.protestIdles, rIdle);
+        const clip = worshipPose?.preferNodClip && figure.nod
+          ? figure.nod
+          : pick(w.placard === undefined && !worshipPose ? figure.idles : figure.protestIdles, rIdle);
         setFrame(figure.attributes.frame, n, clip, this.clock / clip.duration + rTime);
       } else {
         // Mostly the everyday walk; a few walk tall.
@@ -464,9 +490,13 @@ export class CrowdRenderer {
     let n = 0;
     for (const w of walkers) {
       if (w.presence < 0.15 || n >= MAX_CROWD) continue;
-      const matrix = this.matrixFor(w);
+      const baseMatrix = this.matrixFor(w);
+      const worshipPose = w.worship && w.idle
+        ? computeWorshipPose(w.worship.style, this.clock, w.worship.phase, HUMAN_HEIGHT)
+        : null;
+      const matrix = worshipPose ? this.applyWorshipPose(baseMatrix, worshipPose) : baseMatrix;
       for (const mesh of this.fallback) mesh.setMatrixAt(n, matrix);
-      this.feet.setMatrixAt(n, matrix);
+      this.feet.setMatrixAt(n, baseMatrix);
       n++;
     }
     for (const f of fallen) {
@@ -499,6 +529,7 @@ export class CrowdRenderer {
     for (const figure of this.figures) figure.mesh.count = 0;
     for (const mesh of this.fallback) mesh.count = 0;
     for (const mesh of this.placards ?? []) mesh.count = 0;
+    this.worshipProps.hide();
     this.feet.count = 0;
     this.blood.hide();
   }
@@ -528,5 +559,6 @@ export class CrowdRenderer {
       mesh.dispose();
     }
     this.placards = null;
+    this.worshipProps.dispose();
   }
 }

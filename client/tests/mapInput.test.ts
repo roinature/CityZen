@@ -300,3 +300,36 @@ test('switching drawing modes discards a pending freeform touch route', async ()
   s.build.confirmTouch();
   assert.equal(s.painted.length, 0);
 });
+
+test('double-clicking a tile in pointer mode fires onDoubleTap, but not in build mode or after a pan', () => {
+  const s = setup(null);
+  const drops: [number, number][] = [];
+  s.input.onDoubleTap = (x, y) => drops.push([x, y]);
+
+  // Two quick clicks on the same tile in pointer mode trigger onDoubleTap once.
+  s.pointer('down', 10, 12, 'mouse');
+  s.pointer('up', 10, 12, 'mouse');
+  s.pointer('down', 10, 12, 'mouse');
+  s.pointer('up', 10, 12, 'mouse');
+  assert.deepEqual(drops, [[at(10), at(12)]]);
+
+  // A third click right after does not re-trigger onDoubleTap.
+  s.pointer('down', 10, 12, 'mouse');
+  s.pointer('up', 10, 12, 'mouse');
+  assert.equal(drops.length, 1);
+
+  // Two clicks far apart do not count as a double-click.
+  s.pointer('down', 28, 30, 'mouse');
+  s.pointer('up', 28, 30, 'mouse');
+  assert.equal(drops.length, 1);
+
+  // Double-clicking in build mode must not trigger onDoubleTap.
+  const b = setup(BuildingType.RAIL_TRACK);
+  const buildDrops: [number, number][] = [];
+  b.input.onDoubleTap = (x, y) => buildDrops.push([x, y]);
+  b.pointer('down', 5, 5, 'mouse');
+  b.pointer('up', 5, 5, 'mouse');
+  b.pointer('down', 5, 5, 'mouse');
+  b.pointer('up', 5, 5, 'mouse');
+  assert.equal(buildDrops.length, 0);
+});

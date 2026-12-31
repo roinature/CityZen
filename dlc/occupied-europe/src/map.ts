@@ -1,33 +1,50 @@
 /**
- * The ground of the partisan mission, in metres: x runs along the railway, z from the
- * tracks (north, negative) back to the forest camp (south, positive). Fixed by a seed, so
- * the simulation, the renderer and the tests all see the same trees.
+ * The ground of the partisan mission: a real CityZen tile, with the railway, road and
+ * clearings built on it as in any town. The mission counts in metres from the middle of its
+ * playing field (x along the railway, z from the tracks south to the camp); the engine counts
+ * in cells of the tile. The trees are the ones CityZen grows there, so what blocks sight and
+ * movement is what is drawn.
  */
+import {
+  BuildingType, CELL_METRES, buildHeightField, isNativeTreeCleared, rebuildCityGrid, TRUE_TERRAIN_SCALE,
+  type CityState, type ClearedTreeZone, type PlacedBuilding, type SiteId,
+} from '@cityzen/shared';
+import { countryTreeObstacle } from '../../../client/src/world/Woods.js';
+import { scatterTrees, unbuilt } from '../../../client/src/world/countryTrees.js';
+
+/** A wooded, nearly level tile; its shape stands in for the Rudniki forest, which CityZen has no terrain for. */
+export const SITE: SiteId = 'loire-valley';
+export const TILE = { tx: 2, tz: -2 };
+const RAIL_ROW = 24, ROAD_ROW = 33, TILE_CELLS = 64;
+/** Cell of the tile at the mission's (0, 0): the trains keep to the southern of the two tracks. */
+const ORIGIN = { x: 32.5, z: RAIL_ROW + 0.7 + 90 / CELL_METRES };
+export const cellX = (x: number): number => ORIGIN.x + x / CELL_METRES;
+export const cellZ = (z: number): number => ORIGIN.z + z / CELL_METRES;
+
 export interface Point { x: number; z: number }
 export interface Circle extends Point { r: number }
-export interface Tree extends Circle { height: number; turn: number; bare: boolean }
 
 export const RAIL_Z = -90;
-export const RAIL_TOP = 0.75;
 export const CAMP: Point = { x: 0, z: 125 };
-export const CAMP_RADIUS = 13;
+export const CAMP_RADIUS = 17;
 /** Where the explosives wait, beside the fire. */
 export const CHARGE_CRATE: Point = { x: 4.2, z: 120 };
 /** Where the charge goes under the rail. */
 export const CHARGE_SPOT: Point = { x: 0, z: RAIL_Z };
 /** The fallen trunk the firing wire runs back to. */
 export const FIRING_SPOT: Point = { x: -14, z: -62 };
-export const GUARD_HUT: Circle = { x: 40, z: -80, r: 2.6 };
-export const LAMP: Point = { x: 35.5, z: -83 };
+export const GUARD_HUT: Circle = { x: 40, z: -74, r: 3.4 };
+export const LAMP: Point = { x: 34, z: -80 };
 export const BOUNDS = { x: 108, north: -104, south: 142 };
 export const TRAIL: readonly Point[] = [
   { x: 0, z: 114 }, { x: -14, z: 80 }, { x: 6, z: 45 }, { x: 2, z: 20 },
   { x: -20, z: -10 }, { x: -8, z: -45 }, { x: -14, z: -60 },
 ];
-export const HUTS: readonly Circle[] = [{ x: -8, z: 131, r: 3.1 }, { x: 8.5, z: 131, r: 3.1 }];
+export const HUTS: readonly Circle[] = [{ x: -10, z: 132, r: 4.2 }, { x: 11, z: 132, r: 4.2 }];
 
 /** The dirt road between camp and railway. */
-export const roadZ = (x: number): number => 20 + Math.sin(x * 0.035) * 5;
+const ROAD_Z = (ROAD_ROW + 0.5 - ORIGIN.z) * CELL_METRES;
+export const roadZ = (_x: number): number => ROAD_Z;
 
 export function distanceToSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x, dz = b.z - a.z;
@@ -39,18 +56,6 @@ export function trailDistance(p: Point): number {
   let best = Infinity;
   for (let i = 1; i < TRAIL.length; i++) best = Math.min(best, distanceToSegment(p, TRAIL[i - 1], TRAIL[i]));
   return best;
-}
-
-const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
-
-export function heightAt(x: number, z: number): number {
-  const hills = Math.sin(x * 0.041 + 1) * Math.cos(z * 0.037) * 1.7 + Math.sin(x * 0.093 + z * 0.071) * 0.5;
-  const rail = smooth((Math.abs(z - RAIL_Z) - 5) / 18);
-  const road = 0.25 + 0.75 * smooth((Math.abs(z - roadZ(x)) - 3) / 8);
-  const camp = smooth((Math.hypot(x - CAMP.x, z - CAMP.z) - 11) / 12);
-  // The railway stands on a low bank.
-  const bank = 0.5 * (1 - smooth((Math.abs(z - RAIL_Z) - 2) / 2.5));
-  return hills * rail * road * camp + bank;
 }
 
 export function seeded(seed: number): () => number {
@@ -83,28 +88,41 @@ class CircleIndex<T extends Circle> {
   }
 }
 
-function plantTrees(): Tree[] {
-  const random = seeded(1943);
-  const trees: Tree[] = [];
-  const cells = new Map<string, Tree[]>();
-  for (let i = 0; i < 5200 && trees.length < 2300; i++) {
-    const p = { x: (random() * 2 - 1) * 155, z: -155 + random() * 330 };
-    const height = 8 + random() * 8, r = 0.22 + random() * 0.2, turn = random() * Math.PI * 2, bare = random() < 0.16;
-    if (Math.abs(p.z - RAIL_Z) < 13 || Math.abs(p.z - roadZ(p.x)) < 5) continue;
-    if (Math.hypot(p.x - CAMP.x, p.z - CAMP.z) < CAMP_RADIUS || trailDistance(p) < 2.6) continue;
-    if (Math.hypot(p.x - FIRING_SPOT.x, p.z - FIRING_SPOT.z) < 5) continue;
-    if (Math.hypot(p.x - GUARD_HUT.x, p.z - GUARD_HUT.z) < 7) continue;
-    const cx = Math.floor(p.x / 4), cz = Math.floor(p.z / 4);
-    let crowded = false;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
-      for (const t of cells.get(`${cx + a},${cz + b}`) ?? []) if (Math.hypot(t.x - p.x, t.z - p.z) < 3) crowded = true;
-    if (crowded) continue;
-    const tree = { ...p, r, height, turn, bare };
-    trees.push(tree);
-    const key = `${cx},${cz}`;
-    cells.set(key, [...cells.get(key) ?? [], tree]);
+/** Where the woods are cleared beyond what building on the land clears by itself. */
+function clearings(): ClearedTreeZone[] {
+  const zones: ClearedTreeZone[] = [];
+  const clear = (p: Point, metres: number) => zones.push({ x: cellX(p.x), z: cellZ(p.z), radius: metres / CELL_METRES });
+  for (let x = 0; x <= TILE_CELLS; x++) zones.push({ x, z: RAIL_ROW + 0.5, radius: 1.25 });
+  for (let i = 1; i < TRAIL.length; i++) {
+    const a = TRAIL[i - 1], b = TRAIL[i], steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2);
+    for (let k = 0; k <= steps; k++) clear({ x: a.x + (b.x - a.x) * k / steps, z: a.z + (b.z - a.z) * k / steps }, 2.8);
   }
-  return trees;
+  clear(CAMP, CAMP_RADIUS); clear(FIRING_SPOT, 5); clear(GUARD_HUT, 8);
+  for (const hut of HUTS) clear(hut, 7);
+  return zones;
+}
+
+/** The land as a CityZen town: one railway, one dirt road, and clearings in the woods. */
+export function buildTown(): CityState {
+  const buildings: PlacedBuilding[] = [];
+  for (let x = 0; x < TILE_CELLS; x++) for (const [type, z] of [[BuildingType.RAIL_TRACK, RAIL_ROW], [BuildingType.ROAD_DIRT, ROAD_ROW]] as const)
+    buildings.push({ id: `${type}-${x}`, type, position: { x, z }, placedBy: 'mission', placedAt: 0, orientation: 'EW' });
+  return {
+    id: 'rudniki', name: 'Rudniki forest', ownerId: 'mission', siteId: SITE, tile: TILE, buildings,
+    grid: rebuildCityGrid(buildings, SITE, TILE), resources: {}, tick: 0, createdAt: 0, updatedAt: 0,
+    clock: { gameTimeMs: 0, gameDay: 1, speed: 1 }, terrainEdits: { clearedTreeZones: clearings() },
+  } as unknown as CityState;
+}
+
+/** The trees CityZen grows on the town's land, as RegionView plants them. Needs the site's region terrain. */
+function growTrees(town: CityState): Circle[] {
+  const field = buildHeightField(SITE, TILE, { scale: TRUE_TERRAIN_SCALE });
+  return scatterTrees(SITE, TILE, [{ dx: 0, dz: 0, field, lift: 0 }])
+    .filter(tree => unbuilt(town.grid, tree.x, tree.z) && !isNativeTreeCleared(town.terrainEdits?.clearedTreeZones, tree.x, tree.z))
+    .map(tree => {
+      const trunk = countryTreeObstacle(tree);
+      return { x: (tree.x - ORIGIN.x) * CELL_METRES, z: (tree.z - ORIGIN.z) * CELL_METRES, r: (trunk.x1 - trunk.x0) / 2 * CELL_METRES };
+    });
 }
 
 function plantBushes(): Circle[] {
@@ -115,17 +133,22 @@ function plantBushes(): Circle[] {
     { x: -10, z: -76, r: 1.7 }, { x: -4, z: -80, r: 1.6 }, { x: 4, z: -78, r: 1.7 }, { x: -18, z: -78, r: 1.6 },
     { x: -9, z: -66, r: 1.6 }, { x: -20, z: -64, r: 1.7 },
   ];
-  for (let i = 0; i < 230; i++) {
+  for (let i = 0; i < 330; i++) {
     const p = { x: (random() * 2 - 1) * 105, z: -78 + random() * 185, r: 1.1 + random() * 0.8 };
-    if (Math.abs(p.z - roadZ(p.x)) < 5.5 || trailDistance(p) < 2.4) continue;
+    if (Math.abs(p.z - roadZ(p.x)) < 5.5 || trailDistance(p) < 2.4 || Math.hypot(p.x - CAMP.x, p.z - CAMP.z) < CAMP_RADIUS + 2) continue;
     bushes.push(p);
   }
   return bushes;
 }
 
-export const TREES: readonly Tree[] = plantTrees();
+export let TREES: readonly Circle[] = [];
 export const BUSHES: readonly Circle[] = plantBushes();
-const solids = new CircleIndex<Circle>([...TREES, ...HUTS, GUARD_HUT, { ...CHARGE_CRATE, r: 0.7 }, { ...CAMP, r: 0.9 }]);
+let solids = new CircleIndex<Circle>([]);
+/** Grows the woods; call once the site's region terrain is registered and before a mission starts. */
+export function prepareLand(town: CityState): void {
+  TREES = growTrees(town);
+  solids = new CircleIndex<Circle>([...TREES, ...HUTS, GUARD_HUT, { ...CHARGE_CRATE, r: 0.7 }, { ...CAMP, r: 0.9 }]);
+}
 const cover = new CircleIndex(BUSHES);
 
 export const inBush = (p: Point): boolean => {
