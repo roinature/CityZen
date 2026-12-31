@@ -602,7 +602,12 @@ export class DLCManager {
     const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, billboardAdIds, cultureIds, styleIds, blobUrls };
     this.mounted.set(dlc.id, record);
 
-    if (pack.module) {
+    // Older occupied-europe carts may still be saved in the browser. Their only
+    // plugin put a separate campaign button over every era; that campaign is retired.
+    const retiredCampaignPlugin = pack.module === 'plugin.js'
+      && pack.cultures?.length === 1
+      && pack.cultures[0].id === 'occupied-europe';
+    if (pack.module && !retiredCampaignPlugin) {
       try {
         const mod = await this.importFn(resolveDLCUrl(dlc, pack.module));
         const ctx: DLCPluginContext = {

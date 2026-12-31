@@ -162,7 +162,11 @@ export function getFactsForMission(
 }
 
 /** Evaluates a single mission objective against the current CityState. */
-export function evaluateObjective(city: CityState, objective: MissionObjective): ObjectiveEvaluation {
+export function evaluateObjective(
+  city: CityState,
+  objective: MissionObjective,
+  progress?: Partial<CityHistoryProgress> | null,
+): ObjectiveEvaluation {
   switch (objective.kind) {
     case 'build': {
       const target = Math.max(1, objective.count ?? 1);
@@ -298,6 +302,17 @@ export function evaluateObjective(city: CityState, objective: MissionObjective):
         progressText: `${Math.min(current, target)} / ${target}`,
       };
     }
+    case 'story_choice': {
+      const chosen = (progress ?? city.historyProgress)?.eventChoices?.[objective.eventId];
+      const met = chosen !== undefined && (!objective.choiceIds?.length || objective.choiceIds.includes(chosen));
+      return {
+        objective,
+        current: met ? 1 : 0,
+        target: 1,
+        met,
+        progressText: met ? 'Decided' : 'Awaiting your decision',
+      };
+    }
     case 'destroy_camp': {
       const target = Math.max(1, objective.count ?? 1);
       const current = city.warfare?.stats.campsDestroyed ?? 0;
@@ -320,7 +335,7 @@ export function evaluateMission(
   applicableMissionIds?: ReadonlySet<string>,
 ): MissionEvaluation {
   const completedSet = new Set(progress.completedMissionIds);
-  const objectives = mission.objectives.map(obj => evaluateObjective(city, obj));
+  const objectives = mission.objectives.map(obj => evaluateObjective(city, obj, progress));
   const completedCount = objectives.filter(o => o.met).length;
 
   if (completedSet.has(mission.id)) {
@@ -394,8 +409,11 @@ function isStoryEventTriggered(
     }
     case 'mission_completed':
       return completedMissions.has(t.missionId);
-    case 'choice_made':
-      return eventChoices?.[t.eventId] === t.choiceId && (city.clock?.gameYear ?? 1) >= (t.gameYear ?? 1);
+    case 'choice_made': {
+      const chosen = eventChoices?.[t.eventId];
+      return chosen !== undefined && (t.choiceId === undefined || chosen === t.choiceId)
+        && (city.clock?.gameYear ?? 1) >= (t.gameYear ?? 1);
+    }
   }
 }
 
@@ -464,7 +482,7 @@ export function stepCityHistory(
       const prereqsMet = areMissionPrerequisitesMet(mission, completedSet, applicableIds);
       if (!prereqsMet) continue;
       if (mission.objectives.length === 0) continue;
-      const allMet = mission.objectives.every(obj => evaluateObjective(city, obj).met);
+      const allMet = mission.objectives.every(obj => evaluateObjective(city, obj, prev).met);
       if (!allMet) continue;
 
       completedSet.add(mission.id);
