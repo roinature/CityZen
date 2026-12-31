@@ -1290,7 +1290,7 @@ export class BuildMode {
       for (const entry of quote.entries) this.rectPreviewGroup.add(parcelOverlay(entry.parcel.boundary, quote.valid ? new THREE.Color(getZoneColor(activeType as ZoneType, this.selectedDensity ?? undefined)).getHex() : 0xe96359, .45, getGround()));
       for (const parcel of quote.blocked) this.rectPreviewGroup.add(parcelOverlay(parcel.boundary, 0xe96359, .35, getGround()));
       this.scene.add(this.rectPreviewGroup);
-      this.onDragCostUpdate?.(quote.cost, quote.valid, 0, quote.valid ? undefined : quote.reason);
+      this.onDragCostUpdate?.(quote.cost, this.canAfford(state, quote.cost), 0, quote.valid ? undefined : quote.reason);
       return;
     }
 
@@ -2090,7 +2090,7 @@ export class BuildMode {
       this.lineDragPreviewGroup = buildFreeformTransport(buildings, quote.valid);
       for (const change of quote.changes ?? []) this.lineDragPreviewGroup.add(parcelOverlay(change.parcel.boundary, quote.valid ? 0x72dbaf : 0xe96359, .28, getGround()));
       this.scene.add(this.lineDragPreviewGroup);
-      this.onDragCostUpdate?.(quote.cost, quote.valid, 0, quote.reason);
+      this.onDragCostUpdate?.(quote.cost, this.canAfford(state, quote.cost), 0, quote.reason);
       return;
     }
     const isPowerLine = type === BuildingType.UTILITY_POWER_LINE;

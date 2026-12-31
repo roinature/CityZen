@@ -221,6 +221,30 @@ describe('DLC Warfare & Army System', () => {
     assert.equal(evals[0].mission.id, 'med-mission-feed-fortify');
   });
 
+  it('trains a Field Ballista once Bodkin Arrows are known, and it shoots bolts at a camp from afar', () => {
+    const city = makeWarfareCity();
+    for (let i = 0; i < 6; i++) simulateWarfareTick(city);
+    assert.equal(enqueueUnitTraining(city, 'b-smith', 'ballista').success, false);
+    city.warfare!.researchedTechs.push('bodkin_arrows');
+    city.warfare!.resources.iron = 200;
+    assert.equal(enqueueUnitTraining(city, 'b-smith', 'ballista').success, true);
+    for (let i = 0; i < UNIT_DEFS.ballista.trainTicks; i++) simulateWarfareTick(city);
+    const ballista = city.warfare!.units.find(u => u.type === 'ballista');
+    assert.ok(ballista, 'Ballista should train at Blacksmith');
+
+    const campId = declareWar(city, { campCount: 1, difficulty: 1 }).targetCampIds[0];
+    city.warfare!.units = [ballista];
+    const camp = city.warfare!.enemyCamps.find(c => c.id === campId)!;
+    ballista.x = camp.x - 5;
+    ballista.z = camp.z;
+    ballista.attackCooldown = 0;
+    issueUnitsOrder(city, [ballista.id], { kind: 'attack_camp', campId });
+    const before = camp.hp;
+    const events = stepWarfareRealTime(city, 0.1);
+    assert.ok(events.some(e => e.kind === 'arrow' && e.faction === 'player'));
+    assert.equal(before - camp.hp, Math.round(ballista.attack * 2.5));
+  });
+
   it('resolves a full War to Victory with war spoils when camps & enemies are eliminated', () => {
     const city = makeWarfareCity();
     for (let i = 0; i < 6; i++) simulateWarfareTick(city);

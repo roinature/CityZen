@@ -103,3 +103,11 @@ test('ArmyRenderer renders infantry and cavalry at explore-mode human and horse 
   renderer.sync(makeCity([]), 0.016);
   assert.equal(renderer.group.children.length, 1);
 });
+
+test('ArmyRenderer shows a ballista of siege-engine size straight away', () => {
+  const renderer = new ArmyRenderer(new THREE.Scene());
+  renderer.setWorldGroundResolver(() => 0);
+  renderer.sync(makeCity([makeUnit({ id: 'bal1', type: 'ballista', role: 'siege', faction: 'player' })]), 0.016);
+  const size = new THREE.Box3().setFromObject(renderer.group.children[1]).getSize(new THREE.Vector3());
+  assert.ok(size.y > EXPLORE_HUMAN_HEIGHT && size.y < EXPLORE_HUMAN_HEIGHT * 2.2, `height ${size.y}`);
+});

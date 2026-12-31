@@ -286,6 +286,31 @@ test('optional freeform roads and rails preserve the drawn curve and switch back
   }
 });
 
+test('a blocked freeform route reports its real reason, and lack of money only when funds are short', async () => {
+  const { CityRoom, createEmptyGrid } = await import('@cityzen/shared');
+  for (const type of [BuildingType.ROAD_STREET, BuildingType.RAIL_TRACK]) {
+    for (const { money, water } of [{ money: 1e9, water: true }, { money: 1e9, water: false }, { money: 0, water: false }]) {
+      const s = setup(type);
+      const room = new CityRoom('drawing', 'Town', 'owner', 'Mayor');
+      room.state.grid = createEmptyGrid(); room.state.buildings = [];
+      room.state.resources.money = money;
+      if (water) for (const column of room.state.grid.slice(7, 10)) for (const cell of column) cell.terrain = 'water';
+      s.build.setCityState(room.state);
+      s.build.setTransportDrawMode('freeform');
+      let last: { affordable?: boolean; reason?: string } = {};
+      s.build.onDragCostUpdate = (cost, affordable, _grading, reason) => { if (cost !== null) last = { affordable, reason }; };
+      s.pointer('down', 2, 3, 'mouse');
+      s.build.updatePreview(room.state); // the render loop does this every frame
+      // The very start of a stroke has no pieces yet, which is not a money problem either.
+      if (money) assert.equal(last.affordable, true);
+      s.pointer('move', 14, 3, 'mouse');
+      s.build.updatePreview(room.state);
+      assert.equal(last.affordable, money > 0);
+      assert.equal(last.reason, water ? 'Freeform routes need dry ground' : money ? undefined : 'Not enough money');
+    }
+  }
+});
+
 test('switching drawing modes discards a pending freeform touch route', async () => {
   const { CityRoom, createEmptyGrid } = await import('@cityzen/shared');
   const s = setup(BuildingType.RAIL_TRACK);

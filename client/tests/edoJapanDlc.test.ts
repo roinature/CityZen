@@ -57,6 +57,7 @@ describe('Edo Japan (1603) DLC Pack', () => {
     for (const b of EDO.buildings ?? []) checkExists(b.file);
     for (const v of EDO.vehicles ?? []) checkExists(v.file);
     for (const b of EDO.boats ?? []) checkExists(b.file);
+    for (const g of EDO.shopProducts?.guns ?? []) checkExists(g.model);
     const sf = resolveStreetFurniture(EDO.rules);
     checkExists(sf.lampModel);
     checkExists(sf.benchModel);
