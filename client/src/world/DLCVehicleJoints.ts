@@ -149,6 +149,7 @@ export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[]
   cart.name = 'joint-cart';
   // Its contents keep the vehicle's coordinates, so it holds them back by the hinge's offset.
   const cartBody = new THREE.Group();
+  cartBody.name = 'joint-cart-body';
   if (hinge) {
     cart.position.copy(hinge);
     cartBody.position.copy(hinge).negate();

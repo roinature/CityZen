@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAR_SCALE } from './CarScale.js';
 import { DAF_TRACTOR_CENTER_X } from './DafTruck.js';
+import { draftOfMesh } from './DLCVehicleModels.js';
 import { EXPLORE_HUMAN_HEIGHT } from './HumanScale.js';
 import { vehicleCabin } from './VehicleCabins.js';
 import { seatedWorker } from './people/SeatedWorkers.js';
@@ -26,6 +27,98 @@ const FIGURE_SCALE = EXPLORE_HUMAN_HEIGHT / FIGURE_HEIGHT;
 const REAR_ROW = .1;
 /** Top of a seated figure's head above its hips, in figure units. */
 const HEAD_TOP = .12;
+/**
+ * Maximum figure scale in a wagon's normalized model units (authored in metres): keeps riders
+ * proportional to the wagon and its horses when an ambient pack entry scales a long coach down.
+ */
+const MAX_WAGON_FIGURE_SCALE = 1.75 / FIGURE_HEIGHT;
+/** Draft vehicles whose GLB already carries a sculpted charioteer, rider or walker. */
+const BAKED_RIDER_VEHICLES = new Set([
+  'greek-chariot', 'hoplite-patrol-chariot', 'hire-chariot',
+  'yak-caravan', 'noble-pony', 'mounted-guard', 'water-yak',
+  'fuel-basket-yak', 'pilgrim-yaks', 'hired-pony', 'timber-yaks',
+]);
+/**
+ * Driver seat (hips) in normalized GLB space (centered X/Z, bottom Y=0, nose +X) for every
+ * animal-drawn wagon, cart, chariot, carriage, coach and sledge shipped in the culture DLC packs.
+ */
+const WAGON_SEATS: Record<string, readonly [number, number, number]> = {
+  // Age of Pyramids
+  'egyptian-chariot': [-1.25, 1.1, 0],
+  'medjay-chariot': [-1.25, 1.1, 0],
+  'hired-chariot': [-1.25, 1.1, 0],
+  'stone-sledge': [-0.35, 1.25, 0],
+  'stone-block-sledge': [-0.35, 1.25, 0],
+  'papyrus-cart': [-0.35, 1.25, 0],
+  'nile-water-cart': [-0.35, 1.25, 0],
+  'reed-basket-cart': [-0.35, 1.25, 0],
+  'nile-passenger-cart': [-0.35, 1.25, 0],
+  'imhotep-litter': [-0.35, 1.25, 0],
+  'camel-wagon': [-0.4, 1.35, 0],
+  // Ancient Greece
+  'olive-ox-cart': [-0.44, 1.25, 0],
+  'water-amphora-wagon': [-0.1, 1.35, 0],
+  'asclepius-healer-wagon': [-0.44, 1.25, 0],
+  'agora-handcart-omnibus': [-0.44, 1.25, 0],
+  'marble-ox-wagon': [-0.44, 1.25, 0],
+  // Edo Japan
+  'gissha-oxcart': [0.05, 1.15, 0],
+  // Medieval Europe
+  'ox-cart': [-0.76, 1.15, 0],
+  'raker-refuse-cart': [-0.76, 1.15, 0],
+  'masons-timber-wagon': [-0.76, 1.15, 0],
+  'noble-carriage': [0.08, 2.2, 0],
+  'infirmary-wagon': [0.08, 2.2, 0],
+  'hired-carriage': [0.08, 2.2, 0],
+  'hay-wagon': [0.07, 1.44, 0],
+  'travelling-coach': [0.6, 1.75, 0],
+  'town-passenger-wagon': [0.6, 1.75, 0],
+  'watch-patrol-cart': [-0.15, 1.55, 0],
+  'water-barrel-cart': [-0.09, 1.52, 0],
+  // Occupied Europe
+  'farm-wagon': [-0.23, 1.42, 0],
+  // Polynesian Island
+  'coconut-ox-cart': [-0.76, 1.18, 0],
+  'tapa-trade-wagon': [-0.25, 1.22, 0],
+  'healer-litter-cart': [-0.25, 1.22, 0],
+  'village-wagon': [-0.25, 1.22, 0],
+  'guardian-patrol-cart': [-0.3, 1.45, 0],
+  'water-gourd-cart': [-0.3, 1.45, 0],
+  // Imperial Rome
+  'chariot': [-1.43, 1.15, 0],
+  'praetorian-chariot': [-1.43, 1.15, 0],
+  'cisium-hire-cart': [-1.43, 1.15, 0],
+  'amphora-cart': [-0.35, 1.28, 0],
+  'vigiles-wagon': [-0.35, 1.28, 0],
+  'cloaca-cart': [-0.35, 1.28, 0],
+  'plaustrum-stone-cart': [-0.35, 1.28, 0],
+  'patrician-carriage': [-0.43, 1.22, 0],
+  'medicus-cart': [-0.43, 1.22, 0],
+  'raeda-omnibus': [-0.43, 1.22, 0],
+  // Viking Norse
+  'norse-ox-cart': [-0.76, 1.15, 0],
+  'midden-cart': [-0.76, 1.15, 0],
+  'timber-sledge': [-0.5, 1.25, 0],
+  'timber-haul-sledge': [-0.5, 1.25, 0],
+  'merchant-wagon': [-0.05, 1.35, 0],
+  'healer-wagon': [-0.05, 1.35, 0],
+  'passenger-wagon': [-0.05, 1.35, 0],
+  'hired-wagon': [-0.05, 1.35, 0],
+  'huskarl-patrol-cart': [-0.31, 1.5, 0],
+  'water-cask-wagon': [-0.31, 1.52, 0],
+  // Wild West
+  'conestoga-wagon': [-0.12, 1.7, 0],
+  'night-soil-wagon': [-0.12, 1.7, 0],
+  'concord-stagecoach': [-0.35, 2.28, 0],
+  'passenger-stagecoach': [-0.35, 2.28, 0],
+  'buckboard-wagon': [-0.23, 1.42, 0],
+  'ambulance-wagon': [-0.23, 1.42, 0],
+  'hired-buckboard': [-0.23, 1.42, 0],
+  'lumber-wagon': [-0.23, 1.42, 0],
+  'overland-coach': [0.6, 1.75, 0],
+  'sheriff-buggy': [-1.12, 1.42, 0],
+  'water-tanker-wagon': [-0.07, 1.55, 0],
+};
 /**
  * The DAF lorry's driving seat (hips) in tractor-local units (shifted by -DAF_TRACTOR_CENTER_X):
  * set back behind the steering wheel and down below the windshield sill so the driver's head
@@ -151,6 +244,9 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
     current.removeFromParent();
     return true;
   }
+  // A DLC service or construction wagon waits until its GLB body has swapped in for the placeholder.
+  const host = occupantHost(mesh);
+  if (!host) return false;
   // A service vehicle's detailed body arrives after it is on the road, with glass of its own.
   if (mesh.userData.tintedFor !== mesh.name) {
     mesh.userData.tintedFor = mesh.name;
@@ -159,14 +255,14 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
   }
   if (current) {
     if (current.parent) return false;
-    mesh.add(current);
+    host.add(current);
     return true;
   }
   // Without seats (a motorbike carries its own rider) there is no one to add, ever.
   const layout = layoutOf(mesh);
   if (!layout) {
     mesh.userData.occupants = new THREE.Group();
-    mesh.add(mesh.userData.occupants);
+    host.add(mesh.userData.occupants);
     return false;
   }
   // A crew's own figures, or the sidewalk crowd's people for everyone else, load on first use:
@@ -200,7 +296,7 @@ export function syncCarOccupants(mesh: THREE.Group, id: number, occupied: boolea
     ] as const) addPart(group, layout, seat, geometry, material);
   }
   mesh.userData.occupants = group;
-  mesh.add(group);
+  host.add(group);
   return true;
 }
 
@@ -232,13 +328,77 @@ function hash(n: number): number {
   return h >>> 0;
 }
 
+function findDlcBody(mesh: THREE.Group): THREE.Group | null {
+  if (mesh.userData.isDlcVehicle) return mesh;
+  for (const child of mesh.children) {
+    if (child instanceof THREE.Group && child.userData.isDlcVehicle) return child;
+  }
+  return null;
+}
+
+/** Where a vehicle's occupants attach: inside `joint-cart-body` so riders bend with an articulated wagon. */
+function occupantHost(mesh: THREE.Group): THREE.Object3D | null {
+  if (!draftOfMesh(mesh)) return mesh;
+  const body = findDlcBody(mesh);
+  if (!body) return null;
+  return body.getObjectByName('joint-cart-body') ?? body;
+}
+
 function layoutOf(mesh: THREE.Group): Layout | null {
+  if (draftOfMesh(mesh)) {
+    const body = findDlcBody(mesh);
+    if (!body) return null;
+    const rawId = (body.userData.dlcVehicleId ?? mesh.userData.dlcVehicleId ?? mesh.name) as string;
+    const trafficScale = (body.userData.trafficScale ?? mesh.userData.trafficScale ?? CAR_SCALE) as number;
+    const key = `draft:${rawId}:${trafficScale.toFixed(5)}`;
+    if (layouts.has(key)) return layouts.get(key)!;
+    const layout = measureDraftLayout(body, rawId, trafficScale);
+    layouts.set(key, layout);
+    return layout;
+  }
   const key = mesh.userData.vehicleModel as string | undefined;
   if (!key) return null;
   if (layouts.has(key)) return layouts.get(key)!;
   const layout = measureLayout(mesh);
   layouts.set(key, layout);
   return layout;
+}
+
+function measureDraftLayout(body: THREE.Group, rawId: string, trafficScale: number): Layout | null {
+  const bareId = rawId.includes(':') ? rawId.slice(rawId.indexOf(':') + 1) : rawId;
+  if (BAKED_RIDER_VEHICLES.has(bareId)) return null;
+  const seat = WAGON_SEATS[bareId] ?? fallbackWagonSeat(body);
+  const scale = Math.min(FIGURE_SCALE / trafficScale, MAX_WAGON_FIGURE_SCALE);
+  return {
+    seats: [{ x: seat[0], y: seat[1], z: seat[2], role: 'driver' }],
+    recline: 0,
+    scale,
+    crew: 1,
+  };
+}
+
+/** Places a driver near the front of an unknown custom draft wagon's cart body, behind its draft animal. */
+function fallbackWagonSeat(body: THREE.Group): readonly [number, number, number] {
+  const box = new THREE.Box3();
+  const partBox = new THREE.Box3();
+  body.updateMatrixWorld(true);
+  const toBody = body.matrixWorld.clone().invert();
+  const mat4 = new THREE.Matrix4();
+  body.traverse(node => {
+    if (!(node instanceof THREE.Mesh) || node.name === 'contact-shadow' || node.userData.occupant) return;
+    for (let p: THREE.Object3D | null = node; p && p !== body; p = p.parent) {
+      if (p.name === 'joint-horse' || p.name === 'draft-gait') return;
+    }
+    node.geometry.boundingBox ?? node.geometry.computeBoundingBox();
+    if (!node.geometry.boundingBox) return;
+    mat4.multiplyMatrices(toBody, node.matrixWorld);
+    partBox.copy(node.geometry.boundingBox).applyMatrix4(mat4);
+    box.union(partBox);
+  });
+  if (box.isEmpty()) return [-0.3, 1.25, 0];
+  const x = THREE.MathUtils.lerp(box.min.x, box.max.x, 0.72);
+  const y = Math.min(Math.max(box.max.y * 0.65, 1.05), 2.1);
+  return [x, y, 0];
 }
 
 function measureLayout(mesh: THREE.Group): Layout | null {

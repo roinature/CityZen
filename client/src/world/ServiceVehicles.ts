@@ -21,6 +21,7 @@ import {
   type DLCVehicleSpec,
 } from './DLCVehicleModels.js';
 import { getActiveCulture, resolveTownCulture } from '../cart/cultureRegistry.js';
+import { detachCarOccupants } from './CarOccupants.js';
 import { createConstructionTruck } from './ConstructionTruck.js';
 import { CAR_SCALE } from './CarScale.js';
 import {
@@ -436,6 +437,10 @@ export function createConstructionVehicleMesh(): THREE.Group {
           for (const child of [...loaded.children]) target.add(child);
           target.scale.copy(loaded.scale);
           target.userData.trafficScale = loaded.userData.trafficScale;
+          target.userData.isDlcVehicle = true;
+          target.userData.dlcVehicleId = spec.id;
+          if (spec.draft) target.userData.draft = spec.draft;
+          detachCarOccupants(target);
         });
       }
     }
@@ -516,6 +521,7 @@ export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServi
           group.remove(placeholder);
           body = createDLCServiceVehicleBody(dlcServiceSpec);
           if (body) group.add(body);
+          detachCarOccupants(group);
         });
       }
     }

@@ -136,6 +136,7 @@ export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group |
   body.userData.isDlcVehicle = true;
   body.userData.hasLights = Boolean(spec.hasLights);
   body.userData.dlcVehicleId = spec.id;
+  body.userData.trafficScale = proto.scale;
   if (spec.draft) body.userData.draft = spec.draft;
   const scale = proto.scale / 0.9;
   body.scale.setScalar(scale);
