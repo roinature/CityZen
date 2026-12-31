@@ -25,6 +25,8 @@ The whole pack is generated from `scripts/eras/maya-aztec-inca.mjs`. Edit that f
 
 ```bash
 npm run dlc:world-build -- maya-aztec-inca
-npm run dlc:world-art -- maya-aztec-inca     # icons, cover and preview; needs Google Chrome and cwebp
+npm run dlc:world-art -- maya-aztec-inca     # icons; needs Google Chrome and cwebp
 npm run dlc:pack -- dlc/maya-aztec-inca
 ```
+
+The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/maya-aztec-inca.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.

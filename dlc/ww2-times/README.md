@@ -55,4 +55,10 @@ npm run dlc:pack-ww2
 
 ## Allied Motor Pool
 
-The parking lot is an open paved yard with six marked bays. Its markings match the live parking layout; WWII Jeeps, civilian sedans and staff cars occupy the bays as real, boardable vehicles. Heavy convoy vehicles stay in road traffic. Rebuild just this model with `node scripts/build-ww2-extra-models.mjs ww2-motor-pool.glb`, then repack the era.
+The parking lot is an open paved yard with six marked bays. Its markings match the live parking layout; WWII Jeeps, civilian sedans and staff cars occupy the bays as real, boardable vehicles. The uploaded Tracked Assault Gun occupies a dedicated double-depth space in the last column at its full 6.2 m scale; the other bays retain passenger cars. Other heavy convoy vehicles stay in road traffic. Rebuild just this model with `node scripts/build-ww2-extra-models.mjs ww2-motor-pool.glb`, then repack the era.
+
+## Detailed parking cars and moving wheels
+
+The WWII Jeep, civilian sedan and staff car use detailed curved bodywork, individual treaded tires, steel rims, grille slats, headlamps, glazing, seats and steering wheels. Rebuild them with `node scripts/build-ww2-detailed-cars.mjs`; `dlc:ww2-models` also retains these replacements.
+
+Their road wheels roll forward and backward with distance traveled, front wheels steer, and parked wheels stay still. The uploaded assault gun retains its original textured geometry and now has fourteen rotating textured wheel caps over the original closed mesh, preventing gaps at the generated wheel seams (345,702 triangles total). Its continuous track mesh stays fixed. `node scripts/rig-ww2-military-vehicle.mjs` rigs a normalized military import; the Tripo importer also performs this step automatically.

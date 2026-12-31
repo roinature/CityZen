@@ -193,7 +193,7 @@ function lotRoll(x: number, z: number, salt: number): number {
 }
 
 /** A place a boardable vehicle is left standing: a parking-lot stall, or the yard of a farm with a tractor. */
-interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean; police?: boolean }
+interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean; police?: boolean; vehicleId?: string }
 /** A farm's yard is packed earth laid just above the terrain. */
 const FARM_YARD_Y = 0.014;
 
@@ -212,12 +212,19 @@ function policeSlots(b: PlacedBuilding, roads: RoadMap): ParkingSlot[] {
 function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
   const { x, z } = b.position;
   const slots: ParkingSlot[] = [];
+  const military = getActiveDLCVehicleSpecs().find(spec => spec.id.split(':').pop() === 'military-vehicle');
   PARKING_ROWS.forEach((row, r) => {
     PARKING_STALL_XS.forEach((sx, i) => {
+      // The uploaded tracked vehicle uses both bays in the last column at its full road scale.
+      if (military && i === 2) return;
       if (lotRoll(x + i, z + row, 2) >= 0.6) return;
       // Front row faces -z, back row faces +z: drive straight out of either side.
       slots.push({ key: `${b.id}#${r}:${i}`, lotId: b.id, x: x + sx, z: z + row, yaw: r === 0 ? Math.PI / 2 : -Math.PI / 2, roll: lotRoll(x + i, z + row, 8) });
     });
+  });
+  if (military) slots.push({
+    key: `${b.id}#military`, lotId: b.id, x: x + PARKING_STALL_XS[2], z: z + 0.5,
+    yaw: Math.PI / 2, roll: 0, vehicleId: military.id,
   });
   return slots;
 }
@@ -1938,14 +1945,17 @@ export class CarManager {
     const first = Math.floor(slot.roll * parkedModels.length);
     let model = -1;
     let mesh: THREE.Group | null = null;
-    if (slot.tractor) {
+    if (slot.vehicleId) {
+      const spec = getActiveDLCVehicleSpecs().find(spec => spec.id === slot.vehicleId);
+      if (spec) mesh = createDLCVehicleMesh(spec, createContactShadow);
+    } else if (slot.tractor) {
       this.ensureTractorModel();
       mesh = createTractor(createContactShadow);
     } else if (slot.police) {
       // The same cruiser the station sends out, which swaps in its detailed body once loaded.
       mesh = createServiceVehicleMesh('police').group;
     }
-    for (let i = 0; i < parkedModels.length && !mesh && !slot.tractor; i++) {
+    for (let i = 0; i < parkedModels.length && !mesh && !slot.tractor && !slot.vehicleId; i++) {
       model = parkedModels[(first + i) % parkedModels.length];
       mesh = this.createAmbientMesh(model, color, true);
     }

@@ -24,6 +24,8 @@ The whole pack is generated from `scripts/eras/ancient-india.mjs`. Edit that fil
 
 ```bash
 npm run dlc:world-build -- ancient-india
-npm run dlc:world-art -- ancient-india     # icons, cover and preview; needs Google Chrome and cwebp
+npm run dlc:world-art -- ancient-india     # icons; needs Google Chrome and cwebp
 npm run dlc:pack -- dlc/ancient-india
 ```
+
+The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/ancient-india.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.

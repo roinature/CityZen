@@ -5,13 +5,14 @@ const UNITS_PER_METRE_SAFE = 1;
 /**
  * Moving parts of a DLC vehicle, read from the names of its GLB nodes:
  * - `joint-horse`: everything ahead of the hitch. Its origin is the hinge; the rest of the vehicle bends about it too.
- * - `axle-<n>`: a pair of wheels, with its origin at the hub. The hub's height is the radius.
+ * - `axle-<n>`: wheels with their origin at the hub. The hub's height is the rolling radius.
+ * - `axle-<n>-front`: steering wheels; these also turn with the driver's steering input.
  * A vehicle without such nodes stays one rigid body.
  *
  * Meshes of `joint-horse` with the shape keys `walk0` to `walk<n>`, evenly spaced over one stride, walk as they travel.
  * Their base shape is the standing horse.
  */
-const JOINT_NAME = /^(joint-horse|axle-\d+)$/;
+const JOINT_NAME = /^(joint-horse|axle-\d+(?:-front)?)$/;
 
 /** Furthest that the horse, and the cart, each turn from the vehicle's own heading. */
 export const MAX_HITCH_ANGLE = 0.24;
@@ -50,6 +51,8 @@ export function draftStrideRate(speed: number): number {
 export interface VehicleJoints {
   /** Origin of each joint in the model's normalized space. */
   origins: Map<string, THREE.Vector3>;
+  /** Explicit rolling radius, for wheels whose centres sit above the track contact patch. */
+  wheelRadii?: Map<string, number>;
   /** Distance from the hitch to the middle of the horse and of the cart. */
   reach: { horse: number; cart: number };
   /** Distance covered by one cycle of the walk. */
@@ -75,7 +78,7 @@ export function vehicleJointOf(mesh: THREE.Object3D): THREE.Object3D | undefined
 }
 
 /** Call once the parts are centred; moves each part's geometry into the space of its joint. */
-export function prepareVehicleJoints(parts: readonly VehiclePart[], origins: Map<string, THREE.Vector3>): VehicleJoints | undefined {
+export function prepareVehicleJoints(parts: readonly VehiclePart[], origins: Map<string, THREE.Vector3>, wheelRadii?: Map<string, number>): VehicleJoints | undefined {
   if (!origins.size) return undefined;
   const boxes = { horse: new THREE.Box3(), cart: new THREE.Box3() };
   for (const { geometry, joint } of parts) {
@@ -87,7 +90,7 @@ export function prepareVehicleJoints(parts: readonly VehiclePart[], origins: Map
   }
   const hinge = origins.get('joint-horse')?.x ?? 0;
   const middle = (box: THREE.Box3) => box.isEmpty() ? 0 : Math.abs((box.min.x + box.max.x) / 2 - hinge);
-  return { origins, reach: { horse: middle(boxes.horse), cart: middle(boxes.cart) }, stride: STRIDE * (boxes.horse.max.x - boxes.horse.min.x) };
+  return { origins, wheelRadii, reach: { horse: middle(boxes.horse), cart: middle(boxes.cart) }, stride: STRIDE * (boxes.horse.max.x - boxes.horse.min.x) };
 }
 
 /** Where the animals in front of a vehicle stand, in world units from its middle. */
@@ -192,8 +195,9 @@ export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[]
   root.userData.updateVehicleMotion = (distance: number, steer: number, dt = 1 / 60) => {
     walk(distance, dt);
     gait(distance, dt);
+    for (const axle of axles) if (axle.name.endsWith('-front')) axle.rotation.y = steer;
     if (!distance) return;
-    for (const axle of axles) axle.rotation.z = (axle.rotation.z - distance / (axle.position.y * scale)) % (2 * Math.PI);
+    for (const axle of axles) axle.rotation.z = (axle.rotation.z - distance / ((joints.wheelRadii?.get(axle.name) ?? axle.position.y) * scale)) % (2 * Math.PI);
     if (!horse) return;
     const curvature = Math.tan(steer) / STEER_WHEELBASE;
     // The bend builds up and dies away over about half the length of the vehicle.

@@ -158,6 +158,7 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       gltf.scene.updateMatrixWorld(true);
       const parts: VehiclePart[] = [];
       const origins = new Map<string, THREE.Vector3>();
+      const wheelRadii = new Map<string, number>();
       const bounds = new THREE.Box3();
       gltf.scene.traverse(child => {
         if (!(child instanceof THREE.Mesh)) return;
@@ -166,7 +167,11 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
         const mat = Array.isArray(child.material) ? child.material[0] : child.material;
         if (mat) simplifyGlass(mat);
         const joint = vehicleJointOf(child);
-        if (joint && !origins.has(joint.name)) origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
+        if (joint && !origins.has(joint.name)) {
+          origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
+          const radius = joint.userData.wheelRadius;
+          if (typeof radius === 'number' && Number.isFinite(radius) && radius > 0) wheelRadii.set(joint.name, radius);
+        }
         parts.push({ geometry, material: mat, joint: joint?.name, walk: walkFramesOf(child), draft: draftAnimalOf(child) });
       });
       if (!parts.length || bounds.isEmpty()) return false;
@@ -177,7 +182,7 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
         p.geometry.translate(-center.x, -bounds.min.y, -center.z);
       }
       for (const origin of origins.values()) origin.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-      const joints = prepareVehicleJoints(parts, origins);
+      const joints = prepareVehicleJoints(parts, origins, wheelRadii);
       const rawLen = Math.max(size.x, 0.01);
       const targetMeters = spec.lengthMeters ?? rawLen;
       const scale = (targetMeters * UNITS_PER_METRE) / rawLen;

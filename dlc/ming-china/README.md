@@ -24,6 +24,8 @@ The whole pack is generated from `scripts/eras/ming-china.mjs`. Edit that file, 
 
 ```bash
 npm run dlc:world-build -- ming-china
-npm run dlc:world-art -- ming-china     # icons, cover and preview; needs Google Chrome and cwebp
+npm run dlc:world-art -- ming-china     # icons; needs Google Chrome and cwebp
 npm run dlc:pack -- dlc/ming-china
 ```
+
+The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/ming-china.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Renders the toolbar icons, cover and catalog preview of the DLCs in scripts/eras from their own models.
+ * Renders the toolbar icons of the DLCs in scripts/eras from their own models. Their covers are illustrations, so a
+ * rendered town replaces the cover and catalog preview only with --render-cover.
  *
  * Usage: npm run dlc:world-art -- ming-china             (needs Google Chrome and cwebp; run dlc:world-build first)
+ *        npm run dlc:world-art -- ming-china --render-cover   (also replaces the cover and preview with a rendered town)
  *        node scripts/render-world-dlc-art.mjs ming-china --sheet out.png [model …]   (only a contact sheet, for review)
  *        node scripts/render-world-dlc-art.mjs ming-china --town out.png              (only the town, for review)
  */
@@ -17,6 +19,7 @@ import { modelsOf } from './lib/eraPack.mjs';
 
 const args = process.argv.slice(2), id = args[0], mode = args[1]?.replace('--', ''), target = args[2];
 const { default: era } = await import(`./eras/${id}.mjs`);
+if (mode && !['sheet', 'town', 'render-cover'].includes(mode)) throw new Error(`Unknown option --${mode}`);
 const DLC = path.resolve('dlc', id), temp = await mkdtemp(path.join(os.tmpdir(), 'era-art-'));
 
 /** Runs in the page. */
@@ -121,10 +124,10 @@ try {
       }
       console.log(`${id}: ${names.length} icons`);
     }
-    await ensure(all);
-    const view = await page.evaluate(v => window.town(v), era.town);
+    if (mode) await ensure(all);
+    const view = mode && await page.evaluate(v => window.town(v), era.town);
     if (mode === 'town') await save(target, await page.evaluate(a => window.scaled(...a), [view, 1280, 720, 'image/png']));
-    else {
+    else if (mode === 'render-cover') {
       await save(path.join(DLC, 'cover.png'), await page.evaluate(a => window.scaled(...a), [view, 640, 360, 'image/png']));
       await save(path.resolve('client/public/dlc-previews', `${id}.jpg`), await page.evaluate(a => window.scaled(...a), [view, 1024, 576, 'image/jpeg']));
       console.log(`${id}: cover and preview`);

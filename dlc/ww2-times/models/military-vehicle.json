@@ -2,8 +2,8 @@
   "source": "military vehicle 3d model.glb",
   "sourceBytes": 151998980,
   "sourceTriangles": 4925558,
-  "triangles": 302246,
-  "fileBytes": 13994200,
+  "triangles": 345702,
+  "fileBytes": 15578280,
   "forward": "+X",
   "up": "+Y",
   "length": 1,
@@ -11,5 +11,6 @@
     1,
     0.4027284815470795,
     0.45925904710427456
-  ]
+  ],
+  "animatedWheels": 14
 }

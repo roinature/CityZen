@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { buildDetailedJeep, buildDetailedSedan } from './lib/detailedWw2Cars.mjs';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
@@ -829,12 +830,12 @@ async function main() {
   await exportGlb(buildVictoryGarden(), 'victory-garden.glb');
   await exportGlb(buildNavalDock(), 'naval-dock.glb');
   // Vehicles (12)
-  await exportGlb(buildWillysJeep(false), 'willys-jeep.glb');
+  await exportGlb(buildDetailedJeep(), 'willys-jeep.glb');
   await exportGlb(buildDeuceTruck(), 'deuce-truck.glb');
-  await exportGlb(buildVintageSedan(), 'vintage-sedan.glb');
+  await exportGlb(buildDetailedSedan(false), 'vintage-sedan.glb');
   await exportGlb(buildShermanTank(), 'sherman-tank.glb');
   await exportGlb(buildHalfTrack(), 'half-track.glb');
-  await exportGlb(buildStaffCar(), 'staff-car.glb');
+  await exportGlb(buildDetailedSedan(true), 'staff-car.glb');
   await exportGlb(buildWillysJeep(true), 'mp-armored-car.glb');
   await exportGlb(buildAfsFireEngine(), 'afs-fire-engine.glb');
   await exportGlb(buildFieldAmbulance(), 'field-ambulance.glb');

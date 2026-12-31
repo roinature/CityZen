@@ -25,6 +25,8 @@ The whole pack is generated from `scripts/eras/imperial-ethiopia.mjs`. Edit that
 
 ```bash
 npm run dlc:world-build -- imperial-ethiopia
-npm run dlc:world-art -- imperial-ethiopia     # icons, cover and preview; needs Google Chrome and cwebp
+npm run dlc:world-art -- imperial-ethiopia     # icons; needs Google Chrome and cwebp
 npm run dlc:pack -- dlc/imperial-ethiopia
 ```
+
+The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/imperial-ethiopia.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.

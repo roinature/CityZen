@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { rigWw2Military } from './lib/rigWw2Military.mjs';
 const source = process.argv[2];
 if (!source) throw new Error('Provide the directory containing the seven source GLBs');
 const ww2Military = process.argv[3] === '--ww2-military';
@@ -143,6 +144,7 @@ header.writeUInt32LE(28 + json.length + offset, 8); header.writeUInt32LE(json.le
 binHeader.writeUInt32LE(offset, 0); binHeader.writeUInt32LE(0x004e4942, 4);
 const output = Buffer.concat([header, json, binHeader, ...chunks]);
 writeFileSync(join(out, id + '.glb'), output);
-writeFileSync(join(out, id + '.json'), JSON.stringify({ source: sourceName + ' 3d model.glb', sourceBytes: data.length, sourceTriangles: before, triangles: after, fileBytes: output.length, forward: '+X', up: '+Y', length: 1, size: [1, (boundsMax[1] - boundsMin[1]) / finalLength, (boundsMax[2] - boundsMin[2]) / finalLength] }, null, 2) + '\n');
+const rig = ww2Military ? rigWw2Military(join(out, id + '.glb')) : undefined;
+writeFileSync(join(out, id + '.json'), JSON.stringify({ source: sourceName + ' 3d model.glb', sourceBytes: data.length, sourceTriangles: before, triangles: rig?.totalTriangles ?? after, fileBytes: ww2Military ? readFileSync(join(out, id + '.glb')).length : output.length, ...(ww2Military ? { animatedWheels: 14 } : {}), forward: '+X', up: '+Y', length: 1, size: [1, (boundsMax[1] - boundsMin[1]) / finalLength, (boundsMax[2] - boundsMin[2]) / finalLength] }, null, 2) + '\n');
 console.log(id + ': ' + before + ' -> ' + after + ' triangles; ' + (output.length / 1e6).toFixed(2) + ' MB');
 }

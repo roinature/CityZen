@@ -15,20 +15,24 @@ type Part = import('../src/world/DLCVehicleJoints.ts').VehiclePart;
 
 const SCALE = 0.0877;
 
-async function build(file: string) {
-  const bytes = await readFile(new URL(`../../dlc/age-of-pyramids/models/${file}.glb`, import.meta.url));
+async function build(file: string, folder = 'age-of-pyramids') {
+  const bytes = await readFile(new URL(`../../dlc/${folder}/models/${file}.glb`, import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, '');
   scene.updateMatrixWorld(true);
-  const parts: Part[] = [], origins = new Map<string, THREE.Vector3>();
+  const parts: Part[] = [], origins = new Map<string, THREE.Vector3>(), wheelRadii = new Map<string, number>();
   scene.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
     const joint = vehicleJointOf(node);
-    if (joint) origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
+    if (joint) {
+      origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
+      if (joint.userData.wheelRadius) wheelRadii.set(joint.name, joint.userData.wheelRadius);
+    }
     parts.push({ geometry: node.geometry.clone().applyMatrix4(node.matrixWorld), material: node.material, joint: joint?.name, walk: walkFramesOf(node) });
   });
   const root = new THREE.Group();
   root.scale.setScalar(SCALE);
-  assembleVehicle(root, parts, prepareVehicleJoints(parts, origins), SCALE);
+  assembleVehicle(root, parts, prepareVehicleJoints(parts, origins, wheelRadii), SCALE);
+  root.userData.wheelRadii = wheelRadii;
   root.updateMatrixWorld(true);
   return { scene, root };
 }
@@ -88,3 +92,31 @@ test('a vehicle without joints stays one rigid body', () => {
   assert.equal(root.children.length, 1);
   assert.equal(root.userData.updateVehicleMotion, undefined);
 });
+
+
+for (const [file, count] of [['willys-jeep', 4], ['vintage-sedan', 4], ['staff-car', 4], ['military-vehicle', 14]] as const) {
+  test(`WWII ${file} preserves its rest pose, rolls with signed travel and stops when parked`, async () => {
+    const { scene, root } = await build(file, 'ww2-times');
+    const original = new THREE.Box3().setFromObject(scene);
+    const restored = new THREE.Box3().setFromObject(root);
+    for (const side of ['min', 'max'] as const) assert.ok(restored[side].distanceTo(original[side].multiplyScalar(SCALE)) < 1e-5);
+    const wheels: THREE.Object3D[] = [];
+    root.traverse(node => { if (/^axle-/.test(node.name)) wheels.push(node); });
+    assert.equal(wheels.length, count);
+    const distance = wheels[0].position.y * SCALE;
+    advanceVehicleWheels(root, distance, .25);
+    for (const wheel of wheels) {
+      assert.ok(Math.abs(wheel.rotation.z + distance / ((root.userData.wheelRadii.get(wheel.name) ?? wheel.position.y) * SCALE)) < 1e-6);
+      assert.equal(wheel.rotation.y, wheel.name.endsWith('-front') ? .25 : 0);
+    }
+    advanceVehicleWheels(root, -distance, 0);
+    for (const wheel of wheels) assert.ok(Math.abs(wheel.rotation.z) < 1e-6, 'reverse undoes the forward roll');
+    advanceVehicleWheels(root, 0, 0);
+    for (const wheel of wheels) assert.ok(Math.abs(wheel.rotation.z) < 1e-6, 'parked wheels stay still');
+    if (file === 'military-vehicle') {
+      let triangles = 0;
+      scene.traverse(node => { if (node instanceof THREE.Mesh) triangles += (node.geometry.index?.count ?? node.geometry.getAttribute('position').count) / 3; });
+      assert.equal(triangles, 302246 + 43456, 'the original closed mesh stays intact beneath the moving textured wheel caps');
+    }
+  });
+}
