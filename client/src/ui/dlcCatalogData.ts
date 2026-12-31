@@ -504,6 +504,7 @@ export function resolveDlcCatalog(
     if (modelCount > 0) stats.push(`${modelCount} 3D Models`);
     if (c.vehicles?.length) stats.push(`${c.vehicles.length} Vehicles`);
     if (c.boats?.length) stats.push(`${c.boats.length} Vessels`);
+    if (c.trains?.length) stats.push(`${c.trains.length} Trains`);
     if (c.currencySymbol) stats.push(`${c.currencySymbol} Currency`);
     if (!stats.length) stats.push('Custom Era DLC');
 

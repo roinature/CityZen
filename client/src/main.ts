@@ -134,6 +134,7 @@ import { DLCManager, type PngCartDLC } from './cart/dlcManager.js';
 import { getActiveCulture, getCulture, onActiveCultureChanged, resolveTownCulture, setActiveCulture } from './cart/cultureRegistry.js';
 import { getActiveDLCVehicleSpecs, getRegisteredDLCVehicleSpecs, loadDLCVehicleModel } from './world/DLCVehicleModels.js';
 import { getActiveDLCBoatSpecs, loadDLCBoatModel } from './world/DLCBoatModels.js';
+import { getDLCTrains, loadDLCTrain } from './world/DLCTrainModels.js';
 import { loadAqueductKit } from './world/Aqueduct.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
@@ -493,7 +494,7 @@ const MODEL_WAIT_MS = 15_000;
 let cartsReady: Promise<void> = Promise.resolve();
 
 /**
- * Preloads the active DLC culture's extra assets (vehicles, boats, aqueduct kit)
+ * Preloads the active DLC culture's extra assets (vehicles, boats, trains, aqueduct kit)
  * so the city never reveals with missing DLC assets.
  */
 async function preloadActiveDlcAssets(cultureId?: string | null): Promise<void> {
@@ -510,6 +511,9 @@ async function preloadActiveDlcAssets(cultureId?: string | null): Promise<void> 
   }
   for (const spec of getActiveDLCBoatSpecs(culture.id)) {
     jobs.push(loadDLCBoatModel(spec));
+  }
+  for (const spec of getDLCTrains(culture.id)) {
+    jobs.push(loadDLCTrain(spec));
   }
   if (culture.aqueductModelUrl) {
     jobs.push(loadAqueductKit(culture.id));

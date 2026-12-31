@@ -61,9 +61,9 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (49) and custom WebP toolbar icons (10)', async () => {
+  it('ships valid GLB models (54) and custom WebP toolbar icons (10)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
-    assert.equal(models.length, 49, 'expected 49 Wild West GLB models');
+    assert.equal(models.length, 54, 'expected 54 Wild West GLB models');
     for (const file of models) {
       const bytes = await readFile(path.join(PACK_DIR, 'models', file));
       assert.ok(bytes.byteLength > 500, `${file} unexpectedly small`);
@@ -187,6 +187,7 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
       'models/paddle-steamer.glb',
       'models/concord-stagecoach.glb',
       'models/frontier-lamp.glb',
+      'models/frontier-locomotive.glb',
       'icons/sheriff-star.webp',
       'icons/steam-train.webp',
     ]) {

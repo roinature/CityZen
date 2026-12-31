@@ -29,6 +29,7 @@ import {
   registerDLCBoatModel,
   unregisterDLCBoatModel,
 } from '../world/DLCBoatModels.js';
+import { registerDLCTrain, unregisterDLCTrain } from '../world/DLCTrainModels.js';
 import {
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
@@ -156,6 +157,7 @@ interface MountedRecord {
   buildingModelIds: string[];
   vehicleIds: string[];
   boatIds: string[];
+  trainIds: string[];
   billboardAdIds: string[];
   cultureIds: string[];
   styleIds: string[];
@@ -293,6 +295,7 @@ export class DLCManager {
     const buildingModelIds: string[] = [];
     const vehicleIds: string[] = [];
     const boatIds: string[] = [];
+    const trainIds: string[] = [];
     const billboardAdIds: string[] = [];
     const cultureIds: string[] = [];
     const styleIds: string[] = [];
@@ -422,6 +425,29 @@ export class DLCManager {
           dlcId: dlc.id,
           dlcFile: b.file,
         });
+      }
+
+      for (const t of rawCulture.trains ?? []) {
+        if (!t.id || !t.kinds?.length || !t.cars?.length) continue; // Reported by validateDLCPack.
+        const fullTrainId = `${fullCultureId}:${t.id}`;
+        registerDLCTrain({
+          id: fullTrainId, cultureId: fullCultureId, kinds: t.kinds, engineCars: t.engineCars ?? 1,
+          cars: t.cars.map(car => ({ ...car, file: resolveDLCUrl(dlc, car.file) })),
+        });
+        trainIds.push(fullTrainId);
+        for (const { file } of t.cars) {
+          const id = `dlc/${fullCultureId}:train:${file}`;
+          if (galleryModels.some(model => model.id === id)) continue;
+          galleryModels.push({
+            id,
+            name: titleFromFile(file),
+            category: 'Vehicles',
+            description: t.description || `${rawCulture.name} (${dlc.title}) train.`,
+            url: resolveDLCUrl(dlc, file),
+            dlcId: dlc.id,
+            dlcFile: file,
+          });
+        }
       }
 
       // Register optional era waterworks models as culture-scoped building overrides
@@ -599,7 +625,7 @@ export class DLCManager {
     const blobUrls = dlc.fileUrls
       ? Object.values(dlc.fileUrls).filter(u => u.startsWith('blob:'))
       : [];
-    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, billboardAdIds, cultureIds, styleIds, blobUrls };
+    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, trainIds, billboardAdIds, cultureIds, styleIds, blobUrls };
     this.mounted.set(dlc.id, record);
 
     // Older occupied-europe carts may still be saved in the browser. Their only
@@ -696,6 +722,9 @@ export class DLCManager {
     }
     for (const id of record.boatIds) {
       unregisterDLCBoatModel(id);
+    }
+    for (const id of record.trainIds) {
+      unregisterDLCTrain(id);
     }
     for (const id of record.billboardAdIds) {
       unregisterDLCBillboardAd(id);

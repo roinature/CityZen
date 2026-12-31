@@ -935,6 +935,37 @@
           ]
         }
       ],
+      "trains": [
+        {
+          "id": "frontier-passenger",
+          "name": "Frontier Passenger Train",
+          "description": "Wood-burning American 4-4-0 with day coaches in yellow and maroon.",
+          "kinds": ["commuter", "express"],
+          "engineCars": 2,
+          "cars": [
+            { "file": "models/frontier-locomotive.glb", "length": 0.66, "stack": [0.215, 0.31] },
+            { "file": "models/frontier-tender.glb", "length": 0.39 },
+            { "file": "models/frontier-coach.glb", "length": 0.69 },
+            { "file": "models/frontier-coach.glb", "length": 0.69 },
+            { "file": "models/frontier-coach.glb", "length": 0.69 }
+          ]
+        },
+        {
+          "id": "frontier-freight",
+          "name": "Frontier Freight Train",
+          "description": "Wood-burning American 4-4-0 with red boxcars and a caboose.",
+          "kinds": ["freight"],
+          "engineCars": 2,
+          "cars": [
+            { "file": "models/frontier-locomotive.glb", "length": 0.66, "stack": [0.215, 0.31] },
+            { "file": "models/frontier-tender.glb", "length": 0.39 },
+            { "file": "models/frontier-boxcar.glb", "length": 0.63 },
+            { "file": "models/frontier-boxcar.glb", "length": 0.63 },
+            { "file": "models/frontier-boxcar.glb", "length": 0.63 },
+            { "file": "models/frontier-caboose.glb", "length": 0.51 }
+          ]
+        }
+      ],
       "facts": [
         {
           "id": "west-railroad",

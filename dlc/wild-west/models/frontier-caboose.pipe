@@ -1,0 +1,43 @@
+# Caboose, for the Wild West pack: the crew car at the tail of a freight train, with a lookout on its roof.
+# Build: npm run dlc:wild-west-zones -- frontier-caboose (needs Bob)
+# It runs towards +x with the top of the rail at z=0, in metres, and pack.json gives its length in the game.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def paint(p, c) = p | mat("paint", color=c)
+def iron(p, c="#2b2c2f") = p | mat("metal", color=c)
+# A four-wheeled truck under the car at x.
+def wheels(x, r=0.4, w=0.72) = join([cyl(r, 0.12, axis="y", segs=14, at=(x + a, s*w, r)) for a in (-0.72, 0.72) for s in (-1, 1)] + [cyl(0.07, 1.5, axis="y", segs=6, at=(x + a, 0, r)) for a in (-0.72, 0.72)])
+def truck(x) = join([B(x - 1.1, x + 1.1, s*0.88 - 0.05, s*0.88 + 0.05, 0.36, 0.56) for s in (-1, 1)] + [B(x - 0.22, x + 0.22, -0.95, 0.95, 0.3, 0.86)])
+
+RED = "#b23a28"
+DARK = "#6b241b"
+CREAM = "#f0e0b4"
+E = 2.7
+
+under = [iron(wheels(x, 0.4), "#7d8286") for x in (-1.8, 1.8)]
+trucks = [paint(truck(x), "#4b2f22") for x in (-1.8, 1.8)]
+sill = paint(B(-3.35, 3.35, -1.22, 1.22, 0.86, 1.14), DARK)
+body = B(-E, E, -1.22, 1.22, 1.12, 3.15) | mat("boards", color=RED)
+corners = [paint(B(x - 0.07, x + 0.07, y - 0.07, y + 0.07, 1.12, 3.15), DARK) for x in (-E, E) for y in (-1.2, 1.2)]
+roof = paint(YZ([(1.38, 3.1), (0, 3.46), (-1.38, 3.1), (-1.38, 3.2), (0, 3.58), (1.38, 3.2)], -3.4, 3.4), "#4a4642")
+cupola = B(-0.85, 0.85, -0.98, 0.98, 3.1, 4.15) | mat("boards", color=RED)
+cupola_roof = paint(YZ([(1.12, 4.1), (0, 4.3), (-1.12, 4.1), (-1.12, 4.18), (0, 4.4), (1.12, 4.18)], -1.02, 1.02), "#4a4642")
+# Windows in the sides, the lookout and the ends.
+SIDE = [(-1.7, 2.05, 0.3, 0.75), (1.7, 2.05, 0.3, 0.75), (-0.42, 3.55, 0.26, 0.42), (0.42, 3.55, 0.26, 0.42)]
+def out(z) = 1.23 if z < 3 else 0.99
+panes = [B(x - w, x + w, s*out(z) - 0.02, s*out(z) + 0.02, z, z + h) | mat("lit", color="#e8b566") for x, z, w, h in SIDE for s in (-1, 1)]
+frames = [paint(XZ([(x - w - 0.08, z - 0.08), (x + w + 0.08, z - 0.08), (x + w + 0.08, z + h + 0.08), (x - w - 0.08, z + h + 0.08)], s*out(z) - 0.04, s*out(z) + 0.04) - B(x - w, x + w, -2, 2, z, z + h), CREAM) for x, z, w, h in SIDE for s in (-1, 1)]
+lookouts = [B(s*0.86 - 0.02, s*0.86 + 0.02, y - 0.3, y + 0.3, 3.62, 3.98) | mat("lit", color="#e8b566") for s in (-1, 1) for y in (-0.42, 0.42)]
+doors = [paint(B(s*E - 0.04, s*E + 0.04, -0.34, 0.34, 1.14, 2.9), DARK) for s in (-1, 1)]
+flue = iron(cyl(0.11, 1.0, segs=8, at=(-1.7, 0.5, 0), z0=3.2) + cone(0.2, 0.05, 0.14, segs=8, at=(-1.7, 0.5, 0), z0=4.18))
+rails = [iron(join([B(s*3.32 - 0.03, s*3.32 + 0.03, y0, y1, z, z + 0.05) for y0, y1 in ((-1.1, -0.35), (0.35, 1.1)) for z in (1.5, 2.0)] + [B(s*3.32 - 0.03, s*3.32 + 0.03, y - 0.03, y + 0.03, 1.1, 2.05) for y in (-1.1, -0.35, 0.35, 1.1)] + [B(s*3.32 - 0.03, s*3.32 + 0.03, y - 0.03, y + 0.03, 1.1, 3.2) for y in (-1.15, 1.15)])) for s in (-1, 1)]
+steps = [paint(B(s*3.02 - 0.24, s*3.02 + 0.24, y - 0.16, y + 0.16, z, z + 0.08), "#4b2f22") for s in (-1, 1) for y in (-1.2, 1.2) for z in (0.42, 0.72)]
+brakes = [iron(cyl(0.04, 1.3, segs=5, at=(s*3.36, s*0.6, 0), z0=1.1) + pipe(0.22, 0.16, 0.05, segs=12, at=(s*3.36, s*0.6, 2.4)) + B(s*3.36 - 0.2, s*3.36 + 0.2, s*0.6 - 0.02, s*0.6 + 0.02, 2.38, 2.42)) for s in (-1, 1)]
+couplers = iron(B(-3.5, -3.2, -0.1, 0.1, 0.86, 1.02) + B(3.2, 3.5, -0.1, 0.1, 0.86, 1.02))
+lamps = [B(s*3.36 - 0.08, s*3.36 + 0.08, y - 0.1, y + 0.1, 2.62, 2.86) | mat("lamp", color="#fff3c4") for s in (-1, 1) for y in (-1.15, 1.15)]
+
+camera((8, -10, 5.5), (0, 0, 2), fov=36)

@@ -1,0 +1,48 @@
+# Day coach, for the Wild West pack: a yellow wooden car with a clerestory roof and open end platforms.
+# Build: npm run dlc:wild-west-zones -- frontier-coach (needs Bob)
+# It runs towards +x with the top of the rail at z=0, in metres, and pack.json gives its length in the game.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def paint(p, c) = p | mat("paint", color=c)
+def iron(p, c="#2b2c2f") = p | mat("metal", color=c)
+# A four-wheeled truck under the car at x.
+def wheels(x, r=0.4, w=0.72) = join([cyl(r, 0.12, axis="y", segs=14, at=(x + a, s*w, r)) for a in (-0.72, 0.72) for s in (-1, 1)] + [cyl(0.07, 1.5, axis="y", segs=6, at=(x + a, 0, r)) for a in (-0.72, 0.72)])
+def truck(x) = join([B(x - 1.1, x + 1.1, s*0.88 - 0.05, s*0.88 + 0.05, 0.36, 0.56) for s in (-1, 1)] + [B(x - 0.22, x + 0.22, -0.95, 0.95, 0.3, 0.86)])
+
+BODY = "#d79a34"
+MAROON = "#7a2a22"
+CREAM = "#f0e0b4"
+E = 3.95
+
+under = [iron(wheels(x), "#7d8286") for x in (-2.9, 2.9)]
+trucks = [paint(truck(x), "#4b2f22") for x in (-2.9, 2.9)]
+sill = paint(B(-4.6, 4.6, -1.22, 1.22, 0.86, 1.14), MAROON)
+truss = [iron(pole((-2.0, s*0.95, 0.9), (-1.0, s*0.95, 0.5), 0.035, 4) + pole((-1.0, s*0.95, 0.5), (1.0, s*0.95, 0.5), 0.035, 4) + pole((1.0, s*0.95, 0.5), (2.0, s*0.95, 0.9), 0.035, 4)) for s in (-1, 1)]
+body = paint(B(-E, E, -1.25, 1.25, 1.12, 3.2), BODY)
+belt = paint(B(-E - 0.03, E + 0.03, -1.28, 1.28, 1.98, 2.08), MAROON)
+frieze = paint(B(-E - 0.03, E + 0.03, -1.28, 1.28, 2.98, 3.2), MAROON)
+battens = [paint(B(x - 0.03, x + 0.03, s*1.26 - 0.02, s*1.26 + 0.02, 1.14, 1.98), "#b9802a") for x in linspace(-3.7, 3.7, 15) for s in (-1, 1)]
+WX = [-3.42 + 0.76*i for i in range(10)]
+windows = [B(x - 0.24, x + 0.24, s*1.26 - 0.02, s*1.26 + 0.02, 2.16, 2.9) | mat("lit", color="#e8b566") for x in WX for s in (-1, 1)]
+frames = [paint(XZ([(x - 0.31, 2.1), (x + 0.31, 2.1), (x + 0.31, 2.96), (x - 0.31, 2.96)], s*1.27 - 0.04, s*1.27 + 0.04) - B(x - 0.24, x + 0.24, -2, 2, 2.17, 2.89), CREAM) for x in WX for s in (-1, 1)]
+doors = [paint(B(s*E - 0.04, s*E + 0.04, -0.36, 0.36, 1.14, 2.92), MAROON) for s in (-1, 1)]
+door_lights = [B(s*E - 0.06, s*E + 0.06, -0.22, 0.22, 2.1, 2.75) | mat("lit", color="#e8b566") for s in (-1, 1)]
+# The roof runs out over the platforms; the clerestory lights the aisle.
+roof = paint(YZ([(1.42, 3.16), (1.3, 3.34), (0.7, 3.54), (-0.7, 3.54), (-1.3, 3.34), (-1.42, 3.16)], -4.65, 4.65), "#4a4642")
+clere = paint(B(-3.8, 3.8, -0.62, 0.62, 3.5, 3.86), CREAM)
+clere_lights = [B(x - 0.26, x + 0.26, s*0.63 - 0.02, s*0.63 + 0.02, 3.58, 3.8) | mat("lit", color="#e8b566") for x in linspace(-3.35, 3.35, 9) for s in (-1, 1)]
+clere_roof = paint(YZ([(0.76, 3.83), (0.4, 4.0), (-0.4, 4.0), (-0.76, 3.83)], -4.0, 4.0), "#4a4642")
+vents = [iron(cyl(0.1, 0.3, segs=8, at=(x, 0, 0), z0=3.95) + cone(0.18, 0.05, 0.12, segs=8, at=(x, 0, 0), z0=4.24)) for x in (-2.6, 2.6)]
+# End platforms: steps, railings and a brake wheel.
+rails = [iron(join([B(s*4.58 - 0.03, s*4.58 + 0.03, y0, y1, z, z + 0.05) for y0, y1 in ((-1.1, -0.35), (0.35, 1.1)) for z in (1.5, 2.0)] + [B(s*4.58 - 0.03, s*4.58 + 0.03, y - 0.03, y + 0.03, 1.1, 2.05) for y in (-1.1, -0.72, -0.35, 0.35, 0.72, 1.1)])) for s in (-1, 1)]
+posts = [iron(B(s*4.55 - 0.03, s*4.55 + 0.03, y - 0.03, y + 0.03, 1.1, 3.24)) for s in (-1, 1) for y in (-1.15, 1.15)]
+steps = [paint(B(s*4.28 - 0.25, s*4.28 + 0.25, y - 0.16, y + 0.16, z, z + 0.08), "#4b2f22") for s in (-1, 1) for y in (-1.2, 1.2) for z in (0.42, 0.72)]
+brakes = [iron(cyl(0.04, 1.2, segs=5, at=(s*4.62, s*0.6, 0), z0=1.1) + pipe(0.22, 0.16, 0.05, segs=12, at=(s*4.62, s*0.6, 2.3)) + B(s*4.62 - 0.2, s*4.62 + 0.2, s*0.6 - 0.02, s*0.6 + 0.02, 2.28, 2.32)) for s in (-1, 1)]
+couplers = iron(B(-4.8, -4.5, -0.1, 0.1, 0.86, 1.02) + B(4.5, 4.8, -0.1, 0.1, 0.86, 1.02))
+lamps = [B(s*4.6 - 0.07, s*4.6 + 0.07, y - 0.09, y + 0.09, 2.7, 2.9) | mat("lamp", color="#fff3c4") for s in (-1, 1) for y in (-1.15, 1.15)]
+
+camera((9, -12, 6), (0, 0, 1.9), fov=36)

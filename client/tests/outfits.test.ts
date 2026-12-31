@@ -1,8 +1,16 @@
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CLASSIC_BODY, DEFAULT_BODY, PlayerWallet, SHOP_ITEMS } from '../src/world/explore/PlayerWallet.ts';
-import { paintMaskedHair } from '../src/world/explore/PlayerAppearance.ts';
+
+registerHooks({
+  resolve(s, c, n) {
+    return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0, -3) + '.ts' : s, c);
+  },
+});
+
+const { CLASSIC_BODY, DEFAULT_BODY, PlayerWallet, SHOP_ITEMS } = await import('../src/world/explore/PlayerWallet.ts');
+const { paintMaskedHair } = await import('../src/world/explore/PlayerAppearance.ts');
 
 interface Gltf {
   nodes: { name?: string }[];

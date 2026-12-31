@@ -419,6 +419,31 @@ export interface CultureBoatSpec {
   roles?: Array<'cargo' | 'ferry' | 'sailboat' | 'yacht' | 'fishing' | 'superyacht'>;
 }
 
+/** One car of a pack's train. */
+export interface CultureTrainCar {
+  /**
+   * Relative path to a .glb/.gltf inside the DLC cart (nose +X, rail top at Y=0). Materials named "lit" are windows,
+   * which glow at night, and "lamp" the lamps, white at the head of the train and red at its tail.
+   */
+  file: string;
+  /** Length over the couplers in cells; the built-in coaches are 0.66 long. The model is scaled to it. */
+  length: number;
+  /** Where a steam engine's smoke comes out: ahead of the car's middle, and above the rail, in cells. */
+  stack?: [number, number];
+}
+
+export interface CultureTrainSpec {
+  id: string;
+  name?: string;
+  description?: string;
+  /** Services this train runs in the era's towns, in place of the built-in trains. */
+  kinds: Array<'commuter' | 'express' | 'freight'>;
+  /** How many cars at the front are the engine and its tender (default 1). They run round to the front at a terminus. */
+  engineCars?: number;
+  /** The cars, from the engine back. */
+  cars: CultureTrainCar[];
+}
+
 /** A billboard ad image entry in a DLC cart: either a relative image path or an explicit spec. */
 export type BillboardAdEntry =
   | string
@@ -588,6 +613,8 @@ export interface CultureConfig {
   exclusiveBoats?: boolean;
   /** Culture-scoped 3D boat/ship models bundled in the DLC cart. */
   boats?: CultureBoatSpec[];
+  /** Culture-scoped trains bundled in the DLC cart. A service none of them runs keeps the built-in trains. */
+  trains?: CultureTrainSpec[];
   /** Animals on this era's pastures, in place of the usual dairy cows and horses. An empty list leaves a pasture empty. */
   farmAnimals?: CultureFarmAnimals;
   /** The building on this era's cattle and horse farms, in place of the red barn. */
@@ -1006,6 +1033,28 @@ export function validateCultureConfig(
   for (const b of culture.boats ?? []) {
     if (!b.id || !b.file) errors.push(`Culture "${tag}": boat entry missing id or file`);
     checkFile(b.file, `boat "${b.id}"`);
+  }
+  for (const t of culture.trains ?? []) {
+    const context = `train "${t.id ?? '?'}"`;
+    if (!t.id || !t.cars?.length) {
+      errors.push(`Culture "${tag}": ${context} is missing id or cars`);
+      continue;
+    }
+    if (!t.kinds?.length || t.kinds.some(kind => !['commuter', 'express', 'freight'].includes(kind))) {
+      errors.push(`Culture "${tag}": ${context} has invalid kinds`);
+    }
+    const engines = t.engineCars ?? 1;
+    if (!Number.isInteger(engines) || engines < 0 || engines > t.cars.length) {
+      errors.push(`Culture "${tag}": ${context} has invalid engineCars`);
+    }
+    for (const car of t.cars) {
+      if (!car.file) errors.push(`Culture "${tag}": ${context} has a car without a file`);
+      if (!(car.length > 0 && car.length <= 2)) errors.push(`Culture "${tag}": ${context} has a car with an invalid length`);
+      if (car.stack !== undefined && !(Array.isArray(car.stack) && car.stack.length === 2 && car.stack.every(Number.isFinite))) {
+        errors.push(`Culture "${tag}": ${context} has a car with an invalid stack`);
+      }
+      checkFile(car.file, context);
+    }
   }
   for (const [use, herd] of Object.entries(culture.farmAnimals ?? {})) {
     if (use !== 'cattle' && use !== 'horse') errors.push(`Culture "${tag}": farmAnimals has unknown farm "${use}"`);

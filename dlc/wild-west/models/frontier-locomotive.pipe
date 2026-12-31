@@ -1,0 +1,78 @@
+# Steam locomotive, for the Wild West pack: a wood-burning American 4-4-0 with a diamond stack and brass domes.
+# Build: npm run dlc:wild-west-zones -- frontier-locomotive (needs Bob)
+# It runs towards +x with the top of the rail at z=0, in metres, and pack.json gives its length in the game.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def paint(p, c) = p | mat("paint", color=c)
+def iron(p, c="#2b2c2f") = p | mat("metal", color=c)
+
+RUSSIA = "#5b6b78"
+BLACK = "#232427"
+BRASS = "#d8a63c"
+RED = "#a5322a"
+WOOD = "#7a3b22"
+CREAM = "#ecd9a6"
+
+# ---- frame, drivers and the leading truck ----
+frame = iron(join([B(-3.6, 3.5, s*0.5 - 0.08, s*0.5 + 0.08, 0.72, 0.98) for s in (-1, 1)]) + B(3.2, 3.6, -1.15, 1.15, 0.72, 1.12) + B(-4.3, -3.4, -0.7, 0.7, 0.8, 1.05))
+DRIVERS = [-2.1, -0.2]
+def rim(x, r, y) = pipe(r, r - 0.12, 0.14, segs=20) | rot(90, 0, 0) | move(x, y, r)
+def spokes(x, r, y, n) = join([box(0.09, 0.08, 2*r - 0.16) | rot(0, 180*i/n, 0) | move(x, y, r) for i in range(n)] + [cyl(0.17, 0.18, axis="y", segs=10, at=(x, y, r))])
+tyres = [iron(rim(x, 0.84, s*0.74), "#8d9296") for x in DRIVERS for s in (-1, 1)]
+driver_spokes = [paint(spokes(x, 0.84, s*0.74, 5), RED) for x in DRIVERS for s in (-1, 1)]
+small = [iron(rim(x, 0.4, s*0.72), "#8d9296") for x in (1.75, 2.85) for s in (-1, 1)]
+small_spokes = [paint(spokes(x, 0.4, s*0.72, 3), RED) for x in (1.75, 2.85) for s in (-1, 1)]
+axles = [iron(cyl(0.08, 1.4, axis="y", segs=6, at=(x, 0, r))) for x, r in ((-2.1, 0.84), (-0.2, 0.84), (1.75, 0.4), (2.85, 0.4))]
+truck_frame = iron(B(1.5, 3.1, -0.55, 0.55, 0.42, 0.62))
+cylinders = [paint(cyl(0.3, 1.0, axis="x", segs=14, at=(2.3, s*0.98, 0.84)), RED) for s in (-1, 1)]
+covers = [iron(cyl(0.32, 0.08, axis="x", segs=14, at=(x, s*0.98, 0.84)), BRASS) for s in (-1, 1) for x in (1.8, 2.8)]
+chests = [paint(B(1.95, 2.65, s*0.94 - 0.2, s*0.94 + 0.2, 1.1, 1.42), RED) for s in (-1, 1)]
+rods = [iron(pole((-2.1, s*0.88, 0.5), (-0.2, s*0.88, 0.5), 0.06, 6) + pole((-0.2, s*0.95, 0.5), (1.3, s*0.95, 0.84), 0.055, 6) + pole((1.2, s*0.98, 0.84), (1.9, s*0.98, 0.84), 0.05, 6) + B(1.15, 1.4, s*0.98 - 0.07, s*0.98 + 0.07, 0.72, 0.96), "#c3c7ca") for s in (-1, 1)]
+
+# ---- boiler, smokebox and firebox ----
+boiler = iron(cyl(0.63, 4.4, axis="x", segs=20, at=(0.6, 0, 1.95)) | smooth(40), RUSSIA)
+firebox = iron(B(-2.9, -1.2, -0.58, 0.58, 0.9, 1.95) + cyl(0.72, 1.9, axis="x", segs=20, at=(-1.9, 0, 2.0)), RUSSIA)
+smokebox = iron(cyl(0.67, 0.95, axis="x", segs=20, at=(3.0, 0, 1.95)) | smooth(40), BLACK)
+door = iron(cyl(0.46, 0.08, axis="x", segs=16, at=(3.51, 0, 1.95)), "#3c3e42")
+star = iron(cyl(0.12, 0.08, axis="x", segs=8, at=(3.57, 0, 1.95)), BRASS)
+bands = [iron(cyl(0.65, 0.07, axis="x", segs=20, at=(x, 0, 1.95)), BRASS) for x in (-0.8, 0.3, 1.4, 2.5)]
+saddle = iron(B(2.6, 3.3, -0.5, 0.5, 0.95, 1.6), BLACK)
+boards_ = [paint(B(-1.3, 2.9, s*0.84 - 0.2, s*0.84 + 0.2, 1.5, 1.57), WOOD) for s in (-1, 1)]
+board_edges = [iron(B(-1.3, 2.9, s*1.03 - 0.03, s*1.03 + 0.03, 1.46, 1.6), BRASS) for s in (-1, 1)]
+splashers = [paint(XZ([(x + 0.95*cos(radians(a)), 0.84 + 0.95*sin(radians(a))) for a in (45, 60, 75, 90, 105, 120, 135)], s*0.76 - 0.1, s*0.76 + 0.1), RED) for x in (-0.2,) for s in (-1, 1)]
+
+# ---- stack, domes, bell and headlight ----
+stack = iron(revolve([(0, 2.5), (0.36, 2.5), (0.23, 2.72), (0.23, 3.3), (0.62, 3.82), (0.62, 3.92), (0.34, 4.32), (0.34, 4.4), (0, 4.4)], segs=16) | move(3.0, 0, 0), BLACK)
+stack_ring = iron(cyl(0.64, 0.08, segs=16, at=(3.0, 0, 0), z0=3.83), BRASS)
+def dome(x, r, h) = revolve([(0, 2.4), (r*1.25, 2.4), (r*1.25, 2.6), (r, 2.7), (r, 2.4 + h*0.72), (r*0.7, 2.4 + h*0.94), (0, 2.4 + h)], segs=14) | smooth(40) | move(x, 0, 0)
+domes = [iron(dome(x, r, h), BRASS) for x, r, h in ((-0.75, 0.33, 1.1), (1.95, 0.24, 0.8))]
+bell_yoke = iron(B(0.75, 0.85, -0.3, -0.24, 2.4, 3.1) + B(0.75, 0.85, 0.24, 0.3, 2.4, 3.1) + B(0.75, 0.85, -0.3, 0.3, 3.05, 3.13), BLACK)
+bell = iron(revolve([(0, 2.72), (0.21, 2.72), (0.15, 2.86), (0.11, 3.02), (0, 3.06)], segs=12) | move(0.8, 0, 0), "#e6bd55")
+whistle = iron(cyl(0.05, 0.4, segs=6, at=(-0.75, 0, 0), z0=3.48), BRASS)
+lamp_shelf = iron(B(3.35, 4.0, -0.3, 0.3, 2.58, 2.65), BLACK)
+lamp_box = paint(B(3.45, 3.92, -0.29, 0.29, 2.65, 3.25), RED)
+lamp_cap = iron(XZ([(3.4, 3.25), (3.98, 3.25), (3.85, 3.38), (3.53, 3.38)], -0.32, 0.32), BRASS)
+lamp_glass = cyl(0.23, 0.06, axis="x", segs=14, at=(3.94, 0, 2.95)) | mat("lamp", color="#fff3c4")
+
+# ---- the cab, varnished wood under an arched roof ----
+CAB = [(-3.55, 1.45), (-1.45, 1.45), (-1.45, 3.35), (-3.55, 3.35)]
+sides = [paint(XZ(CAB, s*1.1 - 0.05, s*1.1 + 0.05) - B(-3.25, -2.6, -2, 2, 2.3, 3.1) - B(-2.4, -1.75, -2, 2, 2.3, 3.1), WOOD) for s in (-1, 1)]
+front = paint(B(-1.55, -1.45, -1.1, 1.1, 1.45, 3.4), WOOD)
+panes = [B(x0, x0 + 0.65, s*1.08 - 0.02, s*1.08 + 0.02, 2.3, 3.1) | mat("lit", color="#e8b566") for x0 in (-3.25, -2.4) for s in (-1, 1)]
+trims = [paint(XZ([(x0 - 0.06, 2.24), (x0 + 0.71, 2.24), (x0 + 0.71, 3.16), (x0 - 0.06, 3.16)], s*1.15 - 0.03, s*1.15 + 0.03) - B(x0, x0 + 0.65, -2, 2, 2.3, 3.1), CREAM) for x0 in (-3.25, -2.4) for s in (-1, 1)]
+panels = [paint(XZ([(-3.4, 1.6), (-1.6, 1.6), (-1.6, 2.1), (-3.4, 2.1)], s*1.15 - 0.02, s*1.15 + 0.02), RED) for s in (-1, 1)]
+roof = paint(YZ([(1.32*cos(radians(a)), 3.32 + 0.42*sin(radians(a))) for a in range(0, 181, 20)], -3.85, -1.25), "#33302e")
+floor_ = paint(B(-4.3, -1.5, -1.1, 1.1, 1.32, 1.46), "#5a4030")
+
+# ---- the cowcatcher ----
+beam = paint(B(3.5, 3.72, -1.2, 1.2, 0.8, 1.14), RED)
+slats = [paint(pole((3.7, y, 0.92), (4.55 - 0.62*abs(y), y*0.86, 0.16), 0.055, 4), RED) for y in linspace(-1.05, 1.05, 11)]
+toe = paint(extrude2d([(3.75, -0.95), (3.92, -0.95), (4.6, 0), (3.92, 0.95), (3.75, 0.95)], z0=0.1, z1=0.2), RED)
+flags = [paint(pole((3.6, s*1.05, 1.1), (3.6, s*1.05, 1.9), 0.025, 4), CREAM) for s in (-1, 1)]
+drawbar = iron(B(-4.6, -4.2, -0.1, 0.1, 0.85, 1.0))
+
+camera((9, -11, 5), (0, 0, 1.8), fov=36)

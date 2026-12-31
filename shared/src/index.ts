@@ -55,6 +55,8 @@ export {
   getCultureBuildingLabel,
 } from './types/culture.js';
 export type {
+  CultureTrainCar,
+  CultureTrainSpec,
   BuiltinStyleBase,
   CultureColorValue,
   CulturePalette,

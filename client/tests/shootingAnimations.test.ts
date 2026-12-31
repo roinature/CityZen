@@ -204,7 +204,7 @@ test('one short pull of the trigger is one shot, and raising the sights keeps th
   const world = flatWorld() as Record<string, unknown>;
   let shots = 0;
   world.shoot = () => { shots++; return true; };
-  world.wallet = { getLook: () => ({ gun: 'rifle' }) };
+  world.wallet = { getLook: () => ({ gun: 'rifle' }), wear: () => {} };
   const walker = new WalkTraveller() as any;
   walker.place(world, 10, 10, false);
   const step = (input: object, frames: number) => { for (let i = 0; i < frames; i++) walker.update(1 / 60, { ...idleInput, ...input }, world); };

@@ -1,0 +1,33 @@
+# Locomotive tender, for the Wild West pack: a horseshoe water tank stacked with cordwood.
+# Build: npm run dlc:wild-west-zones -- frontier-tender (needs Bob)
+# It runs towards +x with the top of the rail at z=0, in metres, and pack.json gives its length in the game.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def paint(p, c) = p | mat("paint", color=c)
+def iron(p, c="#2b2c2f") = p | mat("metal", color=c)
+# A four-wheeled truck under the car at x.
+def wheels(x, r=0.4, w=0.72) = join([cyl(r, 0.12, axis="y", segs=14, at=(x + a, s*w, r)) for a in (-0.72, 0.72) for s in (-1, 1)] + [cyl(0.07, 1.5, axis="y", segs=6, at=(x + a, 0, r)) for a in (-0.72, 0.72)])
+def truck(x) = join([B(x - 1.1, x + 1.1, s*0.88 - 0.05, s*0.88 + 0.05, 0.36, 0.56) for s in (-1, 1)] + [B(x - 0.22, x + 0.22, -0.95, 0.95, 0.3, 0.86)])
+
+RED = "#a5322a"
+GOLD = "#d8a63c"
+
+under = [iron(wheels(x), "#7d8286") for x in (-1.4, 1.4)]
+trucks = [paint(truck(x), RED) for x in (-1.4, 1.4)]
+sill = paint(B(-2.5, 2.5, -1.1, 1.1, 0.84, 1.12), "#7a3b22")
+tank = paint(B(-2.35, 2.2, -1.1, 1.1, 1.1, 2.4) - B(-0.9, 3, -0.6, 0.6, 1.35, 3), "#2f4a3a")
+flare = paint(B(-2.45, 2.3, -1.2, 1.2, 2.38, 2.52) - B(-2.3, 2.15, -1.05, 1.05, 2, 3), "#2f4a3a")
+deck = paint(B(-2.32, -0.9, -1.07, 1.07, 2.34, 2.42), "#263b2f")
+lines = [paint((B(-2.1, 1.95, s*1.1 - 0.02, s*1.1 + 0.02, 1.3, 2.2) - B(-2.03, 1.88, -2, 2, 1.37, 2.13)), GOLD) for s in (-1, 1)]
+end_line = paint(B(-2.37, -2.33, -0.9, 0.9, 1.3, 2.2) - B(-3, 0, -0.83, 0.83, 1.37, 2.13), GOLD)
+hatch = iron(cyl(0.3, 0.16, segs=12, at=(-1.7, 0, 0), z0=2.4))
+logs = [paint(cyl(0.15, 0.95, axis="x", segs=6, at=(-0.35 + 1.02*c, -0.44 + 0.29*i + 0.14*(j % 2), 1.5 + 0.26*j)), "#8a6242" if (i + j + c) % 2 else "#a57a50") for c in range(3) for j in range(5) for i in range(4 - (j % 2))]
+log_ends = [paint(cyl(0.11, 0.99, axis="x", segs=6, at=(-0.35 + 1.02*c, -0.44 + 0.29*i + 0.14*(j % 2), 1.5 + 0.26*j)), "#dcb884") for c in range(3) for j in range(5) for i in range(4 - (j % 2))]
+couplers = iron(B(-2.7, -2.4, -0.1, 0.1, 0.86, 1.02) + B(2.4, 2.7, -0.1, 0.1, 0.86, 1.02))
+lamp = paint(B(-2.58, -2.36, 0.72, 0.94, 2.0, 2.26), "#2b2c2f")
+lens = B(-2.62, -2.56, 0.75, 0.91, 2.04, 2.22) | mat("lamp", color="#fff3c4")
+
+camera((6, -9, 4.5), (0, 0, 1.4), fov=36)

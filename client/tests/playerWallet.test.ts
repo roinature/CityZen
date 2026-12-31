@@ -1,9 +1,17 @@
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+
+registerHooks({
+  resolve(s, c, n) {
+    return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0, -3) + '.ts' : s, c);
+  },
+});
+
+const {
   DEFAULT_BODY, PAYCHECK, PAY_SECONDS, PlayerWallet, SHOP_ITEMS, SHOP_KINDS, STARTING_CASH, itemsOf, shopKindFor, shopOpenAt, shopOpensAt,
-} from '../src/world/explore/PlayerWallet.ts';
-import { paintClothes, paintHair } from '../src/world/explore/PlayerAppearance.ts';
+} = await import('../src/world/explore/PlayerWallet.ts');
+const { paintClothes, paintHair } = await import('../src/world/explore/PlayerAppearance.ts');
 
 function storage() {
   const values = new Map<string, string>();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds the Wild West pack's bunkhouse, ranch house, general store, saloon hotel, blacksmith and sawmill,
-// and its railroad: the depot, freight yard and roundhouse.
+// and its railroad: the depot, freight yard, roundhouse and trains.
 // npm run dlc:wild-west-zones [-- <file> ...] (needs Bob, github.com/bndrwe/bob).
 // Bob models each in its .pipe file, beside the GLB; lib/bob-building.mjs makes the game's GLB of it, with the tiling
 // pictures of lib/frontier-pictures.mjs. The cabin and the false-front house have scripts of their own.
@@ -22,6 +22,7 @@ const SURFACES = {
   stone: { roughness: 0.92, metalness: 0.02 },
   ground: { roughness: 0.96, metalness: 0 },
   lit: { roughness: 0.35, metalness: 0.05, emissive: 0xff9e30, emissiveIntensity: 0.5 },
+  lamp: { roughness: 0.3, metalness: 0.05, emissive: 0xfff3c4, emissiveIntensity: 0.4 },
   pane: { roughness: 0.24, metalness: 0.32 },
   metal: { roughness: 0.5, metalness: 0.6 },
   // Beyond a railway line and over it: apart from the rest, so that no mesh has parts on both sides (see steam-roundhouse.pipe).
@@ -41,6 +42,11 @@ const BUILDINGS = {
   'frontier-train-station': 'siding boards shingle brick timber paint ground lit pane metal pole',
   'frontier-freight-yard': 'boards tin timber paint ground lit pane metal pole',
   'steam-roundhouse': 'boards tin brick timber paint stone ground lit pane metal pole truss',
+  'frontier-locomotive': 'paint metal lit lamp',
+  'frontier-tender': 'paint metal lamp',
+  'frontier-coach': 'paint metal lit lamp',
+  'frontier-boxcar': 'boards paint metal',
+  'frontier-caboose': 'boards paint metal lit lamp',
 };
 
 /** The parts that keep the faces out of sight, to shade the open insides. */

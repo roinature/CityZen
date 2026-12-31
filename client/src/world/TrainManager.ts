@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createClass47Car, loadClass47 } from './Class47Train.js';
 import { createOldTram, loadOldTram } from './OldTram.js';
 import { createGlinkSection, GLINK_SECTION_OFFSETS, loadGlinkTram } from './GlinkTram.js';
+import { coupledOffsets, createDLCTrainCar, dlcTrainFor, getDLCTrain, loadDLCTrain } from './DLCTrainModels.js';
 import { createTransperthCar, loadTransperthModels } from './TransperthTrain.js';
 import {
   BuildingType,
@@ -39,7 +40,9 @@ const RIDERS_PER_TRAIN = 100;
 const MAX_LINE_WEIGHT = 4;
 
 export type TrainKind = 'commuter' | 'express' | 'freight';
-export type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47';
+export type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47' | `dlc:${string}`;
+/** The pack train a model names, unless its pack has gone. */
+const dlcTrain = (model?: CommuterModel) => model?.startsWith('dlc:') ? getDLCTrain(model.slice(4)) : undefined;
 const electricTram = (model?: CommuterModel): boolean => model === 'glink' || model === 'old-tram';
 const commuterModelFor = (kind: TrainKind, id: number): CommuterModel => kind !== 'commuter' || id % 4 === 0 ? 'class47'
   : kind === 'commuter' && id % 3 === 0 ? 'old-tram'
@@ -116,6 +119,13 @@ interface TrainCar {
   setCabFacing?: (forward: boolean) => void;
   nightWindowIntensity?: number;
   reverse?: () => void;
+  /** Moves what moves on the car, given the seconds passed and the train's speed. */
+  animate?: (dt: number, speed: number) => void;
+  /** Length over the couplers, and whether it is the engine or its tender: cars of a pack's train. */
+  length?: number;
+  engine?: boolean;
+  /** Seconds until an engine that has run round its train stands there in full. */
+  appearing?: number;
   mesh: THREE.Group;
   windowMats: THREE.MeshStandardMaterial[];
   /** Cab-end lamp: white headlight when leading, red tail light when trailing. */
@@ -289,7 +299,16 @@ const CAR_SPACING: Record<TrainKind, number> = {
 };
 
 function trainCarCount(model: CommuterModel): number {
+  const dlc = dlcTrain(model);
+  if (dlc) return dlc.cars.length;
   return model === 'glink' ? GLINK_SECTION_OFFSETS.length : model === 'old-tram' ? 1 : model === 'class47' ? 4 : 2;
+}
+
+/** Offsets of the cars behind the first, for trains whose cars are not all the same length. */
+function modelCarOffsets(model: CommuterModel): number[] | undefined {
+  if (model === 'glink') return [...GLINK_SECTION_OFFSETS];
+  const dlc = dlcTrain(model);
+  return dlc && coupledOffsets(dlc.cars.map(car => car.length));
 }
 
 /** Top-speed multipliers on straight track, and through curves & crossings. */
@@ -379,7 +398,9 @@ function trainLength(train: Pick<Train, 'cars' | 'carSpacing' | 'carOffsets'>): 
 
 /** Imported stock only. Empty groups reserve the formation while its assets load. */
 function createTrainCarMesh(carIdx: number, totalCars: number, isNight: boolean, model: CommuterModel): TrainCar {
-  const car = model === 'class47' ? createClass47Car(carIdx, totalCars, isNight)
+  const dlc = dlcTrain(model);
+  const car = model.startsWith('dlc:') ? dlc && createDLCTrainCar(dlc, carIdx, isNight)
+    : model === 'class47' ? createClass47Car(carIdx, totalCars, isNight)
     : model === 'old-tram' ? createOldTram(isNight)
     : model === 'glink' ? createGlinkSection(carIdx, isNight)
     : createTransperthCar(carIdx === 0, carIdx === totalCars - 1, isNight);
@@ -425,6 +446,10 @@ export class TrainManager {
   private glinkStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private class47Status: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private oldTramStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  /** Pack trains being fetched or that could not be, by model. */
+  private readonly dlcStatus = new Map<CommuterModel, 'loading' | 'ready' | 'failed'>();
+  /** The culture of the town, whose pack may bring its own trains. */
+  private cultureId: string | undefined;
 
   /** Borders shared with neighbouring towns' trains; null keeps every edge a dead end. */
   border: TrainBorder | null = null;
@@ -466,6 +491,7 @@ export class TrainManager {
     if (this.glinkStatus === 'failed') this.glinkStatus = 'idle';
     if (this.class47Status === 'failed') this.class47Status = 'idle';
     if (this.oldTramStatus === 'failed') this.oldTramStatus = 'idle';
+    this.dlcStatus.clear();
     this.clearTrains();
     this.network = null;
     this.railSig = '';
@@ -564,6 +590,37 @@ export class TrainManager {
     });
   }
 
+  /** The model that runs a service here: the pack's own train if it has one. */
+  private modelFor(kind: TrainKind, id: number): CommuterModel {
+    const dlc = dlcTrainFor(this.cultureId, kind, id);
+    return dlc ? `dlc:${dlc.id}` : commuterModelFor(kind, id);
+  }
+
+  private ensureDLCTrain(model: CommuterModel): boolean {
+    const spec = dlcTrain(model);
+    if (!spec) return false;
+    const status = this.dlcStatus.get(model);
+    if (status) return status !== 'failed';
+    this.dlcStatus.set(model, 'loading');
+    void loadDLCTrain(spec).then(() => {
+      this.dlcStatus.set(model, 'ready');
+      for (const train of this.trains) {
+        if (train.commuterModel !== model || train.cars[0]?.mesh.name !== 'train-model-loading') continue;
+        train.cars = train.cars.map((old, i) => {
+          const car = createTrainCarMesh(i, train.cars.length, this.isNight, model);
+          car.mesh.position.copy(old.mesh.position); car.mesh.quaternion.copy(old.mesh.quaternion); car.mesh.scale.copy(old.mesh.scale);
+          this.scene.remove(old.mesh); disposeTrainCar(old); this.scene.add(car.mesh); return car;
+        });
+        this.setCabLamps(train);
+      }
+    }).catch(error => {
+      this.dlcStatus.set(model, 'failed');
+      this.retireUnloadedTrains(model);
+      console.warn(`DLC train "${spec.id}" unavailable; service suspended until retry.`, error);
+    });
+    return true;
+  }
+
   private retireUnloadedTrains(model: CommuterModel): void {
     for (const train of this.trains) {
       if (train.commuterModel === model) train.leaving = 0;
@@ -576,6 +633,7 @@ export class TrainManager {
       case 'glink': this.ensureGlinkModel(); return this.glinkStatus !== 'failed';
       case 'old-tram': this.ensureOldTramModel(); return this.oldTramStatus !== 'failed';
       case 'transperth': this.ensureCommuterModels(); return this.modelStatus !== 'failed';
+      default: return this.ensureDLCTrain(model);
     }
   }
 
@@ -593,6 +651,10 @@ export class TrainManager {
   }
 
   private syncNetwork(state: CityState): void {
+    if (state.cultureId !== this.cultureId) {
+      this.cultureId = state.cultureId;
+      this.clearTrains(); // Another era's trains take over.
+    }
     state = operatingCity(state);
     const sig = railSignature(state.buildings);
     if (sig === this.railSig && this.network) return;
@@ -725,7 +787,7 @@ export class TrainManager {
         + Math.ceil((this.riders?.total ?? 0) / RIDERS_PER_TRAIN), Math.floor(net.tiles.size / 10) + 1)))
       : 0;
 
-    if (desired > 0) this.ensureCommuterModels();
+    if (desired > 0 && !dlcTrainFor(this.cultureId, 'commuter')) this.ensureCommuterModels();
 
     const active = this.trains.filter(t => t.leaving < 0).length;
     this.spawnCooldown -= dt;
@@ -745,6 +807,11 @@ export class TrainManager {
         this.removeMeshes(train);
         if (train.id === this.ridingId) this.ridingId = null;
         this.trains.splice(i, 1);
+        continue;
+      }
+      for (const car of train.cars) {
+        car.animate?.(dt, train.v);
+        if (car.appearing) car.appearing = Math.max(0, car.appearing - dt);
       }
     }
 
@@ -1308,7 +1375,7 @@ export class TrainManager {
   private spawnAmbientTrain(net: RailNetwork): Train | null {
     const kind = this.pickKind(net);
     if (!kind) return null;
-    const electricEnds = electricTram(commuterModelFor(kind, this.nextId)) ? this.endpointsFor(kind, net, true) : [];
+    const electricEnds = electricTram(this.modelFor(kind, this.nextId)) ? this.endpointsFor(kind, net, true) : [];
     const endpoints = electricEnds.length >= 2 ? electricEnds : this.endpointsFor(kind, net);
     if (endpoints.length < 2) return null;
 
@@ -1332,7 +1399,7 @@ export class TrainManager {
   private launch(kind: TrainKind, net: RailNetwork, a: Endpoint, b: Endpoint, model?: CommuterModel, startS?: number): Train | null {
     const stop = a.buildingId ? net.stopByBuildingId.get(a.buildingId) : undefined;
     const startDirs = stop ? (stop.axis === 'EW' ? [0, 2] : [1, 3]) : [a.inDir ?? 0];
-    let commuterModel = model ?? commuterModelFor(kind, this.nextId);
+    let commuterModel = model ?? this.modelFor(kind, this.nextId);
     let steps = net.findRoute(a.tile, startDirs, b.tile, { electrifiedOnly: electricTram(commuterModel) });
     if ((!steps || steps.length < 3) && electricTram(commuterModel)) {
       // A tram driving in from next door stays a tram, or doesn't come.
@@ -1344,9 +1411,8 @@ export class TrainManager {
 
     if (!this.ensureTrainModel(commuterModel)) return null;
     const enterFromEdge = !a.buildingId;
-    const len = commuterModel === 'glink'
-      ? GLINK_SECTION_OFFSETS[GLINK_SECTION_OFFSETS.length - 1]
-      : (trainCarCount(commuterModel) - 1) * CAR_SPACING[kind];
+    const len = modelCarOffsets(commuterModel)?.at(-1)
+      ?? (trainCarCount(commuterModel) - 1) * CAR_SPACING[kind];
     // Stand the train centred on the platform, or just off the map edge
     const leg = this.composeLeg(kind, len, net, steps, b, null, { enterFromEdge },
       path => (enterFromEdge ? startS ?? 0 : Math.min(path.length * 0.3, len * 0.5)), electricTram(commuterModel));
@@ -1390,7 +1456,6 @@ export class TrainManager {
     recipe: LegRecipe;
     claimS: number;
   }): Train {
-    const glink = opts.commuterModel === 'glink';
     const count = trainCarCount(opts.commuterModel);
     const cars: TrainCar[] = [];
     for (let i = 0; i < count; i++) {
@@ -1405,7 +1470,7 @@ export class TrainManager {
       kind: opts.kind,
       cars,
       carSpacing: CAR_SPACING[opts.kind],
-      carOffsets: glink ? [...GLINK_SECTION_OFFSETS] : undefined,
+      carOffsets: modelCarOffsets(opts.commuterModel),
       commuterModel: opts.commuterModel,
       path: opts.path,
       s: opts.s0,
@@ -1620,6 +1685,7 @@ export class TrainManager {
         const length = offsets[offsets.length - 1];
         train.carOffsets = [...offsets].reverse().map(offset => length - offset);
       }
+      this.runRound(train, leg);
       this.startLeg(train, net, steps, leg, target);
       this.setCabLamps(train);
       return true;
@@ -1631,6 +1697,24 @@ export class TrainManager {
     for (const target of targets) if (first(target)) return true;
     for (const target of targets) if (second(target)) return true;
     return false;
+  }
+
+  /**
+   * Brings the engine of a train that has turned back round to its new front, if the track there is clear; the other
+   * cars stay where they stand. Otherwise it pushes the train this time.
+   */
+  private runRound(train: Train, leg: { path: RailPath; s: number; claimS: number }): void {
+    const engine = train.cars.filter(car => car.engine), rest = train.cars.filter(car => !car.engine);
+    if (!engine.length || !rest.length || train.cars[0].engine) return;
+    const cars = [...engine.reverse(), ...rest];
+    const offsets = coupledOffsets(cars.map(car => car.length!));
+    const s = leg.s + offsets[engine.length], nose = s + CAR_HALF;
+    if (nose + SAFETY_GAP > Math.min(leg.path.length, leg.claimS)) return;
+    if (!this.isStretchClear(leg.path, leg.s + CAR_HALF, nose + SAFETY_GAP, train)) return;
+    for (const car of engine) { car.reverse?.(); car.appearing = FADE_SECONDS; }
+    train.cars = cars;
+    train.carOffsets = offsets;
+    leg.s = s;
   }
 
   private startLeg(
@@ -1693,7 +1777,7 @@ export class TrainManager {
       const car = train.cars[i];
       // Each carriage follows the ground under it, tilted over its own length.
       placeOnGround(car.mesh, sample.x, sample.z, sample.yaw, 0, 0.4);
-      car.mesh.scale.set(CELL_SIZE, CELL_SIZE * scaleY, CELL_SIZE);
+      car.mesh.scale.set(CELL_SIZE, CELL_SIZE * Math.max(0.01, scaleY * (1 - (car.appearing ?? 0) / FADE_SECONDS)), CELL_SIZE);
       // A train across a border: each town draws its own side's carriages.
       if (train.clip) car.mesh.visible = this.onMap(sample.x, sample.z);
       if (i === 0) {
@@ -1825,7 +1909,7 @@ export class TrainManager {
     for (const tryKind of [kind, 'commuter', 'express', 'freight'] as const) {
       if (!TERMINI[tryKind].has(stop.type)) continue;
       let targets = shuffled(this.endpointsFor(tryKind, net)).filter(e => e.buildingId !== buildingId && !this.isFull(e));
-      if (origin.tile.isElectrified && electricTram(commuterModelFor(tryKind, this.nextId))) {
+      if (origin.tile.isElectrified && electricTram(this.modelFor(tryKind, this.nextId))) {
         const wiredTargets = targets.filter(e => e.tile.isElectrified);
         if (wiredTargets.length) targets = wiredTargets;
       }
@@ -1950,7 +2034,7 @@ export class TrainManager {
           yaw: p.yaw,
           vx,
           vz,
-          halfLength: CAR_HALF,
+          halfLength: car.length ? car.length / 2 : CAR_HALF,
           halfWidth,
           height,
           speed: Math.abs(t.v),

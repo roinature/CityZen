@@ -1,0 +1,39 @@
+# Boxcar, for the Wild West pack: a red board car with sliding doors, a roof walk and a brake wheel.
+# Build: npm run dlc:wild-west-zones -- frontier-boxcar (needs Bob)
+# It runs towards +x with the top of the rail at z=0, in metres, and pack.json gives its length in the game.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def paint(p, c) = p | mat("paint", color=c)
+def iron(p, c="#2b2c2f") = p | mat("metal", color=c)
+# A four-wheeled truck under the car at x.
+def wheels(x, r=0.4, w=0.72) = join([cyl(r, 0.12, axis="y", segs=14, at=(x + a, s*w, r)) for a in (-0.72, 0.72) for s in (-1, 1)] + [cyl(0.07, 1.5, axis="y", segs=6, at=(x + a, 0, r)) for a in (-0.72, 0.72)])
+def truck(x) = join([B(x - 1.1, x + 1.1, s*0.88 - 0.05, s*0.88 + 0.05, 0.36, 0.56) for s in (-1, 1)] + [B(x - 0.22, x + 0.22, -0.95, 0.95, 0.3, 0.86)])
+
+OXIDE = "#93402e"
+DARK = "#5f2a20"
+WOOD = "#8b6240"
+
+under = [iron(wheels(x), "#7d8286") for x in (-2.7, 2.7)]
+trucks = [paint(truck(x), "#4b2f22") for x in (-2.7, 2.7)]
+sill = paint(B(-4.15, 4.15, -1.24, 1.24, 0.86, 1.14), DARK)
+truss = [iron(pole((-1.9, s*0.95, 0.9), (-0.9, s*0.95, 0.5), 0.035, 4) + pole((-0.9, s*0.95, 0.5), (0.9, s*0.95, 0.5), 0.035, 4) + pole((0.9, s*0.95, 0.5), (1.9, s*0.95, 0.9), 0.035, 4)) for s in (-1, 1)]
+body = YZ([(-1.25, 1.12), (1.25, 1.12), (1.25, 3.2), (0, 3.6), (-1.25, 3.2)], -4.1, 4.1) | mat("boards", color=OXIDE)
+posts = [paint(B(x - 0.07, x + 0.07, y - 0.07, y + 0.07, 1.12, 3.2), DARK) for x in (-4.08, 4.08) for y in (-1.23, 1.23)]
+braces = [paint(XZ([(a, 1.16), (a + 0.12, 1.16), (b + 0.12, 3.14), (b, 3.14)], s*1.27 - 0.03, s*1.27 + 0.03), DARK) for s in (-1, 1) for a, b in ((-3.95, -1.35), (3.83, 1.23))]
+doors = [B(-1.0, 1.0, s*1.31 - 0.04, s*1.31 + 0.04, 1.16, 3.06) | mat("boards", color="#a54c36") for s in (-1, 1)]
+door_edges = [paint(XZ([(-1.0, 1.16), (1.0, 1.16), (1.0, 3.06), (-1.0, 3.06)], s*1.35 - 0.03, s*1.35 + 0.03) - B(-0.88, 0.88, -2, 2, 1.28, 2.94), DARK) for s in (-1, 1)]
+door_rails = [iron(B(-1.1, 2.9, s*1.33 - 0.05, s*1.33 + 0.05, 3.06, 3.14)) for s in (-1, 1)]
+# White lettering boards: a number and a data panel, too small to read.
+marks = [paint(B(x0, x1, s*1.27 - 0.015, s*1.27 + 0.015, z0, z1), "#e6dcc4") for s in (-1, 1) for x0, x1, z0, z1 in ((-3.35, -1.75, 2.62, 2.84), (1.75, 2.9, 1.42, 1.5), (1.75, 2.7, 1.58, 1.66))]
+roof = paint(YZ([(1.4, 3.13), (0, 3.6), (-1.4, 3.13), (-1.4, 3.23), (0, 3.72), (1.4, 3.23)], -4.2, 4.2), "#54423a")
+walk = B(-4.25, 4.25, -0.24, 0.24, 3.76, 3.82) | mat("boards", color="#b08a62")
+cleats = [paint(B(x - 0.05, x + 0.05, -0.24, 0.24, 3.62, 3.77), WOOD) for x in linspace(-3.8, 3.8, 6)]
+ladders = [iron(join([B(x - 0.2, x + 0.2, s*1.32 - 0.02, s*1.32 + 0.02, z, z + 0.05) for z in linspace(1.3, 3.0, 6)] + [B(x + k - 0.02, x + k + 0.02, s*1.31 - 0.03, s*1.31 + 0.03, 1.2, 3.15) for k in (-0.2, 0.2)])) for x, s in ((-3.72, -1), (3.72, 1))]
+brake = iron(cyl(0.04, 2.9, segs=5, at=(4.2, 0.6, 0), z0=1.1) + pipe(0.26, 0.19, 0.05, segs=12, at=(4.2, 0.6, 4.0)) + B(3.96, 4.44, 0.58, 0.62, 3.98, 4.02))
+couplers = iron(B(-4.4, -4.1, -0.1, 0.1, 0.86, 1.02) + B(4.1, 4.4, -0.1, 0.1, 0.86, 1.02))
+
+camera((8, -11, 6), (0, 0, 1.9), fov=36)
