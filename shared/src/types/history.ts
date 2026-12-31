@@ -231,6 +231,8 @@ export interface HistoricalScenario {
   eventIds?: string[];
   /** Key historical fact IDs featured in this scenario. */
   factIds?: string[];
+  /** Optional next scenario ID to chain into when this scenario's missions are completed. */
+  nextScenarioId?: string;
 }
 
 /** Per-city persisted progress for DLC missions, facts, scenarios, and story events. */

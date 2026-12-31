@@ -4,6 +4,7 @@ import { CITY_STYLES, onCityStylesChanged, type CityStyleId } from '../world/Cit
 import { getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
 import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
 import { DAY_CYCLE_SOURCES, type DayCycleSource } from '../scene/DayCycle.js';
+import { DEFAULT_HISTORICAL_SYMBOLS, HISTORICAL_SYMBOLS_OPTIONS, type HistoricalSymbolsSetting } from '../world/historicalSymbols.js';
 import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
 import { MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS } from './modernToolbarIcons.js';
 
@@ -25,6 +26,8 @@ export interface GameOptions {
   cameraView: CameraView;
   /** The clock the sun follows. */
   dayCycle: DayCycleSource;
+  /** Controls Nazi-era visual symbols in 1930s historical scenarios. */
+  historicalSymbols: HistoricalSymbolsSetting;
   /** Cars drive with headlights on by day too; at night they always have them on. */
   dayHeadlights: boolean;
   /** Building heights, percent. */
@@ -65,6 +68,7 @@ const DEFAULT_OPTIONS: GameOptions = {
   cultureId: DEFAULT_CULTURE_ID,
   cameraView: 'hero',
   dayCycle: 'relaxed',
+  historicalSymbols: DEFAULT_HISTORICAL_SYMBOLS,
   dayHeadlights: false,
   skyline: 100,
   terrainRelief: DEFAULT_TERRAIN_RELIEF,
@@ -138,7 +142,7 @@ export class OptionsPanel {
           <div class="options-pages">
             <section class="options-page" id="options-page-world" role="tabpanel" aria-labelledby="options-tab-world" tabindex="0">
               ${heading(SECONDARY_ART_ICONS.planTown, 'Set the scene', 'A different era. A different skyline. Still your town.')}
-              <div class="options-setting-card">${row('opt-culture', 'Era &amp; Culture', '')}${row('opt-style', 'City Style', '')}${row('opt-day-cycle', 'Day Cycle', selectOptions(DAY_CYCLE_SOURCES))}</div>
+              <div class="options-setting-card">${row('opt-culture', 'Era &amp; Culture', '')}${row('opt-style', 'City Style', '')}${row('opt-day-cycle', 'Day Cycle', selectOptions(DAY_CYCLE_SOURCES))}${row('opt-historical-symbols', 'Historical Symbols', selectOptions(HISTORICAL_SYMBOLS_OPTIONS))}<p class="options-help">Controls Nazi-era emblems and boycott slogans in 1930s historical scenarios. Auto substitutes neutral emblems in Germany and Austria.</p></div>
               <div class="options-setting-card">${range('opt-skyline', 'Skyline Height', 50, 180, 10)}${range('opt-terrain', 'Terrain Height', 0, MAX_TERRAIN_RELIEF, 25)}<p class="options-help">Landscape changes settle when you pause or release the slider.</p></div>
               <div class="options-toggle-grid">${toggle('opt-trees', 'Trees', 'A little green between the grand plans.')}</div>
             </section>
@@ -215,6 +219,7 @@ export class OptionsPanel {
     this.bindSelect('opt-style', 'cityStyle');
     this.bindSelect('opt-view', 'cameraView');
     this.bindSelect('opt-day-cycle', 'dayCycle');
+    this.bindSelect('opt-historical-symbols', 'historicalSymbols');
 
     const cultureSelect = this.overlay.querySelector('#opt-culture') as HTMLSelectElement;
     cultureSelect.addEventListener('change', () => {
@@ -351,6 +356,7 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-style') as HTMLSelectElement).value = this.options.cityStyle;
     (this.overlay.querySelector('#opt-view') as HTMLSelectElement).value = this.options.cameraView;
     (this.overlay.querySelector('#opt-day-cycle') as HTMLSelectElement).value = this.options.dayCycle;
+    (this.overlay.querySelector('#opt-historical-symbols') as HTMLSelectElement).value = this.options.historicalSymbols;
     (this.overlay.querySelector('#opt-skyline') as HTMLInputElement).value = String(this.options.skyline);
     this.overlay.querySelector('#opt-skyline-val')!.textContent = String(this.options.skyline);
     (this.overlay.querySelector('#opt-terrain') as HTMLInputElement).value = String(this.options.terrainRelief);
@@ -390,7 +396,7 @@ export class OptionsPanel {
     });
   }
 
-  private bindSelect(id: string, key: 'cityStyle' | 'cameraView' | 'dayCycle'): void {
+  private bindSelect(id: string, key: 'cityStyle' | 'cameraView' | 'dayCycle' | 'historicalSymbols'): void {
     const el = this.overlay.querySelector(`#${id}`) as HTMLSelectElement;
     el.addEventListener('change', () => {
       Object.assign(this.options, { [key]: el.value });
@@ -555,6 +561,7 @@ export class OptionsPanel {
       }
       if (!(options.cameraView in CAMERA_VIEWS)) options.cameraView = DEFAULT_OPTIONS.cameraView;
       if (!(options.dayCycle in DAY_CYCLE_SOURCES)) options.dayCycle = DEFAULT_OPTIONS.dayCycle;
+      if (!(options.historicalSymbols in HISTORICAL_SYMBOLS_OPTIONS)) options.historicalSymbols = DEFAULT_OPTIONS.historicalSymbols;
       return options;
     } catch {
       return { ...DEFAULT_OPTIONS };
