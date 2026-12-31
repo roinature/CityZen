@@ -76,6 +76,15 @@ export class PlayerFigure {
     this.avatar.update(dt, distance, rise, moveDot, moveRight, crouch, aim);
   }
 
+  /** Where the eye looks along the raised gun's sights, in the world; false with none raised. */
+  sightEye(out: THREE.Vector3): boolean { return this.avatar.sightEye(out); }
+
+  /** The view is from behind the sights: the head is not drawn. */
+  setSighted(on: boolean): void { this.avatar.setSighted(on); }
+
+  /** What the gun in hand is sighted with. */
+  get optic(): 'iron' | 'scope' | 'dot' { return this.avatar.optic; }
+
   skydivingPose(mode: 'freefall' | 'canopy' | null, bank = 0, track = 0, time = 0): void {
     this.resetFallback();
     if (!mode) {

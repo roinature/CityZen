@@ -22,6 +22,7 @@ import { VEHICLE_CLEARANCE, attention, overlap, pickVehicle, planApproach, pushO
 import { bodyHeight } from '../VehicleExtents.js';
 import { GUN_SPECS } from './Ballistics.js';
 import { GUN_RECOIL } from './GunHold.js';
+import { SIGHT_SPECS } from './WeaponSystem.js';
 import { getShopInfo, isMeleeWeapon, shopOpensAt, type GunShape } from './PlayerWallet.js';
 import type { BoardablePlane } from '../AirTraffic.js';
 import { PLANE_BOARD_DISTANCE } from './PlaneTraveller.js';
@@ -155,6 +156,8 @@ const AIM_HOLD = 1.6;
 /** How fast it comes up and goes down again (1/s), and how fast the body turns to the sights (rad/s). */
 const AIM_RATE = 9;
 const AIM_TURN = 14;
+/** How fast the view comes to the sights and leaves them (1/s). */
+const SIGHT_RATE = 5;
 
 function movementKeys(input: ExploreInput): number {
   return Number(input.forward) | Number(input.back) << 1 | Number(input.left) << 2 | Number(input.right) << 3;
@@ -234,6 +237,9 @@ export class WalkTraveller implements Traveller {
   /** How far it is raised, 0 at the side to 1 on aim, and the seconds it stays up. */
   private aim = 0;
   private aimHold = 0;
+  /** The player is looking along the sights, and how far the view has come to them (0..1). */
+  private sighting = false;
+  private sights = 0;
   /** Procedural crouch toggle (K) and smoothed crouch blend (0 standing → 1 crouched). */
   private crouching = false;
   private crouch = 0;
@@ -516,7 +522,7 @@ export class WalkTraveller implements Traveller {
     this.vy = vy;
     this.airborne = true;
     this.crouching = false;
-    this.crouch = this.aim = this.aimHold = 0;
+    this.crouch = this.aim = this.aimHold = this.sights = 0;
     this.shotDue = false;
     this.meleeHit = null;
     return true;
@@ -698,8 +704,8 @@ export class WalkTraveller implements Traveller {
       return `${loc ?? 'Inside'} · W/A/S/D walk · drag to look · V camera · E at door to step outside`;
     }
     if (this.parachuteState) return this.parachuteDeployed
-      ? 'Parachute · W/A/S/D steer glide · drag to look · Ctrl controls'
-      : 'Space: Open parachute · W/A/S/D steer freefall · Ctrl controls';
+      ? 'Parachute · W/A/S/D steer glide · drag to look · ? controls'
+      : 'Space: Open parachute · W/A/S/D steer freefall · ? controls';
     if (this.jet) return `Jetpack · W/A/S/D fly · Space up · Shift down to land · drag to look${this.gun ? ' · Q fire' : ''} · V camera · Esc exit`;
     if (this.door?.shop) {
       const shop = this.door.shop;
@@ -757,7 +763,7 @@ export class WalkTraveller implements Traveller {
     }
     this.gun = this.outside || this.boarding ? null : world.wallet?.getLook().gun ?? null;
     if (!this.gun) {
-      this.aim = this.aimHold = 0;
+      this.aim = this.aimHold = this.sights = 0;
       this.shotDue = false;
     }
     this.door = this.outside ? null : world.obstacles.entranceNear(this.x, this.z);
@@ -896,8 +902,12 @@ export class WalkTraveller implements Traveller {
       this.handoff = { kind: this.reach.vessel ? 'ride' : 'drive', x: this.x, z: this.z, yaw: this.yaw, ...this.reach };
       return;
     }
-    this.heading -= input.lookX * LOOK_RATE;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * LOOK_RATE, PITCH_DOWN, PITCH_UP[this.view]);
+    this.setSighting(!!input.aim && this.armed && !this.outside && !this.parachuteState && !this.boarding);
+    this.sights = approach(this.sights, this.sighting ? 1 : 0, SIGHT_RATE * dt);
+    // Magnified, the same sweep of the mouse turns the view less.
+    const lookRate = LOOK_RATE / THREE.MathUtils.lerp(1, this.gun ? SIGHT_SPECS[this.gun].zoom : 1, this.sights);
+    this.heading -= input.lookX * lookRate;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - input.lookY * lookRate, PITCH_DOWN, PITCH_UP[this.view]);
     if (Math.abs(input.lookX) > 1e-4 || Math.abs(input.lookY) > 1e-4) {
       this.sinceLook = 0;
       this.offAxisDist = 0;
@@ -928,6 +938,9 @@ export class WalkTraveller implements Traveller {
     if (hasFirearm && input.fire) {
       this.shotDue = true;
       this.aimHold = AIM_HOLD;
+    } else if (this.cooldown > 0) {
+      // Let go while the gun was cycling: that shot has been fired, and no other is owed.
+      this.shotDue = false;
     }
     this.aimHold = Math.max(0, this.aimHold - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
@@ -989,7 +1002,7 @@ export class WalkTraveller implements Traveller {
       if (eyes) {
         this.moveKey = 0;
         this.course = this.heading + Math.atan2(aside, ahead);
-        target = this.jet ? JET_SPEED : (ahead < 0 ? backSpeed : input.shift ? runSpeed : walkSpeed) * steep * footing;
+        target = this.jet ? JET_SPEED : (ahead < 0 ? backSpeed : input.shift && !this.sighting ? runSpeed : walkSpeed) * (this.sighting ? 0.7 : 1) * steep * footing;
       } else {
         // Lock the movement basis when WASD keys change so free mouse/touchpad look never bends an active walk.
         const key = (ahead + 2) * 4 + (aside + 2);
@@ -1163,7 +1176,7 @@ export class WalkTraveller implements Traveller {
     this.jet = false;
     this.crouching = false;
     this.crouch = 0;
-    this.aim = this.aimHold = 0;
+    this.aim = this.aimHold = this.sights = 0;
     this.shotDue = false;
     this.meleeHit = null;
     this.character.carActionPose('car-hit', 0);
@@ -1187,7 +1200,7 @@ export class WalkTraveller implements Traveller {
     this.carHit = this.facing = this.meleeHit = null;
     this.v = 0;
     this.jet = this.crouching = this.shotDue = false;
-    this.aim = this.aimHold = this.guardHold = this.guardWeight = 0;
+    this.aim = this.aimHold = this.sights = this.guardHold = this.guardWeight = 0;
     this.character.setCombatGuard?.(0);
     return true;
   }
@@ -1422,6 +1435,31 @@ export class WalkTraveller implements Traveller {
     return this.gun ? this.aim : 0;
   }
 
+  /** How far the view has come to the gun's sights, 0 (from behind) to 1 (along them). */
+  get sightWeight(): number {
+    return this.gun ? THREE.MathUtils.smoothstep(this.sights, 0, 1) : 0;
+  }
+
+  /** What the gun in hand is sighted with. */
+  get optic(): 'iron' | 'scope' | 'dot' {
+    return this.character.optic;
+  }
+
+  /** Raises or lowers the sights without moving the point aimed at: the view behind is tipped by its zoom, the sights are not. */
+  private setSighting(on: boolean): void {
+    if (on === this.sighting) return;
+    const pitch = this.viewPitch();
+    this.sighting = on;
+    if (this.view === 1) return;
+    this.lift = 0;
+    this.pitch = THREE.MathUtils.clamp(pitch + (this.pitch - this.zoomedPitch()), PITCH_DOWN, PITCH_UP[this.view]);
+  }
+
+  /** The pitch the view and the gun share. */
+  private viewPitch(): number {
+    return this.view === 1 ? this.pitch : Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift);
+  }
+
   /** Grants temporary sprint speed boost (from an energy drink). */
   grantSprintBoost(seconds: number): void {
     this.sprintBoost = Math.max(this.sprintBoost, seconds);
@@ -1437,8 +1475,7 @@ export class WalkTraveller implements Traveller {
 
   /** Current unit sight direction of the walker's view/gun. */
   aimDirection(out = new THREE.Vector3()): THREE.Vector3 {
-    const behind = this.view !== 1;
-    const pitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
+    const pitch = this.viewPitch();
     return out.set(Math.cos(this.heading) * Math.cos(pitch), Math.sin(pitch), -Math.sin(this.heading) * Math.cos(pitch)).normalize();
   }
 
@@ -1476,8 +1513,7 @@ export class WalkTraveller implements Traveller {
   private shoot(world: ExploreWorld): void {
     const gun = this.gun;
     if (!gun || this.aim <= 0) return;
-    const behind = this.view !== 1;
-    const pitch = behind ? Math.max(PITCH_DOWN, this.zoomedPitch() - this.lift) : this.pitch;
+    const pitch = this.viewPitch();
     const sight = new THREE.Vector3(Math.cos(this.heading) * Math.cos(pitch), Math.sin(pitch), -Math.sin(this.heading) * Math.cos(pitch));
     this.character.aimGun(sight, this.aim);
     if (!this.shotDue || this.cooldown > 0 || this.aim < 0.85 || Math.abs(angleDelta(this.yaw, this.heading)) > 0.4) return;
@@ -1819,6 +1855,29 @@ export class WalkTraveller implements Traveller {
   }
 
   shot(view: number, out: CameraShot): void {
+    this.placeCamera(view, out);
+    const s = this.sightWeight;
+    const eye = new THREE.Vector3();
+    if (s <= 0 || this.outside || this.boarding || !this.character.sightEye(eye)) {
+      this.character.setSighted?.(false);
+      return;
+    }
+    // From wherever the view was, to the eye behind the sights, looking the way the gun points.
+    const pitch = this.viewPitch() + this.recoilPitch;
+    const way = new THREE.Vector3(Math.cos(this.heading) * Math.cos(pitch), Math.sin(pitch), -Math.sin(this.heading) * Math.cos(pitch));
+    const from = out.look.clone().sub(out.position).normalize();
+    const eyes = !this.figure.visible;
+    out.position.lerp(eye, s);
+    out.look.copy(out.position).addScaledVector(from.lerp(way, s).normalize(), 2);
+    out.rigid ||= s >= 1;
+    out.follow = 10 / Math.max(1e-3, 1 - s);
+    // A scope fills the view with its own picture, so nothing of the gun is seen past it.
+    this.figure.visible = !(this.optic === 'scope' && s > 0.85);
+    this.character.setSighted?.(eyes || s > 0.35);
+  }
+
+  /** The camera of the view chosen, before the sights. */
+  private placeCamera(view: number, out: CameraShot): void {
     if (this.boarding?.cutscene) {
       const { doorX, doorZ, fx, fz } = this.boarding.cutscene;
       const target = this.boarding.target;
@@ -1968,6 +2027,7 @@ export class WalkTraveller implements Traveller {
 
   /** The pitch of the camera behind as the player set it: it tips down as it zooms out. */
   private zoomedPitch(): number {
+    if (this.sighting) return this.pitch;
     return Math.max(PITCH_DOWN, this.pitch - ZOOM_TILT * Math.max(0, 1 - 1 / this.zoom));
   }
 

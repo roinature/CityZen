@@ -1,0 +1,185 @@
+# Timber Steam Depot, for the Wild West pack: a clapboard depot with the agent's rooms above, platform and water tank.
+# Build: npm run dlc:wild-west-zones -- frontier-train-station (needs Bob)
+# The front faces -y (+z in the game). z=0 is the ground and the lot is 28.8 by 19.2: three cells along the line, two deep.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+# The game sizes a model by its lot and lays the railway itself, two tracks along x over y = 5.22. Trains sweep y from
+# 1.7 to 8.8, so nothing low stands there; what is beyond, at y = 9.6, holds the model to the full depth of the lot.
+G = 0.25         # top of the forecourt
+DECK = 0.95      # platform and boardwalk
+HX = 7.6         # half the length of the depot
+F = -7.4         # its street wall
+BK = -2.6        # its platform wall
+MID = -5.0       # the ridge runs along x over this y
+RIDGE = 7.2
+EDGE = 0.7       # the platform edge
+# Steep over the rooms, flatter over the platform and the boardwalk.
+def zr(y) = RIDGE - 0.55*abs(y - MID) if abs(y - MID) <= 2.4 else RIDGE - 1.32 - 0.2*(abs(y - MID) - 2.4)
+# Sign writer's letters, 0.66 wide and 1 high, as four-cornered strokes; sign() sets a list of them.
+_D = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0.19, 0.81), (0.56, 0.81), (0.56, 1), (0.19, 1)], [(0.19, 0), (0.56, 0), (0.56, 0.19), (0.19, 0.19)], [(0.47, 0.1), (0.66, 0.1), (0.66, 0.9), (0.47, 0.9)]]
+_E = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0, 0), (0.66, 0), (0.66, 0.19), (0, 0.19)], [(0.19, 0.41), (0.54, 0.41), (0.54, 0.59), (0.19, 0.59)]]
+_O = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0.47, 0), (0.66, 0), (0.66, 1), (0.47, 1)], [(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0, 0), (0.66, 0), (0.66, 0.19), (0, 0.19)]]
+_P = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0.19, 0.4), (0.66, 0.4), (0.66, 0.59), (0.19, 0.59)], [(0.47, 0.45), (0.66, 0.45), (0.66, 1), (0.47, 1)]]
+_T = [[(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0.235, 0), (0.425, 0), (0.425, 1), (0.235, 1)]]
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+# An outline in (y, z), from x0 to x1; and one in (x, z), from y0 to y1.
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def rect(x0, x1, z0, z1) = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def timber(p, c="#5c3e26") = p | mat("timber", color=c)
+def paint(p, c="#f0e6d2") = p | mat("paint", color=c)
+def iron(p, c="#2e2e30") = p | mat("metal", color=c)
+# Windows and doors are drawn at the origin, facing -y with the foot at z=0, then turned to their wall.
+def put(p, a, x, y, z) = p | rot(0, 0, a) | move(x, y, z)
+def ring(w, h, t, y0, y1) = XZ(rect(-w/2 - t, w/2 + t, -t, h + t), y0, y1) - B(-w/2, w/2, -9, 9, 0, h)
+def frame(w, h) = join(ring(w, h, 0.13, -0.14, 0.05), B(-w/2 - 0.24, w/2 + 0.24, -0.24, 0.05, -0.22, -0.1), B(-w/2 - 0.24, w/2 + 0.24, -0.22, 0.05, h + 0.1, h + 0.25), B(-0.04, 0.04, -0.1, 0.02, 0, h), B(-w/2, w/2, -0.1, 0.02, h/2 - 0.04, h/2 + 0.04))
+def glass(w, h) = B(-w/2, w/2, -0.03, 0.05, 0, h)
+# Writes the letters, h high and centred on (x, z), on the face y, standing out by d.
+def sign(word, h, x, y, z, d=0.05) = join([XZ([(x + h*(p[0] + 0.83*i - 0.415*len(word) + 0.085), z + h*(p[1] - 0.5)) for p in q], y - d, y + 0.02) for i in range(len(word)) for q in word[i]])
+def staves(x, y, z, s=1) = revolve([(0, 0), (0.29*s, 0), (0.37*s, 0.45*s), (0.3*s, 0.9*s), (0, 0.9*s)], segs=10) | move(x, y, z)
+def hoops(x, y, z, s=1) = join([cyl(0.355*s, 0.07*s, segs=10, at=(x, y, 0), z0=z + h*s) for h in (0.2, 0.63)])
+def tuft(x, y, s, k) = join([cone(0.07*s, 0, (0.5 + 0.25*rand(k + i))*s, segs=3, z0=0) | rot(24*cos(radians(72*i + 40*k)), 24*sin(radians(72*i + 40*k)), 0) | move(x, y, G - 0.04) for i in range(5)])
+# A spoked wheel in the xz plane, its hub at the origin.
+def wheel(r, n=8) = join([pipe(r, r - 0.09, 0.1, segs=14) | rot(90, 0, 0), cyl(0.12, 0.2, axis="y", segs=8)] + [box(0.06, 0.05, 2*r - 0.1) | rot(0, 180*i/(n/2), 0) for i in range(int(n/2))])
+# Smaller things: crates and full sacks.
+def crate(x, y, z, a, s=1) = box(1.0*s, 0.8*s, 0.7*s, z0=0) | rot(0, 0, a) | move(x, y, z)
+def cleats(x, y, z, a, s=1) = join([box(0.09, 0.86*s, 0.76*s, at=(k*s, 0, 0), z0=-0.01) for k in (-0.4, 0.4)]) | rot(0, 0, a) | move(x, y, z)
+def sack(x, y, z, a) = box(0.8, 0.46, 0.26, z0=0) | bevel(all, 0.09) | rot(0, 0, a) | move(x, y, z)
+
+DARK = "#5c3e26"
+WOOD = "#8b6240"
+CREAM = "#e6cf9c"
+OXIDE = "#7d3526"
+GREEN = "#4f6350"
+
+# ---- the forecourt, and the plank platform along the line ----
+lot = B(-14.4, 14.4, -9.6, 0.0, 0, G) | mat("ground", color="#c29e70")
+way = extrude2d([(-14.3, -9.55), (14.3, -9.55), (14.3, -8.9), (9.4, -8.6), (-9.4, -8.6), (-14.3, -8.8)], z0=G - 0.1, z1=G + 0.03) | mat("ground", color="#ad8a5f")
+platform = B(-13.9, 13.9, -2.7, EDGE, DECK - 0.14, DECK) | mat("boards", color="#a57d59")
+edge = paint(B(-13.9, 13.9, EDGE - 0.24, EDGE + 0.03, DECK - 0.1, DECK + 0.02), "#d9cba8")
+under = timber(B(-13.75, 13.75, -2.6, EDGE - 0.12, 0, DECK - 0.12), "#3f2c1d")
+piles = [timber(B(x - 0.14, x + 0.14, EDGE - 0.14, EDGE, 0, DECK - 0.1), WOOD) for x in linspace(-13.6, 13.6, 13)]
+ramps = [XZ([(s*13.85, 0.1), (s*14.38, 0.1), (s*14.38, 0.3), (s*13.85, DECK)], -2.2, 0.0) | mat("boards", color="#94704f") for s in (-1, 1)]
+walk = B(-9.0, 9.0, -9.0, -2.6, DECK - 0.14, DECK) | mat("boards", color="#a57d59")
+walk_under = timber(B(-8.9, 8.9, -8.9, -2.7, G - 0.05, DECK - 0.12), "#3f2c1d")
+steps = [B(x - 1.5, x + 1.5, -9.55 + 0.3*i, -8.9, G - 0.05, 0.48 + 0.23*i) | mat("boards", color="#94704f") for x in (-4.6, 4.6) for i in (0, 1)]
+
+# ---- the depot under its one long roof ----
+footing = B(-HX - 0.1, HX + 0.1, F - 0.1, BK + 0.1, DECK - 0.05, DECK + 0.3) | mat("boards", color=OXIDE)
+house = YZ([(F, DECK), (BK, DECK), (BK, zr(BK) - 0.08), (MID, RIDGE - 0.08), (F, zr(F) - 0.08)], -HX, HX) | mat("siding", color=CREAM)
+corners = [paint(B(s*HX - 0.15, s*HX + 0.15, y - 0.15, y + 0.15, DECK, zr(y) - 0.1), OXIDE) for s in (-1, 1) for y in (F + 0.05, BK - 0.05)]
+belts = [paint(B(-HX - 0.06, HX + 0.06, y - 0.06, y + 0.06, 2.05, 2.2), OXIDE) for y in (F, BK)] + [paint(B(s*HX - 0.06, s*HX + 0.06, F, BK, 2.05, 2.2), OXIDE) for s in (-1, 1)]
+YS = -9.2
+YT = 0.35
+roof = YZ([(YS, zr(YS)), (F, zr(F)), (MID, RIDGE), (BK, zr(BK)), (YT, zr(YT)), (YT, zr(YT) + 0.12), (BK, zr(BK) + 0.12), (MID, RIDGE + 0.13), (F, zr(F) + 0.12), (YS, zr(YS) + 0.12)], -9.3, 9.3) | mat("shingle", color="#84604a")
+lining = timber(YZ([(YS + 0.05, zr(YS) - 0.07), (F, zr(F) - 0.07), (MID, RIDGE - 0.07), (BK, zr(BK) - 0.07), (YT - 0.05, zr(YT) - 0.07), (YT - 0.05, zr(YT) + 0.02), (BK, zr(BK) + 0.02), (MID, RIDGE + 0.02), (F, zr(F) + 0.02), (YS + 0.05, zr(YS) + 0.02)], -9.25, 9.25), "#8a6a4a")
+barges = [paint(YZ([(YS - 0.05, zr(YS) - 0.2), (F, zr(F) - 0.2), (MID, RIDGE - 0.22), (BK, zr(BK) - 0.2), (YT + 0.05, zr(YT) - 0.2), (YT + 0.05, zr(YT) + 0.15), (BK, zr(BK) + 0.15), (MID, RIDGE + 0.17), (F, zr(F) + 0.15), (YS - 0.05, zr(YS) + 0.15)], s*9.3 - 0.06, s*9.3 + 0.06), OXIDE) for s in (-1, 1)]
+fascias = [paint(B(-9.3, 9.3, y - 0.05, y + 0.05, zr(y) - 0.18, zr(y) + 0.1), OXIDE) for y in (YS, YT)]
+ridge = timber(B(-9.35, 9.35, MID - 0.2, MID + 0.2, RIDGE + 0.02, RIDGE + 0.2), "#4d3a2c")
+# Sawn brackets carry the eaves, so the platform has no posts for a trunk to catch.
+def bracket(y, d) = YZ([(y, 4.0), (y + d*0.25, 4.0), (y + d*2.05, zr(y + d*2.05) - 0.28), (y + d*2.05, zr(y + d*2.05) - 0.06), (y, zr(y) - 0.06), (y, zr(y) - 0.32), (y + d*1.35, zr(y + d*1.35) - 0.32), (y + d*0.16, 4.5), (y, 4.5)], -0.08, 0.08)
+def bracket_s(y, d) = YZ([(y, 4.3), (y + d*0.22, 4.3), (y + d*1.55, zr(y + d*1.55) - 0.28), (y + d*1.55, zr(y + d*1.55) - 0.06), (y, zr(y) - 0.06)], -0.08, 0.08)
+brackets = [timber(bracket(BK, 1) | move(x, 0, 0), OXIDE) for x in (-7.5, -5.0, -2.4, 2.4, 5.0, 7.5)]
+brackets_s = [timber(bracket_s(F, -1) | move(x, 0, 0), OXIDE) for x in (-7.5, -5.0, -2.4, 2.4, 5.0, 7.5)]
+chimneys = [B(x - 0.42, x + 0.42, MID + 0.4, MID + 1.24, 6.4, 8.9) | mat("brick", color="#a85a44") for x in (-5.6, 5.6)]
+crowns = [B(x - 0.52, x + 0.52, MID + 0.3, MID + 1.34, 8.65, 8.9) | mat("brick", color="#8a4636") for x in (-5.6, 5.6)]
+
+# ---- the agent's rooms, a cross gable over the middle ----
+UX = 2.7
+UZ = 8.1
+UR = 10.0
+upper = XZ([(-UX, 5.2), (UX, 5.2), (UX, UZ), (0, UR), (-UX, UZ)], F + 0.05, BK - 0.05) | mat("siding", color=CREAM)
+upper_corners = [paint(B(s*UX - 0.13, s*UX + 0.13, y - 0.13, y + 0.13, 5.6, UZ), OXIDE) for s in (-1, 1) for y in (F + 0.1, BK - 0.1)]
+def uz(x) = UR - 0.704*abs(x)
+upper_roof = XZ([(-UX - 0.65, uz(UX + 0.65)), (0, UR), (UX + 0.65, uz(UX + 0.65)), (UX + 0.65, uz(UX + 0.65) + 0.14), (0, UR + 0.15), (-UX - 0.65, uz(UX + 0.65) + 0.14)], F - 0.6, BK + 0.6) | mat("shingle", color="#84604a")
+upper_lining = timber(XZ([(-UX - 0.6, uz(UX + 0.6) - 0.07), (0, UR - 0.07), (UX + 0.6, uz(UX + 0.6) - 0.07), (UX + 0.6, uz(UX + 0.6) + 0.02), (0, UR + 0.02), (-UX - 0.6, uz(UX + 0.6) + 0.02)], F - 0.55, BK + 0.55), "#8a6a4a")
+upper_barges = [paint(XZ([(-UX - 0.72, uz(UX + 0.72) - 0.2), (0, UR - 0.24), (UX + 0.72, uz(UX + 0.72) - 0.2), (UX + 0.72, uz(UX + 0.72) + 0.16), (0, UR + 0.2), (-UX - 0.72, uz(UX + 0.72) + 0.16)], y - 0.06, y + 0.06), OXIDE) for y in (F - 0.6, BK + 0.6)]
+# A sunburst of laths in each gable.
+rays = [paint(XZ([(0.05*cos(radians(a + 90)), 0), (0.75*cos(radians(a)) - 0.05*sin(radians(a)), 0.75*sin(radians(a))), (0.75*cos(radians(a)) + 0.05*sin(radians(a)), 0.75*sin(radians(a)))], -0.07, 0.07) | move(0, y, 8.72), OXIDE) for a in (30, 60, 90, 120, 150) for y in (F, BK)]
+finials = [timber(cone(0.1, 0.02, 0.8, segs=6, at=(0, y, 0), z0=UR + 0.1), OXIDE) for y in (F - 0.6, BK + 0.6)]
+
+# ---- windows: turn, x, y, foot, width, height, lit or not ----
+WIN = [(0, x, F, 2.35, 1.2, 2.0, x < 0) for x in (-6.4, -2.6, 2.6, 6.4)] + [(180, x, BK, 2.35, 1.2, 2.0, x > 0) for x in (-6.6, 6.6)]
+WIN = WIN + [(s*90, s*HX, y, 2.35, 1.1, 2.0, s*y < 0) for s in (-1, 1) for y in (-6.2, -3.8)] + [(s*90, s*HX, MID, 5.35, 0.8, 0.85, 0) for s in (-1, 1)]
+WIN = WIN + [(0, x, F + 0.05, 6.45, 0.95, 1.5, x > 0) for x in (-1.0, 1.0)] + [(180, x, BK - 0.05, 6.45, 0.95, 1.5, x > 0) for x in (-1.0, 1.0)] + [(s*90, s*UX, MID, 6.95, 0.8, 1.05, 0) for s in (-1, 1)]
+frames = [paint(put(frame(w, h), a, x, y, z), OXIDE) for a, x, y, z, w, h, on in WIN]
+lit = [put(glass(w, h), a, x, y, z) | mat("lit", color="#e8b566") for a, x, y, z, w, h, on in WIN if on]
+dim = [put(glass(w, h), a, x, y, z) | mat("pane", color="#3d5260") for a, x, y, z, w, h, on in WIN if not on]
+
+# ---- doors: two for passengers either side, a wide one for baggage ----
+DOORS = [(0, x, F, 1.3, 1) for x in (-4.5, 4.5)] + [(180, 3.6, BK, 1.3, 1), (180, -4.2, BK, 2.2, 0), (0, 0, F, 1.5, 1)]
+doors = [timber(put(B(-w/2, w/2, -0.08, 0.05, 0, 2.4), a, x, y, DECK), GREEN) for a, x, y, w, on in DOORS]
+panels = [timber(put(B(k*w/4 - w*0.17, k*w/4 + w*0.17, -0.13, 0, u, v), a, x, y, DECK), "#6b8069") for a, x, y, w, on in DOORS for k in (-1, 1) for u, v in ((0.25, 1.0), (1.2, 2.2))]
+cases = [paint(put(XZ(rect(-w/2 - 0.16, w/2 + 0.16, 0, 3.05), -0.16, 0.05) - B(-w/2, w/2, -9, 9, -1, 2.4) - B(-w/2, w/2, -9, 9, 2.5, 2.9), a, x, y, DECK), OXIDE) for a, x, y, w, on in DOORS]
+transoms = [put(B(-w/2, w/2, -0.06, 0.02, 2.5, 2.9), a, x, y, DECK) | mat("lit", color="#e8b566") for a, x, y, w, on in DOORS]
+
+# ---- the telegraph bay, from which the agent sees both ways along the line ----
+bay = extrude2d([(-1.65, BK - 0.1), (1.65, BK - 0.1), (1.05, BK + 0.95), (-1.05, BK + 0.95)], z0=DECK, z1=4.7) | mat("siding", color=CREAM)
+bay_sill = extrude2d([(-1.78, BK - 0.1), (1.78, BK - 0.1), (1.13, BK + 1.07), (-1.13, BK + 1.07)], z0=2.1, z1=2.26) | mat("paint", color=OXIDE)
+bay_top = extrude2d([(-1.78, BK - 0.1), (1.78, BK - 0.1), (1.13, BK + 1.07), (-1.13, BK + 1.07)], z0=4.5, z1=4.75) | mat("paint", color=OXIDE)
+BAY = [(180, 0, BK + 0.95, 1.5), (119.7, 1.35, BK + 0.425, 0.75), (240.3, -1.35, BK + 0.425, 0.75)]
+bay_frames = [paint(put(frame(w, 1.8), a, x, y, 2.5), OXIDE) for a, x, y, w in BAY]
+bay_lit = [put(glass(w, 1.8), a, x, y, 2.5) | mat("lit", color="#ffcf80") for a, x, y, w in BAY]
+
+# ---- the name, standing on the eaves to the street and to the trains ----
+def board_at(p, a, y) = p | rot(0, 0, a) | move(0, y, zr(y))
+SIGNS = [(0, YS + 0.2), (180, YT - 0.2)]
+boards_ = [paint(board_at(B(-2.5, 2.5, -0.06, 0.06, 0.18, 1.18), a, y)) for a, y in SIGNS]
+board_edges = [timber(board_at(XZ(rect(-2.62, 2.62, 0.06, 1.3), -0.11, 0.1) - B(-2.45, 2.45, -9, 9, 0.23, 1.13), a, y), DARK) for a, y in SIGNS]
+names = [paint(board_at(sign([_D, _E, _P, _O, _T], 0.68, 0, -0.06, 0.68, 0.06), a, y), OXIDE) for a, y in SIGNS]
+props = [timber(board_at(pole((x, 0.05, 1.0), (x, 1.0, 0.25), 0.05, 4), a, y), WOOD) for a, y in SIGNS for x in (-2.0, 2.0)]
+
+# ---- the tank that waters the engines, its spout drawn up beside the line ----
+TX = 11.6
+TY = -5.4
+legs = [timber(pole((TX + a*1.55, TY + b*1.55, G - 0.05), (TX + a*1.2, TY + b*1.2, 4.6), 0.17, 6), DARK) for a in (-1, 1) for b in (-1, 1)]
+braces = [timber(pole((TX + a*1.48, TY + b*1.48, 0.9), (TX + c*1.24, TY + d*1.24, 4.1), 0.07, 4), WOOD) for a, b, c, d in ((-1, -1, 1, -1), (1, -1, -1, -1), (-1, 1, 1, 1), (1, 1, -1, 1), (-1, -1, -1, 1), (-1, 1, -1, -1), (1, -1, 1, 1), (1, 1, 1, -1))]
+bearer = timber(B(TX - 1.7, TX + 1.7, TY - 1.7, TY + 1.7, 4.5, 4.75), DARK)
+tank = cone(2.0, 1.85, 2.8, segs=18, at=(TX, TY, 0), z0=4.72) | mat("boards", color="#94603f")
+tank_hoops = [iron(cyl(r, 0.09, segs=18, at=(TX, TY, 0), z0=z)) for r, z in ((2.02, 4.95), (1.99, 5.5), (1.96, 6.15), (1.92, 7.0))]
+tank_roof = cone(2.25, 0.08, 1.15, segs=18, at=(TX, TY, 0), z0=7.48) | mat("shingle", color="#84604a")
+tank_knob = timber(icosphere(0.16, 1, at=(TX, TY, 8.7)), OXIDE)
+spout = iron(pole((TX, TY + 1.75, 5.1), (TX, TY + 2.7, 5.0), 0.15, 8) + pole((TX, TY + 2.65, 4.95), (TX, 0.75, 6.6), 0.13, 8))
+stays = [iron(pole((TX, TY + 1.7, 7.4), (TX, 0.6, 6.7), 0.025, 3))]
+riser = iron(cyl(0.16, 4.5, segs=8, at=(TX, TY, 0), z0=G - 0.04))
+
+# ---- on the platform: benches, a baggage cart with trunks, milk cans and mail ----
+def bench(a, x, y) = put(B(-1.1, 1.1, -0.7, -0.15, 0.44, 0.53) + B(-1.1, 1.1, -0.2, -0.12, 0.5, 1.15) + B(-1.0, -0.86, -0.65, -0.12, -0.01, 0.46) + B(0.86, 1.0, -0.65, -0.12, -0.01, 0.46), a, x, y, DECK)
+benches = [timber(bench(180, x, BK), WOOD) for x in (5.0, -2.75)] + [timber(bench(0, x, F), WOOD) for x in (-6.4, 6.4)]
+CX = -10.8
+CY = -1.15
+cart = B(CX - 1.5, CX + 1.5, CY - 0.6, CY + 0.6, DECK + 0.72, DECK + 0.84) | mat("boards", color=GREEN)
+cart_ends = timber(B(CX - 1.52, CX - 1.4, CY - 0.6, CY + 0.6, DECK + 0.8, DECK + 1.75) + B(CX + 1.4, CX + 1.52, CY - 0.6, CY + 0.6, DECK + 0.8, DECK + 1.5), GREEN)
+cart_wheels = [iron(wheel(0.42) | move(CX + x, CY + y, DECK + 0.42), "#8f3a2a") for x in (-0.95, 0.95) for y in (-0.68, 0.68)]
+axles = [iron(cyl(0.05, 1.4, axis="y", segs=6, at=(CX + x, CY, DECK + 0.42))) for x in (-0.95, 0.95)]
+bolsters = [timber(B(CX + x - 0.1, CX + x + 0.1, CY - 0.5, CY + 0.5, DECK + 0.38, DECK + 0.74), DARK) for x in (-0.95, 0.95)]
+tongue = timber(pole((CX + 1.3, CY, DECK + 0.6), (CX + 2.5, CY + 0.1, DECK + 0.1), 0.05, 4), WOOD)
+trunks = [timber(crate(x, y, z, a, s), c) for x, y, z, a, s, c in ((CX - 0.8, CY, DECK + 0.83, 4, 1.0, "#6b3f2a"), (CX + 0.5, CY - 0.05, DECK + 0.83, -6, 1.1, "#4f5b4c"), (CX - 0.3, CY, DECK + 1.52, 8, 0.8, "#8f6a3f"), (8.9, -1.9, DECK - 0.01, 15, 1.1, "#6b3f2a"), (10.1, -2.0, DECK - 0.01, -8, 0.9, "#7a5a35"))]
+straps = [iron(cleats(x, y, z, a, s), "#b0915a") for x, y, z, a, s in ((CX - 0.8, CY, DECK + 0.83, 4, 1.0), (CX + 0.5, CY - 0.05, DECK + 0.83, -6, 1.1), (CX - 0.3, CY, DECK + 1.52, 8, 0.8), (8.9, -1.9, DECK - 0.01, 15, 1.1))]
+sacks = [paint(sack(x, y, z, a), "#cdbb94") for x, y, z, a in ((-7.9, -2.0, DECK - 0.01, 5), (-8.6, -1.9, DECK - 0.01, 80), (-8.2, -1.95, DECK + 0.23, 25))]
+cans = [iron(revolve([(0, 0), (0.2, 0), (0.2, 0.52), (0.11, 0.68), (0.11, 0.78), (0.15, 0.78), (0.15, 0.84), (0, 0.84)], segs=9) | move(x, y, DECK - 0.01), "#a9adab") for x, y in ((12.6, -1.9), (13.1, -1.7), (12.75, -1.35))]
+lamps = [B(x - 0.12, x + 0.12, y - 0.12, y + 0.12, 3.95, 4.3) | mat("lit", color="#ffcf80") for x in (-7.5, 7.5) for y in (BK + 0.7, F - 0.7)]
+lamp_caps = [iron(cone(0.22, 0.04, 0.16, segs=4) | rot(0, 0, 45) | move(x, y, 4.37)) for x in (-7.5, 7.5) for y in (BK + 0.7, F - 0.7)]
+lamp_rods = [iron(cyl(0.025, 1.1, segs=4, at=(x, y, 0), z0=4.4)) for x in (-7.5, 7.5) for y in (BK + 0.7, F - 0.7)]
+
+# ---- the forecourt: a hitching rail, a trough, a stack of ties and rail for the section gang ----
+hitch = timber(join([B(x - 0.1, x + 0.1, -7.6, -7.4, G - 0.05, 1.42) for x in (-13.4, -9.9)]), DARK)
+hitch_bar = timber(pole((-13.8, -7.5, 1.3), (-9.5, -7.5, 1.3), 0.075, 6), WOOD)
+trough = timber(B(-12.9, -10.6, -6.5, -5.6, G - 0.02, 0.85) - B(-12.8, -10.7, -6.4, -5.7, 0.5, 2), WOOD)
+water = B(-12.82, -10.68, -6.42, -5.68, 0.6, 0.72) | mat("pane", color="#497e96")
+ties = [timber(B(-13.2 + 0.36*i + 0.18*j, -12.92 + 0.36*i + 0.18*j, -4.9, -3.0, G - 0.02 + 0.22*j, G + 0.2 + 0.22*j), DARK if (i + j) % 2 else "#6d4b32") for j in range(3) for i in range(8 - j)]
+butts = [timber(staves(x, y, z, 1.1), WOOD) for x, y, z in ((8.3, -6.9, DECK - 0.01), (-8.3, -3.4, DECK - 0.01))]
+butt_hoops = [iron(hoops(x, y, z, 1.1)) for x, y, z in ((8.3, -6.9, DECK), (-8.3, -3.4, DECK))]
+tufts = [tuft(x, y, 1.0, i) | mat("ground", color="#8c8a55") for i, x, y in ((1, 13.7, -8.0), (2, -9.5, -5.2), (3, 13.8, -3.4), (4, 9.7, -7.6), (5, -13.9, -5.4))]
+
+# ---- the train order signal, across the line from the agent's bay ----
+MX = -11.5
+crib = B(MX - 0.4, MX + 0.4, 8.95, 9.6, 0, 0.5) | mat("pole", color=DARK)
+mast = cone(0.13, 0.09, 8.2, segs=7, at=(MX, 9.28, 0), z0=0.4) | mat("pole", color="#e6dcc4")
+arm = XZ([(0, -0.16), (1.7, -0.24), (1.7, 0.24), (0, 0.16)], 9.1, 9.17) | move(MX + 0.05, 0, 7.8) | mat("pole", color="#a8322a")
+arm_band = XZ([(1.2, -0.225), (1.4, -0.235), (1.4, 0.235), (1.2, 0.225)], 9.08, 9.19) | move(MX + 0.05, 0, 7.8) | mat("pole", color="#efe6d0")
+arm_lamp = B(MX - 0.3, MX - 0.02, 9.14, 9.42, 7.3, 7.7) | mat("pole", color="#2e2e30")
+rungs = [B(MX - 0.32, MX + 0.32, 9.24, 9.32, z, z + 0.06) | mat("pole", color="#2e2e30") for z in linspace(1.2, 6.8, 11)]
+
+camera((18, -30, 16), (0, -1, 3.5), fov=36)

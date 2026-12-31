@@ -1,0 +1,130 @@
+# Steam Roundhouse, for the Wild West pack: a train shed over the line, with a brick workshop and a water tank beside it.
+# Build: npm run dlc:wild-west-zones -- steam-roundhouse (needs Bob)
+# The front faces -y (+z in the game). z=0 is the ground and the lot is 19.2 square, two cells each way.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+# What spans the line is "truss" and what stands beyond it "pole", each a mesh of its own: from afar the game draws a
+# box for every mesh, and one with parts on both sides would wall the line up.
+# The game sizes a model by its lot and lays the railway itself, two tracks along x over y = 5.22. Trains sweep y from
+# 1.7 to 8.8, so nothing low stands there; what is beyond, at y = 9.6, holds the model to the full depth of the lot.
+G = 0.25         # top of the yard
+X0 = -8.6        # the train shed, from end to end
+X1 = 4.2
+NEAR = 0.8       # its brick wall, on the yard side
+FAR = 9.2        # its posts beyond the line
+MID = 5.0        # the ridge runs along x over this y
+RIDGE = 8.6
+WF = -7.0        # the workshop's front
+def zr(y) = RIDGE - 0.5*abs(y - MID)
+def zw(y) = 5.7 - 0.2*(0.8 - y)
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+# An outline in (y, z), from x0 to x1; and one in (x, z), from y0 to y1.
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def rect(x0, x1, z0, z1) = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def timber(p, c="#5c3e26") = p | mat("timber", color=c)
+def paint(p, c="#f0e6d2") = p | mat("paint", color=c)
+def iron(p, c="#2e2e30") = p | mat("metal", color=c)
+# Windows and doors are drawn at the origin, facing -y with the foot at z=0, then turned to their wall.
+def put(p, a, x, y, z) = p | rot(0, 0, a) | move(x, y, z)
+def ring(w, h, t, y0, y1) = XZ(rect(-w/2 - t, w/2 + t, -t, h + t), y0, y1) - B(-w/2, w/2, -9, 9, 0, h)
+def frame(w, h) = join(ring(w, h, 0.13, -0.14, 0.05), B(-w/2 - 0.24, w/2 + 0.24, -0.24, 0.05, -0.22, -0.1), B(-w/2 - 0.24, w/2 + 0.24, -0.22, 0.05, h + 0.1, h + 0.25), B(-0.04, 0.04, -0.1, 0.02, 0, h), B(-w/2, w/2, -0.1, 0.02, h/2 - 0.04, h/2 + 0.04))
+def glass(w, h) = B(-w/2, w/2, -0.03, 0.05, 0, h)
+def staves(x, y, z, s=1) = revolve([(0, 0), (0.29*s, 0), (0.37*s, 0.45*s), (0.3*s, 0.9*s), (0, 0.9*s)], segs=10) | move(x, y, z)
+def hoops(x, y, z, s=1) = join([cyl(0.355*s, 0.07*s, segs=10, at=(x, y, 0), z0=z + h*s) for h in (0.2, 0.63)])
+# A spoked wheel in the xz plane, its hub at the origin.
+def wheel(r, n=8) = join([pipe(r, r - 0.09, 0.1, segs=14) | rot(90, 0, 0), cyl(0.12, 0.2, axis="y", segs=8)] + [box(0.06, 0.05, 2*r - 0.1) | rot(0, 180*i/(n/2), 0) for i in range(int(n/2))])
+
+DARK = "#5c3e26"
+WOOD = "#8b6240"
+BRICK = "#a85a44"
+STONE = "#c7b08a"
+GREEN = "#4f6350"
+
+# ---- the yard, black with cinders by the shed ----
+lot = B(-9.6, 9.6, -9.6, 0.0, 0, G) | mat("ground", color="#b8976c")
+cinders = extrude2d([(-9.4, -9.4), (3.6, -9.4), (4.6, -7.6), (9.3, -6.9), (9.3, -0.1), (-9.4, -0.1)], z0=G - 0.1, z1=G + 0.03) | mat("ground", color="#8d7862")
+
+# ---- the workshop ----
+def arch(x, y0, y1, z, w, h) = XZ([(x - w/2, z), (x + w/2, z), (x + w/2, z + h)] + [(x + w/2*cos(radians(a)), z + h + w*0.22*sin(radians(a))) for a in (30, 60, 90, 120, 150)] + [(x - w/2, z + h)], y0, y1)
+SHOP = [(-6.9, 1), (-0.6, 0), (1.9, 1)]      # its windows to the street
+walls = YZ([(WF, G), (NEAR, G), (NEAR, zw(NEAR)), (WF, zw(WF))], X0, X1 - 0.4) - B(-5.3, -2.1, WF - 1, WF + 1.4, G, 3.5) | mat("brick", color=BRICK)
+base = B(X0 - 0.1, X1 - 0.3, WF - 0.1, NEAR, G - 0.05, 0.75) - B(-5.3, -2.1, WF - 1, WF + 1.4, 0, 3.5) | mat("stone", color=STONE)
+piers = [B(x - 0.25, x + 0.25, WF - 0.16, WF + 0.1, G, zw(WF) - 0.1) | mat("brick", color="#96503d") for x in (-8.35, -5.65, -1.75, 0.65, 3.55)]
+cornice = B(X0 - 0.12, X1 - 0.28, WF - 0.24, WF + 0.1, zw(WF) - 0.42, zw(WF) - 0.12) | mat("brick", color="#96503d")
+dentils = [B(x - 0.1, x + 0.1, WF - 0.2, WF, zw(WF) - 0.62, zw(WF) - 0.4) | mat("brick", color="#96503d") for x in linspace(-8.3, 3.5, 25)]
+shop_roof = YZ([(WF - 0.45, zw(WF - 0.45)), (NEAR + 0.1, zw(NEAR + 0.1)), (NEAR + 0.1, zw(NEAR + 0.1) + 0.12), (WF - 0.45, zw(WF - 0.45) + 0.12)], X0 - 0.3, X1 - 0.1) | mat("tin", color="#8f8980")
+shop_edge = timber(B(X0 - 0.3, X1 - 0.1, WF - 0.5, WF - 0.4, zw(WF - 0.45) - 0.12, zw(WF - 0.45) + 0.13))
+shop_lining = timber(YZ([(WF - 0.42, zw(WF - 0.42) - 0.08), (NEAR, zw(NEAR) - 0.08), (NEAR, zw(NEAR) + 0.04), (WF - 0.42, zw(WF - 0.42) + 0.04)], X0 - 0.26, X1 - 0.14), "#7a5a40")
+win_lit = [arch(x, WF - 0.02, WF + 0.05, 1.5, 1.3, 1.5) | mat("lit", color="#e8b566") for x, on in SHOP if on]
+win_dim = [arch(x, WF - 0.02, WF + 0.05, 1.5, 1.3, 1.5) | mat("pane", color="#3d5260") for x, on in SHOP if not on]
+win_bars = [paint(join([B(x + k - 0.035, x + k + 0.035, WF - 0.08, WF, 1.5, 3.2) for k in (-0.62, -0.22, 0.22, 0.62)] + [B(x - 0.65, x + 0.65, WF - 0.08, WF, z, z + 0.07) for z in (1.5, 2.2, 2.95)]), "#e6dcc4") for x, on in SHOP]
+win_sills = [B(x - 0.85, x + 0.85, WF - 0.2, WF, 1.28, 1.48) | mat("stone", color=STONE) for x, on in SHOP]
+win_heads = [arch(x, WF - 0.12, WF, 2.95, 1.75, 0.25) - arch(x, WF - 1, WF + 1, 1.5, 1.32, 1.52) | mat("stone", color=STONE) for x, on in SHOP]
+END = [(-90, X0, y) for y in (-5.2, -2.6)] + [(90, X1 - 0.4, y) for y in (-5.2, -2.6)]
+end_frames = [paint(put(frame(1.2, 1.7), a, x, y, 1.6), "#e6dcc4") for a, x, y in END]
+end_glass = [put(glass(1.2, 1.7), a, x, y, 1.6) | mat("pane", color="#3d5260") for a, x, y in END]
+
+# ---- the open smithy: a glowing hearth, an anvil, a pair of drivers on the floor ----
+floor_ = B(-5.3, -2.1, WF, WF + 1.4, G - 0.02, G + 0.06) | mat("stone", color="#8d8272")
+hearth = B(-4.9, -3.5, WF + 0.85, WF + 1.45, G, 1.15) | mat("stone", color="#8d8272")
+coals = B(-4.75, -3.65, WF + 0.9, WF + 1.42, 1.1, 1.3) | mat("lit", color="#ff7a2a")
+glow = B(-5.2, -2.2, WF + 1.34, WF + 1.42, G, 3.4) | mat("lit", color="#7a3a1c")
+hood = iron(XZ([(-5.0, 2.3), (-3.4, 2.3), (-3.9, 3.45), (-4.5, 3.45)], WF + 0.8, WF + 1.4), "#3a3a3d")
+anvil = iron(B(-3.05, -2.45, WF + 0.45, WF + 0.7, 0.95, 1.15) + B(-2.9, -2.6, WF + 0.48, WF + 0.67, 0.8, 1.0))
+stump = timber(cyl(0.24, 0.6, segs=8, at=(-2.75, WF + 0.57, 0), z0=G), DARK)
+lintel = timber(B(-5.6, -1.8, WF - 0.14, WF + 0.1, 3.42, 3.8), DARK)
+leaves = [B(x0, x1, WF - 0.28, WF - 0.17, 0.35, 3.45) | mat("boards", color=GREEN) for x0, x1 in ((-6.0, -5.32), (-2.08, -1.4))]
+stack = B(-4.65, -3.55, WF + 1.3, WF + 2.3, 4.0, 8.6) | mat("brick", color="#96503d")
+stack_cap = B(-4.8, -3.4, WF + 1.15, WF + 2.45, 8.3, 8.65) | mat("brick", color="#7e4031")
+
+# ---- the train shed: open ends, a brick wall to the yard, posts beyond ----
+shed_wall = B(X0, X1, NEAR - 0.45, NEAR, 0, zr(NEAR) - 0.2) | mat("brick", color=BRICK)
+PX = linspace(X0 + 0.2, X1 - 0.2, 5)
+far_posts = [B(x - 0.17, x + 0.17, FAR - 0.17, FAR + 0.17, 0, zr(FAR) - 0.3) | mat("pole", color=DARK) for x in PX]
+far_boards = [B(X0 + 0.1, X1 - 0.1, FAR + 0.02, FAR + 0.1, z, z + 0.42) | mat("pole", color="#a88a6a") for z in (0.1, 0.56, 1.02)]
+far_plate = B(X0 - 0.2, X1 + 0.2, FAR - 0.15, FAR + 0.15, zr(FAR) - 0.4, zr(FAR) - 0.08) | mat("pole", color=DARK)
+def truss(p, c=WOOD) = p | mat("truss", color=c)
+trusses = [truss(YZ([(NEAR - 0.2, zr(NEAR) - 0.42), (FAR, zr(FAR) - 0.42), (FAR, zr(FAR) - 0.16), (NEAR - 0.2, zr(NEAR) - 0.16)], x - 0.1, x + 0.1) + B(x - 0.08, x + 0.08, MID - 0.1, MID + 0.1, zr(FAR) - 0.3, RIDGE - 0.1) + pole((x, MID, zr(FAR) - 0.2), (x, 2.7, zr(2.7) - 0.05), 0.08, 4) + pole((x, MID, zr(FAR) - 0.2), (x, 7.3, zr(7.3) - 0.05), 0.08, 4)) for x in PX]
+E0 = 0.2
+E1 = 9.6
+shed_roof = YZ([(E0, zr(E0)), (MID, RIDGE), (E1, zr(E1)), (E1, zr(E1) + 0.11), (MID, RIDGE + 0.12), (E0, zr(E0) + 0.11)], X0 - 0.5, X1 + 0.5) | mat("tin", color="#a5988a")
+lining = truss(YZ([(E0 + 0.05, zr(E0) - 0.05), (MID, RIDGE - 0.07), (E1 - 0.05, zr(E1) - 0.05), (E1 - 0.05, zr(E1) + 0.04), (MID, RIDGE + 0.02), (E0 + 0.05, zr(E0) + 0.04)], X0 - 0.45, X1 + 0.45), "#7a5a40")
+gables = [truss(YZ([(1.7, zr(1.7) - 0.06), (3.0, zr(1.7) - 0.06), (7.0, zr(1.7) - 0.06), (8.3, zr(8.3) - 0.06), (MID, RIDGE - 0.06)], x - 0.07, x + 0.07), "#8f4a38") for x in (X0 + 0.1, X1 - 0.1)]
+barges = [truss(YZ([(E0, zr(E0) - 0.2), (MID, RIDGE - 0.22), (E1, zr(E1) - 0.2), (E1, zr(E1) + 0.14), (MID, RIDGE + 0.16), (E0, zr(E0) + 0.14)], x - 0.06, x + 0.06), "#e6dcc4") for x in (X0 - 0.5, X1 + 0.5)]
+# A louvred monitor along the ridge lets the smoke out, and each track has its jacks.
+monitor = truss(B(X0 + 1.2, X1 - 1.2, MID - 0.8, MID + 0.8, zr(MID + 0.8) - 0.1, 9.5), "#5a4030")
+louvres = [truss(B(X0 + 1.15, X1 - 1.15, MID - 0.87, MID + 0.87, z, z + 0.1), WOOD) for z in (8.45, 8.7, 8.95, 9.2)]
+monitor_roof = YZ([(MID - 1.15, 9.35), (MID, 9.95), (MID + 1.15, 9.35), (MID + 1.15, 9.46), (MID, 10.07), (MID - 1.15, 9.46)], X0 + 0.9, X1 - 0.9) | mat("tin", color="#8f8980")
+def jack(x, y) = truss(cyl(0.28, 2.4, segs=10, at=(x, y, 0), z0=zr(y) - 0.2) + cone(0.5, 0.1, 0.4, segs=10, at=(x, y, 0), z0=zr(y) + 2.3), "#2e2e30")
+jacks = [jack(x, y) for x in (-6.4, 2.0) for y in (3.13, 7.3)]
+
+# ---- the water tank, its spout drawn up beside the line ----
+TX = 7.1
+TY = -2.9
+legs = [timber(pole((TX + a*1.5, TY + b*1.5, G - 0.05), (TX + a*1.2, TY + b*1.2, 4.6), 0.17, 6), DARK) for a in (-1, 1) for b in (-1, 1)]
+braces = [timber(pole((TX + a*1.45, TY + b*1.45, 0.9), (TX + c*1.24, TY + d*1.24, 4.1), 0.07, 4), WOOD) for a, b, c, d in ((-1, -1, 1, -1), (1, -1, -1, -1), (-1, 1, 1, 1), (1, 1, -1, 1), (-1, -1, -1, 1), (-1, 1, -1, -1), (1, -1, 1, 1), (1, 1, 1, -1))]
+bearer = timber(B(TX - 1.7, TX + 1.7, TY - 1.7, TY + 1.7, 4.5, 4.75), DARK)
+tank = cone(2.0, 1.85, 2.8, segs=18, at=(TX, TY, 0), z0=4.72) | mat("boards", color="#94603f")
+tank_hoops = [iron(cyl(r, 0.09, segs=18, at=(TX, TY, 0), z0=z)) for r, z in ((2.02, 4.95), (1.99, 5.5), (1.96, 6.15), (1.92, 7.0))]
+tank_roof = cone(2.25, 0.08, 1.15, segs=18, at=(TX, TY, 0), z0=7.48) | mat("tin", color="#8f8980")
+spout = iron(pole((TX, TY + 1.75, 5.1), (TX, TY + 2.4, 5.0), 0.15, 8) + pole((TX, TY + 2.35, 4.95), (TX, 1.1, 6.6), 0.13, 8))
+stay = iron(pole((TX, TY + 1.7, 7.4), (TX, 1.0, 6.7), 0.025, 3))
+riser = iron(cyl(0.16, 4.5, segs=8, at=(TX, TY, 0), z0=G - 0.04))
+
+# ---- the yard: a coal bin, spare wheels on a length of rail, ties, a butt of oil ----
+bin_ = [timber(p, WOOD) for p in (B(5.0, 9.0, -6.55, -6.4, G - 0.03, 1.5), B(4.95, 5.1, -9.0, -6.4, G - 0.03, 1.5), B(8.9, 9.05, -9.0, -6.4, G - 0.03, 1.5))]
+bin_posts = [timber(B(x - 0.1, x + 0.1, y - 0.1, y + 0.1, G - 0.04, 1.7), DARK) for x in (5.0, 7.0, 9.0) for y in (-6.45,)] + [timber(B(x - 0.1, x + 0.1, -9.05, -8.85, G - 0.04, 1.7), DARK) for x in (5.0, 9.0)]
+heap = cone(1.75, 0.25, 1.15, segs=9, at=(6.95, -7.75, 0), z0=G - 0.02) | cut(B(4, 10, -6.56, -5, 0, 3)) | mat("ground", color="#2b2a2b")
+coal = [icosphere(r, 0, at=(x, y, z)) | rot(20*i, 35*i, 0, origin=(x, y, z)) | mat("ground", color="#353335") for i, x, y, z, r in ((1, 6.3, -7.3, 1.05, 0.3), (2, 7.5, -7.4, 1.0, 0.34), (3, 6.9, -8.3, 0.95, 0.3), (4, 7.9, -8.3, 0.6, 0.28), (5, 5.9, -8.2, 0.55, 0.26), (6, 7.0, -7.7, 1.45, 0.24), (7, 8.4, -7.5, 0.5, 0.25))]
+shovel = timber(pole((5.6, -8.9, 0.4), (5.1, -8.3, 1.75), 0.035, 4), "#b98f5c")
+yard_rails = [iron(B(-1.6, 4.0, y - 0.05, y + 0.05, G + 0.12, G + 0.26), "#6c6f73") for y in (-8.95, -8.15)]
+sleepers = [timber(B(x - 0.13, x + 0.13, -9.2, -7.9, G - 0.02, G + 0.13), DARK) for x in linspace(-1.3, 3.7, 7)]
+sets = [iron(wheel(0.62, 10) | move(x, y, G + 0.87), "#8f3a2a") for x in (-0.6, 1.0, 2.6) for y in (-8.95, -8.15)]
+set_axles = [iron(cyl(0.08, 1.0, axis="y", segs=7, at=(x, -8.55, G + 0.87)), "#4a4a4d") for x in (-0.6, 1.0, 2.6)]
+ties = [timber(B(-9.2 + 0.36*i + 0.18*j, -8.92 + 0.36*i + 0.18*j, -9.3, -7.5, G - 0.02 + 0.22*j, G + 0.2 + 0.22*j), DARK if (i + j) % 2 else "#6d4b32") for j in range(3) for i in range(6 - j)]
+butts = [timber(staves(x, y, G - 0.01, 1.15), WOOD) for x, y in ((4.4, -6.3), (4.5, -5.4))]
+butt_hoops = [iron(hoops(x, y, G, 1.15)) for x, y in ((4.4, -6.3), (4.5, -5.4))]
+
+camera((14, -26, 14), (0, 0, 4), fov=36)

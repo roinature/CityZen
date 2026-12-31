@@ -466,13 +466,13 @@ export class PlaneTraveller implements Traveller {
 
   prompt(): string | null {
     if (this.canBailout) {
-      return 'E: Parachute jump · ↓/S pull up · ↑/W nose down · Shift/R + Z/F throttle · Ctrl controls';
+      return 'E: Parachute jump · ↓/S pull up · ↑/W nose down · Shift/R + Z/F throttle · ? controls';
     }
     if (this.airborne) {
-      return 'Landing approach · Z/F throttle down · ↓/S flare nose up · ↑/W nose down · Ctrl controls';
+      return 'Landing approach · Z/F throttle down · ↓/S flare nose up · ↑/W nose down · ? controls';
     }
     if (this.canStepOut) {
-      return 'E: step out · Shift/R throttle up · Z/F brake/reverse · ↓/S lift off · Ctrl controls';
+      return 'E: step out · Shift/R throttle up · Z/F brake/reverse · ↓/S lift off · ? controls';
     }
     return this.v >= PLANE_LIFTOFF_SPEED
       ? '↓ / S: pull back to lift off! · Shift/R + Z/F throttle · A/D steer'

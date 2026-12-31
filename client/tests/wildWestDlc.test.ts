@@ -138,6 +138,41 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     );
   });
 
+  it('leaves the line open through the depot, freight yard and roundhouse', async () => {
+    for (const [file, cells] of [['frontier-train-station', 3], ['frontier-freight-yard', 3], ['steam-roundhouse', 2]] as const) {
+      const glb = await readFile(path.join(PACK_DIR, 'models', `${file}.glb`));
+      const jsonLength = glb.readUInt32LE(12);
+      const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString());
+      const bin = glb.subarray(28 + jsonLength);
+      const triangles: number[][][] = [];
+      for (const { primitives: [{ attributes, indices }] } of json.meshes) {
+        const reader = (index: number) => {
+          const accessor = json.accessors[index], view = json.bufferViews[accessor.bufferView];
+          return { ...accessor, stride: view.byteStride, at: (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0) };
+        };
+        const position = reader(attributes.POSITION), index = indices === undefined ? undefined : reader(indices);
+        const corner = (i: number): number[] => {
+          const vertex = !index ? i : index.componentType === 5125 ? bin.readUInt32LE(index.at + i * 4) : bin.readUInt16LE(index.at + i * 2);
+          return [0, 4, 8].map(o => bin.readFloatLE(position.at + vertex * (position.stride ?? 12) + o));
+        };
+        for (let i = 0; i < (index ?? position).count; i += 3) triangles.push([corner(i), corner(i + 1), corner(i + 2)]);
+      }
+      const range = (points: number[][], axis: number) => [Math.min(...points.map(p => p[axis])), Math.max(...points.map(p => p[axis]))];
+      const corners = triangles.flat();
+      let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const [x, , z] of corners) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      // As createDLCBuildingModel fits it: the lot is two cells deep, with the track along the middle of the far one.
+      const scale = Math.min(cells * 0.92 / (x1 - x0), 2 * 0.92 / (z1 - z0));
+      const line = (z0 + z1) / 2 - 0.5 / scale;
+      const half = 0.34 / scale, top = 0.35 / scale; // Both tracks (0.2 out) and half a car (0.14), and its height.
+      const inTheWay = triangles.filter(t => {
+        const [low] = range(t, 1), [near, far] = range(t, 2);
+        return low < top && far > line - half && near < line + half;
+      });
+      assert.equal(inTheWay.length, 0, `${file} has ${inTheWay.length} faces in the way of the trains`);
+    }
+  });
+
   it('packs cleanly into cityzen-culture-wild-west.cart.png with pack.json, GLBs, and WebPs', async () => {
     const cartBytes = await readFile(path.join(PACK_DIR, 'cityzen-culture-wild-west.cart.png'));
     const packBytes = await readCartFile(cartBytes, 'pack.json', 1 << 20);

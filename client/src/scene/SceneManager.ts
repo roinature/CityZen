@@ -23,6 +23,8 @@ const easeInOut = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3
 export class SceneManager {
   scene: THREE.Scene;
   private orthographic: THREE.OrthographicCamera;
+  /** Nearest the near plane may be while something is held up to the eye; null otherwise. */
+  private eyepiece: number | null = null;
   private perspectiveCamera = new THREE.PerspectiveCamera(FOV, 1, 1, 3000);
   private perspective = true;
   private fog = new THREE.Fog(0xcfdbe6, 100, 400);
@@ -165,7 +167,7 @@ export class SceneManager {
     const k = this.closeness;
     const between = (street: number, overview: number) => Math.exp(THREE.MathUtils.lerp(Math.log(overview), Math.log(street), k));
     perspectiveCamera.aspect = aspect;
-    perspectiveCamera.near = between(0.03, Math.max(0.03, distance * 0.04));
+    perspectiveCamera.near = this.eyepiece ?? between(0.03, Math.max(0.03, distance * 0.04));
     perspectiveCamera.far = Math.max(3000, distance + this.frustumSize * 3 + 500);
     perspectiveCamera.updateProjectionMatrix();
     const baseNear = between(24, distance + 60);
@@ -194,6 +196,13 @@ export class SceneManager {
     this.underwaterActive = active;
     this.underwaterDepth = d;
     this.underwaterNight = n;
+    this.updateProjection();
+  }
+
+  /** Brings the near plane in to `near` for a gun held up to the eye; null puts it back. */
+  setEyepiece(near: number | null): void {
+    if (near === this.eyepiece) return;
+    this.eyepiece = near;
     this.updateProjection();
   }
 

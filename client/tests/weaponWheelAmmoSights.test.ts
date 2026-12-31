@@ -224,12 +224,10 @@ test('auto-aim picks best target in cone and range, respects LOS, and prioritize
 
 // ── 4. Rifle Sight (ADS Optics) ─────────────────────────────────────────────
 
-test('rifles get distinct tactical rifle sights and tightened ADS spread vs AWM sniper and pistols', () => {
-  assert.equal(SIGHT_SPECS.rifle.kind, 'rifle');
-  assert.equal(SIGHT_SPECS.hk416.kind, 'rifle');
+test('guns have plain iron sights but for the sniper rifle, whose scope magnifies most; sights tighten the spread', () => {
+  for (const gun of ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'hk416'] as const) assert.equal(SIGHT_SPECS[gun].kind, 'iron', gun);
   assert.equal(SIGHT_SPECS.sniper.kind, 'sniper');
-  assert.equal(SIGHT_SPECS.smg.kind, 'reflex');
-  assert.equal(SIGHT_SPECS.pistol.kind, 'iron');
+  assert.ok(SIGHT_SPECS.sniper.zoom >= 3);
 
   assert.ok(SIGHT_SPECS.rifle.zoom >= 1.3 && SIGHT_SPECS.rifle.zoom < SIGHT_SPECS.sniper.zoom);
   assert.ok(SIGHT_SPECS.hk416.zoom >= 1.35 && SIGHT_SPECS.hk416.zoom < SIGHT_SPECS.sniper.zoom);

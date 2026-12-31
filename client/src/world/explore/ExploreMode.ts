@@ -46,7 +46,6 @@ import { overlap, vehicleBoxes, vehicleBoxesNear } from './VehicleApproach.js';
 import { GUN_SPECS } from './Ballistics.js';
 import {
   AMMO_SPECS, GUN_LABELS, ReloadController, SIGHT_SPECS, effectiveSpread, isMeleeWeapon, usableItemSpec,
-  type SightKind,
 } from './WeaponSystem.js';
 import {
   AUTO_AIM_CONE_ADS, AUTO_AIM_CONE_HIP, findAutoAimTarget, steerAimDirection,
@@ -72,7 +71,7 @@ export type { ExploreKind } from './types.js';
 
 /** Shown while the trip is parked so the player can build from where they are. */
 const BUILD_HINT = 'Pick a tool and click to build';
-/** A row in the Ctrl controls overlay: keys (space-separated, "/" between alternatives) and what they do. */
+/** A row in the controls overlay: keys (space-separated, "/" between alternatives) and what they do. */
 type Control = [keys: string, action: string];
 const BUILD_CONTROLS: Control[] = [
   ['Click', 'Build with the picked tool'], ['Right-click', 'Demolish'], ['R', 'Rotate'],
@@ -145,7 +144,7 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
-    controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['K', 'Crouch'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['RMB', 'Aim'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['Y', 'Wave'], ['U', 'Threaten'], ['E', 'Enter / drive'], ['F', 'Car door']],
+    controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['K', 'Crouch'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['Ctrl / RMB', 'Raise the sights (tap Ctrl to keep them up)'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['Y', 'Wave'], ['U', 'Threaten'], ['E', 'Enter / drive'], ['F', 'Car door']],
     exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire'], ['Wave', 'greet']],
   },
   fly: {
@@ -196,6 +195,10 @@ type Held = Omit<ExploreInput, 'lookX' | 'lookY' | 'use' | 'door'>;
 const idle = (): Held => ({ forward: false, back: false, left: false, right: false, action: false, shift: false, throttleUp: false, throttleDown: false, fire: false, wheelie: false, stoppie: false, dive: false });
 /** A press on the view shorter than this, in milliseconds and pixels moved, is a tap: one shot. */
 const TAP_MS = 250;
+/** A press of Ctrl shorter than this leaves the sights up until the next one. */
+const SIGHTS_TAP_MS = 250;
+/** The near plane with a gun held up to the eye, in world units (about 14 cm). */
+const SIGHT_NEAR = 0.012;
 const TAP_PX = 5;
 /** A police car stopped within this many cells of the wanted lets its officers out, and again after these seconds. */
 const OFFICERS_OUT_WITHIN = 2.5;
@@ -238,9 +241,14 @@ export class ExploreMode {
   private pointers = new Map<number, { x: number; y: number; at: number; moved: number }>();
   /** Touchpad-friendly hover-to-look without holding a mouse button down. */
   private hoverLook = new HoverLook();
-  /** Right mouse button aims down sights (ADS); left click tap (or LMB while aiming) pulls the trigger. */
+  /** The right mouse button or Ctrl raises the sights; a left click (or holding it with them up) pulls the trigger. */
   private mouseAim = false;
+  /** Ctrl held down since then (ms) for the sights, and the sights left up by a tap of it. */
+  private ctrlSince: number | null = null;
+  private sightsUp = false;
   private mouseFire = false;
+  /** The press now ending already fired, with the sights up. */
+  private firedDown = false;
   private tapFire = false;
   private gunfire = new Gunfire();
   private laser = new LaserSight3D();
@@ -254,7 +262,6 @@ export class ExploreMode {
   /** The sniper scope sight: a round view with a mil-dot reticle, shown while the sniper rifle is up. */
   private scope: HTMLDivElement;
   /** Tactical rifle sight overlay (AK-74 / HK416) and reflex red-dot (Uzi). */
-  private rifleSight: HTMLDivElement;
   private reflexSight: HTMLDivElement;
   /** Projected lock-on bracket over the current auto-aim target. */
   private autoAimEl: HTMLDivElement;
@@ -265,10 +272,9 @@ export class ExploreMode {
   private wheelBtn: HTMLButtonElement;
   private autoAimBtn: HTMLButtonElement;
   private laserBtn: HTMLButtonElement;
+  private sightsBtn: HTMLButtonElement;
   /** Unified circular status gauge: health (outer), armor (middle), oxygen (inner), weapon & ammo (center). */
   private statusGauge: ExploreStatusGauge;
-  /** How far the scope sight is in, 0..1, eased with the rifle coming up. */
-  private scopeAmount = 0;
   /** The camera's own field of view / orthographic zoom before the scope narrowed it. */
   private scopeBase: { camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; fov?: number; zoom: number } | null = null;
   /** How badly the police want the explorer, its stars in the HUD, and who sends the patrol cars. */
@@ -424,8 +430,8 @@ export class ExploreMode {
     this.keysTipEl = document.createElement('button');
     this.keysTipEl.type = 'button';
     this.keysTipEl.className = 'drive-keys-tip';
-    this.keysTipEl.innerHTML = '<kbd>Ctrl</kbd> Controls';
-    this.keysTipEl.title = 'Hold Ctrl to see the controls';
+    this.keysTipEl.innerHTML = '<kbd>?</kbd> Controls';
+    this.keysTipEl.title = 'Show the controls (?)';
     this.keysTipEl.addEventListener('click', (e) => {
       e.stopPropagation();
       this.showKeys(this.keysEl.hidden);
@@ -549,7 +555,7 @@ export class ExploreMode {
       if (way.lengthSq() < 1e-8) return false;
       way.normalize();
       const walker = this.traveller instanceof WalkTraveller ? this.traveller : null;
-      const aimWeight = walker?.aimWeight ?? 0;
+      const aimWeight = walker?.sightWeight ?? 0;
       const spread = effectiveSpread(gun, GUN_SPECS[gun].spread, aimWeight, this.laserOn);
       if (this.autoAimOn && this.autoAimLock) {
         const steered = steerAimDirection(
@@ -602,24 +608,10 @@ export class ExploreMode {
     this.scope.hidden = true;
     this.scope.setAttribute('aria-hidden', 'true');
 
-    this.rifleSight = document.createElement('div');
-    this.rifleSight.className = 'rifle-sight';
-    this.rifleSight.hidden = true;
-    this.rifleSight.setAttribute('aria-hidden', 'true');
-    this.rifleSight.innerHTML = `
-      <div class="rifle-sight-ring"></div>
-      <div class="rifle-sight-h"></div>
-      <div class="rifle-sight-v"></div>
-      <div class="rifle-sight-ticks"></div>
-      <div class="rifle-sight-dot"></div>
-      <span class="rifle-sight-tag">OPTIC</span>
-    `;
-
     this.reflexSight = document.createElement('div');
     this.reflexSight.className = 'reflex-sight';
     this.reflexSight.hidden = true;
     this.reflexSight.setAttribute('aria-hidden', 'true');
-    this.reflexSight.innerHTML = '<div class="reflex-sight-ring"></div><div class="reflex-sight-dot"></div>';
 
     this.autoAimEl = document.createElement('div');
     this.autoAimEl.className = 'auto-aim-reticle';
@@ -655,7 +647,7 @@ export class ExploreMode {
     this.autoAimBtn = document.createElement('button');
     this.autoAimBtn.type = 'button';
     this.autoAimBtn.className = 'combat-pill gun-toggle active';
-    this.autoAimBtn.innerHTML = '<kbd>X</kbd>Aim';
+    this.autoAimBtn.innerHTML = '<kbd>X</kbd>Auto-aim';
     this.autoAimBtn.title = 'Toggle target auto-aim (X)';
     this.autoAimBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -672,7 +664,17 @@ export class ExploreMode {
       this.toggleLaser();
     });
 
-    toggleRow.append(this.wheelBtn, this.autoAimBtn, this.laserBtn);
+    this.sightsBtn = document.createElement('button');
+    this.sightsBtn.type = 'button';
+    this.sightsBtn.className = 'combat-pill gun-toggle';
+    this.sightsBtn.innerHTML = '<kbd>Ctrl</kbd>Sights';
+    this.sightsBtn.title = 'Raise or lower the sights (Ctrl)';
+    this.sightsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.sightsUp = !this.sightsUp;
+    });
+
+    toggleRow.append(this.wheelBtn, this.sightsBtn, this.autoAimBtn, this.laserBtn);
     this.combatHud.append(this.reloadBarEl, toggleRow);
 
     this.wheel = new WeaponWheel(this.hud);
@@ -680,7 +682,7 @@ export class ExploreMode {
     this.wheel.onClose = () => this.releaseControls();
 
     this.hud.append(
-      this.underwaterEl, this.hurtEl, this.doorFadeEl, this.scope, this.rifleSight, this.reflexSight, this.autoAimEl,
+      this.underwaterEl, this.hurtEl, this.doorFadeEl, this.scope, this.reflexSight, this.autoAimEl,
       this.crosshair, this.wantedEl, this.statusGauge.element, this.combatHud,
       this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.keysTipEl, this.keysEl,
       this.exitEl, this.buildEl, pad, this.aircraftPicker,
@@ -711,9 +713,10 @@ export class ExploreMode {
       // While building or wheel open, the map/wheel takes the pointer.
       if (!this.traveller || this.building || this.wheel.isOpen() || this.pointers.size >= 2) return;
       if (e.pointerType === 'mouse') {
-        this.mouseAim = (e.buttons & 2) !== 0;
-        // Clicking LMB while holding RMB fires smoothly without leaving ADS.
-        this.mouseFire = this.mouseAim && (e.buttons & 1) !== 0;
+        this.readMouse(e);
+        // With the sights up the trigger answers at once, not when the button comes back up.
+        this.firedDown = this.mouseFire;
+        if (this.mouseFire) this.tapFire = true;
       }
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp, moved: 0 });
       // Keep the drag when it passes over the HUD or leaves the window.
@@ -734,8 +737,7 @@ export class ExploreMode {
       }
       // A second mouse button going down or up arrives as a move.
       if (e.pointerType === 'mouse') {
-        this.mouseAim = (e.buttons & 2) !== 0;
-        this.mouseFire = this.mouseAim && (e.buttons & 1) !== 0;
+        this.readMouse(e);
         this.hoverLook.sync(e.clientX, e.clientY);
       }
       from.moved += Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y);
@@ -753,17 +755,17 @@ export class ExploreMode {
       const from = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
       if (e.pointerType === 'mouse') {
-        this.mouseAim = (e.buttons & 2) !== 0;
-        this.mouseFire = this.mouseAim && (e.buttons & 1) !== 0;
+        this.readMouse(e);
       }
-      if (from && e.type === 'pointerup' && e.button === 0 && !this.pointers.size
+      if (from && !this.firedDown && e.type === 'pointerup' && e.button === 0 && !this.pointers.size
         && from.moved < TAP_PX && e.timeStamp - from.at < TAP_MS) this.tapFire = true;
+      this.firedDown = false;
     };
     canvas.addEventListener('wheel', (e) => {
       if (!this.traveller) return;
       e.preventDefault();
       // A trackpad pinch arrives as small ctrl+wheel steps.
-      const delta = (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * (e.ctrlKey ? 6 : 1);
+      const delta = (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * (e.ctrlKey && this.ctrlSince === null ? 6 : 1);
       this.zoomBy(Math.exp(THREE.MathUtils.clamp(delta, -300, 300) * 0.0015));
     }, { passive: false });
     canvas.addEventListener('pointerup', release);
@@ -1961,7 +1963,7 @@ export class ExploreMode {
       greet: this.greetPending,
       threaten: this.threatenPending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
-      aim: this.mouseAim,
+      aim: this.mouseAim || this.ctrlSince !== null || this.sightsUp,
       wheelie: k.wheelie,
       stoppie: k.stoppie,
       dive: k.dive || t.dive,
@@ -2056,6 +2058,10 @@ export class ExploreMode {
       const loaded = this.wallet.finishReload(finishedReload);
       if (loaded > 0) this.onNotice?.(`Reloaded ${GUN_LABELS[finishedReload].short}`);
     }
+    if (!armed) {
+      this.sightsUp = false;
+      this.ctrlSince = null;
+    }
     this.crosshair.hidden = !armed;
     this.updateOptics(armed ? walker : null);
     this.setPrompt(this.building ? BUILD_HINT : current.prompt?.() ?? '');
@@ -2108,12 +2114,31 @@ export class ExploreMode {
 
   private onKey(e: KeyboardEvent, down: boolean): void {
     if (!this.traveller || this.inputBlocked?.()) return;
-    // Holding Ctrl shows the controls for as long as it is held.
+    // With a gun in hand Ctrl raises its sights: held, for as long as it is; tapped, until the next press.
+    // Otherwise holding it shows the controls.
     if (e.key === 'Control') {
-      if (!e.repeat && !(down && isTyping(e.target))) this.showKeys(down);
+      if (e.repeat || (down && isTyping(e.target))) return;
+      if (!down) {
+        if (this.ctrlSince !== null) this.sightsUp = e.timeStamp - this.ctrlSince < SIGHTS_TAP_MS;
+        this.ctrlSince = null;
+        this.showKeys(false);
+      } else if (this.canSight()) {
+        if (this.sightsUp) this.sightsUp = false;
+        else this.ctrlSince = e.timeStamp;
+      } else this.showKeys(true);
       return;
     }
-    if (down && (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey)) return;
+    if (down && (isTyping(e.target) || e.metaKey || e.altKey)) return;
+    if (down && e.ctrlKey) {
+      if (!this.canSight()) return;
+      // Ctrl is on the sights: walking or reloading under it must not save or reload the page.
+      e.preventDefault();
+    }
+    if (e.key === '?') {
+      if (down && !e.repeat) this.showKeys(this.keysEl.hidden);
+      e.preventDefault();
+      return;
+    }
     if (e.code === 'KeyB') {
       if (down && !e.repeat) this.onBuildToggle?.();
       e.preventDefault();
@@ -2222,7 +2247,21 @@ export class ExploreMode {
     e.preventDefault();
   }
 
-  /** Shows a context prompt above the Ctrl tip, or hides it when there is none. */
+  /** Whether there is a gun in hand, outdoors on foot, whose sights can be raised. */
+  private canSight(): boolean {
+    return this.traveller instanceof WalkTraveller && this.traveller.armed && !this.building && !this.isShopping()
+      && !this.map.isOpen() && !this.wheel.isOpen();
+  }
+
+  /** Reads the mouse buttons off an event: the right one raises the sights, the left fires with them up. */
+  private readMouse(e: PointerEvent): void {
+    // A Mac may report a click under Ctrl as the right button.
+    const ctrl = this.ctrlSince !== null;
+    this.mouseAim = !ctrl && (e.buttons & 2) !== 0;
+    this.mouseFire = (this.mouseAim || ctrl || this.sightsUp) && (e.buttons & (ctrl ? 3 : 1)) !== 0;
+  }
+
+  /** Shows a context prompt above the controls tip, or hides it when there is none. */
   private setPrompt(text: string): void {
     if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
     this.hintEl.hidden = !text;
@@ -2275,7 +2314,7 @@ export class ExploreMode {
     }
     const foot = document.createElement('div');
     foot.className = 'drive-keys-foot';
-    foot.textContent = 'Release Ctrl or click to close';
+    foot.textContent = 'Press ? or click to close';
     this.keysEl.replaceChildren(head, list, foot);
     this.keysEl.hidden = false;
     this.keysTipEl.classList.add('active');
@@ -2293,7 +2332,8 @@ export class ExploreMode {
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;
-    this.mouseAim = this.mouseFire = this.tapFire = false;
+    this.mouseAim = this.mouseFire = this.tapFire = this.firedDown = this.sightsUp = false;
+    this.ctrlSince = null;
     this.pointers.clear();
     this.hoverLook.reset();
   }
@@ -2463,44 +2503,26 @@ export class ExploreMode {
   }
 
   /**
-   * Looks through the sniper rifle's scope while it is raised (Q or right mouse): the view
-   * narrows into a round sight with a mil-dot reticle and zooms in a little. Other guns keep
-   * the plain crosshair.
-   */
-  /**
-   * Drives ADS optics for all guns:
-   * - AWM sniper: circular 1.8× mil-dot sniper scope
-   * - AK-74 / HK416 rifles: 1.35×–1.4× illuminated tactical rifle sight (Holo / ACOG / PSO)
-   * - Uzi SMG: 1.18× red-dot reflex sight
-   * - Pistols / shotgun: subtle 1.08×–1.12× iron-sight zoom
+   * The view with the sights up: it narrows by the gun's magnification. Iron sights are the
+   * gun's own, seen from the eye (WalkTraveller.shot); a scope has its own round picture, and
+   * a holographic sight its dot. From the hip there is the plain crosshair.
    */
   private updateOptics(walker: WalkTraveller | null): void {
     const gun = walker?.gunInHand ?? null;
     const sight = gun ? SIGHT_SPECS[gun] : null;
-    const target = walker && sight ? Math.min(1, Math.max(0, (walker.aimWeight - 0.15) / 0.6)) : 0;
-    this.scopeAmount = target;
-    const on = target > 0.01 && !!sight;
-    const kind: SightKind | null = on && sight ? sight.kind : null;
+    const target = walker && sight ? walker.sightWeight : 0;
+    const on = target > 0.01;
+    const optic = on ? walker!.optic : null;
+    const scoped = optic === 'scope' && target > 0.6;
+    this.sceneManager.setEyepiece(on ? SIGHT_NEAR : null);
 
-    this.scope.hidden = kind !== 'sniper';
-    this.rifleSight.hidden = kind !== 'rifle';
-    this.reflexSight.hidden = kind !== 'reflex';
-
-    if (kind === 'sniper') {
-      this.scope.style.opacity = target.toFixed(3);
-      this.crosshair.hidden = true;
-    } else if (kind === 'rifle') {
-      this.rifleSight.style.opacity = target.toFixed(3);
-      const tag = this.rifleSight.querySelector('.rifle-sight-tag');
-      if (tag && sight && tag.textContent !== sight.label) tag.textContent = sight.label;
-      this.crosshair.hidden = true;
-    } else if (kind === 'reflex') {
-      this.reflexSight.style.opacity = target.toFixed(3);
-      this.crosshair.hidden = true;
-    }
+    this.scope.hidden = !scoped;
+    this.scope.style.opacity = Math.min(1, (target - 0.6) / 0.25).toFixed(3);
+    this.reflexSight.hidden = optic !== 'dot' || target < 0.95;
+    if (target > 0.35) this.crosshair.hidden = true;
 
     const isSniper = !!walker && walker.gunInHand === 'sniper';
-    if (isSniper && kind !== 'sniper') this.crosshair.classList.add('drive-crosshair-mildot');
+    if (isSniper && !scoped) this.crosshair.classList.add('drive-crosshair-mildot');
     else this.crosshair.classList.remove('drive-crosshair-mildot');
 
     const camera = this.sceneManager.camera;
@@ -2691,6 +2713,7 @@ export class ExploreMode {
       this.reloadBarEl.hidden = true;
     }
     this.combatHud.classList.toggle('unarmed', !gun);
+    this.sightsBtn.classList.toggle('active', walker.sightWeight > 0.5);
     this.autoAimBtn.classList.toggle('active', this.autoAimOn);
     this.autoAimBtn.classList.toggle('locked', this.autoAimOn && !!this.autoAimLock);
     const greenLaser = this.wallet.hasGreenLaser();

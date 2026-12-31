@@ -629,7 +629,7 @@
         {
           "id": "steam-roundhouse",
           "name": "Steam Roundhouse",
-          "description": "Brick locomotive shed with twin smoke jacks and timber water tank.",
+          "description": "Drive-through engine shed with a brick smithy, smoke jacks and a timber water tank.",
           "file": "models/steam-roundhouse.glb",
           "kind": "building",
           "buildingType": "rail_depot"
@@ -637,7 +637,7 @@
         {
           "id": "frontier-freight-yard",
           "name": "Rail Freight Yard",
-          "description": "Timber loading dock, freight warehouse, and stockyard.",
+          "description": "Red freight house between two loading docks, with a derrick and a stock pen.",
           "file": "models/frontier-freight-yard.glb",
           "kind": "building",
           "buildingType": "rail_freight_yard"
@@ -677,7 +677,7 @@
         {
           "id": "frontier-train-station",
           "name": "Timber Steam Depot",
-          "description": "Clapboard western railway station with overhanging eaves.",
+          "description": "Clapboard depot with a trackside platform, telegraph bay and engine water tank.",
           "file": "models/frontier-train-station.glb",
           "kind": "building",
           "buildingType": "trans_train_station"

@@ -8,8 +8,8 @@ export {
   type AmmoCount, type AmmoSpec, type UsableItemId, type UsableItemSpec,
 };
 
-/** Optic / ADS sight profile for each gun class. */
-export type SightKind = 'iron' | 'reflex' | 'rifle' | 'sniper';
+/** What a gun class is sighted with: its own iron sights, or a sniper's scope. */
+export type SightKind = 'iron' | 'sniper';
 
 export interface SightSpec {
   kind: SightKind;
@@ -23,13 +23,13 @@ export interface SightSpec {
 
 export const SIGHT_SPECS: Record<GunShape, SightSpec> = {
   bat: { kind: 'iron', zoom: 1, spreadMultiplier: 1, label: 'Melee' },
-  pistol: { kind: 'iron', zoom: 1.08, spreadMultiplier: 0.82, label: 'Iron Sights' },
-  revolver: { kind: 'iron', zoom: 1.12, spreadMultiplier: 0.78, label: 'Target Iron' },
-  smg: { kind: 'reflex', zoom: 1.18, spreadMultiplier: 0.68, label: 'Red Dot' },
-  shotgun: { kind: 'iron', zoom: 1.08, spreadMultiplier: 0.88, label: 'Bead Sight' },
-  rifle: { kind: 'rifle', zoom: 1.35, spreadMultiplier: 0.52, label: 'PSO Optic' },
-  hk416: { kind: 'rifle', zoom: 1.4, spreadMultiplier: 0.48, label: 'Holo / ACOG' },
-  sniper: { kind: 'sniper', zoom: 1.8, spreadMultiplier: 0.35, label: '8× Mil-Dot' },
+  pistol: { kind: 'iron', zoom: 1.15, spreadMultiplier: 0.7, label: 'Iron Sights' },
+  revolver: { kind: 'iron', zoom: 1.2, spreadMultiplier: 0.66, label: 'Target Iron' },
+  smg: { kind: 'iron', zoom: 1.25, spreadMultiplier: 0.6, label: 'Iron Sights' },
+  shotgun: { kind: 'iron', zoom: 1.2, spreadMultiplier: 0.8, label: 'Bead Sight' },
+  rifle: { kind: 'iron', zoom: 1.45, spreadMultiplier: 0.45, label: 'Iron Sights' },
+  hk416: { kind: 'iron', zoom: 1.45, spreadMultiplier: 0.42, label: 'Iron Sights' },
+  sniper: { kind: 'sniper', zoom: 4, spreadMultiplier: 0.12, label: '4× Mil-Dot' },
 };
 
 /** Hip-fire spread multiplier when a laser sight is active (30% tighter hip fire). */

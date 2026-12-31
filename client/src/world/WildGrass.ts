@@ -58,10 +58,10 @@ function meadow(x: number, z: number): number {
  * of the sidewalk of a road alongside and of whatever else is next door.
  * Thick in some places and bare in others, and the same for the same town.
  */
-export function scatterGrass(grid: Grid, isRoad: (x: number, z: number) => boolean, most = MOST_TUFTS): GrassTuft[] {
+export function scatterGrass(grid: Grid, isRoad: (x: number, z: number) => boolean, most = MOST_TUFTS, covered?: ReadonlySet<string>): GrassTuft[] {
   const open = (x: number, z: number) => {
     const cell = grid[x]?.[z];
-    return !!cell && !cell.terrain && !cell.buildingId && !cell.railId;
+    return !!cell && !cell.terrain && !cell.buildingId && !cell.railId && !covered?.has(`${x},${z}`);
   };
   const tufts: GrassTuft[] = [];
   for (let x = 0; x < grid.length; x++) {
@@ -196,11 +196,11 @@ export class WildGrass {
     if (this.sources.length) this.detail.update(camera);
   }
 
-  rebuild(grid: Grid, isRoad: (x: number, z: number) => boolean, land: GrassLand = {}): void {
+  rebuild(grid: Grid, isRoad: (x: number, z: number) => boolean, land: GrassLand = {}, covered?: ReadonlySet<string>): void {
     this.clear();
     this.ground = getGround();
     const generation = this.generation;
-    const tufts = scatterGrass(grid, isRoad);
+    const tufts = scatterGrass(grid, isRoad, undefined, covered);
     if (!tufts.length) return;
     void loadTufts().then(found => {
       if (generation !== this.generation) return;

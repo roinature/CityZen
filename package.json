@@ -30,6 +30,7 @@
     "dlc:cyberpunk-ferry": "node scripts/build-cyberpunk-ferry.mjs",
     "dlc:fjord-dock": "node scripts/build-fjord-dock.mjs",
     "dlc:false-front-house": "node scripts/build-false-front-house.mjs",
+    "dlc:wild-west-zones": "node scripts/build-wild-west-zones.mjs",
     "dlc:longship-harbor": "node scripts/build-longship-harbor.mjs",
     "dlc:pack": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs",
     "dlc:pack-egypt": "npm run build -w shared && node --experimental-transform-types --no-warnings scripts/pack-dlc.mjs dlc/age-of-pyramids",

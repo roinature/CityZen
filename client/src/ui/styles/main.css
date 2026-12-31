@@ -5581,137 +5581,22 @@ body.driving .compass-indicator {
   display: none;
 }
 
-/* Tactical rifle sight (AK-74 PSO / HK416 Holo-ACOG): illuminated reticle + soft housing vignette */
-.rifle-sight {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(circle at center, transparent 22%, rgba(8, 12, 16, 0.22) 38%, rgba(4, 7, 10, 0.72) 72%, rgba(2, 4, 6, 0.88) 100%);
-}
-
-.rifle-sight[hidden] {
-  display: none;
-}
-
-.rifle-sight-ring {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: min(38vmin, 300px);
-  height: min(38vmin, 300px);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 2px solid rgba(56, 240, 160, 0.52);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.45),
-    0 0 22px rgba(40, 230, 145, 0.22),
-    inset 0 0 30px rgba(8, 18, 14, 0.35);
-}
-
-.rifle-sight-h {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: min(34vmin, 260px);
-  height: 1.5px;
-  transform: translate(-50%, -50%);
-  background: linear-gradient(
-    90deg,
-    rgba(56, 240, 160, 0.8) 0 36%,
-    transparent 36% 64%,
-    rgba(56, 240, 160, 0.8) 64% 100%
-  );
-  box-shadow: 0 0 6px rgba(56, 240, 160, 0.45);
-}
-
-.rifle-sight-v {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 1.5px;
-  height: min(30vmin, 230px);
-  transform: translate(-50%, -50%);
-  background: linear-gradient(
-    180deg,
-    rgba(56, 240, 160, 0.45) 0 36%,
-    transparent 36% 58%,
-    rgba(56, 240, 160, 0.85) 58% 100%
-  );
-  box-shadow: 0 0 6px rgba(56, 240, 160, 0.45);
-}
-
-.rifle-sight-ticks {
-  position: fixed;
-  left: 50%;
-  top: calc(50% + 18px);
-  width: 34px;
-  height: 46px;
-  transform: translateX(-50%);
-  background:
-    linear-gradient(90deg, transparent 20%, rgba(56, 240, 160, 0.85) 20% 80%, transparent 80%) center 0 / 100% 1.5px no-repeat,
-    linear-gradient(90deg, transparent 30%, rgba(56, 240, 160, 0.78) 30% 70%, transparent 70%) center 15px / 100% 1.5px no-repeat,
-    linear-gradient(90deg, transparent 38%, rgba(56, 240, 160, 0.7) 38% 62%, transparent 62%) center 30px / 100% 1.5px no-repeat;
-}
-
-.rifle-sight-dot {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: #ff4757;
-  box-shadow: 0 0 8px #ff4757, 0 0 14px rgba(255, 71, 87, 0.7);
-}
-
-.rifle-sight-tag {
-  position: fixed;
-  left: 50%;
-  top: calc(50% + min(19vmin, 150px) + 12px);
-  transform: translateX(-50%);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(110, 255, 190, 0.85);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
-}
-
-/* Reflex red-dot sight (Uzi SMG) */
+/* The dot of a holographic sight: it lies on the point aimed at, wherever the eye is */
 .reflex-sight {
   position: fixed;
-  inset: 0;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
   pointer-events: none;
-  background: radial-gradient(circle at center, transparent 34%, rgba(6, 10, 14, 0.32) 100%);
+  background: #ff4757;
+  box-shadow: 0 0 8px #ff4757;
 }
 
 .reflex-sight[hidden] {
   display: none;
-}
-
-.reflex-sight-ring {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 56px;
-  height: 56px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 71, 87, 0.65);
-  box-shadow: 0 0 10px rgba(255, 71, 87, 0.3);
-}
-
-.reflex-sight-dot {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: #ff4757;
-  box-shadow: 0 0 8px #ff4757;
 }
 
 /* Auto-aim target lock-on reticle projected over locked target */
@@ -5766,7 +5651,7 @@ body.driving .compass-indicator {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 232px;
+  min-width: 232px;
   padding: 8px 10px;
   border-radius: 12px;
   border: 1px solid var(--hud-edge);
@@ -5806,12 +5691,11 @@ body.driving .compass-indicator {
 }
 
 .combat-pill {
-  flex: 1;
+  flex: 1 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 0;
   height: 24px;
   padding: 0 6px;
   border: 1px solid transparent;
@@ -5895,7 +5779,7 @@ body.driving .compass-indicator {
   }
 }
 
-/* Hold-Ctrl controls overlay. */
+/* Controls overlay. */
 .drive-keys-tip {
   position: absolute;
   left: 50%;

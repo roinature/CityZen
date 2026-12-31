@@ -85,6 +85,8 @@ export class CityRenderer {
   private prologueDressing = new GermanyPrologueDressing();
   private furniture = new StreetFurniture();
   private wildGrass = new WildGrass();
+  /** The open land under buildings' yards when the grass was last scattered; undefined when it must be again. */
+  private grassSpread?: string;
   private snowWait = 0;
   private utilities = new UtilityOverlay();
   private waterImports = '[]';
@@ -940,7 +942,7 @@ export class CityRenderer {
           this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
           this.tunnels.rebuild(isDeckGround(this.deck) && this.deck.tunnelRuns ? this.deck.tunnelRuns : [], this.ground);
           this.walls.rebuild(state.buildings, wallStyle);
-          this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state);
+          this.grassSpread = undefined;
         }
         if (furnitureChanged) {
           this.furnitureKey = furnitureKey;
@@ -974,6 +976,11 @@ export class CityRenderer {
       cultureId: townCulture.id,
       modelFront: building => serviceFront(building, state.grid, roads),
     });
+    const spread = this.buildings.getSpreadLand(state.grid), spreadKey = [...spread].sort().join(';');
+    if (spreadKey !== this.grassSpread) {
+      this.grassSpread = spreadKey;
+      withGround(this.deck, () => this.wildGrass.rebuild(state.grid, (x, z) => roads.has(`${x},${z}`), state, spread));
+    }
     this.syncModels(state.buildings, style, state.grid, roads);
     this.syncAirTraffic();
     this.syncConstruction(state, roads);
@@ -1161,6 +1168,7 @@ export class CityRenderer {
     this.disposeImpostor();
     this.furniture.clear();
     this.wildGrass.clear();
+    this.grassSpread = undefined;
     this.utilities.clear();
     this.emergencies.clear();
     this.workers.clear();

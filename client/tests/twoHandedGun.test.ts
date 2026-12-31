@@ -19,7 +19,7 @@ globalThis.fetch = async req => {
 
 const THREE = await import('three');
 const { PersonAvatar } = await import('../src/world/explore/PersonAvatar.ts');
-const { isTwoHandedGun, GUN_HOLDS } = await import('../src/world/explore/GunHold.ts');
+const { isTwoHandedGun, GUN_HOLDS, MODEL_HOLDS } = await import('../src/world/explore/GunHold.ts');
 
 const look = gun => ({ outfit: null, hair: {}, tattoos: [], clean: 1, gun });
 
@@ -53,7 +53,7 @@ function checkHold(a, shape, label) {
   const right = inGun(gun, fist(a, 'R')).clone();
   const left = inGun(gun, fist(a, 'L')).clone();
   const leftPalm = inGun(gun, world(bone(a, 'Bip01_L_Hand'))).clone();
-  assert.ok(right.length() < 0.06, `${label}: right fist on the pistol grip (${right.length().toFixed(3)} m)`);
+  assert.ok(right.distanceTo(new THREE.Vector3(...hold.grip)) < 0.03, `${label}: right fist on the pistol grip (${right.length().toFixed(3)} m)`);
   const forend = new THREE.Vector3(...hold.forend);
   // The support hand cradles the forend: wrist, palm or fingers lie against the handguard
   // (the stretch of the gun from just ahead of the magazine to the forend point).
@@ -181,8 +181,10 @@ test('both hands have natural wrist/palm orientation and downward elbows across 
       const lq = bone(a, 'Bip01_L_Hand').getWorldQuaternion(new THREE.Quaternion());
       const leftPalm = new THREE.Vector3(0, 1, 0).applyQuaternion(lq);
       const leftFingers = new THREE.Vector3(1, 0, 0).applyQuaternion(lq);
-      assert.ok(leftPalm.dot(gunUp) > 0.65, `${label}: left palm faces up into forend (${leftPalm.dot(gunUp).toFixed(2)})`);
-      assert.ok(leftFingers.dot(gunRight) > 0.6, `${label}: left fingers wrap across to right side of forend (${leftFingers.dot(gunRight).toFixed(2)})`);
+      // Round an upright foregrip the left hand is a fist instead, its palm against the grip.
+      if (GUN_HOLDS[shape].foregrip) assert.ok(leftPalm.dot(gunRight) > 0.65, `${label}: left palm presses inward against the foregrip`);
+      else assert.ok(leftPalm.dot(gunUp) > 0.65, `${label}: left palm faces up into forend (${leftPalm.dot(gunUp).toFixed(2)})`);
+      if (!GUN_HOLDS[shape].foregrip) assert.ok(leftFingers.dot(gunRight) > 0.6, `${label}: left fingers wrap across to right side of forend (${leftFingers.dot(gunRight).toFixed(2)})`);
 
       // Right hand: +Y is palm normal (must press left into gun -Z side of grip).
       const rq = bone(a, 'Bip01_R_Hand').getWorldQuaternion(new THREE.Quaternion());
@@ -330,4 +332,58 @@ test('baseball bat is a melee weapon sold in the gun shop with a two-handed read
   const leftDist = inGun(bat, fist(a, 'L')).distanceTo(new THREE.Vector3(0.085, 0, 0));
   assert.ok(leftDist < 0.08, `left hand grips bat handle during swing (${leftDist.toFixed(3)} m)`);
   a.dispose();
+});
+
+test('raised, every gun has its sights on the line from the eye along the aim, whichever way that is', async () => {
+  for (const shape of ['pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'hk416', 'sniper']) {
+    const a = await avatar(shape);
+    settle(a);
+    const eye = new THREE.Vector3();
+    assert.equal(a.sightEye(eye), false, `${shape}: no sights to look along with the gun down`);
+    for (const pitch of [-0.5, 0, 0.5]) {
+      settle(a, 2);
+      const way = new THREE.Vector3(Math.cos(pitch), Math.sin(pitch), 0);
+      a.aimGun(way, 1);
+      assert.equal(a.sightEye(eye), true, `${shape}: sights are up`);
+      const { rear, front } = GUN_HOLDS[shape].sight;
+      const gun = gunOf(a, shape);
+      gun.updateWorldMatrix(true, false);
+      for (const [x, y] of [rear, front]) {
+        const to = new THREE.Vector3(x, y, 0).applyMatrix4(gun.matrixWorld).sub(eye);
+        assert.ok(to.dot(way) > 0, `${shape}: sight ahead of the eye`);
+        // Breathing moves the gun a little about the eye.
+        assert.ok(to.angleTo(way) < 0.03, `${shape} at ${pitch}: sight ${to.angleTo(way).toFixed(3)} rad off the line`);
+      }
+    }
+    a.dispose();
+  }
+});
+
+test('a shouldered gun has its butt in front of the shoulder and the left hand on the forend, not short of it', async () => {
+  for (const shape of ['rifle', 'shotgun', 'smg', 'hk416', 'sniper']) {
+    const a = await avatar(shape);
+    settle(a);
+    a.aimGun(new THREE.Vector3(1, 0, 0), 1);
+    const gun = gunOf(a, shape), hold = GUN_HOLDS[shape];
+    gun.updateWorldMatrix(true, false);
+    const metres = p => a.group.worldToLocal(p.clone()).divideScalar(scale(gun));
+    const butt = metres(new THREE.Vector3(...hold.butt).applyMatrix4(gun.matrixWorld)), shoulder = metres(world(bone(a, 'Bip01_R_UpperArm')));
+    assert.ok(butt.x > shoulder.x, `${shape}: butt is not through the back (${(butt.x - shoulder.x).toFixed(3)} m)`);
+    assert.ok(inGun(gun, fist(a, 'L')).x > hold.forend[0] - 0.1, `${shape}: left hand at ${inGun(gun, fist(a, 'L')).x.toFixed(2)} of ${hold.forend[0]}`);
+    a.dispose();
+  }
+});
+
+test('every gun with its own measured hold is a model the game ships, by the name of its node', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const repo = new URL('../../', import.meta.url);
+  const files = (await Promise.all(['client/public/models', 'dlc'].map(async dir =>
+    (await readdir(new URL(dir, repo), { recursive: true })).filter(f => f.endsWith('.glb')).map(f => `${dir}/${f}`)))).flat();
+  for (const name of Object.keys(MODEL_HOLDS)) {
+    const file = files.find(f => f.endsWith(`/${name}.glb`));
+    assert.ok(file, `${name} has a model`);
+    const bytes = await readFile(new URL(file, repo));
+    const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+    assert.ok(json.nodes.some(n => n.name === name), `${name} is the name of a node`);
+  }
 });

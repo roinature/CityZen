@@ -29,7 +29,7 @@ export function findShops(city: CityState | null, what: string): AgentFinding | 
   const kinds = getEnabledShopKinds().filter(kind => wordsMatch(words, shopWords(kind)));
   if (!kinds.length) return null;
   const wanted = new Set<ShopKind>(kinds);
-  const places = CityBuildings.shopsIn(city.buildings)
+  const places = CityBuildings.shopsIn(city.buildings, city.grid)
     .filter(shop => wanted.has(shop.kind))
     .map(shop => ({ name: getShopInfo(shop.kind).name, at: { x: shop.x, z: shop.z } }));
   const label = kinds.length === 1 ? `${getShopInfo(kinds[0]).name.toLowerCase()}s` : 'shops';

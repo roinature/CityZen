@@ -1,40 +1,97 @@
 import * as THREE from 'three';
 import type { GunShape } from './PlayerWallet.js';
 
+type V2 = readonly [number, number];
+type V3 = readonly [number, number, number];
+
 /**
- * How a gun is held. Guns are built in metres with the pistol grip at the
- * origin, the barrel along +X and the sights up along +Y (see createGun).
+ * How a gun is held and sighted. Guns are built in metres near the pistol grip,
+ * the barrel along +X and the sights up along +Y (see createGun).
  */
 export interface GunHold {
   /** Held with both hands: the left hand comes up under the forend. */
   twoHanded: boolean;
+  /** The middle of the right fist: on the pistol grip, or round the wrist of a straight stock. */
+  grip: V3;
   /** Where the left hand cradles the gun, in gun metres: the handguard, forend or pump. */
-  forend: readonly [number, number, number];
+  forend: V3;
   /** Where the butt plate meets the shoulder, in gun metres (stocked guns); null for guns without a stock. */
-  butt: readonly [number, number, number] | null;
+  butt: V3 | null;
+  /** The sight line, along and up: from the rear sight to the tip of the front one, or a scope's axis from its eyepiece. */
+  sight: { rear: V2; front: V2 };
+  /** A straight stock: the right hand wraps over its wrist instead of round a pistol grip. */
+  wrist?: boolean;
+  /** `forend` is an upright foregrip, held in the left fist. */
+  foregrip?: boolean;
+  /** What the gun is sighted with, if not iron sights. */
+  optic?: 'scope' | 'dot';
+  /** What the model lacks along its sight line: a front post, or a rear notch as well. Every iron sight gets a pale bead. */
+  fitSights?: 'post' | 'full';
+  /** Where along the gun the eye is when sighting, if not where eyeAlong would put it. */
+  eye?: number;
+  /** The window of a solid modelled optic, opened to look through: from and to along, up, and half its width. */
+  window?: { x: V2; y: V2; half: number };
 }
 
 /**
- * Per-gun hold specs measured directly from the GLB models. A new gun model only
- * needs an entry here (or falls back to its shape's default) to be held properly:
- * the carry and aim poses place the right hand on the grip and the left hand on
- * `forend` from these points.
+ * Per-shape holds, measured from the guns each shape is drawn with. The carry
+ * and aim poses put the right hand on `grip`, the butt in the shoulder, the
+ * left hand on `forend` and the eye behind `sight`.
  */
 export const GUN_HOLDS: Record<GunShape, GunHold> = {
-  bat: { twoHanded: false, forend: [0.16, 0, 0], butt: null },
-  pistol: { twoHanded: false, forend: [0.06, -0.03, 0], butt: null },
-  revolver: { twoHanded: false, forend: [0.07, -0.03, 0], butt: null },
-  // Uzi: left hand cups the front receiver / lower guard ahead of the grip.
-  smg: { twoHanded: true, forend: [0.135, -0.025, 0], butt: [-0.20, 0.06, 0] },
-  // Pump shotgun: center underside of the wooden pump forend (x=0.295..0.437, minY=-0.004).
-  shotgun: { twoHanded: true, forend: [0.36, -0.004, 0], butt: [-0.28, -0.045, 0] },
-  // AK-74: underside of the lower wooden handguard ahead of the magazine (x=0.261..0.440, minY=0.002).
-  rifle: { twoHanded: true, forend: [0.35, 0.005, -0.012], butt: [-0.32, -0.005, -0.012] },
-  // AWM sniper: underside of the forend ahead of the magazine (x=0.24..0.45, minY=0.054..0.085).
-  sniper: { twoHanded: true, forend: [0.34, 0.072, 0], butt: [-0.27, 0.05, 0] },
-  // HK416: underside of the railed handguard ahead of the magazine (x=0.28..0.50, minY=0.001).
-  hk416: { twoHanded: true, forend: [0.36, 0.0, -0.008], butt: [-0.365, -0.015, -0.02] },
+  bat: { twoHanded: false, grip: [0, 0, 0], forend: [0.16, 0, 0], butt: null, sight: { rear: [0, 0.03], front: [0.7, 0.03] } },
+  // Glock 17.
+  pistol: { twoHanded: false, grip: [-0.012, -0.034, 0], forend: [0.06, -0.03, 0], butt: null, sight: { rear: [-0.011, 0.0475], front: [0.153, 0.0475] } },
+  // Korth.
+  revolver: { twoHanded: false, grip: [-0.014, -0.036, 0], forend: [0.07, -0.03, 0], butt: null, sight: { rear: [0.022, 0.036], front: [0.186, 0.039] } },
+  // Uzi: the left hand is round the short upright foregrip.
+  smg: { twoHanded: true, grip: [0.012, 0.005, 0], forend: [0.13, 0.012, 0], butt: [-0.2, 0.06, 0], sight: { rear: [-0.039, 0.13], front: [0.1, 0.123] }, foregrip: true, eye: -0.19 },
+  // Pump shotgun: under the wooden pump (x 0.295..0.437).
+  shotgun: { twoHanded: true, grip: [-0.02, -0.01, 0], forend: [0.36, -0.004, 0], butt: [-0.28, -0.045, 0], sight: { rear: [0.05, 0.064], front: [0.62, 0.064] }, wrist: true, fitSights: 'post' },
+  // AK-74: under the lower handguard ahead of the magazine (x 0.264..0.437).
+  rifle: { twoHanded: true, grip: [-0.022, -0.045, 0], forend: [0.34, 0.005, -0.012], butt: [-0.32, -0.015, -0.012], sight: { rear: [0.163, 0.093], front: [0.642, 0.0985] } },
+  // AWM: thumbhole stock, under the forend ahead of the magazine; the scope's axis.
+  sniper: { twoHanded: true, grip: [0.005, 0.006, 0], forend: [0.34, 0.072, 0], butt: [-0.27, 0.05, 0], sight: { rear: [-0.01, 0.167], front: [0.32, 0.167] }, optic: 'scope' },
+  // HK416: under the railed handguard (x 0.21..0.50); its own sights are folded flat.
+  hk416: { twoHanded: true, grip: [0.008, -0.06, 0], forend: [0.35, 0.003, -0.008], butt: [-0.365, -0.012, -0.02], sight: { rear: [0.06, 0.112], front: [0.47, 0.112] }, fitSights: 'full' },
 };
+
+/** Guns with a model of their own, by the name of its glTF node; what is left out is as for their shape. */
+export const MODEL_HOLDS: Record<string, Partial<GunHold>> = {
+  'glock-19': { sight: { rear: [-0.01, 0.046], front: [0.142, 0.046] } },
+  'peacemaker-revolver': { sight: { rear: [0.03, 0.059], front: [0.194, 0.06] } },
+  'blued-navy-revolver': { sight: { rear: [0.016, 0.053], front: [0.271, 0.053] } },
+  'engraved-navy-revolver': { sight: { rear: [0.012, 0.054], front: [0.269, 0.056] } },
+  'lever-action-rifle': { grip: [-0.004, -0.025, 0], forend: [0.34, -0.003, 0], butt: [-0.265, -0.06, 0], sight: { rear: [0.295, 0.068], front: [0.698, 0.068] }, wrist: true, fitSights: 'post' },
+  'm4-carbine': { grip: [0.002, -0.065, 0], forend: [0.35, 0.005, 0], butt: [-0.35, -0.012, 0], sight: { rear: [0.047, 0.136], front: [0.514, 0.136] }, fitSights: 'post' },
+  'pulse-carbine': { grip: [0.01, -0.065, 0], forend: [0.21, -0.13, 0], butt: [-0.255, -0.016, 0], sight: { rear: [0.05, 0.102], front: [0.584, 0.102] }, foregrip: true, fitSights: 'post' },
+  'walnut-pump-shotgun': { grip: [-0.025, -0.008, 0], forend: [0.35, -0.014, 0], butt: [-0.28, -0.056, 0], sight: { rear: [0.05, 0.06], front: [0.643, 0.06] } },
+  'combat-shotgun': { grip: [0, -0.065, 0], forend: [0.34, -0.012, 0], butt: [-0.27, -0.05, 0], sight: { rear: [0.068, 0.073], front: [0.625, 0.073] }, wrist: false, fitSights: undefined },
+  'breacher-shotgun': { grip: [0.004, -0.07, 0], forend: [0.45, -0.03, 0], butt: [-0.165, -0.06, 0], sight: { rear: [0.128, 0.087], front: [0.58, 0.083] }, wrist: false, fitSights: undefined },
+  'riot-shotgun': { grip: [0.005, -0.085, 0], forend: [0.36, -0.047, 0], butt: [-0.3, -0.023, 0], sight: { rear: [0.12, 0.127], front: [0.18, 0.127] }, wrist: false, fitSights: undefined, optic: 'dot', window: { x: [0.1, 0.2], y: [0.111, 0.145], half: 0.017 } },
+  'boarding-shotgun': { grip: [0.006, -0.06, 0], forend: [0.41, -0.032, 0], butt: [-0.23, -0.032, 0], sight: { rear: [0.09, 0.092], front: [0.608, 0.092] }, wrist: false },
+  'marksman-rifle': { grip: [-0.015, -0.01, 0], forend: [0.33, 0.003, 0], butt: [-0.29, -0.024, 0], sight: { rear: [-0.01, 0.11], front: [0.32, 0.11] }, wrist: true },
+};
+
+/** The hold of a gun built by createGun: its own model's once that has loaded, else its shape's. */
+export function holdOf(gun: THREE.Object3D, shape: GunShape): GunHold {
+  return (gun.userData.hold as GunHold | undefined) ?? GUN_HOLDS[shape];
+}
+
+/** How high the sight line is at `along` the gun. */
+export function sightHeight({ sight: { rear, front } }: GunHold, along: number): number {
+  return rear[1] + (front[1] - rear[1]) * (along - rear[0]) / (front[0] - rear[0]);
+}
+
+/** Where along the gun the eye is when sighting, in metres: at arm's length for a handgun, along the stock for the rest. */
+export function eyeAlong(hold: GunHold): number {
+  const { rear } = hold.sight;
+  if (hold.eye !== undefined) return hold.eye;
+  if (!hold.butt) return rear[0] - 0.4;
+  if (hold.optic === 'scope') return rear[0] - 0.08;
+  // Back over the stock, clear of the receiver and of a hand over the stock: any nearer and the near plane would cut into them.
+  return Math.min(hold.butt[0] + 0.07, hold.wrist ? hold.grip[0] - 0.24 : -0.2, rear[0] - 0.2);
+}
 
 export const gunHold = (shape: GunShape | null | undefined): GunHold | null => (shape ? GUN_HOLDS[shape] ?? null : null);
 
@@ -43,40 +100,27 @@ export function isTwoHandedGun(shape: GunShape | null | undefined): boolean {
   return !!gunHold(shape)?.twoHanded;
 }
 
-type V3 = readonly [number, number, number];
-
 /**
  * Where a two-handed gun sits on the body, in metres in the avatar's own frame
- * (+X ahead, +Y up, +Z the character's right), measured from the middle of the
- * shoulders. The pose blends from `carry` to `aim` as the gun comes up.
+ * (+X ahead, +Y up, +Z the character's right). The pose blends from carry to
+ * aim as the gun comes up.
  */
 export interface TwoHandedStance {
-  /** The grip in the right hand. */
-  grip: V3;
+  /** The butt plate, from the right shoulder joint. */
+  butt: V3;
   /** The way the barrel points. */
   barrel: V3;
   /** How far the gun rolls about its barrel, radians; positive tips the sights toward the left. */
   roll: number;
 }
 
-export const TWO_HANDED_CARRY: TwoHandedStance = {
-  grip: [0.14, -0.29, 0.11],
-  barrel: [0.75, -0.34, -0.56],
-  roll: 0.22,
-};
+/** Low ready: the butt just under the shoulder, the muzzle down and across. */
+export const TWO_HANDED_CARRY: TwoHandedStance = { butt: [0.06, -0.13, -0.02], barrel: [0.78, -0.42, -0.42], roll: 0.12 };
+/** Shouldered, high enough that the sights meet a lowered cheek. */
+export const TWO_HANDED_AIM: TwoHandedStance = { butt: [0.06, 0.055, -0.075], barrel: [1, 0, 0], roll: 0 };
 
-export const TWO_HANDED_AIM: TwoHandedStance = {
-  grip: [0.19, -0.10, 0.105],
-  barrel: [1, 0, 0],
-  roll: 0,
-};
-
-/** Two-handed Weaver/isosceles pistol aiming stance (metres from shoulder midpoint). */
-export const PISTOL_AIM: TwoHandedStance = {
-  grip: [0.42, -0.07, 0.04],
-  barrel: [1, 0, 0],
-  roll: 0,
-};
+/** Where the eye is behind a handgun held out in both hands (metres from shoulder midpoint). */
+export const PISTOL_EYE: V3 = [0.09, 0.2, 0.02];
 
 /** Per-weapon recoil feel: linear kickback, muzzle rise, roll chatter, shoulder punch, and spring dynamics. */
 export interface GunRecoilSpec {

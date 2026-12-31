@@ -110,7 +110,7 @@ const spread = n => Array.from({ length: n * n }, (_, i) => [Math.floor(i / n) +
 const SPREADS = Array.from({ length: 41 }, (_, n) => spread(n));
 
 /** Leaves out the faces nothing can see: under the slab, and where one solid is sunk into another. */
-function visibleOnly(geometries) {
+function visibleOnly(geometries, whole) {
   const faces = geometries.map(({ attributes: { position } }) => Array.from({ length: position.count / 3 }, (_, i) =>
     new THREE.Triangle(...[0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(position, i * 3 + k)))));
   // The largest first: walls and slopes block most rays, so few of the rest are tried.
@@ -147,7 +147,7 @@ function visibleOnly(geometries) {
     });
   };
   return geometries.map((geometry, g) => {
-    const kept = faces[g].flatMap((face, i) => seen(face) ? [i * 3, i * 3 + 1, i * 3 + 2] : []);
+    const kept = faces[g].flatMap((face, i) => whole[g] || seen(face) ? [i * 3, i * 3 + 1, i * 3 + 2] : []);
     return kept.length ? geometry.setIndex(kept).toNonIndexed() : null;
   });
 }
@@ -197,9 +197,11 @@ function withPictures(glb, pictures) {
  * Builds `<file>.glb` from `<file>.pipe`. `surfaces` maps Bob's material names to what they are made of:
  * `tile` is how much wall one picture covers, `draw` draws it, `emissive` and `emissiveIntensity` make it glow.
  * `topOnly` leaves out the faces that look down, as for slates.
+ * `whole` names the parts that keep every face: the shell of a building open to view, whose hidden inner faces are
+ * what casts its shadow.
  * The meshes are named `<prefix>-<surface>`. `models` is the folder of the pipe and the GLB.
  */
-export async function buildFromPipe({ file, name, prefix, surfaces, models = MODELS }) {
+export async function buildFromPipe({ file, name, prefix, surfaces, whole = [], models = MODELS }) {
   const work = await mkdtemp(path.join(os.tmpdir(), `${name}-`));
   try {
     const raw = path.join(work, `${file}.glb`);
@@ -207,7 +209,7 @@ export async function buildFromPipe({ file, name, prefix, surfaces, models = MOD
     const bytes = await readFile(raw);
     const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
     scene.updateMatrixWorld(true);
-    const names = [], pieces = [];
+    const names = [], pieces = [], parts = [];
     scene.traverse(node => {
       if (!node.isMesh) return;
       const surface = node.material.name, tape = TAPE[surface];
@@ -225,9 +227,11 @@ export async function buildFromPipe({ file, name, prefix, surfaces, models = MOD
         geometry.setIndex(upper);
       }
       names.push(tape ? 'trim' : surface);
+      parts.push(node.name);
       pieces.push(geometry.index ? geometry.toNonIndexed() : geometry);
     });
-    const visible = visibleOnly(pieces);
+    for (const part of whole) if (!parts.includes(part)) throw new Error(`No part is named "${part}"`);
+    const visible = visibleOnly(pieces, parts.map(part => whole.includes(part)));
     const group = new THREE.Group();
     group.name = name;
     const pictures = [];

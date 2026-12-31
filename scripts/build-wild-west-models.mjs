@@ -26,7 +26,6 @@ const MAT = {
   weathered: new THREE.MeshStandardMaterial({ color: 0x9b8368, roughness: 0.93, metalness: 0.02 }),
   planks: new THREE.MeshStandardMaterial({ color: 0x7a573b, roughness: 0.9, metalness: 0.02 }),
   shingle: new THREE.MeshStandardMaterial({ color: 0x4d3a2c, roughness: 0.92, metalness: 0.02 }),
-  adobe: new THREE.MeshStandardMaterial({ color: 0xd6b48a, roughness: 0.9, metalness: 0.01 }),
   sandstone: new THREE.MeshStandardMaterial({ color: 0xc9a87c, roughness: 0.86, metalness: 0.02 }),
   dust: new THREE.MeshStandardMaterial({ color: 0xc29e70, roughness: 0.96, metalness: 0.0 }),
   rock: new THREE.MeshStandardMaterial({ color: 0x8f6b50, roughness: 0.92, metalness: 0.02 }),
@@ -177,70 +176,7 @@ function addFenceSpan(g, x1, z1, x2, z2, y = 0.25) {
 
 // 2. False-Front Timber House is modelled with Bob: see build-false-front-house.mjs.
 
-/** 3. Frontier Rancher House (Residential 4x4). */
-function buildRancherHouse() {
-  const g = new THREE.Group();
-  g.name = 'ww-rancher-house';
-  addBox(g, 25.4, 0.25, 25.4, MAT.dust, 0, 0, 0);
-  // Wide L-shaped adobe & timber ranch house
-  addBox(g, 17.0, 4.6, 8.4, MAT.adobe, -1.5, 0.25, -4.5);
-  addBox(g, 7.6, 4.6, 8.2, MAT.adobe, -6.2, 0.25, 3.5);
-  addGableRoof(g, 17.8, 2.9, 9.4, MAT.shingle, -1.5, 4.85, -4.5);
-  addGableRoof(g, 8.6, 2.4, 8.4, MAT.shingle, -6.2, 4.85, 3.5, Math.PI / 2);
-  // Wrap-around veranda deck & posts
-  addBoardwalk(g, 17.2, 3.2, -1.5, 0.25, 1.1);
-  addPorchPosts(g, [-2.0, 1.8, 5.6], 0.61, 2.45, 3.6);
-  const verandaRoof = addBox(g, 9.4, 0.22, 3.6, MAT.timberDark, 2.0, 4.1, 1.3);
-  verandaRoof.rotation.x = 0.14;
-  // Timber vigas & chimney
-  addBox(g, 1.7, 7.4, 1.7, MAT.brick, 5.4, 0.25, -5.8);
-  // Windows & door
-  addBox(g, 1.6, 2.7, 0.22, MAT.timberDark, 1.2, 0.61, -0.25);
-  addBox(g, 1.8, 1.55, 0.2, MAT.warmGlow, 4.4, 1.7, -0.25);
-  addBox(g, 1.8, 1.55, 0.2, MAT.warmGlow, -6.2, 1.7, 7.65);
-  // Ranch corral paddock in front-right yard + trough
-  addFenceSpan(g, 1.2, 5.4, 10.6, 5.4);
-  addFenceSpan(g, 10.6, 5.4, 10.6, 11.2);
-  addFenceSpan(g, 1.2, 11.2, 10.6, 11.2);
-  addFenceSpan(g, 1.2, 5.4, 1.2, 11.2);
-  addBox(g, 2.6, 0.65, 1.1, MAT.timberDark, 5.8, 0.25, 8.2);
-  addBox(g, 2.3, 0.18, 0.85, MAT.water, 5.8, 0.72, 8.2);
-  addSaguaro(g, 9.8, 0.25, -6.5, 4.2);
-  return g;
-}
-
-/** 4. Frontier Bunkhouse / Boarding House (Residential 3x3). */
-function buildFrontierBunkhouse() {
-  const g = new THREE.Group();
-  g.name = 'ww-frontier-bunkhouse';
-  addBox(g, 19.4, 0.25, 19.4, MAT.dust, 0, 0, 0);
-  // Two-story timber boarding house
-  addBox(g, 14.4, 8.4, 9.8, MAT.timber, 0, 0.25, -1.6);
-  addGableRoof(g, 15.2, 3.0, 10.8, MAT.shingle, 0, 8.65, -1.6);
-  // Ground boardwalk & upper balcony deck
-  addBoardwalk(g, 14.8, 3.0, 0, 0.25, 4.6);
-  addBox(g, 14.8, 0.28, 3.0, MAT.planks, 0, 4.45, 4.6);
-  addPorchPosts(g, [-6.8, -2.3, 2.3, 6.8], 0.61, 5.85, 7.6);
-  // Balcony railing
-  addBox(g, 14.8, 0.16, 0.16, MAT.timberDark, 0, 5.65, 5.95);
-  for (let rx = -6.4; rx <= 6.4; rx += 1.28) {
-    addBox(g, 0.1, 1.0, 0.1, MAT.timberLight, rx, 4.7, 5.95);
-  }
-  const balcRoof = addBox(g, 15.0, 0.24, 3.4, MAT.shingle, 0, 8.15, 4.7);
-  balcRoof.rotation.x = 0.14;
-  // Ground & upper doors/windows
-  addBox(g, 1.5, 2.7, 0.22, MAT.timberDark, 0, 0.61, 3.35);
-  addBox(g, 1.5, 2.6, 0.22, MAT.timberDark, 0, 4.73, 3.35);
-  for (const wx of [-4.6, 4.6]) {
-    addBox(g, 1.7, 1.6, 0.2, MAT.warmGlow, wx, 1.7, 3.35);
-    addBox(g, 1.7, 1.6, 0.2, MAT.warmGlow, wx, 5.7, 3.35);
-  }
-  // Chimney & barrels
-  addBox(g, 1.4, 3.2, 1.4, MAT.brickDark, -5.2, 10.2, -1.6);
-  addBarrel(g, 6.2, 0.61, 4.5, 0.95);
-  addBarrel(g, 5.3, 0.61, 4.8, 0.95);
-  return g;
-}
+// 3 and 4. The ranch house and the bunkhouse are modelled with Bob: see build-wild-west-zones.mjs.
 
 // ---------------------------------------------------------------------------
 // CIVIC, LANDMARK, WATERWORKS & PARK REPLACEMENTS (12)
@@ -1130,9 +1066,6 @@ async function exportGlb(group, filename) {
 
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
-  // Residential (4)
-  await exportGlb(buildRancherHouse(), 'rancher-house.glb');
-  await exportGlb(buildFrontierBunkhouse(), 'frontier-bunkhouse.glb');
   // Civic, Landmark, Waterworks & Park (12)
   await exportGlb(buildFrontierBank(), 'frontier-bank.glb');
   await exportGlb(buildSheriffOffice(), 'sheriff-office.glb');

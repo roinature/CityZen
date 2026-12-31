@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GUN_HOLDS, MODEL_HOLDS, type GunHold } from './GunHold.js';
 import type { GunShape, PlayerLook } from './PlayerWallet.js';
 
 /**
@@ -581,7 +582,60 @@ function installGunModel(gun: THREE.Group, template: THREE.Group, modelId: strin
     if (Array.isArray(node.userData.muzzle)) gun.userData.muzzle = node.userData.muzzle;
   });
   if (!gun.userData.customModelUrl && MODEL_MUZZLES[shape]) gun.userData.muzzle = MODEL_MUZZLES[shape];
+  // A pack's model arrives under a blob URL, so it is known by the name of its node.
+  let own: Partial<GunHold> | undefined;
+  model.traverse(node => { own ??= MODEL_HOLDS[node.name]; });
+  const hold: GunHold = { ...GUN_HOLDS[shape], ...own };
+  if (!own && Array.isArray(gun.userData.forend)) hold.forend = gun.userData.forend as [number, number, number];
+  gun.userData.hold = hold;
+  if (hold.window) openWindow(model, hold.window);
+  if (!hold.optic && shape !== 'bat') gun.add(ironSights(hold));
   return true;
+}
+
+/** Pale bead for the front sight, and what else of plain iron sights the model lacks, their tops along the sight line. */
+function ironSights({ sight: { rear, front }, fitSights }: GunHold): THREE.Group {
+  const sights = new THREE.Group();
+  sights.name = 'iron-sights';
+  const part = (color: number, w: number, h: number, d: number, x: number, top: number, z = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.3 }));
+    mesh.position.set(x, top - h / 2, z);
+    sights.add(mesh);
+  };
+  const steel = 0x1b1d20;
+  const size = front[0] > 0.3 ? 0.006 : 0.0035;
+  const bead = new THREE.Mesh(new THREE.BoxGeometry(0.004, size, size), new THREE.MeshBasicMaterial({ color: 0xf4efdc }));
+  bead.position.set(front[0] - 0.003, front[1], 0);
+  sights.add(bead);
+  if (fitSights) part(steel, 0.006, 0.03, size * 0.8, front[0] + 0.004, front[1] - size / 2);
+  if (fitSights === 'full') {
+    for (const side of [-1, 1]) {
+      part(steel, 0.006, 0.014, 0.006, rear[0], rear[1], side * 0.007);
+      part(steel, 0.008, 0.032, 0.003, front[0], front[1] + 0.003, side * 0.014);
+    }
+    part(steel, 0.006, 0.02, 0.02, rear[0], rear[1] - 0.009);
+  }
+  return sights;
+}
+
+/** Opens a solid modelled optic: the faces within its window go, in front and behind. */
+function openWindow(model: THREE.Object3D, { x, y, half }: NonNullable<GunHold['window']>): void {
+  const p = new THREE.Vector3(), sum = new THREE.Vector3();
+  model.updateMatrixWorld(true);
+  model.traverse(node => {
+    if (!(node instanceof THREE.Mesh) || !node.geometry.index) return;
+    const { index, attributes: { position } } = node.geometry as THREE.BufferGeometry & { index: THREE.BufferAttribute };
+    const kept: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const face = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+      sum.set(0, 0, 0);
+      for (const v of face) sum.add(p.fromBufferAttribute(position, v).applyMatrix4(node.matrixWorld));
+      sum.divideScalar(3);
+      if (sum.x > x[0] && sum.x < x[1] && sum.y > y[0] && sum.y < y[1] && Math.abs(sum.z) < half) continue;
+      kept.push(...face);
+    }
+    node.geometry.setIndex(kept);
+  });
 }
 
 /** Called by createGun: fits the model now if it is loaded, otherwise when it arrives. */

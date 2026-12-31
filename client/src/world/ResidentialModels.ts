@@ -116,6 +116,11 @@ export function getResidentialModelFootprint(id: ResidentialModelId): { w: numbe
   return dlcResidentialModels.get(id)?.footprint;
 }
 
+/** Whether a content pack brought this model. Those come with a front door and a yard of their own. */
+export function isDLCResidentialModel(id: ResidentialModelId): boolean {
+  return dlcResidentialModels.has(id);
+}
+
 export function onResidentialModelsChanged(fn: (event: { type: 'added' | 'removed'; id: string }) => void): () => void {
   residentialChangeListeners.add(fn);
   return () => residentialChangeListeners.delete(fn);

@@ -199,3 +199,26 @@ test('WalkTraveller crouch toggle (K) blends smoothly, slows walk, lowers camera
 
   walker.dispose();
 });
+
+test('one short pull of the trigger is one shot, and raising the sights keeps the point aimed at', () => {
+  const world = flatWorld() as Record<string, unknown>;
+  let shots = 0;
+  world.shoot = () => { shots++; return true; };
+  world.wallet = { getLook: () => ({ gun: 'rifle' }) };
+  const walker = new WalkTraveller() as any;
+  walker.place(world, 10, 10, false);
+  const step = (input: object, frames: number) => { for (let i = 0; i < frames; i++) walker.update(1 / 60, { ...idleInput, ...input }, world); };
+  walker.zoom = 2;
+  walker.pitch = 0.1;
+  step({}, 2);
+  const before = walker.aimDirection().clone();
+  step({ aim: true }, 30);
+  assert.equal(walker.sightWeight, 1);
+  assert.ok(walker.aimDirection().angleTo(before) < 0.01, 'the aim does not jump as the sights come up');
+  step({ aim: true, fire: true }, 3);
+  step({ aim: true }, 60);
+  assert.equal(shots, 1);
+  step({}, 30);
+  assert.equal(walker.sightWeight, 0);
+  assert.ok(walker.aimDirection().angleTo(before) < 0.01, 'nor as they go down');
+});

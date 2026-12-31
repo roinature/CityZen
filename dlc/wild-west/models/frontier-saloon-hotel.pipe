@@ -1,0 +1,163 @@
+# Grand Saloon & Hotel, for the Wild West pack: a two-storey crimson front with a balcony and batwing doors.
+# Build: npm run dlc:wild-west-zones -- frontier-saloon-hotel (needs Bob)
+# The front faces -y (+z in the game). z=0 is the ground and the lot is 19.2 square: the game sizes the model by it.
+# A material name is a surface of scripts/build-wild-west-zones.mjs, which joins the parts of a surface into one mesh.
+G = 0.25         # top of the lot
+DECK = 0.61      # top of the boardwalk
+UP = 4.2         # top of the balcony
+HX = 7.3         # half the width of the house
+F = -3.0         # face of the street front
+BK = 6.6         # rear wall
+EAVES = 7.5
+RIDGE = 9.0      # the ridge runs front to back
+PY = -6.0        # the balcony posts
+# Sign writer's letters, 0.66 wide and 1 high, as four-cornered strokes; sign() sets a list of them.
+_A = [[(0, 0), (0.19, 0), (0.19, 0.8), (0, 0.8)], [(0.47, 0), (0.66, 0), (0.66, 0.8), (0.47, 0.8)], [(0, 0.8), (0.66, 0.8), (0.5, 1), (0.16, 1)], [(0, 0.34), (0.66, 0.34), (0.66, 0.511), (0, 0.511)]]
+_E = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0, 0), (0.66, 0), (0.66, 0.19), (0, 0.19)], [(0.19, 0.41), (0.54, 0.41), (0.54, 0.59), (0.19, 0.59)]]
+_H = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0.47, 0), (0.66, 0), (0.66, 1), (0.47, 1)], [(0, 0.405), (0.66, 0.405), (0.66, 0.595), (0, 0.595)]]
+_L = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0, 0), (0.66, 0), (0.66, 0.19), (0, 0.19)]]
+_N = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0.47, 0), (0.66, 0), (0.66, 1), (0.47, 1)], [(0.47, 0), (0.47, 0.36), (0.19, 1), (0.19, 0.64)]]
+_O = [[(0, 0), (0.19, 0), (0.19, 1), (0, 1)], [(0.47, 0), (0.66, 0), (0.66, 1), (0.47, 1)], [(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0, 0), (0.66, 0), (0.66, 0.19), (0, 0.19)]]
+_S = [[(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0, 0.405), (0.66, 0.405), (0.66, 0.595), (0, 0.595)], [(0, 0), (0.66, 0), (0.66, 0.19), (0, 0.19)], [(0, 0.5), (0.19, 0.5), (0.19, 1), (0, 1)], [(0.47, 0), (0.66, 0), (0.66, 0.5), (0.47, 0.5)], [(0, 0), (0.19, 0), (0.19, 0.28), (0, 0.28)], [(0.47, 0.72), (0.66, 0.72), (0.66, 1), (0.47, 1)]]
+_T = [[(0, 0.81), (0.66, 0.81), (0.66, 1), (0, 1)], [(0.235, 0), (0.425, 0), (0.425, 1), (0.235, 1)]]
+
+def B(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1)/2, (y0 + y1)/2, 0), z0=z0)
+# An outline in (y, z), from x0 to x1; and one in (x, z), from y0 to y1.
+def YZ(pts, x0, x1) = extrude2d(pts, z0=0, z1=x1 - x0) | rot(90, 0, 90) | move(x0, 0, 0)
+def XZ(pts, y0, y1) = extrude2d(pts, z0=0, z1=y1 - y0) | rot(90, 0, 0) | move(0, y1, 0)
+def rect(x0, x1, z0, z1) = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+def pole(p, q, r, n=5) = tube([p, q], r=r, segs=n)
+def timber(p, c="#5c3e26") = p | mat("timber", color=c)
+def paint(p, c="#f0e6d2") = p | mat("paint", color=c)
+def iron(p, c="#2e2e30") = p | mat("metal", color=c)
+# Windows and doors are drawn at the origin, facing -y with the foot at z=0, then turned to their wall.
+def put(p, a, x, y, z) = p | rot(0, 0, a) | move(x, y, z)
+def ring(w, h, t, y0, y1) = XZ(rect(-w/2 - t, w/2 + t, -t, h + t), y0, y1) - B(-w/2, w/2, -9, 9, 0, h)
+def frame(w, h) = join(ring(w, h, 0.13, -0.14, 0.05), B(-w/2 - 0.24, w/2 + 0.24, -0.24, 0.05, -0.22, -0.1), B(-w/2 - 0.24, w/2 + 0.24, -0.22, 0.05, h + 0.1, h + 0.25), B(-0.04, 0.04, -0.1, 0.02, 0, h), B(-w/2, w/2, -0.1, 0.02, h/2 - 0.04, h/2 + 0.04))
+def glass(w, h) = B(-w/2, w/2, -0.03, 0.05, 0, h)
+# Writes the letters, h high and centred on (x, z), on the face y, standing out by d.
+def sign(word, h, x, y, z, d=0.05) = join([XZ([(x + h*(p[0] + 0.83*i - 0.415*len(word) + 0.085), z + h*(p[1] - 0.5)) for p in q], y - d, y + 0.02) for i in range(len(word)) for q in word[i]])
+def staves(x, y, z, s=1) = revolve([(0, 0), (0.29*s, 0), (0.37*s, 0.45*s), (0.3*s, 0.9*s), (0, 0.9*s)], segs=10) | move(x, y, z)
+def hoops(x, y, z, s=1) = join([cyl(0.355*s, 0.07*s, segs=10, at=(x, y, 0), z0=z + h*s) for h in (0.2, 0.63)])
+def slats(x, y, z, w, h) = join([B(x - w/2 - 0.04, x + w/2 + 0.04, y - w/2 - 0.04, y + w/2 + 0.04, z + k, z + k + 0.13) for k in (0, h - 0.13)])
+# Posts and rails along x, or along y, from the deck at z.
+def railx(x0, x1, y, z, n) = join([B(x0, x1, y - 0.05, y + 0.05, z + k, z + k + 0.1) for k in (0.16, 0.92)] + [B(x - 0.035, x + 0.035, y - 0.03, y + 0.03, z + 0.2, z + 0.95) for x in [x0 + (x1 - x0)*(i + 0.5)/n for i in range(n)]])
+def raily(y0, y1, x, z, n) = join([B(x - 0.05, x + 0.05, y0, y1, z + k, z + k + 0.1) for k in (0.16, 0.92)] + [B(x - 0.03, x + 0.03, y - 0.035, y + 0.035, z + 0.2, z + 0.95) for y in [y0 + (y1 - y0)*(i + 0.5)/n for i in range(n)]])
+def tuft(x, y, s, k) = join([cone(0.07*s, 0, (0.5 + 0.25*rand(k + i))*s, segs=3, z0=0) | rot(24*cos(radians(72*i + 40*k)), 24*sin(radians(72*i + 40*k)), 0) | move(x, y, G - 0.04) for i in range(5)])
+# A spoked wheel in the xz plane, its hub at the origin.
+def wheel(r, n=8) = join([pipe(r, r - 0.09, 0.1, segs=14) | rot(90, 0, 0), cyl(0.12, 0.2, axis="y", segs=8)] + [box(0.06, 0.05, 2*r - 0.1) | rot(0, 180*i/(n/2), 0) for i in range(int(n/2))])
+
+DARK = "#5c3e26"
+WOOD = "#8b6240"
+RED = "#b5493a"
+CREAM = "#f0e6d2"
+GOLD = "#c9983a"
+GREEN = "#35564a"
+def zr(x) = RIDGE - (RIDGE - EAVES)/HX*abs(x)
+
+# ---- the lot ----
+lot = B(-9.6, 9.6, -9.6, 9.6, 0, G) | mat("ground", color="#c29e70")
+way = extrude2d([(-9.6, -9.6), (9.6, -9.6), (9.6, -8.5), (2.4, -8.0), (1.7, -6.9), (-1.7, -6.9), (-2.4, -8.1), (-9.6, -8.6)], z0=G - 0.1, z1=G + 0.03) | mat("ground", color="#ad8a5f")
+
+# ---- the house behind the front ----
+footing = B(-HX - 0.08, HX + 0.08, F + 0.3, BK + 0.08, G - 0.1, G + 0.4) | mat("brick", color="#a3604a")
+house = XZ([(-HX, G), (HX, G), (HX, EAVES), (0, RIDGE), (-HX, EAVES)], F + 0.45, BK) | mat("siding", color="#b9604c")
+corners = [paint(B(s*HX - 0.14, s*HX + 0.14, BK - 0.16, BK + 0.07, G + 0.3, EAVES)) for s in (-1, 1)]
+belts = [paint(B(s*HX - 0.07, s*HX + 0.07, F + 0.4, BK, UP - 0.25, UP - 0.03)) for s in (-1, 1)]
+roof = [XZ([(0, RIDGE + 0.04), (s*7.75, zr(7.75) + 0.04), (s*7.75, zr(7.75) + 0.14), (0, RIDGE + 0.15)], F + 0.4, BK + 0.4) | mat("tin", color="#8d8f8e") for s in (-1, 1)]
+eaves = [paint(B(s*7.74 - 0.07, s*7.74 + 0.07, F + 0.4, BK + 0.42, zr(7.75) - 0.16, zr(7.75) + 0.1)) for s in (-1, 1)]
+verge = [paint(XZ([(0, RIDGE - 0.18), (s*7.78, zr(7.78) - 0.18), (s*7.78, zr(7.78) + 0.17), (0, RIDGE + 0.17)], BK + 0.36, BK + 0.46)) for s in (-1, 1)]
+CH = [(-4.4, 3.4), (4.4, 0.6)]
+chimneys = [B(x - 0.5, x + 0.5, y - 0.45, y + 0.45, 7.6, 10.2) | mat("brick", color="#a85a44") for x, y in CH]
+crowns = [B(x - 0.6, x + 0.6, y - 0.55, y + 0.55, 9.95, 10.2) | mat("brick", color="#8a4636") for x, y in CH]
+pots = [cone(0.22, 0.17, 0.45, segs=8, at=(x + d, y, 0), z0=10.18) | mat("brick", color="#c06a48") for x, y in CH for d in (-0.24, 0.24)]
+
+# ---- the street front: tall parapet, arched in the middle ----
+ARCH = [(2.7*cos(radians(a)), 9.0 + 1.5*sin(radians(a))) for a in range(0, 181, 20)]
+LOWER = [(s*4.6, 1.35) for s in (-1, 1)]
+UPPER = [(x, UP + 0.8) for x in (-5.6, -3.1, 3.1, 5.6)]
+front = XZ([(-7.6, G), (7.6, G), (7.6, 9.0)] + ARCH + [(-7.6, 9.0)], F, F + 0.5) - [B(x - 1.35, x + 1.35, F - 1, F + 0.28, z, z + 2.0) for x, z in LOWER] - [B(x - 0.6, x + 0.6, F - 1, F + 0.28, z, z + 1.75) for x, z in UPPER] - B(-1.0, 1.0, F - 1, F + 0.4, 0, 3.4) - B(-0.95, 0.95, F - 1, F + 0.28, UP - 0.05, UP + 2.6) | mat("siding", color=RED)
+pilasters = [paint(B(x - 0.2, x + 0.2, F - 0.12, F + 0.03, z0, z1)) for x in (-7.42, 7.42, -1.75, 1.75) for z0, z1 in ((DECK - 0.05, UP - 0.3), (UP - 0.02, 7.15))]
+ends = [paint(B(s*7.6 - 0.05, s*7.6 + 0.05, F - 0.02, F + 0.52, G, 9.0)) for s in (-1, 1)]
+caps = [iron(B(x - 0.28, x + 0.28, F - 0.18, F + 0.03, z, z + 0.16), GOLD) for x in (-7.42, 7.42, -1.75, 1.75) for z in (UP - 0.5, 7.0)]
+belt = paint(YZ([(F - 0.3, 7.32), (F - 0.18, 7.12), (F + 0.05, 7.12), (F + 0.05, 7.42), (F - 0.3, 7.42)], -7.75, 7.75))
+cornice = [paint(YZ([(F - 0.6, 9.22), (F - 0.4, 8.95), (F + 0.6, 8.95), (F + 0.6, 9.36), (F - 0.6, 9.36)], a, b)) for a, b in ((-7.9, -2.66), (2.66, 7.9))]
+arch = paint(XZ([(p[0]*1.1, 9.0 + (p[1] - 9.0)*1.18) for p in ARCH] + [(2.7*cos(radians(180 - a)), 9.0 + 1.5*sin(radians(180 - a))) for a in range(0, 181, 20)], F - 0.45, F + 0.55))
+brackets = [paint(YZ([(F - 0.45, 8.98), (F - 0.4, 8.82), (F - 0.12, 8.4), (F + 0.05, 8.4), (F + 0.05, 8.98)], x - 0.11, x + 0.11)) for x in (-7.35, -6.2, -5.05, -3.9, 3.9, 5.05, 6.2, 7.35)]
+finials = [iron(cone(0.16, 0.02, 0.55, segs=6, at=(x, F + 0.05, 0), z0=z + 0.2) + icosphere(0.2, 1, at=(x, F + 0.05, z + 0.12)), GOLD) for x, z in ((-7.6, 9.4), (7.6, 9.4), (0, 10.78))]
+# A gilt star over the name.
+star = iron(XZ([(( 0.62 if i % 2 == 0 else 0.26)*cos(radians(90 + 36*i)), 9.65 + (0.62 if i % 2 == 0 else 0.26)*sin(radians(90 + 36*i))) for i in range(10)], F - 0.1, F + 0.05), GOLD)
+board = paint(B(-3.4, 3.4, F - 0.12, F + 0.05, 7.56, 8.86), GREEN)
+board_edge = iron(XZ(rect(-3.52, 3.52, 7.46, 8.96), F - 0.2, F + 0.05) - B(-3.38, 3.38, -9, 9, 7.6, 8.82), GOLD)
+name = paint(sign([_S, _A, _L, _O, _O, _N], 0.95, 0, F - 0.12, 8.21, 0.07), "#ecca74")
+
+# ---- windows and doors in the front ----
+low_case = [paint(join([ring(2.7, 2.0, 0.14, -0.12, 0.05), B(-1.65, 1.65, -0.26, 0.05, -0.24, -0.1), XZ([(-1.6, 2.12), (1.6, 2.12), (1.45, 2.42), (0, 2.6), (-1.45, 2.42)], -0.18, 0.05)] + [B(x - 0.04, x + 0.04, 0.06, 0.16, 0, 2.0) for x in (-0.45, 0.45)] + [B(-1.35, 1.35, 0.06, 0.16, 1.4, 1.48)]) | move(x, F, z)) for x, z in LOWER]
+low_glass = [B(x - 1.35, x + 1.35, F + 0.2, F + 0.3, z, z + 2.0) | mat("lit", color="#e8b566") for x, z in LOWER]
+drapes = [paint(XZ([(x + s*1.35, z + 0.2), (x + s*1.35, z + 2.0), (x + s*0.2, z + 2.0), (x + s*0.95, z + 1.2)], F + 0.16, F + 0.21), "#8c2a22") for x, z in LOWER for s in (-1, 1)]
+up_case = [paint(join([ring(1.2, 1.75, 0.13, -0.1, 0.05), B(-0.85, 0.85, -0.22, 0.05, -0.22, -0.1), XZ([(-0.85, 1.86), (0.85, 1.86), (0, 2.2)], -0.18, 0.05), B(-0.04, 0.04, 0.06, 0.16, 0, 1.75), B(-0.6, 0.6, 0.06, 0.16, 0.84, 0.91)]) | move(x, F, z)) for x, z in UPPER]
+up_glass = [B(x - 0.6, x + 0.6, F + 0.2, F + 0.3, z, z + 1.75) | mat("lit", color="#e8b566") for x, z in UPPER if x == -5.6 or x == 3.1]
+up_dark = [B(x - 0.6, x + 0.6, F + 0.2, F + 0.3, z, z + 1.75) | mat("pane", color="#3d5260") for x, z in UPPER if x == 5.6 or x == -3.1]
+lace = [paint(XZ([(x + s*0.6, z), (x + s*0.6, z + 1.75), (x + s*0.08, z + 1.75), (x + s*0.42, z + 0.9)], F + 0.16, F + 0.21), "#e0d2b4") for x, z in UPPER for s in (-1, 1)]
+# The bar's light shows over and under the batwings.
+bar = B(-1.0, 1.0, F + 0.32, F + 0.42, DECK, 3.4) | mat("lit", color="#e2a550")
+door_case = paint(XZ(rect(-1.18, 1.18, DECK - 0.03, 3.58), F - 0.14, F + 0.05) - B(-1.0, 1.0, -9, 9, 0, 3.4)) + B(-1.0, 1.0, F + 0.05, F + 0.32, 2.88, 3.0)
+def leaf(s) = join([XZ([(s*0.05, 1.15), (s*0.95, 1.15), (s*0.95, 2.5), (s*0.6, 2.42), (s*0.05, 2.12)], -0.04, 0.04) - B(min(s*0.17, s*0.83), max(s*0.17, s*0.83), -1, 1, 1.28, 2.05)] + [B(min(s*0.15, s*0.85), max(s*0.15, s*0.85), -0.05, 0.03, 1.31 + 0.125*i, 1.38 + 0.125*i) for i in range(6)])
+batwings = [timber(leaf(s) | rot(0, 0, s*14, origin=(s*0.95, 0, 0)) | move(0, F + 0.08, 0), "#7a4a2a") for s in (-1, 1)]
+french = [timber(join([ring(0.72, 2.2, 0.1, -0.05, 0.05), B(-0.36, 0.36, -0.05, 0.05, 0, 0.6), B(-0.36, 0.36, -0.05, 0.03, 1.4, 1.46)]) | move(s*0.47, F + 0.16, UP + 0.12), GREEN) for s in (-1, 1)]
+french_glass = B(-0.95, 0.95, F + 0.18, F + 0.28, UP, UP + 2.6) | mat("lit", color="#e8b566")
+french_case = paint(XZ(rect(-1.1, 1.1, UP - 0.02, UP + 2.75), F - 0.12, F + 0.05) - B(-0.95, 0.95, -9, 9, 0, UP + 2.6))
+
+# ---- boardwalk, balcony and turned posts ----
+deck = B(-7.7, 7.7, PY - 0.4, F + 0.3, DECK - 0.14, DECK) | mat("boards", color="#a57d59")
+under = timber(B(-7.6, 7.6, PY - 0.3, F, G - 0.05, DECK - 0.12), "#4a3220")
+step = B(-1.9, 1.9, PY - 0.85, PY - 0.35, G - 0.05, 0.43) | mat("boards", color="#a57d59")
+balcony = B(-7.75, 7.75, PY - 0.35, F + 0.05, UP - 0.13, UP) | mat("boards", color="#a57d59")
+rim = paint(B(-7.7, 7.7, PY - 0.28, PY + 0.14, UP - 0.42, UP - 0.11))
+rim_ends = [paint(B(s*7.6 - 0.1, s*7.6 + 0.1, PY, F, UP - 0.42, UP - 0.11)) for s in (-1, 1)]
+gilt = iron(B(-7.72, 7.72, PY - 0.32, PY - 0.26, UP - 0.32, UP - 0.22), GOLD)
+joists = [timber(B(x - 0.07, x + 0.07, PY, F, UP - 0.34, UP - 0.12), WOOD) for x in (-6, -4.4, -2.7, -0.9, 0.9, 2.7, 4.4, 6)]
+PX = [-7.45, -4.6, -1.8, 1.8, 4.6, 7.45]
+posts = [paint(revolve([(0, 0), (0.2, 0), (0.2, 0.45), (0.12, 0.55), (0.15, 1.2), (0.1, 2.7), (0.17, 2.8), (0.17, 3.2), (0, 3.2)], segs=8) | move(x, PY, DECK - 0.02)) for x in PX]
+fret = [paint(XZ([(x + s*0.08, UP - 0.4), (x + s*0.08, UP - 1.05), (x + s*0.22, UP - 0.72), (x + s*0.5, UP - 0.55), (x + s*0.9, UP - 0.4)], PY - 0.05, PY + 0.05)) for x in PX for s in (-1, 1) if abs(x + s) < 7.7]
+newels = [paint(B(x - 0.11, x + 0.11, PY - 0.11, PY + 0.11, UP - 0.02, UP + 1.15)) for x in PX]
+knobs = [iron(icosphere(0.15, 1, at=(x, PY, UP + 1.25)), GOLD) for x in PX]
+rails = [paint(railx(PX[i] + 0.1, PX[i + 1] - 0.1, PY, UP, 7 if i != 2 else 9)) for i in range(5)]
+rail_ends = [paint(raily(PY + 0.1, F, s*7.45, UP, 7)) for s in (-1, 1)]
+lamps = [B(x - 0.13, x + 0.13, F - 0.5, F - 0.24, z, z + 0.36) | mat("lit", color="#f0bd66") for x in (-1.75, 1.75) for z in (2.5, UP + 1.6)]
+lamp_iron = [iron(cone(0.23, 0.04, 0.17, segs=4) | rot(0, 0, 45) | move(x, F - 0.37, z + 0.44)) + iron(B(x - 0.03, x + 0.03, F - 0.4, F + 0.02, z + 0.5, z + 0.56)) for x in (-1.75, 1.75) for z in (2.5, UP + 1.6)]
+
+# ---- the sides and rear: hotel windows, the name again, a stair to the rooms ----
+SIDE = [(-0.8, 1), (2.2, 0), (5.0, 1)]
+WIN = [(90, HX, y, 1.5, 1.1, 1.6, 1 - on) for y, on in SIDE] + [(90, HX, y, UP + 0.55, 1.1, 1.5, on) for y, on in SIDE] + [(-90, -HX, y, 1.5, 1.1, 1.6, on) for y, on in SIDE[:2]] + [(-90, -HX, y, UP + 0.55, 1.1, 1.5, 1 - on) for y, on in SIDE[:2]] + [(180, x, BK, z, 1.1, 1.5, x*z > 4) for x in (-4.5, 0.0, 4.5) for z in (1.5, UP + 0.6)]
+frames = [paint(put(frame(w, h), a, x, y, z)) for a, x, y, z, w, h, on in WIN]
+lit = [put(glass(w, h), a, x, y, z) | mat("lit", color="#e8b566") for a, x, y, z, w, h, on in WIN if on]
+dim = [put(glass(w, h), a, x, y, z) | mat("pane", color="#3d5260") for a, x, y, z, w, h, on in WIN if not on]
+hotel_board = put(B(-2.6, 2.6, -0.06, 0.05, 3.5, 4.5), 90, HX, 2.2, 0) | mat("paint", color=CREAM)
+hotel = put(sign([_H, _O, _T, _E, _L], 0.72, 0, -0.06, 4.0, 0.04), 90, HX, 2.2, 0) | mat("paint", color="#8c2a22")
+N = 10
+def tread(i) = (-0.6 + 0.52*i, G + (UP - G)*(i + 1)/N)
+treads = [B(-8.6, -7.4, y, y + 0.58, z - 0.09, z) | mat("boards", color="#a57d59") for y, z in [tread(i) for i in range(N - 1)]]
+landing = B(-8.65, -HX, 4.08, 5.9, UP - 0.12, UP) | mat("boards", color="#a57d59")
+strings = [timber(YZ([(-0.8, G - 0.05), (-0.3, G - 0.05), (4.2, UP - 0.45), (4.2, UP - 0.08), (3.9, UP - 0.08)], x - 0.05, x + 0.05), WOOD) for x in (-8.6, -7.42)]
+legs = [timber(B(-8.68, -8.5, y - 0.09, y + 0.09, G - 0.05, UP + 1.0)) for y in (4.15, 5.8)] + [timber(B(-8.68, -8.5, -0.75, -0.57, G - 0.05, 1.5))]
+handrail = timber(pole((-8.59, -0.66, 1.42), (-8.59, 4.15, UP + 0.93), 0.055), WOOD)
+stair_bal = [timber(B(-8.62, -8.56, y + 0.26, y + 0.32, z - 0.03, z + 0.9), WOOD) for y, z in [tread(i) for i in range(1, N - 1, 2)]]
+landing_rail = timber(raily(4.2, 5.75, -8.59, UP, 5), WOOD)
+stair_door = timber(B(-HX - 0.08, -HX + 0.05, 4.5, 5.6, UP, UP + 2.2), GREEN)
+stair_case = paint(YZ([(4.36, UP), (5.74, UP), (5.74, UP + 2.36), (4.36, UP + 2.36)], -HX - 0.13, -HX + 0.05) - B(-9, 0, 4.5, 5.6, UP - 1, UP + 2.2))
+back_door = timber(B(-2.7, -1.5, BK - 0.05, BK + 0.09, G + 0.1, 2.6), GREEN)
+back_case = paint(XZ(rect(-2.85, -1.35, G + 0.05, 2.75), BK - 0.05, BK + 0.14) - B(-2.7, -1.5, 0, 9, 0, 2.6))
+
+# ---- the boardwalk and street: benches, whisky barrels, hitching rails and a trough ----
+benches = [timber(B(x - 1.1, x + 1.1, F - 0.85, F - 0.3, 1.08, 1.18) + B(x - 1.0, x - 0.86, F - 0.8, F - 0.3, DECK - 0.02, 1.1) + B(x + 0.86, x + 1.0, F - 0.8, F - 0.3, DECK - 0.02, 1.1), WOOD) for x in (-4.6, 4.6)]
+BR = [(6.85, -3.55, DECK), (6.8, -4.35, DECK), (-6.85, -3.6, DECK), (7.95, 7.4, G), (7.1, 7.6, G), (7.5, 8.2, G)]
+barrels = [timber(staves(x, y, z - 0.01), WOOD) for x, y, z in BR]
+bands = [iron(hoops(x, y, z)) for x, y, z in BR]
+hitch = [timber(B(x - 0.1, x + 0.1, -8.1, -7.9, G - 0.05, 1.42)) for x in (-6.9, -3.7, 3.7, 6.9)]
+hitch_bars = [timber(pole((s*3.35, -8, 1.3), (s*7.25, -8, 1.3), 0.075, 6), WOOD) for s in (-1, 1)]
+trough = timber(B(4.2, 6.4, -9.3, -8.5, G - 0.02, 0.85) - B(4.3, 6.3, -9.2, -8.6, 0.5, 2), WOOD)
+water = B(4.28, 6.32, -9.22, -8.58, 0.6, 0.72) | mat("pane", color="#497e96")
+tufts = [tuft(x, y, 1.0, i) | mat("ground", color="#8c8a55") for i, x, y in ((1, 9.0, 1.2), (2, -9.1, -4.4), (3, -6.2, 8.6), (4, 2.0, 8.9), (5, 9.0, -6.6))]
+
+camera((14, -26, 12), (0, 0, 4.4), fov=36)

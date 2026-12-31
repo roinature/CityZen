@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generates the remaining era-adapted building & zone models for Wild West Frontier (dlc/wild-west).
+ * Generates the remaining era-adapted building models for Wild West Frontier (dlc/wild-west).
  */
 import path from 'node:path';
 import {
@@ -23,7 +23,6 @@ const M = {
   gold: mat(0xd9a838, { roughness: 0.38, metalness: 0.72 }),
   dust: mat(0xc8a472, { roughness: 0.96 }),
   stone: mat(0x888078, { roughness: 0.92 }),
-  windowGlow: mat(0xffd27a, { roughness: 0.4, emissive: 0xffa028, emissiveIntensity: 0.55 }),
 };
 
 function addFalseFront(g, w, h, d, wallMat, trimMat, x = 0, y = 0, z = 0) {
@@ -37,43 +36,6 @@ function addFalseFront(g, w, h, d, wallMat, trimMat, x = 0, y = 0, z = 0) {
   for (const px of [-w * 0.42, 0, w * 0.42]) {
     addCyl(g, 0.1, 0.12, 2.7, M.timberDark, x + px, y, z + d / 2 + 1.8, 6);
   }
-}
-
-function buildSteamRoundhouse() {
-  const g = new THREE.Group();
-  g.name = 'steam-roundhouse';
-  addBox(g, 16, 0.4, 16, M.dust, 0, 0, 0);
-  // Brick & timber locomotive shed with twin arched engine bays + smoke jacks
-  addBox(g, 13.6, 5.2, 9.6, M.brick, 0, 0.4, -1.8);
-  addGableRoof(g, 14.4, 2.8, 10.4, M.tinRoof, 0, 5.6, -1.8);
-  for (const bx of [-3.4, 3.4]) {
-    addBox(g, 3.6, 3.8, 0.4, M.timberDark, bx, 0.4, 3.0);
-    addCyl(g, 0.45, 0.55, 2.4, M.iron, bx, 7.6, -1.8, 8);
-  }
-  // Timber water tank beside the depot
-  addCyl(g, 1.8, 1.8, 2.8, M.weathered, -5.6, 3.4, 4.8, 12);
-  addCone(g, 2.0, 1.2, M.tinRoof, -5.6, 6.2, 4.8, 12);
-  for (const [px, pz] of [[-6.5, 4.0], [-4.7, 4.0], [-6.5, 5.6], [-4.7, 5.6]]) {
-    addCyl(g, 0.16, 0.18, 3.2, M.timberDark, px, 0.4, pz, 6);
-  }
-  return g;
-}
-
-function buildFrontierFreightYard() {
-  const g = new THREE.Group();
-  g.name = 'frontier-freight-yard';
-  addBox(g, 17, 0.4, 17, M.dust, 0, 0, 0);
-  // Timber freight loading dock & shed
-  addBox(g, 14.4, 1.0, 6.4, M.weathered, 0, 0.4, -3.2);
-  addBox(g, 11.4, 3.8, 4.8, M.pine, -1.0, 1.4, -3.6);
-  addGableRoof(g, 12.2, 2.2, 5.6, M.tinRoof, -1.0, 5.2, -3.6);
-  // Stacked timber crates & water barrels on platform
-  for (const bx of [-4.6, -2.6, 2.4, 4.6]) {
-    addBox(g, 1.6, 1.2, 1.4, M.plankLight, bx, 0.4, 3.6);
-  }
-  // Wooden cattle pen fence
-  addBox(g, 6.2, 1.2, 0.2, M.weathered, 4.4, 0.4, 5.8);
-  return g;
 }
 
 function buildFrontierJailhouse() {
@@ -128,20 +90,6 @@ function buildPioneerMonument() {
   addBox(g, 3.8, 5.2, 1.4, M.adobe, 0, 1.55, 0);
   addGableRoof(g, 4.4, 1.6, 1.8, M.brick, 0, 6.75, 0);
   addCone(g, 0.65, 1.1, M.gold, 0, 4.2, 0, 10);
-  return g;
-}
-
-function buildFrontierTrainStation() {
-  const g = new THREE.Group();
-  g.name = 'frontier-train-station';
-  addBox(g, 16, 0.4, 12, M.dust, 0, 0, 0);
-  // Classic western clapboard railway depot with overhanging eaves
-  addBox(g, 13.6, 0.6, 9.6, M.weathered, 0, 0.4, 0);
-  addBox(g, 11.2, 4.2, 5.6, M.cream, 0, 1.0, -0.8);
-  addGableRoof(g, 13.2, 2.8, 7.6, M.crimson, 0, 5.2, -0.8);
-  // Ticket bay window & sign
-  addBox(g, 3.2, 2.4, 1.2, M.plankLight, 0, 1.0, 2.2);
-  addBox(g, 5.6, 0.9, 0.2, M.timberDark, 0, 5.0, 2.2);
   return g;
 }
 
@@ -203,70 +151,17 @@ function buildRiverboatFerry() {
   return g;
 }
 
-function buildFrontierGeneralStore() {
-  const g = new THREE.Group();
-  g.name = 'frontier-general-store';
-  addBox(g, 10.6, 0.35, 10.6, M.dust, 0, 0, 0);
-  addFalseFront(g, 8.2, 4.4, 7.6, M.plankLight, M.crimson, 0, 0.35, -0.8);
-  addBox(g, 5.6, 1.4, 0.2, M.windowGlow, 0, 1.2, 3.2);
-  return g;
-}
-
-function buildFrontierSaloonHotel() {
-  const g = new THREE.Group();
-  g.name = 'frontier-saloon-hotel';
-  addBox(g, 16.5, 0.4, 16.5, M.dust, 0, 0, 0);
-  // Two-story grand false-front saloon & hotel with balcony
-  addFalseFront(g, 13.4, 7.2, 9.6, M.crimson, M.gold, 0, 0.4, -1.6);
-  addBox(g, 13.6, 0.25, 2.2, M.weathered, 0, 4.0, 4.2);
-  for (const wx of [-4.2, 0, 4.2]) {
-    addBox(g, 2.0, 1.8, 0.2, M.windowGlow, wx, 1.2, 3.4);
-    addBox(g, 2.0, 1.8, 0.2, M.windowGlow, wx, 4.6, 3.4);
-  }
-  return g;
-}
-
-function buildFrontierBlacksmith() {
-  const g = new THREE.Group();
-  g.name = 'frontier-blacksmith';
-  addBox(g, 10.8, 0.35, 10.8, M.dust, 0, 0, 0);
-  addBox(g, 7.6, 3.6, 7.4, M.weathered, -1.0, 0.35, -0.6);
-  addGableRoof(g, 8.2, 2.2, 8.0, M.tinRoof, -1.0, 3.95, -0.6);
-  addBox(g, 1.6, 6.2, 1.6, M.brick, 3.4, 0.35, -1.6);
-  return g;
-}
-
-function buildFrontierSawmill() {
-  const g = new THREE.Group();
-  g.name = 'frontier-sawmill';
-  addBox(g, 16.5, 0.4, 16.5, M.dust, 0, 0, 0);
-  addBox(g, 13.6, 4.8, 7.6, M.weathered, 0, 0.4, -3.0);
-  addGableRoof(g, 14.4, 2.8, 8.4, M.tinRoof, 0, 5.2, -3.0);
-  // Iron boiler smokestack
-  addCyl(g, 0.65, 0.85, 8.4, M.iron, 5.2, 0.4, -2.6, 10);
-  // Stacked cut logs in yard
-  for (const lz of [3.2, 4.8]) {
-    addCyl(g, 0.55, 0.55, 8.4, M.pine, -1.4, 0.9, lz, 8).rotation.z = Math.PI / 2;
-  }
-  return g;
-}
+// The general store, saloon hotel, blacksmith, sawmill, depot, freight yard and roundhouse are modelled with Bob: see build-wild-west-zones.mjs.
 
 const MODELS = [
-  ['steam-roundhouse.glb', buildSteamRoundhouse],
-  ['frontier-freight-yard.glb', buildFrontierFreightYard],
   ['frontier-jailhouse.glb', buildFrontierJailhouse],
   ['frontier-library.glb', buildFrontierLibrary],
   ['territorial-capitol.glb', buildTerritorialCapitol],
   ['pioneer-monument.glb', buildPioneerMonument],
-  ['frontier-train-station.glb', buildFrontierTrainStation],
   ['riverboat-harbor.glb', buildRiverboatHarbor],
   ['boot-hill-cemetery.glb', buildBootHillCemetery],
   ['frontier-dock.glb', buildFrontierDock],
   ['riverboat-ferry.glb', buildRiverboatFerry],
-  ['frontier-general-store.glb', buildFrontierGeneralStore],
-  ['frontier-saloon-hotel.glb', buildFrontierSaloonHotel],
-  ['frontier-blacksmith.glb', buildFrontierBlacksmith],
-  ['frontier-sawmill.glb', buildFrontierSawmill],
 ];
 
 for (const [file, fn] of MODELS) {
