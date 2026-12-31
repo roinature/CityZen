@@ -104,7 +104,7 @@ test('indoor camera stays rock-steady with zero oscillation near walls and corne
   walker.dispose();
 });
 
-test('indoor cutaway hides ceilings and fades occluding walls in follow/overhead, and restores everything in eyes & on exit', () => {
+test('indoor cutaway keeps follow ceilings solid, hides them overhead, and restores everything in eyes & on exit', () => {
   const interior = new BuildingInterior();
   const entrance = { key: 'shop-2', x: 10, z: 10, fx: 0, fz: 1, label: 'Clothes shop', name: 'Clothes shop', shop: 'clothes' as const };
   interior.enter(entrance);
@@ -114,20 +114,23 @@ test('indoor cutaway hides ceilings and fades occluding walls in follow/overhead
   // Camera sits behind the front wall (+z side of the player, looking -z into the shop).
   const camPos = new THREE.Vector3(entry.x * CELL_SIZE, interior.floor + 0.36, (entry.z + 0.5) * CELL_SIZE);
 
-  // Follow mode: ceilings hidden, front/exit door wall between camera and player faded.
+  // Follow mode: ceilings stay solid, front/exit door wall between camera and player faded.
   interior.updateCutaway(camPos, playerPos, 'follow', 0);
   const ceilings = interior.group.children.filter(c => c.name === 'ceiling' || c.name === 'ceiling-light');
   assert.ok(ceilings.length > 0);
-  assert.ok(ceilings.every(c => !c.visible), 'ceilings are hidden in follow cutaway mode');
+  assert.ok(ceilings.every(c => c.visible), 'ceilings remain visible while walking indoors');
 
   const exitDoor = interior.group.children.find(c => c.name === 'exit-door') as THREE.Mesh;
   assert.ok(exitDoor, 'exit door exists');
   const exitMat = exitDoor.material as THREE.MeshBasicMaterial;
   assert.ok(exitMat.transparent && exitMat.opacity < 0.3, `front exit wall between camera and player is faded (opacity=${exitMat.opacity})`);
 
-  // Overhead mode: ceilings remain hidden.
+  // Only the overhead floor-plan view removes the ceiling.
   interior.updateCutaway(camPos, playerPos, 'overhead', 0);
   assert.ok(ceilings.every(c => !c.visible), 'ceilings stay hidden in overhead cutaway mode');
+
+  interior.updateCutaway(camPos, playerPos, 'follow', 0);
+  assert.ok(ceilings.every(c => c.visible), 'returning from overhead restores the ceiling immediately');
 
   // First-person Eyes mode: ceilings and walls restored to 100% solid.
   interior.updateCutaway(playerPos, playerPos, 'eyes', 0);
@@ -144,6 +147,33 @@ test('indoor cutaway hides ceilings and fades occluding walls in follow/overhead
   assert.ok(lights.length >= 2, 'interior has balanced lighting');
   assert.ok(lights.every(l => !l.visible), 'all interior lights disabled on leave');
   interior.dispose();
+});
+
+test('apartment walking cameras stay below an opaque ceiling at every zoom and tilt', () => {
+  const entrance = { key: 'apartment-ceiling', x: 10, z: 10, fx: 0, fz: 1, label: 'apartment' };
+  const walker = makeWalker();
+  walker.update(1 / 60, { ...idle, use: true }, makeWorld(entrance));
+  const interior = walker.interior as InstanceType<typeof BuildingInterior>;
+  const ceilings = interior.group.children.filter(c => c.name === 'ceiling') as THREE.Mesh[];
+  assert.ok(ceilings.length > 0);
+
+  for (const zoom of [0.65, 1, 2.2]) for (const pitch of [-1.1, -0.34, 0.25]) {
+    walker.pitch = pitch;
+    const shot = newShot(zoom);
+    walker.shot(0, shot);
+    assert.ok(shot.position.y <= interior.ceiling - 0.029 * CELL_SIZE,
+      `follow camera stays below ceiling at zoom=${zoom}, pitch=${pitch}`);
+    assert.ok(ceilings.every(c => c.visible && !(c.material as THREE.MeshBasicMaterial).transparent));
+  }
+
+  // The room shell must physically block a view up toward the city above.
+  interior.group.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(
+    new THREE.Vector3(walker.x * CELL_SIZE, interior.floor + 0.1, walker.z * CELL_SIZE),
+    new THREE.Vector3(0, 1, 0),
+  );
+  assert.ok(ray.intersectObjects(ceilings).length > 0, 'apartment ceiling blocks the city overhead');
+  walker.dispose();
 });
 
 test('entry/exit placement, outward exit orientation, indoor speed scaling, and multi-room prompts', () => {

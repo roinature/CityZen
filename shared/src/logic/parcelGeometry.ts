@@ -29,7 +29,11 @@ export function pointInPolygon(p: Position, polygon: readonly Position[], bounda
 }
 const cross = (a: Position, b: Position, c: Position) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
 function properCross(a: Position, b: Position, c: Position, d: Position): boolean {
-  return cross(a, b, c) * cross(a, b, d) < -EPS * EPS && cross(c, d, a) * cross(c, d, b) < -EPS * EPS;
+  const ac=cross(a,b,c),ad=cross(a,b,d),ca=cross(c,d,a),cb=cross(c,d,b);
+  // Test each orientation against the tolerance: multiplying tiny round-off by a
+  // long edge otherwise reports a crossing where curved lots share a boundary.
+  return ((ac>EPS && ad< -EPS)||(ac< -EPS && ad>EPS))
+    && ((ca>EPS && cb< -EPS)||(ca< -EPS && cb>EPS));
 }
 export function simplePolygon(p: readonly Position[]): boolean {
   if (p.length < 3 || polygonArea(p) < .02) return false;

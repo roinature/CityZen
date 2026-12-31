@@ -360,9 +360,12 @@ export function planLiveRoadLots(
   const grid=state.grid.map(column=>column.map(cell=>({...cell,parcelIds:cell.parcelIds?.slice()})));
   normalizeGridSlots(grid,future);
   const shapes=roads.flatMap(surfacePolygons), reflow=new Set<string>();
+  const oldGeometry=state.buildings.map(b=>b.construction?{...b,construction:undefined}:b);
+  const nextGeometry=future.map(b=>b.construction?{...b,construction:undefined}:b);
   for(const b of future)if(b.parcel && roads.some(r=>distance(r.position,b.parcel!.centre)<8)) {
-    const attachment=parcelRoadAccess({buildings:future.map(r=>r.construction?{...r,construction:undefined}:r)},b.parcel);
-    if(!attachment || shapes.some(p=>polygonsOverlap(p,b.parcel!.boundary)))reflow.add(b.id);
+    const attachment=parcelRoadAccess({buildings:nextGeometry},b.parcel);
+    const previous=parcelRoadAccess({buildings:oldGeometry},b.parcel);
+    if((previous && removed.has(previous.id)) || !attachment || shapes.some(p=>polygonsOverlap(p,b.parcel!.boundary)))reflow.add(b.id);
   }
   // Bend existing frontage strips with the edited centreline first. Shared old corners
   // project to shared road distances, so a row keeps its neighbours and its order.
@@ -373,7 +376,8 @@ export function planLiveRoadLots(
     const closest=(chains:Chain[])=>chains.map(chain=>({chain,at:nearest(chain,old.access)})).sort((a,b)=>a.at.distance-b.at.distance)[0];
     const previous=closest(oldChains),next=closest(nextChains);if(!previous||!next||next.at.distance>3)continue;
     const side=nearest(previous.chain,old.centre).side;
-    let a=nearest(next.chain,old.front[0]).s,bound=nearest(next.chain,old.front.at(-1)!).s;
+    let a=nearest(next.chain,sample(previous.chain,previous.at.s-old.width/2).point).s;
+    let bound=nearest(next.chain,sample(previous.chain,previous.at.s+old.width/2).point).s;
     const length=next.chain.ss.at(-1)!;
     if(next.chain.closed && Math.abs(bound-a)>length/2) {if(a<bound)a+=length;else bound+=length;}
     const loS=Math.min(a,bound),hiS=Math.max(a,bound);if(hiS-loS<.35)continue;

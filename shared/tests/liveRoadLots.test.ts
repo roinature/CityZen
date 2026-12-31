@@ -47,3 +47,13 @@ test('replacement ids are validated before any city state changes',()=>{
   const result=room.placeBuildings('owner',{type:BT.ROAD_STREET,positions:[{x:4,z:15}],freeformPath:[{x:4,z:15},{x:20,z:15}],replaceFreeformIds:['missing']});
   assert.equal(result.success,false);assert.deepEqual(room.state,before);assert.deepEqual(room.events,[]);
 });
+
+test('several rows of previously adapted grid lots keep shared depth boundaries during a live edit',()=>{
+  const room=new Room('rows','Rows','owner','Mayor');room.state.grid=createEmptyGrid(40);room.state.buildings=[];room.unlimitedMoney=true;
+  assert.ok(room.placeBuildings('owner',{type:BT.ROAD_STREET,positions:[{x:4,z:15}],freeformPath:[{x:4.5,z:15.5},{x:24.5,z:15.5}]}).success);
+  for(let x=7;x<21;x++)for(let z=13;z<=14;z++){const b:PlacedBuilding={id:`grid-${x}-${z}`,type:BT.ZONE_RESIDENTIAL,position:{x,z},density:ZoneDensity.MEDIUM,developmentLevel:1,placedBy:'owner',placedAt:0};room.state.buildings.push(b);setGridBuilding(room.state.grid,b);}
+  delete room.state.roadLotAdaptationVersion;new CityRoom('rows','Rows','owner','Mayor',room.state);
+  const lots=structuredClone(room.state.buildings.filter(b=>b.parcel));assert.ok(lots.length>10);room.events=[];
+  const result=reshape(room);assert.ok(result.success,result.error);
+  for(const old of lots){const b=room.state.buildings.find(b=>b.id===old.id)!;assert.equal(b.parcel!.area,old.parcel!.area);for(const other of room.state.buildings)if(other.id!==b.id)for(const shape of surfacePolygons(other))assert.equal(polygonsOverlap(b.parcel!.boundary,shape),false);}
+});

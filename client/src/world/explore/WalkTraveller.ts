@@ -1903,7 +1903,9 @@ export class WalkTraveller implements Traveller {
       const wanted = boom * cp;
       const reach = this.dampIndoorReach(wanted, dt, snap);
       const pivot = this.y + INDOOR_PIVOT - crouchDrop;
-      const y = Math.max(this.y + CAMERA_FLOOR, pivot - sp * boom * (reach / Math.max(wanted, 1e-4)));
+      const wantedY = Math.max(this.y + CAMERA_FLOOR, pivot - sp * boom * (reach / Math.max(wanted, 1e-4)));
+      // Keep the walking camera beneath the solid ceiling, even at maximum zoom/tilt.
+      const y = overhead ? wantedY : Math.min(wantedY, this.interior.ceiling - CAMERA_CLEARANCE * CELL_SIZE);
       out.position.set(cx - fx * reach, y, cz - fz * reach);
       const lead = overhead ? 0.05 * BODY_SCALE : 0.14 * BODY_SCALE;
       const lookY = overhead ? this.y + INDOOR_PIVOT * 0.7 - crouchDrop : this.y + INDOOR_PIVOT * 0.9 - crouchDrop;

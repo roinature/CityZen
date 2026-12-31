@@ -331,7 +331,7 @@ export class BuildingInterior {
   private area: PlanRect[] = [];
   /** Named rooms on the current floor, relative to the entrance. */
   private rooms: Array<{ name: string; kind: RoomKind; x0: number; x1: number; z0: number; z1: number }> = [];
-  /** Ceiling meshes hidden in third-person / overhead cutaway views. */
+  /** Ceiling meshes hidden only for the overhead cutaway view. */
   private ceilingMeshes: THREE.Mesh[] = [];
   /** Wall and trim meshes that fade cleanly when between camera and player. */
   private wallMeshes: CutawayWall[] = [];
@@ -957,7 +957,7 @@ export class BuildingInterior {
   }
 
   /**
-   * Smart indoor cutaway: hides ceilings in third-person / overhead views and smoothly fades
+   * Smart indoor cutaway: hides ceilings only in overhead views and smoothly fades
    * walls standing between the camera and player (with hysteresis so walls never flicker).
    * In first-person ('eyes') mode, every wall and ceiling stays solid.
    */
@@ -965,7 +965,7 @@ export class BuildingInterior {
     const entrance = this.entrance;
     if (!entrance) return;
     this.cutawayMode = mode;
-    const hideCeilings = mode !== 'eyes';
+    const hideCeilings = mode === 'overhead';
     for (const mesh of this.ceilingMeshes) mesh.visible = !hideCeilings;
 
     const camX = cameraPos.x / CELL_SIZE - entrance.x;
