@@ -173,6 +173,13 @@ export class ShopPreviewModel {
     return this.wallet.getLook().gun ?? this.wallet.ownedGuns()[0]?.gun ?? 'hk416';
   }
 
+  /** Optional custom DLC GLB URL for the weapon currently shown on the gun-shop turntable. */
+  previewGunModel(): string | null {
+    const item = this.selected;
+    if (isGunWeaponItem(item)) return item.model ?? null;
+    return this.wallet.getLook().gunModel ?? this.wallet.ownedGuns()[0]?.model ?? null;
+  }
+
   get subject(): PreviewSubject {
     return this.shop === 'guns' ? 'gun' : this.shop === 'cars' ? 'vehicle' : this.shop === 'saddles' ? 'horse' : 'character';
   }

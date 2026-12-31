@@ -1,3 +1,5 @@
+import { freeformHalfWidth, planFreeformTransport, smoothTransportStroke, supportsFreeformTransport, type TransportDrawMode } from '@cityzen/shared';
+import { buildFreeformTransport } from '../world/FreeformTransportSurface.js';
 import { FARM_USES, getFarmTileProblem, isStuntPiece, layoutStuntTrack, quoteFarmParcel, stuntSnapHeading, type FarmUse } from '@cityzen/shared';
 import * as THREE from 'three';
 import {
@@ -437,6 +439,9 @@ export class BuildMode {
   private activeLayer: UtilityLayer = 'surface';
   private brushSize = 1;
   private roadElevation = 0;
+  private transportDrawMode: TransportDrawMode = 'tile';
+  private freeformPoints: Position[] = [];
+  onTransportDrawModeChange: ((mode: TransportDrawMode) => void) | null = null;
 
   // Drag state (shared by line and rect drag)
   private isDragging = false;
@@ -513,6 +518,7 @@ export class BuildMode {
       this.movingBuilding = null;
       this.onMoveStatusUpdate?.(null);
     }
+    this.cancelInteraction();
     this.selectedType = type;
     this.manualOrientationOverride = null;
     this.heading = null;
@@ -630,6 +636,71 @@ export class BuildMode {
     this.onRoadElevationChange?.(this.roadElevation, false);
   }
 
+  getTransportDrawMode(): TransportDrawMode { return this.transportDrawMode; }
+
+  setTransportDrawMode(mode: TransportDrawMode): void {
+    if (mode === this.transportDrawMode) return;
+    this.cancelTouch();
+    this.cancelInteraction();
+    this.transportDrawMode = mode;
+    if (mode === 'freeform') this.roadElevation = 0;
+    this.lastPreviewKey = null;
+    this.onTransportDrawModeChange?.(mode);
+    this.onRoadElevationChange?.(this.roadElevation, this.supportsActiveRoadElevation());
+    if (this.currentCityState) this.updatePreview(this.currentCityState);
+  }
+
+  private usesFreeform(): boolean {
+    return this.transportDrawMode === 'freeform' && supportsFreeformTransport(this.selectedType);
+  }
+
+  private appendFreeformPoint(world: Position): void {
+    const size = this.currentCityState?.grid.length ?? DEFAULT_GRID_SIZE;
+    const p = { x: Math.max(.001, Math.min(size - .001, world.x / CELL_SIZE)),
+      z: Math.max(.001, Math.min(size - .001, world.z / CELL_SIZE)) };
+    const last = this.freeformPoints.at(-1);
+    if (!last || Math.hypot(p.x - last.x, p.z - last.z) >= .28) {
+      if (this.freeformPoints.length < 500) this.freeformPoints.push(p);
+    }
+  }
+
+  private freeformPath(): Position[] {
+    const points = [...this.freeformPoints];
+    if (this.currentHoverWorld) {
+      const size = this.currentCityState?.grid.length ?? DEFAULT_GRID_SIZE;
+      const end = { x: Math.max(.001, Math.min(size - .001, this.currentHoverWorld.x / CELL_SIZE)),
+        z: Math.max(.001, Math.min(size - .001, this.currentHoverWorld.z / CELL_SIZE)) };
+      if (!points.length || Math.hypot(end.x - points.at(-1)!.x, end.z - points.at(-1)!.z) > .01) points.push(end);
+    }
+    return smoothTransportStroke(points);
+  }
+
+  private freeformQuote(state: CityState): { pieces: ReturnType<typeof planFreeformTransport>; valid: boolean; cost: number; reason?: string } {
+    const type = this.selectedType!;
+    const pieces = planFreeformTransport(this.freeformPath(), type, state.grid.length);
+    const { w, d } = getEffectiveSize(type, 'EW');
+    const leveled = new Set<string>();
+    let cost = 0, reason: string | undefined;
+    for (const piece of pieces) {
+      const p = piece.position;
+      const existing = state.buildings.find(b => b.id === state.grid[p.x]?.[p.z]?.buildingId);
+      const matches = existing?.type === type && !existing.elevation && existing.position.x === p.x && existing.position.z === p.z
+        && (!existing.orientation || existing.orientation === 'EW' || w === d);
+      for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
+        if (state.grid[p.x + dx]?.[p.z + dz]?.terrain === 'water') reason ??= 'Freeform routes need dry ground';
+      }
+      if (matches) continue;
+      const check = canPlaceBuilding(state.grid, p, type, state.resources, true, state.buildings, undefined, 'EW');
+      if (!check.valid) reason ??= check.reason;
+      const quote = getPlacementCost(state.grid, p, type, undefined, 'EW', leveled);
+      const upgrade = getRoadUpgradeCredit(state.grid, p, type, state.buildings, 'EW');
+      cost += Math.max(0, quote.totalCost - upgrade.credit);
+      for (const cell of quote.gradedCells) leveled.add(`${cell.x},${cell.z}`);
+    }
+    if (!this.canAfford(state, cost)) reason ??= 'Not enough money';
+    return { pieces, cost, valid: !!pieces.length && !reason, reason };
+  }
+
   getRoadElevation(): number {
     return this.roadElevation;
   }
@@ -639,6 +710,7 @@ export class BuildMode {
   }
 
   setRoadElevation(level: number): void {
+    if (this.usesFreeform()) return;
     const next = normalizeRoadElevation(level);
     if (next === this.roadElevation) return;
     this.roadElevation = next;
@@ -712,7 +784,8 @@ export class BuildMode {
       this.toolMode, this.activeLayer, this.selectedType, this.selectedDensity, this.farmUse, this.areaSelectActive,
       previewed === BuildingType.ZONE_AGRICULTURE ? state?.updatedAt : undefined,
       this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
-      this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.roadElevation, this.styleId,
+      this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.roadElevation, this.styleId, this.transportDrawMode,
+      this.freeformPoints.length, this.usesFreeform() ? JSON.stringify(this.currentHoverWorld) : '',
       pos(this.currentHoverPos), this.stationSideKey(), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
       previewed && isBuildingModelReady(previewed),
@@ -1513,7 +1586,8 @@ export class BuildMode {
     if (this.touchPending) return;
     const cam = this.getCamera();
     const world = this.raycaster.getWorldPosition(x, y, cam);
-    this.currentHoverWorld = world;
+    if (world || !this.isDragging) this.currentHoverWorld = world;
+    if (world && this.isDragging && this.usesFreeform()) this.appendFreeformPoint(world);
     if (world && !this.isDragging && !this.movingBuilding) {
       if (!this.lastMoveAnchorWorld) {
         this.lastMoveAnchorWorld = world;
@@ -1576,6 +1650,7 @@ export class BuildMode {
     }
     if (!this.selectedType) return false;
     this.isDragging = true;
+    if (this.usesFreeform() && this.currentHoverWorld) this.appendFreeformPoint(this.currentHoverWorld);
     this.dragStartWorld = this.currentHoverWorld ? { ...this.currentHoverWorld } : null;
     if (isRectDragType(this.selectedType)) {
       this.rectDragStart = this.currentHoverPos;
@@ -1603,6 +1678,11 @@ export class BuildMode {
     }
     if (this.isDragging && this.selectedType && this.currentHoverPos) {
       const type = this.selectedType;
+      if (this.lineDragStart && this.usesFreeform() && this.currentCityState) {
+        const quote = this.freeformQuote(this.currentCityState);
+        if (quote.valid) this.onPaint?.({ type, positions: quote.pieces.map(p => p.position), freeformPath: this.freeformPath() });
+        return;
+      }
       if (this.lineDragStart && isLineDragType(type)) {
         if (isWideRoadType(type) && this.currentCityState) {
           const stroke = computeWideRoadStroke(
@@ -1656,6 +1736,7 @@ export class BuildMode {
     if (this.touchPending) return;
     this.isDragging = false;
     this.lineDragStart = null;
+    this.freeformPoints = [];
     this.dragStartWorld = null;
     this.rectDragStart = null;
     this.lastPreviewKey = null;
@@ -1763,6 +1844,7 @@ export class BuildMode {
     if (!this.touchPending) {
       if (this.canDraw() && (this.selectedType || this.areaSelectActive)) {
         this.isDragging = true;
+        if (this.usesFreeform()) this.appendFreeformPoint(world);
         this.dragStartWorld = { ...world };
         if (this.areaSelectActive || (this.selectedType && isRectDragType(this.selectedType))) this.rectDragStart = pos;
         else this.lineDragStart = pos;
@@ -1839,6 +1921,7 @@ export class BuildMode {
 
   private setTouchTarget(world: { x: number; z: number }, pos: Position): void {
     this.currentHoverWorld = world;
+    if (this.isDragging && this.usesFreeform()) this.appendFreeformPoint(world);
     this.currentHoverPos = pos;
   }
 
@@ -1914,6 +1997,17 @@ export class BuildMode {
     if (!this.lineDragStart || !this.currentHoverPos || !this.selectedType) return;
 
     const type = this.selectedType;
+    if (this.usesFreeform()) {
+      const quote = this.freeformQuote(state);
+      const buildings: PlacedBuilding[] = quote.pieces.map((piece, i) => ({
+        id: `__freeform_${i}`, type, position: piece.position, orientation: 'EW', placedBy: '', placedAt: 0,
+        freeformSegments: piece.segments,
+      }));
+      this.lineDragPreviewGroup = buildFreeformTransport(buildings, quote.valid);
+      this.scene.add(this.lineDragPreviewGroup);
+      this.onDragCostUpdate?.(quote.cost, quote.valid, 0, quote.reason);
+      return;
+    }
     const isPowerLine = type === BuildingType.UTILITY_POWER_LINE;
     const wideStroke = isWideRoadType(type)
       ? computeWideRoadStroke(

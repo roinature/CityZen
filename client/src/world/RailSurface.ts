@@ -177,6 +177,7 @@ export class RailSurface {
     }
 
     for (const cell of cells.values()) {
+      if (cell.building.freeformSegments) continue;
       const { x, z, type } = cell;
       const cx = x + 0.5;
       const cz = z + 0.5;

@@ -4,6 +4,8 @@ import { CITY_STYLES, onCityStylesChanged, type CityStyleId } from '../world/Cit
 import { getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
 import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
 import { DAY_CYCLE_SOURCES, type DayCycleSource } from '../scene/DayCycle.js';
+import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
+import { MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS } from './modernToolbarIcons.js';
 
 export interface GameOptions {
   showGrid: boolean;
@@ -84,7 +86,16 @@ function selectOptions(items: Record<string, { label: string }>): string {
   return Object.entries(items).map(([id, { label }]) => `<option value="${id}">${label}</option>`).join('');
 }
 
-export type OptionsChangeCallback = (options: GameOptions, reason?: { cultureChanged?: boolean }) => void;
+export interface OptionsChangeReason { cultureChanged?: boolean; changedKeys?: readonly (keyof GameOptions)[] }
+export type OptionsChangeCallback = (options: GameOptions, reason?: OptionsChangeReason) => void;
+const CATEGORIES = [
+  { id: 'world', label: 'Your world', note: 'Set the scene', icon: SECONDARY_ART_ICONS.planTown },
+  { id: 'view', label: 'View & traffic', note: 'Find your good angle', icon: SECONDARY_ART_ICONS.explore },
+  { id: 'graphics', label: 'Picture & performance', note: 'Make it shine. Or fly.', icon: SECONDARY_ART_ICONS.perspective },
+  { id: 'sound', label: 'Sound', note: 'Give the town a voice', icon: MODERN_SERVICE_ICONS.art_culture },
+  { id: 'play', label: 'Play your way', note: 'A little mayoral licence', icon: MODERN_SERVICE_ICONS.government },
+] as const;
+type Category = typeof CATEGORIES[number]['id'];
 
 export class OptionsPanel {
   private overlay: HTMLDivElement;
@@ -93,105 +104,90 @@ export class OptionsPanel {
   private pendingCultureId: string | null = null;
   private pendingCityStyle: CityStyleId | null = null;
   private onChange: OptionsChangeCallback;
+  private lastNotified: GameOptions;
+  private notifyTimer: ReturnType<typeof setTimeout> | null = null;
+  private notifyFrame = 0;
+  private explicitCultureChange = false;
+  private activeCategory: Category = 'world';
+  private scrollPositions = new Map<Category, number>();
+  private unsubscribers: Array<() => void> = [];
+  private cultureOptionsKey = '';
+  private styleOptionsKey = '';
+  private returnFocus: HTMLElement | null = null;
 
   constructor(parent: HTMLElement, onChange: OptionsChangeCallback) {
     this.onChange = onChange;
     this.options = this.loadOptions();
+    this.lastNotified = { ...this.options };
 
     this.overlay = document.createElement('div');
     this.overlay.className = 'menu-overlay';
     this.overlay.style.display = 'none';
+    const row = (id: string, label: string, options: string) => `<div class="option-row"><label for="${id}">${label}</label><select id="${id}">${options}</select></div>`;
+    const range = (id: string, label: string, min: number, max: number, step: number) => `<div class="option-row"><label for="${id}">${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" /><span class="option-value" id="${id}-val"></span></div>`;
+    const toggle = (id: string, label: string, note: string) => `<label class="option-toggle"><input type="checkbox" id="${id}" /><span><strong>${label}</strong><small>${note}</small></span></label>`;
+    const heading = (icon: string, title: string, note: string) => `<div class="options-page-heading"><img src="${icon}" alt="" /><div><h3>${title}</h3><p>${note}</p></div></div>`;
     this.overlay.innerHTML = `
-      <div class="options-panel">
-        <div class="menu-header">
-          <h2>Options</h2>
-          <button type="button" class="hud-button menu-close-btn" id="opt-close" aria-label="Close Options">×</button>
-        </div>
-        <div class="options-list">
-          <div class="option-row">
-            <label for="opt-culture">Era &amp; Culture</label>
-            <select id="opt-culture"></select>
-          </div>
-          <div class="option-row">
-            <label for="opt-style">City Style</label>
-            <select id="opt-style">${selectOptions(CITY_STYLES)}</select>
-          </div>
-          <div class="option-row">
-            <label for="opt-view">Camera (V)</label>
-            <select id="opt-view">${selectOptions(CAMERA_VIEWS)}</select>
-          </div>
-          <div class="option-row">
-            <label for="opt-day-cycle">Day Cycle</label>
-            <select id="opt-day-cycle">${selectOptions(DAY_CYCLE_SOURCES)}</select>
-          </div>
-          <div class="option-row">
-            <label for="opt-skyline">Skyline Height</label>
-            <input type="range" id="opt-skyline" min="50" max="180" step="10" />
-            <span class="option-value" id="opt-skyline-val"></span>
-          </div>
-          <div class="option-row">
-            <label for="opt-terrain">Terrain Height</label>
-            <input type="range" id="opt-terrain" min="0" max="${MAX_TERRAIN_RELIEF}" step="25" />
-            <span class="option-value" id="opt-terrain-val"></span>
-          </div>
-          <div class="option-row">
-            <label for="opt-max-cars">Max Cars</label>
-            <input type="range" id="opt-max-cars" min="0" max="50" step="5" />
-            <span class="option-value" id="opt-max-cars-val"></span>
-          </div>
-          <div class="option-row">
-            <label for="opt-cam-speed">Camera Speed</label>
-            <input type="range" id="opt-cam-speed" min="10" max="80" step="5" />
-            <span class="option-value" id="opt-cam-speed-val"></span>
-          </div>
-          <div class="options-toggle-grid">
-            <label class="option-toggle"><input type="checkbox" id="opt-grid" /><span>Show Grid</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-cars" /><span>Traffic &amp; Boats</span></label>
-            <label class="option-toggle" title="Cars always have their headlights on at night; this keeps them on by day too"><input type="checkbox" id="opt-day-headlights" /><span>Day Headlights</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-crossings" /><span>Crosswalks</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-trees" /><span>Trees</span></label>
-            <label class="option-toggle" title="Show pop-up toast notifications for city events (alerts remain in the Alerts inbox)"><input type="checkbox" id="opt-toasts" /><span>Event Toasts</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-shadows" /><span>Shadows</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-post" /><span>Glow &amp; Grading</span></label>
-            <label class="option-toggle" title="Detailed street textures and ambient occlusion in explore mode"><input type="checkbox" id="opt-street-look" /><span>Street Detail &amp; AO</span></label>
-            <label class="option-toggle" title="Softens the picture when the game runs slowly, to keep it smooth"><input type="checkbox" id="opt-resolution" /><span>Auto Resolution</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-unlimited" /><span>Unlimited Money</span></label>
-          </div>
-          <div class="menu-divider"></div>
-          <div class="options-toggle-grid">
-            <label class="option-toggle"><input type="checkbox" id="opt-sound" /><span>Sound</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-music-on" /><span>Music</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-sfx-on" /><span>Effects</span></label>
-            <label class="option-toggle"><input type="checkbox" id="opt-ambience-on" /><span>City Noise</span></label>
-          </div>
-          <div class="option-row">
-            <label for="opt-master-vol">Master Volume</label>
-            <input type="range" id="opt-master-vol" min="0" max="100" step="5" />
-            <span class="option-value" id="opt-master-vol-val"></span>
-          </div>
-          <div class="option-row">
-            <label for="opt-music-vol">Music Volume</label>
-            <input type="range" id="opt-music-vol" min="0" max="100" step="5" />
-            <span class="option-value" id="opt-music-vol-val"></span>
-          </div>
-          <div class="option-row">
-            <label for="opt-sfx-vol">Effects Volume</label>
-            <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" />
-            <span class="option-value" id="opt-sfx-vol-val"></span>
-          </div>
-          <div class="option-row">
-            <label for="opt-ambience-vol">City Noise Volume</label>
-            <input type="range" id="opt-ambience-vol" min="0" max="100" step="5" />
-            <span class="option-value" id="opt-ambience-vol-val"></span>
+      <div class="options-panel options-game" role="dialog" aria-modal="true" aria-labelledby="options-title" tabindex="-1">
+        <header class="options-game-header"><img src="${SECONDARY_ART_ICONS.autoMaintain}" alt="" /><div><span>A few executive preferences.</span><h2 id="options-title">Options</h2><p>Your town. Your taste. Your suspiciously specific settings.</p></div><button type="button" class="hud-button menu-close-btn" id="opt-close" aria-label="Close Options">×</button></header>
+        <div class="options-game-body">
+          <aside class="options-sidebar">
+            <div class="options-categories" role="tablist" aria-label="Options categories" aria-orientation="vertical">${CATEGORIES.map(category => `<button type="button" role="tab" id="options-tab-${category.id}" data-category="${category.id}" aria-controls="options-page-${category.id}" aria-selected="${category.id === 'world'}" tabindex="${category.id === 'world' ? 0 : -1}"><img src="${category.icon}" alt="" /><span><strong>${category.label}</strong><small>${category.note}</small></span></button>`).join('')}</div>
+            <div class="options-sidebar-note"><img src="${MODERN_CATEGORY_ICONS.Parks}" alt="" /><p>Even a dream city has preferences.</p></div>
+          </aside>
+          <div class="options-pages">
+            <section class="options-page" id="options-page-world" role="tabpanel" aria-labelledby="options-tab-world" tabindex="0">
+              ${heading(SECONDARY_ART_ICONS.planTown, 'Set the scene', 'A different era. A different skyline. Still your town.')}
+              <div class="options-setting-card">${row('opt-culture', 'Era &amp; Culture', '')}${row('opt-style', 'City Style', '')}${row('opt-day-cycle', 'Day Cycle', selectOptions(DAY_CYCLE_SOURCES))}</div>
+              <div class="options-setting-card">${range('opt-skyline', 'Skyline Height', 50, 180, 10)}${range('opt-terrain', 'Terrain Height', 0, MAX_TERRAIN_RELIEF, 25)}<p class="options-help">Landscape changes settle when you pause or release the slider.</p></div>
+              <div class="options-toggle-grid">${toggle('opt-trees', 'Trees', 'A little green between the grand plans.')}</div>
+            </section>
+            <section class="options-page" id="options-page-view" role="tabpanel" aria-labelledby="options-tab-view" tabindex="0" hidden>
+              ${heading(SECONDARY_ART_ICONS.explore, 'Find your good angle', 'A view to admire. Traffic to blame on someone else.')}
+              <div class="options-setting-card">${row('opt-view', 'Camera (V)', selectOptions(CAMERA_VIEWS))}${range('opt-cam-speed', 'Camera Speed', 10, 80, 5)}${range('opt-max-cars', 'Max Cars', 0, 50, 5)}</div>
+              <div class="options-toggle-grid">${toggle('opt-grid', 'Show Grid', 'For the straight-line enthusiasts.')}${toggle('opt-cars', 'Traffic &amp; Boats', 'Keep the streets and waterways moving.')}${toggle('opt-day-headlights', 'Day Headlights', 'Night lights stay on automatically.')}${toggle('opt-crossings', 'Crosswalks', 'A little order at street level.')}</div>
+            </section>
+            <section class="options-page" id="options-page-graphics" role="tabpanel" aria-labelledby="options-tab-graphics" tabindex="0" hidden>
+              ${heading(SECONDARY_ART_ICONS.perspective, 'Make it shine', 'Find the sweet spot between pretty and pleasantly smooth.')}
+              <div class="options-toggle-grid">${toggle('opt-shadows', 'Shadows', 'Give the architecture a little depth.')}${toggle('opt-post', 'Glow &amp; Grading', 'Lights, colour, a little atmosphere.')}${toggle('opt-street-look', 'Street Detail &amp; AO', 'Richer surfaces and shading in explore mode.')}${toggle('opt-resolution', 'Auto Resolution', 'Soften the picture when needed to keep things smooth.')}</div>
+              <div class="options-paper-note"><p>A little less sparkle can buy a smoother stroll.</p><small>Auto Resolution adapts to the game’s frame rate.</small></div>
+            </section>
+            <section class="options-page" id="options-page-sound" role="tabpanel" aria-labelledby="options-tab-sound" tabindex="0" hidden>
+              ${heading(MODERN_SERVICE_ICONS.art_culture, 'Give the town a voice', 'A soundtrack for your plans. A volume knob for the rest.')}
+              <div class="options-toggle-grid">${toggle('opt-sound', 'Sound', 'The master switch for all game audio.')}${toggle('opt-music-on', 'Music', 'A little accompaniment to your ambition.')}${toggle('opt-sfx-on', 'Effects', 'Building, alerts and little moments.')}${toggle('opt-ambience-on', 'City Noise', 'Traffic, birds, waves and construction.')}</div>
+              <div class="options-setting-card">${range('opt-master-vol', 'Master Volume', 0, 100, 5)}${range('opt-music-vol', 'Music Volume', 0, 100, 5)}${range('opt-sfx-vol', 'Effects Volume', 0, 100, 5)}${range('opt-ambience-vol', 'City Noise Volume', 0, 100, 5)}</div>
+            </section>
+            <section class="options-page" id="options-page-play" role="tabpanel" aria-labelledby="options-tab-play" tabindex="0" hidden>
+              ${heading(MODERN_SERVICE_ICONS.government, 'A little mayoral licence', 'Choose how much paperwork comes with the power.')}
+              <div class="options-toggle-grid">${toggle('opt-toasts', 'Event Toasts', 'Pop-up city news. Alerts stay in the inbox either way.')}${toggle('opt-unlimited', 'Unlimited Money', 'Build without watching the treasury.')}</div>
+              <div class="options-paper-note"><p>Big ideas. Optional budget meetings.</p><small>Turn Unlimited Money off to return to the town budget.</small></div>
+            </section>
           </div>
         </div>
-        <div class="options-buttons">
-          <button class="menu-btn" id="opt-back">Back</button>
-          <button class="menu-btn" id="opt-reset">Reset Defaults</button>
-        </div>
-      </div>
-    `;
+        <footer class="options-game-footer"><p id="opt-status" role="status" aria-live="polite">Changes apply automatically.</p><div class="options-buttons"><button type="button" class="menu-btn" id="opt-reset">Reset Defaults</button><button type="button" class="menu-btn" id="opt-back">Back to game</button></div></footer>
+      </div>`;
     parent.appendChild(this.overlay);
+
+    this.overlay.addEventListener('keydown', event => { if (event.key === 'Escape') this.hide(); event.stopPropagation(); });
+    this.overlay.querySelectorAll<HTMLButtonElement>('[data-category]').forEach(button => {
+      button.addEventListener('click', () => this.selectCategory(button.dataset.category as Category));
+      button.addEventListener('keydown', event => {
+        const index = CATEGORIES.findIndex(category => category.id === this.activeCategory);
+        const target = (event.key === 'ArrowDown' || event.key === 'ArrowRight') ? (index + 1) % CATEGORIES.length : (event.key === 'ArrowUp' || event.key === 'ArrowLeft') ? (index + CATEGORIES.length - 1) % CATEGORIES.length : event.key === 'Home' ? 0 : event.key === 'End' ? CATEGORIES.length - 1 : -1;
+        if (target >= 0) { event.preventDefault(); this.selectCategory(CATEGORIES[target].id); this.overlay.querySelector<HTMLElement>(`#options-tab-${CATEGORIES[target].id}`)!.focus({ preventScroll: true }); }
+      });
+    });
+
+    if (typeof matchMedia !== 'undefined') {
+      const mobile = matchMedia('(max-width: 740px)');
+      const align = () => {
+        this.overlay.querySelector('.options-categories')!.setAttribute('aria-orientation', mobile.matches ? 'horizontal' : 'vertical');
+        this.alignCategory();
+      };
+      mobile.addEventListener('change', align);
+      this.unsubscribers.push(() => mobile.removeEventListener('change', align));
+      align();
+    }
 
     // Click outside to close
     this.overlay.addEventListener('click', (e) => {
@@ -201,9 +197,12 @@ export class OptionsPanel {
     this.overlay.querySelector('#opt-close')!.addEventListener('click', () => this.hide());
     this.overlay.querySelector('#opt-back')!.addEventListener('click', () => this.hide());
     this.overlay.querySelector('#opt-reset')!.addEventListener('click', () => {
+      this.cancelQueued();
+      this.explicitCultureChange = false;
+      this.pendingCultureId = this.pendingCityStyle = null;
       this.options = { ...DEFAULT_OPTIONS };
       this.syncUI();
-      this.saveAndNotify();
+      this.queueApply();
     });
 
     // Bind change handlers
@@ -219,10 +218,12 @@ export class OptionsPanel {
 
     const cultureSelect = this.overlay.querySelector('#opt-culture') as HTMLSelectElement;
     cultureSelect.addEventListener('change', () => {
-      this.setCulture(cultureSelect.value);
+      this.syncCulture(cultureSelect.value);
+      this.explicitCultureChange = true;
+      this.queueApply(60);
     });
 
-    onCulturesChanged(() => {
+    this.unsubscribers.push(onCulturesChanged(() => {
       if (this.pendingCultureId && getCulture(this.pendingCultureId)) {
         const restored = getCulture(this.pendingCultureId)!;
         this.options.cultureId = restored.id;
@@ -238,33 +239,33 @@ export class OptionsPanel {
         this.pendingCityStyle = null;
         this.refreshCultureAndStyleSelects();
         this.syncUI();
-        this.saveAndNotify();
+        this.saveAndNotify(true);
         return;
       }
       if (!this.pendingCultureId && !getCulture(this.options.cultureId)) {
         this.options.cultureId = DEFAULT_CULTURE_ID;
         if (!(this.options.cityStyle in CITY_STYLES)) this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
-        this.saveAndNotify();
+        this.saveAndNotify(true);
       }
       this.refreshCultureAndStyleSelects();
       this.syncUI();
-    });
-    onCityStylesChanged(() => {
+    }));
+    this.unsubscribers.push(onCityStylesChanged(() => {
       if (this.pendingCityStyle && this.pendingCityStyle in CITY_STYLES) {
         this.options.cityStyle = this.pendingCityStyle;
         this.pendingCityStyle = null;
         this.refreshCultureAndStyleSelects();
         this.syncUI();
-        this.saveAndNotify();
+        this.saveAndNotify(true);
         return;
       }
       if (!(this.options.cityStyle in CITY_STYLES)) {
         this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
-        this.saveAndNotify();
+        this.saveAndNotify(true);
       }
       this.refreshCultureAndStyleSelects();
       this.syncUI();
-    });
+    }));
     this.refreshCultureAndStyleSelects();
     this.bindRange('opt-skyline', 'skyline', 'opt-skyline-val');
     this.bindRange('opt-terrain', 'terrainRelief', 'opt-terrain-val');
@@ -286,16 +287,22 @@ export class OptionsPanel {
 
     this.syncUI();
     // Emit initial options
-    this.onChange(this.options);
+    this.onChange({ ...this.options });
   }
 
   show(): void {
+    if (!this.isVisible()) this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.overlay.style.display = 'flex';
     this.syncUI();
+    this.overlay.querySelector<HTMLElement>(`#options-tab-${this.activeCategory}`)!.focus({ preventScroll: true });
+    this.alignCategory();
   }
 
   hide(): void {
     this.overlay.style.display = 'none';
+    try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options)); } catch { /* Runtime changes still work. */ }
+    if (this.notifyTimer !== null || this.notifyFrame) this.queueApply();
+    if (this.returnFocus?.isConnected) this.returnFocus.focus({ preventScroll: true });
   }
 
   isVisible(): boolean {
@@ -371,6 +378,7 @@ export class OptionsPanel {
 
     (this.overlay.querySelector('#opt-ambience-vol') as HTMLInputElement).value = String(this.options.ambienceVolume);
     this.overlay.querySelector('#opt-ambience-vol-val')!.textContent = String(this.options.ambienceVolume);
+    for (const slider of this.overlay.querySelectorAll<HTMLInputElement>('input[type="range"]')) this.paintRange(slider);
   }
 
   private bindCheckbox(id: string, key: keyof GameOptions): void {
@@ -378,7 +386,7 @@ export class OptionsPanel {
     el.addEventListener('change', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (this.options as any)[key] = el.checked;
-      this.saveAndNotify();
+      this.queueApply();
     });
   }
 
@@ -386,7 +394,7 @@ export class OptionsPanel {
     const el = this.overlay.querySelector(`#${id}`) as HTMLSelectElement;
     el.addEventListener('change', () => {
       Object.assign(this.options, { [key]: el.value });
-      this.saveAndNotify();
+      this.queueApply();
     });
   }
 
@@ -404,31 +412,62 @@ export class OptionsPanel {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (this.options as any)[key] = Number(el.value);
       this.overlay.querySelector(`#${valueId}`)!.textContent = el.value;
-      this.saveAndNotify();
+      this.paintRange(el);
+      this.queueApply(key === 'skyline' || key === 'terrainRelief' ? 160 : 16);
     });
+    el.addEventListener('change', () => this.queueApply());
   }
 
   private refreshCultureAndStyleSelects(): void {
-    const cultureEl = this.overlay.querySelector('#opt-culture') as HTMLSelectElement | null;
-    if (cultureEl) {
-      cultureEl.replaceChildren();
-      for (const c of listCultures()) {
-        const opt = document.createElement('option');
-        opt.value = c.id;
-        opt.textContent = c.eraLabel ? `${c.name} (${c.eraLabel})` : c.name;
-        cultureEl.appendChild(opt);
-      }
+    const cultures = listCultures().map(c => [c.id, c.eraLabel ? `${c.name} (${c.eraLabel})` : c.name]);
+    const styles = Object.entries(CITY_STYLES).map(([id, style]) => [id, style.label]);
+    const patch = (id: string, items: string[][], previous: string): string => {
+      const signature = JSON.stringify(items);
+      if (signature === previous) return previous;
+      const select = this.overlay.querySelector<HTMLSelectElement>(`#${id}`)!;
+      const value = select.value;
+      const old = new Map(Array.from(select.options ?? []).map(option => [option.value, option]));
+      const options = items.map(([key, label]) => { const option = old.get(key) ?? document.createElement('option'); option.value = key; option.textContent = label; return option; });
+      select.replaceChildren(...options);
+      select.value = value;
+      return signature;
+    };
+    this.cultureOptionsKey = patch('opt-culture', cultures, this.cultureOptionsKey);
+    this.styleOptionsKey = patch('opt-style', styles, this.styleOptionsKey);
+  }
+
+  private selectCategory(category: Category): void {
+    const pages = this.overlay.querySelector<HTMLElement>('.options-pages')!;
+    this.scrollPositions.set(this.activeCategory, pages.scrollTop);
+    this.activeCategory = category;
+    for (const item of CATEGORIES) {
+      const selected = item.id === category;
+      const button = this.overlay.querySelector<HTMLButtonElement>(`#options-tab-${item.id}`)!;
+      button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
+      this.overlay.querySelector<HTMLElement>(`#options-page-${item.id}`)!.hidden = !selected;
     }
-    const styleEl = this.overlay.querySelector('#opt-style') as HTMLSelectElement | null;
-    if (styleEl) {
-      styleEl.innerHTML = selectOptions(CITY_STYLES);
-    }
+    pages.scrollTop = this.scrollPositions.get(category) ?? 0;
+    this.alignCategory();
+  }
+
+  private alignCategory(): void {
+    const tabs = this.overlay.querySelector('.options-categories');
+    if (tabs?.getAttribute('aria-orientation') !== 'horizontal') return;
+    this.overlay.querySelector<HTMLElement>('.options-sidebar')!.scrollLeft = this.overlay.querySelector<HTMLElement>(`#options-tab-${this.activeCategory}`)!.offsetLeft;
+  }
+
+  private paintRange(slider: HTMLInputElement): void {
+    const span = Number(slider.max) - Number(slider.min);
+    slider.style.setProperty('--range-fill', `${span > 0 ? (slider.valueAsNumber - Number(slider.min)) / span * 100 : 0}%`);
   }
 
   /** Switches the active Year & Culture ruleset and applies its matching city style. */
   setCulture(cultureId: string): void {
     this.syncCulture(cultureId);
-    this.onChange(this.options, { cultureChanged: true });
+    this.cancelQueued();
+    this.lastNotified = { ...this.options };
+    this.explicitCultureChange = false;
+    this.onChange({ ...this.options }, { cultureChanged: true });
   }
 
   /**
@@ -456,13 +495,49 @@ export class OptionsPanel {
     } else if (!(this.options.cityStyle in CITY_STYLES)) {
       this.options.cityStyle = DEFAULT_OPTIONS.cityStyle;
     }
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options));
+    try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options)); } catch { /* Runtime changes still work. */ }
     this.syncUI();
   }
 
-  private saveAndNotify(): void {
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options));
-    this.onChange(this.options);
+  private cancelQueued(): void {
+    if (this.notifyTimer !== null) clearTimeout(this.notifyTimer);
+    this.notifyTimer = null;
+    if (this.notifyFrame) cancelAnimationFrame(this.notifyFrame);
+    this.notifyFrame = 0;
+  }
+
+  private queueApply(delay = 0): void {
+    this.cancelQueued();
+    const status = this.overlay.querySelector('#opt-status')!;
+    if (status.textContent !== 'Applying your tweaks…') status.textContent = 'Applying your tweaks…';
+    this.notifyTimer = setTimeout(() => {
+      this.notifyTimer = null;
+      // Yield a paint before scene changes; the switch/slider responds immediately.
+      this.notifyFrame = requestAnimationFrame(() => {
+        this.notifyFrame = 0;
+        this.notifyTimer = setTimeout(() => { this.notifyTimer = null; this.saveAndNotify(); }, 0);
+      });
+    }, delay);
+  }
+
+  private saveAndNotify(fullRefresh = false): void {
+    this.cancelQueued();
+    const changedKeys = (Object.keys(this.options) as (keyof GameOptions)[]).filter(key => this.options[key] !== this.lastNotified[key]);
+    let remembered = true;
+    try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options)); } catch { remembered = false; }
+    const cultureChanged = this.explicitCultureChange;
+    this.explicitCultureChange = false;
+    if (fullRefresh || changedKeys.length || cultureChanged) {
+      this.onChange({ ...this.options }, fullRefresh ? undefined : { changedKeys, ...(cultureChanged ? { cultureChanged: true } : {}) });
+      this.lastNotified = { ...this.options };
+    }
+    this.overlay.querySelector('#opt-status')!.textContent = remembered ? 'Changes apply automatically.' : 'Applied for this session; storage is unavailable.';
+  }
+
+  dispose(): void {
+    this.saveAndNotify();
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
+    this.overlay.remove();
   }
 
   private loadOptions(): GameOptions {

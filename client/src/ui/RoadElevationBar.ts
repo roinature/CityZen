@@ -1,3 +1,4 @@
+import type { TransportDrawMode } from '@cityzen/shared';
 import { MAX_ROAD_ELEVATION, ROAD_ELEVATION_STEP, CELL_METRES } from '@cityzen/shared';
 
 /**
@@ -10,16 +11,40 @@ export class RoadElevationBar {
   private upBtn: HTMLButtonElement;
   private levelButtons: HTMLButtonElement[] = [];
   private level = 0;
+  private modeButtons: HTMLButtonElement[] = [];
+  private drawHint: HTMLSpanElement;
 
   constructor(
     parent: HTMLElement,
     private onChange: (level: number) => void,
+    onDrawModeChange?: (mode: TransportDrawMode) => void,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'road-elevation-bar';
     this.root.setAttribute('role', 'group');
-    this.root.setAttribute('aria-label', 'Road elevation');
+    this.root.setAttribute('aria-label', 'Road and rail construction');
     this.root.hidden = true;
+
+    const drawing = document.createElement('div');
+    drawing.className = 'transport-draw-controls';
+    drawing.setAttribute('role', 'group');
+    drawing.setAttribute('aria-label', 'Road and rail drawing mode');
+    for (const mode of ['tile', 'freeform'] as const) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'road-elev-level-btn transport-draw-mode';
+      button.dataset.mode = mode;
+      button.textContent = mode === 'tile' ? 'Tile' : 'Freeform';
+      button.title = mode === 'tile' ? 'Build straight rows on the grid' : 'Draw continuous roads and rails (experimental, ground level)';
+      button.setAttribute('aria-pressed', String(mode === 'tile'));
+      button.addEventListener('click', () => onDrawModeChange?.(mode));
+      drawing.append(button);
+      this.modeButtons.push(button);
+    }
+    this.drawHint = document.createElement('span');
+    this.drawHint.className = 'transport-draw-hint';
+    drawing.append(this.drawHint);
+    this.root.append(drawing);
 
     const label = document.createElement('span');
     label.className = 'road-elevation-label';
@@ -71,6 +96,12 @@ export class RoadElevationBar {
     this.level = Math.max(0, Math.min(MAX_ROAD_ELEVATION, Math.round(level)));
     this.root.hidden = !visible;
     this.sync();
+  }
+
+  setDrawMode(mode: TransportDrawMode): void {
+    this.root.dataset.drawMode = mode;
+    for (const button of this.modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    this.drawHint.textContent = mode === 'freeform' ? 'Draw a curve · ground level · experimental' : '';
   }
 
   private sync(): void {

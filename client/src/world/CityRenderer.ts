@@ -2,6 +2,8 @@ import type { PascalBuilding } from './explore/PascalInterior.js';
 import type { BusControl, CabControl, CrowdHit, CrowdStriker, Walker } from './people/Crowd.js';
 import type { PropHit } from './KnockableProps.js';
 import * as THREE from 'three';
+import { freeformTransportKey } from '@cityzen/shared';
+import { buildFreeformTransport, disposeFreeformTransport } from './FreeformTransportSurface.js';
 import { hasAirport } from './Airport.js';
 import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js';
 import { AirTraffic } from './AirTraffic.js';
@@ -72,6 +74,7 @@ export class CityRenderer {
   private buildings = new CityBuildings();
   private cropSeason: CropSeason = 'spring';
   private railSurface = new RailSurface();
+  private freeformTransport = new THREE.Group();
   private bridges = new BridgeStructures();
   private tunnels = new TunnelStructures();
   private walls = new CityWalls();
@@ -140,6 +143,7 @@ export class CityRenderer {
       this.buildings.group,
       this.buildings.transportPlinths,
       this.railSurface.group,
+      this.freeformTransport,
       this.bridges.group,
       this.tunnels.group,
       this.walls.group,
@@ -868,7 +872,7 @@ export class CityRenderer {
     let furnitureKey = `${commonPrefix}:${townCulture.lampModelUrl ?? ''}`;
     let key = commonPrefix;
     for (const b of state.buildings) {
-      const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}${b.elevation ?? ''}`;
+      const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}${b.elevation ?? ''}:${freeformTransportKey(b)}`;
       const dev = b.developmentLevel ? 1 : 0;
       layoutKey += base;
       // StreetFurniture only depends on developmentLevel for low-density residential yards.
@@ -900,6 +904,8 @@ export class CityRenderer {
         }
         if (layoutChanged) {
           this.railSurface.rebuild(state.buildings, state.grid.length, style);
+          disposeFreeformTransport(this.freeformTransport);
+          this.freeformTransport.add(buildFreeformTransport(state.buildings));
           this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
           this.tunnels.rebuild(isDeckGround(this.deck) && this.deck.tunnelRuns ? this.deck.tunnelRuns : [], this.ground);
           this.walls.rebuild(state.buildings, wallStyle);
@@ -1105,6 +1111,7 @@ export class CityRenderer {
     this.clearSurface();
     this.roadSurface.clear();
     this.railSurface.clear();
+    disposeFreeformTransport(this.freeformTransport);
     this.bridges.clear();
     this.tunnels.clear();
     this.walls.clear();

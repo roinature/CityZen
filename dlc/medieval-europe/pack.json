@@ -1141,7 +1141,17 @@
           "listLabel": "Wagons & Coaches"
         },
         "guns": {
-          "enabled": false
+          "name": "Blacksmith Armoury",
+          "icon": "⚔",
+          "color": "#5c4d42",
+          "tagline": "Forged falchions, battle axes, war hammers & shields",
+          "keeper": "master armourer",
+          "hours": [
+            7,
+            19
+          ],
+          "weight": 0.16,
+          "listLabel": "Arms & Armour"
         }
       },
       "outfits": [
@@ -1350,6 +1360,71 @@
             "vehicleId": "noble-carriage",
             "paint": "#b88a32",
             "mark": "🛞"
+          }
+        ],
+        "guns": [
+          {
+            "id": "weapon-falchion",
+            "name": "Medieval Falchion",
+            "price": 140,
+            "note": "Heavy single-edged cleaver blade · melee",
+            "gun": "bat",
+            "model": "models/medieval-falchion.glb",
+            "mark": "⚔"
+          },
+          {
+            "id": "weapon-battle-axe",
+            "name": "Bearded Battle Axe",
+            "price": 220,
+            "note": "Forged iron bearded axe on ash haft · melee",
+            "gun": "bat",
+            "model": "models/medieval-battle-axe.glb",
+            "mark": "🪓"
+          },
+          {
+            "id": "weapon-war-hammer",
+            "name": "Beaked War Hammer",
+            "price": 280,
+            "note": "Steel war hammer with armor-piercing beak · melee",
+            "gun": "bat",
+            "model": "models/medieval-war-hammer.glb",
+            "mark": "🔨"
+          },
+          {
+            "id": "weapon-hex-shield",
+            "name": "Heraldic Hex Shield",
+            "price": 320,
+            "note": "Iron-rimmed hexagonal timber shield with steel boss · melee",
+            "gun": "bat",
+            "model": "models/medieval-hex-shield.glb",
+            "mark": "🛡"
+          },
+          {
+            "id": "med-linen-bandage",
+            "name": "Linen Bandages (×2)",
+            "price": 65,
+            "note": "Herbal poultice & clean linen · +25 health each",
+            "consumable": "item-bandage",
+            "quantity": 2,
+            "mark": "🩹"
+          },
+          {
+            "id": "med-apothecary-kit",
+            "name": "Apothecary Satchel",
+            "price": 115,
+            "note": "Monastery tonic & salves · +50 health",
+            "consumable": "item-medkit",
+            "quantity": 1,
+            "mark": "✚"
+          },
+          {
+            "id": "med-chainmail-hauberk",
+            "name": "Chainmail Hauberk",
+            "price": 340,
+            "note": "+50 riveted mail armor protection",
+            "consumable": "item-armor",
+            "quantity": 1,
+            "mark": "🛡"
           }
         ]
       },

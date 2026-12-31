@@ -1011,12 +1011,15 @@ export function buildServiceModelMesh(
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
   if (dlcModel) kit.group.add(dlcModel);
+  else if (hasDlcOverride) {
+    // Wait for the DLC GLB to finish loading rather than flashing the modern fallback model.
+  }
   else if (useRomanWaterWheel) buildRomanWaterWheel(kit, w, d);
   else if (useRomanAqueduct && type === BuildingType.WATER_TOWER) buildRomanCastellumAquae(kit);
   else if (useRomanAqueduct && type === BuildingType.WATER_TREATMENT) buildRomanSettlingBasin(kit, w, d);
   else if (type === BuildingType.WATERFRONT_MARINA) buildMaritimeModel(type, kit, w, d, superyachtAccess);
   else MODELS[type]?.(kit, w, d, level);
-  if (!railStation && !dlcModel && !useRomanWaterWheel && !useRomanAqueduct && level > 0) TIERS[type]?.(kit, w, d, level);
+  if (!railStation && !hasDlcOverride && !useRomanWaterWheel && !useRomanAqueduct && level > 0) TIERS[type]?.(kit, w, d, level);
   kit.group.rotation.y = serviceModelYaw(type, orientation, facing, drivewayFacing, flipped);
   kit.group.scale.setScalar(CELL_SIZE);
   return kit.group;
@@ -1098,6 +1101,44 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
       });
     }
     return boxes;
+  }
+  const colosseum = model.getObjectByName('dlc-building-colosseum');
+  if (colosseum) {
+    // Walkable Roman Colosseum: 4 open cardinal tunnels (N/S/E/W) leading into the circular
+    // sandy arena (local r < 10.0), ringed by 4 quadrant seating/arcade walls (local r 10.5..18.5).
+    const clone = colosseum.children[0];
+    if (clone) {
+      clone.updateMatrixWorld(true);
+      const pushLocal = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, walkable?: boolean) => {
+        box.min.set(x0, y0, z0);
+        box.max.set(x1, y1, z1);
+        box.applyMatrix4(clone.matrixWorld);
+        boxes.push({
+          x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
+          x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+          bottom: walkable ? undefined : (y0 > 0.5 ? box.min.y / CELL_SIZE : undefined),
+          top: box.max.y / CELL_SIZE - base, base,
+          walkable,
+        });
+      };
+      // Walkable arena floor
+      pushLocal(-10.0, 0, -10.0, 10.0, 0.08, 10.0, true);
+      // 4 quadrant seating walls (5 boxes per quadrant along the ring, clear of |x| < 1.65 and |z| < 1.65 tunnels)
+      const segs = 5;
+      const gap = 0.24; // keeps the 4 cardinal entrance tunnels (~3.5m wide) completely unobstructed
+      for (let q = 0; q < 4; q++) {
+        const a0 = q * (Math.PI / 2) + gap;
+        const a1 = (q + 1) * (Math.PI / 2) - gap;
+        for (let s = 0; s < segs; s++) {
+          const a = a0 + ((s + 0.5) / segs) * (a1 - a0);
+          const cx = Math.cos(a) * 14.0;
+          const cz = Math.sin(a) * 14.0;
+          const half = 2.6;
+          pushLocal(cx - half, 0, cz - half, cx + half, 11.5, cz + half);
+        }
+      }
+      return boxes;
+    }
   }
   const stadium = model.getObjectByName('stadium');
   if (stadium) {

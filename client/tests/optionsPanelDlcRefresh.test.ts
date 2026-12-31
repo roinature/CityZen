@@ -46,6 +46,8 @@ class FakeElement {
   }
 
   addEventListener(): void {}
+  querySelectorAll(): FakeElement[] { return []; }
+  remove(): void {}
 
   querySelector(selector: string): FakeElement | null {
     if (selector.startsWith('#')) {
@@ -123,6 +125,7 @@ describe('OptionsPanel DLC refresh persistence', () => {
       assert.equal(JSON.parse(store.get('cityzen_options')!).cultureId, 'imperial-rome');
       assert.equal(JSON.parse(store.get('cityzen_options')!).cityStyle, ROME_STYLE_ID);
     } finally {
+      panel.dispose();
       unregisterCulture(ROME.id);
       unregisterCulture(EGYPT.id);
       unregisterCityStyle(ROME_STYLE_ID);
@@ -155,6 +158,7 @@ describe('OptionsPanel DLC refresh persistence', () => {
       assert.equal(emitted.at(-1)?.cultureId, 'imperial-rome');
       assert.equal(JSON.parse(store.get('cityzen_options')!).cultureId, 'imperial-rome');
     } finally {
+      panel.dispose();
       unregisterCulture(ROME.id);
       unregisterCityStyle(ROME_STYLE_ID);
       setActiveCulture(DEFAULT_CULTURE_ID);
@@ -186,6 +190,7 @@ describe('OptionsPanel DLC refresh persistence', () => {
       assert.equal(panel.getOptions().cultureId, DEFAULT_CULTURE_ID);
       assert.equal(emitted.length, countBefore);
     } finally {
+      panel.dispose();
       unregisterCulture(ROME.id);
       unregisterCityStyle(ROME_STYLE_ID);
       setActiveCulture(DEFAULT_CULTURE_ID);
@@ -211,6 +216,7 @@ describe('OptionsPanel DLC refresh persistence', () => {
       assert.equal(reasons.at(-1), true);
       assert.equal(panel.getOptions().cultureId, ROME.id);
     } finally {
+      panel.dispose();
       unregisterCulture(ROME.id);
       unregisterCityStyle(ROME_STYLE_ID);
       setActiveCulture(DEFAULT_CULTURE_ID);

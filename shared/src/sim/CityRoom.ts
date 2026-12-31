@@ -1,3 +1,4 @@
+import { isValidFreeformPath, planFreeformTransport, supportsFreeformTransport } from '../logic/freeformTransport.js';
 import { isStuntPiece } from '../logic/stuntTrack.js';
 import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { GAME_MS_PER_TICK } from '../constants/simulation.js';
@@ -633,11 +634,14 @@ export class CityRoom {
     return { success: true };
   }
 
-  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse, elevation }: PlaceBuildingsPayload): {
+  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse, elevation, freeformPath }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
     if (!isBuildingAllowedInEra(type, this.state)) {
       return { success: false, buildings: [], error: 'Not available in this era' };
+    }
+    if (freeformPath !== undefined) {
+      return this.placeFreeformTransport(playerId, type, freeformPath, elevation);
     }
     if (type === BuildingType.ZONE_AGRICULTURE) {
       const quote = quoteFarmParcel(this.state, positions, farmUse, this.unlimitedMoney);
@@ -706,6 +710,67 @@ export class CityRoom {
       this.onMutated();
     }
     return { success: buildings.length > 0, buildings, error };
+  }
+
+  private placeFreeformTransport(playerId: string, type: BuildingType, path: Position[], elevation?: number): {
+    success: boolean; buildings: PlacedBuilding[]; error?: string;
+  } {
+    const fail = (error: string) => ({ success: false, buildings: [] as PlacedBuilding[], error });
+    if (!supportsFreeformTransport(type) || !isValidFreeformPath(path, this.state.grid.length) || elevation) {
+      return fail('Invalid freeform route (ground level only)');
+    }
+    const pieces = planFreeformTransport(path, type, this.state.grid.length);
+    if (!pieces.length) return fail('Draw a longer route');
+    const { w, d } = getEffectiveSize(type, 'EW');
+    const existing = new Map<string, PlacedBuilding>();
+    const byId = new Map(this.state.buildings.map(b => [b.id, b]));
+    let total = 0;
+    const leveled = new Set<string>();
+    // Validate the entire corridor before taking money, replacing zones, or changing paths.
+    for (const piece of pieces) {
+      const p = piece.position;
+      for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
+        if (this.state.grid[p.x + dx]?.[p.z + dz]?.terrain === 'water') return fail('Freeform routes need dry ground');
+      }
+      const old = byId.get(this.state.grid[p.x]?.[p.z]?.buildingId ?? '');
+      if (old && old.type === type && !old.elevation && old.position.x === p.x && old.position.z === p.z
+        && (!old.orientation || old.orientation === 'EW' || w === d)) {
+        existing.set(`${p.x},${p.z}`, old);
+        continue;
+      }
+      const check = canPlaceBuilding(this.state.grid, p, type, this.state.resources, true, this.state.buildings, undefined, 'EW');
+      if (!check.valid) return fail(check.reason ?? 'Route is blocked');
+      const quote = getPlacementCost(this.state.grid, p, type, undefined, 'EW', leveled);
+      const upgrade = getRoadUpgradeCredit(this.state.grid, p, type, this.state.buildings, 'EW');
+      total += Math.max(0, quote.totalCost - upgrade.credit);
+      for (const cell of quote.gradedCells) leveled.add(`${cell.x},${cell.z}`);
+    }
+    if (!this.unlimitedMoney && total > this.state.resources.money) return fail('Not enough money');
+    const placed: PlacedBuilding[] = [], updated: PlacedBuilding[] = [];
+    for (const piece of pieces) {
+      const old = existing.get(`${piece.position.x},${piece.position.z}`);
+      if (old) {
+        // A tile road remains a tile at a mixed-mode junction. Freeform strokes merge.
+        if (old.freeformSegments) {
+          old.freeformSegments = [...old.freeformSegments, ...piece.segments];
+          updated.push(old);
+        }
+        continue;
+      }
+      const result = this.addBuilding(playerId, piece.position, type, undefined, 'EW');
+      if (!result.success) continue;
+      result.building.freeformSegments = piece.segments;
+      placed.push(result.building);
+    }
+    scheduleConstruction(placed, this.state.clock.gameTimeMs);
+    this.state.updatedAt = Date.now();
+    this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+    for (const building of updated) this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+    for (let i = 0; i < placed.length; i += 128) {
+      this.broadcast(S2C.BUILDINGS_PLACED, { buildings: placed.slice(i, i + 128), resources: this.state.resources });
+    }
+    if (placed.length || updated.length) this.onMutated();
+    return { success: true, buildings: [...placed, ...updated] };
   }
 
   protected addBuilding(

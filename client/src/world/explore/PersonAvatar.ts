@@ -479,7 +479,7 @@ export class PersonAvatar {
     const hand = this.figure!.getObjectByName('Bip01_R_Hand');
     const prevGun = this.gun?.name ?? '';
     if (look.gun && hand && this.gunMount) {
-      this.gun = createGun(look.gun);
+      this.gun = createGun(look.gun, look.gunModel);
       this.gunMount.decompose(this.gun.position, this.gun.quaternion, this.gun.scale);
       this.gunRest.copy(this.gun.quaternion);
       this.gun.visible = !this.seated;

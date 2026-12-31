@@ -1,3 +1,4 @@
+import { isValidFreeformPath, supportsFreeformTransport } from '@cityzen/shared';
 import {
   BuildingType, autoMaintenanceFor, isFarmUse,
   type AutoMaintenanceSchedule,
@@ -1364,8 +1365,9 @@ export class LocalCityHost {
   }
 }
 
-function isValidStroke({ positions, type, density, orientation, farmUse, elevation }: PlaceBuildingsPayload): boolean {
+function isValidStroke({ positions, type, density, orientation, farmUse, elevation, freeformPath }: PlaceBuildingsPayload): boolean {
   return (isRoad(type) || isRailTrack(type) || isZone(type) || isCityWall(type) || isUtilityConduit(type))
+    && (freeformPath === undefined || (supportsFreeformTransport(type) && !elevation && isValidFreeformPath(freeformPath, DEFAULT_GRID_SIZE)))
     && (farmUse === undefined || (type === BuildingType.ZONE_AGRICULTURE && isFarmUse(farmUse)))
     && (density === undefined || Object.values(ZoneDensity).includes(density))
     && (orientation === undefined || orientation === 'NS' || orientation === 'EW')

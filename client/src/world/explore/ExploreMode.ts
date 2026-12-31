@@ -2621,12 +2621,17 @@ export class ExploreMode {
       });
       return;
     }
+    const look = this.wallet?.getLook();
     const meta = GUN_LABELS[gun];
+    const label = look?.gunName ?? meta.short;
+    const icon = look?.gunIcon ?? meta.icon;
+    const modelUrl = look?.gunModel ?? null;
     if (isMeleeWeapon(gun) || !this.wallet) {
       this.statusGauge.setWeapon({
         gun,
-        label: meta.short,
-        icon: meta.icon,
+        modelUrl,
+        label,
+        icon,
         melee: true,
         mag: 0,
         reserve: 0,
@@ -2641,8 +2646,9 @@ export class ExploreMode {
     const reloading = !!walker && this.reload.reloading;
     this.statusGauge.setWeapon({
       gun,
-      label: meta.short,
-      icon: meta.icon,
+      modelUrl,
+      label,
+      icon,
       melee: false,
       mag: ammo.mag,
       reserve: ammo.reserve,

@@ -267,6 +267,8 @@ export interface CultureWeaponShopItemSpec {
   price: number;
   note: string;
   gun?: CultureWeaponShape;
+  /** Optional pack-relative .glb/.gltf weapon model replacing the base weapon mesh (grip at origin, blade/barrel along +X, up along +Y). */
+  model?: string;
   ammoPack?: true;
   laserUpgrade?: true;
   consumable?: CultureUsableItemId;
@@ -960,6 +962,9 @@ export function validateCultureConfig(
       }
       if (!g.gun && !g.ammoPack && !g.laserUpgrade && !g.consumable) {
         errors.push(`Culture "${tag}": shopProducts.guns "${g.id ?? '?'}" must define gun, ammoPack, laserUpgrade, or consumable`);
+      }
+      if (g.model) {
+        checkFile(g.model, `shopProducts.guns[${g.id ?? '?'}].model`);
       }
     }
   }

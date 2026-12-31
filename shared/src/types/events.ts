@@ -84,6 +84,8 @@ export interface PlaceBuildingPayload {
 
 export interface PlaceBuildingsPayload extends Omit<PlaceBuildingPayload, 'position'> {
   positions: Position[];
+  /** Continuous cell-space road/rail path; occupied cells are recomputed by the host. */
+  freeformPath?: Position[];
   farmUse?: import('../constants/agriculture.js').FarmUse;
   /** Lay streets through a painted zone, so its lots can be reached. */
   streets?: boolean;

@@ -519,3 +519,5 @@ export type { TickRoom, WorldBroadcaster, WorldTickEngineOptions } from './sim/W
 
 export * from './logic/streetNames.js';
 export * from './logic/busLines.js';
+
+export * from './logic/freeformTransport.js';

@@ -63,19 +63,20 @@ export function buildWheelSlots(wallet: PlayerWallet): WheelSlot[] {
     const sight = SIGHT_SPECS[gun];
     const meta = GUN_LABELS[gun];
     const melee = isMeleeWeapon(gun);
+    const isCustom = Boolean(gunItem.cultureId || gunItem.model);
     slots.push({
       kind: 'weapon',
       id: gunItem.id,
       gun,
-      label: meta.full,
-      shortLabel: meta.short,
-      icon: meta.icon,
+      label: isCustom ? gunItem.name : meta.full,
+      shortLabel: isCustom ? gunItem.name : meta.short,
+      icon: gunItem.mark ?? meta.icon,
       detail: melee ? 'Melee · LMB / Q heavy swing · RMB ready' : `${spec.caliber} · ${sight.label} · ${ammo.mag} / ${ammo.reserve}`,
       badge: melee ? 'Melee' : `${ammo.mag}/${ammo.reserve}`,
       mag: ammo.mag,
       reserve: ammo.reserve,
       magSize: spec.magSize,
-      active: activeGun === gun,
+      active: wallet.using(gunItem.id),
     });
   }
 

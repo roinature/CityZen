@@ -135,7 +135,8 @@ import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
 import { ModelGallery } from './ui/ModelGallery.js';
-import { OptionsPanel, type GameOptions } from './ui/OptionsPanel.js';
+import { OptionsPanel, type GameOptions, type OptionsChangeReason } from './ui/OptionsPanel.js';
+import { optionsEffects } from './ui/optionsEffects.js';
 import { SoundControl } from './ui/SoundControl.js';
 import { CarManager } from './world/CarManager.js';
 import { BoatManager } from './world/BoatManager.js';
@@ -732,7 +733,7 @@ const terrainEditor = new TerrainEditorController(terrainRaycaster, terrainBrush
   onStateChange: () => terrainEditorBar.sync(),
 });
 const terrainEditorBar = new TerrainEditorBar(uiRoot, terrainEditor, () => setToolMode('pointer'));
-const roadElevationBar = new RoadElevationBar(uiRoot, (level) => buildMode.setRoadElevation(level));
+const roadElevationBar = new RoadElevationBar(uiRoot, (level) => buildMode.setRoadElevation(level), (mode) => buildMode.setTransportDrawMode(mode));
 mapInput.terrainEditor = terrainEditor;
 const touchConfirmBar = new TouchConfirmBar(uiRoot, {
   onConfirm: () => buildMode.confirmTouch(),
@@ -2418,7 +2419,9 @@ resourceBar.onGameSpeedChange = (speed) => {
   gameClient.setGameSpeed(speed, playerId);
 };
 
+buildMode.onTransportDrawModeChange = (mode) => roadElevationBar.setDrawMode(mode);
 buildMode.onRoadElevationChange = (elevation, visible) => {
+  roadElevationBar.setDrawMode(buildMode.getTransportDrawMode());
   roadElevationBar.setState(elevation, visible && !isReadOnlyCity);
 };
 
@@ -3136,76 +3139,68 @@ function refreshClimate(): void {
   cityRenderer.syncState(cityState);
 }
 
-function applyOptions(options: GameOptions, reason?: { cultureChanged?: boolean }): void {
-  // Grid visibility (also kept in step with explore mode every frame).
-  gridHelper.visible = gridShown(options);
-  messageManager.setToastsEnabled(options.showToasts);
-  sceneManager.streetLook = options.streetLook;
+function applyOptions(options: GameOptions, reason?: OptionsChangeReason): void {
+  const effects = optionsEffects(reason);
+  if (effects.grid) gridHelper.visible = gridShown(options);
+  if (effects.toasts) messageManager.setToastsEnabled(options.showToasts);
+  if (effects.streetLook) sceneManager.streetLook = options.streetLook;
 
-  // Active Year & Culture ruleset (built-in Modern or mounted DLC culture)
-  const activeCulture = setActiveCulture(options.cultureId);
-  const eraRules = cityState?.eraRules ?? activeCulture.rules;
-  // Set default culture for newly founded towns; also persist onto the currently viewed owned town when explicitly changed.
-  const targetCityId = reason?.cultureChanged && cityState && !isReadOnlyCity && cityState.ownerId === playerId
-    ? cityState.id
-    : undefined;
-  syncTownEra(activeCulture, options.cultureId, targetCityId);
-  refreshClimate();
-  resourceBar.setCulture(activeCulture);
-  syncBuildMenus(activeCulture);
+  const activeCulture = effects.culture ? setActiveCulture(options.cultureId) : getActiveCulture();
+  if (effects.culture) {
+    const targetCityId = reason?.cultureChanged && cityState && !isReadOnlyCity && cityState.ownerId === playerId ? cityState.id : undefined;
+    syncTownEra(activeCulture, options.cultureId, targetCityId);
+    refreshClimate();
+    resourceBar.setCulture(activeCulture);
+    syncBuildMenus(activeCulture);
+  }
 
-  // Cars & boats
-  const allowRoadVehicles = options.showCars && (eraRules?.roadVehicles ?? true);
-  const allowBoats = options.showCars && (eraRules?.boats ?? true);
-  const allowRail = options.showCars && (eraRules?.railTraffic ?? true);
-  carManager.setEnabled(allowRoadVehicles);
-  carManager.setMaxCars(options.maxCars);
-  regionView.setTraffic(allowRoadVehicles, options.maxCars);
-  boatManager.setEnabled(allowBoats);
-  boatManager.setMaxBoats(Math.max(0, Math.round(options.maxCars * 0.7)));
-  trainManager.setEnabled(allowRail);
+  if (effects.traffic) {
+    const eraRules = cityState?.eraRules ?? activeCulture.rules;
+    const road = options.showCars && (eraRules?.roadVehicles ?? true);
+    const boats = options.showCars && (eraRules?.boats ?? true);
+    carManager.setEnabled(road);
+    carManager.setMaxCars(options.maxCars);
+    regionView.setTraffic(road, options.maxCars);
+    boatManager.setEnabled(boats);
+    boatManager.setMaxBoats(Math.max(0, Math.round(options.maxCars * 0.7)));
+    trainManager.setEnabled(options.showCars && (eraRules?.railTraffic ?? true));
+  }
 
-  // Looks
-  const look = {
-    style: options.cityStyle,
-    skyline: options.skyline / 100,
-    crossings: options.crossings,
-    trees: options.trees,
-  };
-  cityRenderer.setLook(look);
-  regionView.setLook(look);
-  setTreesVisible(options.trees);
-  setTerrainRelief(options.terrainRelief);
-  refreshHeightField();
-  buildMode.setStyle(options.cityStyle);
-  cameraController.setView(options.cameraView);
-  dayCycle.setSource(options.dayCycle);
-  CarLights.dayHeadlights = options.dayHeadlights;
+  if (effects.look) {
+    const look = { style: options.cityStyle, skyline: options.skyline / 100, crossings: options.crossings, trees: options.trees };
+    cityRenderer.setLook(look);
+    regionView.setLook(look);
+  }
+  if (effects.trees) setTreesVisible(options.trees);
+  if (effects.terrain) { setTerrainRelief(options.terrainRelief); refreshHeightField(); }
+  if (effects.buildStyle) buildMode.setStyle(options.cityStyle);
+  if (effects.camera) cameraController.setView(options.cameraView);
+  if (effects.dayCycle) dayCycle.setSource(options.dayCycle);
+  if (effects.headlights) CarLights.dayHeadlights = options.dayHeadlights;
+  if (effects.cameraSpeed) cameraController.setPanSpeed(options.cameraSpeed);
 
-  // Camera speed
-  cameraController.setPanSpeed(options.cameraSpeed);
+  // gameClient may not be ready during initial OptionsPanel construction.
+  if (effects.money) {
+    gameClient?.setUnlimitedMoney(options.unlimitedMoney, playerId);
+    syncAutoMaintenance();
+    resourceBar.setUnlimitedMoney(options.unlimitedMoney);
+    buildMode.setUnlimitedMoney(options.unlimitedMoney);
+  }
+  if (effects.shadows) sceneManager.renderer.shadowMap.enabled = options.shadowsEnabled;
+  if (effects.post) sceneManager.post.enabled = options.postEffects;
+  if (effects.resolution) sceneManager.setAdaptiveResolution(options.adaptiveResolution);
 
-  // Unlimited money (gameClient may not be ready during initial OptionsPanel construction)
-  gameClient?.setUnlimitedMoney(options.unlimitedMoney, playerId);
-  syncAutoMaintenance();
-  resourceBar.setUnlimitedMoney(options.unlimitedMoney);
-  buildMode.setUnlimitedMoney(options.unlimitedMoney);
-
-  // Shadows
-  sceneManager.renderer.shadowMap.enabled = options.shadowsEnabled;
-  sceneManager.post.enabled = options.postEffects;
-  sceneManager.setAdaptiveResolution(options.adaptiveResolution);
-
-  // Sound
-  soundManager.setEnabled(options.soundEnabled);
-  soundManager.setMasterVolume(options.masterVolume / 100);
-  soundManager.setMusicVolume(options.musicVolume / 100);
-  soundManager.setSfxVolume(options.sfxVolume / 100);
-  soundManager.setAmbienceVolume(options.ambienceVolume / 100);
-  soundManager.setMusicEnabled(options.musicEnabled);
-  soundManager.setSfxEnabled(options.sfxEnabled);
-  soundManager.setAmbienceEnabled(options.ambienceEnabled);
-  soundControl.sync(options);
+  if (effects.sound) {
+    soundManager.setEnabled(options.soundEnabled);
+    soundManager.setMasterVolume(options.masterVolume / 100);
+    soundManager.setMusicVolume(options.musicVolume / 100);
+    soundManager.setSfxVolume(options.sfxVolume / 100);
+    soundManager.setAmbienceVolume(options.ambienceVolume / 100);
+    soundManager.setMusicEnabled(options.musicEnabled);
+    soundManager.setSfxEnabled(options.sfxEnabled);
+    soundManager.setAmbienceEnabled(options.ambienceEnabled);
+    soundControl.sync(options);
+  }
 }
 
 const townPlanner = new TownPlannerPanel(uiRoot, async (settings) => {

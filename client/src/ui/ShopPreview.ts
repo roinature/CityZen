@@ -71,7 +71,7 @@ export class ShopPreview {
   private avatar?: PersonAvatar;
   private character?: THREE.Group;
   private gun?: THREE.Group;
-  private gunShape: GunShape | null = null;
+  private gunKey: string | null = null;
   private vehicle?: THREE.Group;
   private vehicleKey = '';
   private vehicleTicket = 0;
@@ -157,7 +157,7 @@ export class ShopPreview {
     this.character = undefined;
     if (this.gun) disposeGun(this.gun);
     this.gun = undefined;
-    this.gunShape = null;
+    this.gunKey = null;
     this.releaseVehicle();
     this.horse?.dispose();
     this.horse = undefined;
@@ -189,7 +189,7 @@ export class ShopPreview {
       this.avatar?.setLook(this.model.previewLook());
       this.frameCharacter(this.model.focus());
     } else if (subject === 'gun' && item.shop === 'guns') {
-      this.showGun(this.model.previewGunShape());
+      this.showGun(this.model.previewGunShape(), this.model.previewGunModel());
     } else if (subject === 'vehicle' && item.shop === 'cars') {
       void this.showVehicle(item.car, item.paint);
     } else if (subject === 'horse' && item.shop === 'saddles') {
@@ -225,16 +225,17 @@ export class ShopPreview {
     return this.horse;
   }
 
-  private showGun(shape: GunShape): void {
-    if (this.gunShape !== shape) {
+  private showGun(shape: GunShape, modelUrl?: string | null): void {
+    const key = `${shape}|${modelUrl ?? ''}`;
+    if (this.gunKey !== key) {
       if (this.gun) disposeGun(this.gun);
-      const gun = createGun(shape);
+      const gun = createGun(shape, modelUrl);
       const holder = new THREE.Group();
       holder.add(gun);
       this.layOutGun(gun, holder);
       this.turntable!.add(holder);
       this.gun = holder;
-      this.gunShape = shape;
+      this.gunKey = key;
       holder.userData.gun = gun;
     }
     this.gun!.visible = true;

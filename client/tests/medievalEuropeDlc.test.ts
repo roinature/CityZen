@@ -61,9 +61,9 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (41) and custom WebP toolbar icons (33)', async () => {
+  it('ships valid GLB models (45) and custom WebP toolbar icons (33)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
-    assert.equal(models.length, 41, 'expected 41 Medieval Europe GLB models');
+    assert.equal(models.length, 45, 'expected 45 Medieval Europe GLB models');
     for (const file of models) {
       const bytes = await readFile(path.join(PACK_DIR, 'models', file));
       assert.ok(bytes.byteLength > 500, `${file} unexpectedly small`);
@@ -152,6 +152,10 @@ describe('Medieval Europe (1200) DLC Pack', () => {
       'models/medieval-cog.glb',
       'models/noble-carriage.glb',
       'models/medieval-torch-lamp.glb',
+      'models/medieval-falchion.glb',
+      'models/medieval-battle-axe.glb',
+      'models/medieval-war-hammer.glb',
+      'models/medieval-hex-shield.glb',
       'icons/castle-keep.webp',
       'icons/gothic-cathedral.webp',
       'icons/wooden-cog.webp',
@@ -159,5 +163,22 @@ describe('Medieval Europe (1200) DLC Pack', () => {
       const asset = await readCartFile(cartBytes, rel, 2 << 20);
       assert.ok(asset && asset.byteLength > 100, `packed cart missing ${rel}`);
     }
+  });
+
+  it('configures Blacksmith Armoury with 4 custom 3D medieval melee weapons', async () => {
+    const raw = JSON.parse(await readFile(path.join(PACK_DIR, 'pack.json'), 'utf8'));
+    const culture = raw.cultures[0];
+    assert.equal(culture.shopOverrides.guns.name, 'Blacksmith Armoury');
+    const weapons = culture.shopProducts.guns.filter((g: { gun?: string }) => g.gun);
+    assert.equal(weapons.length, 4);
+    assert.deepEqual(
+      weapons.map((w: { model?: string }) => w.model),
+      [
+        'models/medieval-falchion.glb',
+        'models/medieval-battle-axe.glb',
+        'models/medieval-war-hammer.glb',
+        'models/medieval-hex-shield.glb',
+      ],
+    );
   });
 });

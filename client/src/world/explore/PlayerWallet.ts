@@ -259,7 +259,7 @@ export type ShopItem = ItemBase & (
   | { shop: 'laundry'; wash: true; cultureId?: string }
   | { shop: 'tattoo'; tattoo: string; mark?: string; cultureId?: string }
   | { shop: 'cars'; car: CarModelId; paint: number; mark?: string; cultureId?: string; default?: boolean }
-  | { shop: 'guns'; gun: GunShape; mark?: string; cultureId?: string }
+  | { shop: 'guns'; gun: GunShape; model?: string; mark?: string; cultureId?: string }
   | { shop: 'guns'; ammoPack: true; mark?: string; cultureId?: string }
   | { shop: 'guns'; laserUpgrade: true; mark?: string; cultureId?: string }
   | { shop: 'guns'; consumable: UsableItemId; quantity: number; mark?: string; cultureId?: string }
@@ -476,7 +476,12 @@ export function registerCultureClothing(
       const fullId = scopeId(spec.id);
       let item: ShopItem | null = null;
       if (spec.gun) {
-        item = { id: fullId, shop: 'guns', name: spec.name, price: spec.price, note: spec.note, gun: spec.gun, ...(spec.mark ? { mark: spec.mark } : {}), cultureId: id };
+        item = {
+          id: fullId, shop: 'guns', name: spec.name, price: spec.price, note: spec.note, gun: spec.gun,
+          ...(spec.model ? { model: spec.model } : {}),
+          ...(spec.mark ? { mark: spec.mark } : {}),
+          cultureId: id,
+        };
       } else if (spec.ammoPack) {
         item = { id: fullId, shop: 'guns', name: spec.name, price: spec.price, note: spec.note, ammoPack: true, ...(spec.mark ? { mark: spec.mark } : {}), cultureId: id };
       } else if (spec.laserUpgrade) {
@@ -646,6 +651,12 @@ export interface PlayerLook {
   /** 1 clean, 0 filthy; in steps, so the look changes only now and then. */
   clean: number;
   gun: GunShape | null;
+  /** Optional custom GLB URL for a DLC weapon replacing the base gun shape mesh. */
+  gunModel?: string | null;
+  /** Optional custom display name for the currently equipped weapon (e.g. DLC melee weapon). */
+  gunName?: string | null;
+  /** Optional custom icon/mark for the currently equipped weapon. */
+  gunIcon?: string | null;
   /** True when the 3D scuba dive kit (tank, mask, flippers) is worn. */
   scuba?: boolean;
   /** Optional bone-mounted 3D era wearable accessories. */
@@ -1142,6 +1153,9 @@ export class PlayerWallet {
       tattoos: [...tattooSet],
       clean: Math.ceil(d.clean / CLEAN_STEP) * CLEAN_STEP,
       gun: isGunWeaponItem(gun) ? gun.gun : null,
+      ...(isGunWeaponItem(gun) && gun.model ? { gunModel: gun.model } : {}),
+      ...(isGunWeaponItem(gun) && gun.cultureId ? { gunName: gun.name } : {}),
+      ...(isGunWeaponItem(gun) && gun.mark ? { gunIcon: gun.mark } : {}),
       scuba: Boolean(clothes?.scuba),
       ...(clothes?.accessories?.length ? { accessories: clothes.accessories } : {}),
       ...(clothes?.accessoryColor !== undefined ? { accessoryColor: clothes.accessoryColor } : {}),

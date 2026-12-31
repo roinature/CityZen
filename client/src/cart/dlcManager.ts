@@ -526,13 +526,25 @@ export class DLCManager {
         const resolvedOutfits = rawCulture.outfits?.map(o => (
           o.model ? { ...o, model: resolveDLCUrl(dlc, o.model) } : o
         ));
+        const resolvedShopProducts = rawCulture.shopProducts
+          ? {
+              ...rawCulture.shopProducts,
+              ...(rawCulture.shopProducts.guns
+                ? {
+                    guns: rawCulture.shopProducts.guns.map(g => (
+                      g.model ? { ...g, model: resolveDLCUrl(dlc, g.model) } : g
+                    )),
+                  }
+                : {}),
+            }
+          : undefined;
         registerCultureClothing(
           fullCultureId,
           resolvedOutfits,
           Boolean(rawCulture.exclusiveOutfits),
           resolvedShopOverrides,
           rawCulture.shopSign,
-          rawCulture.shopProducts,
+          resolvedShopProducts,
         );
       }
 

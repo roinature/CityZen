@@ -186,6 +186,7 @@ class RoadSurfaceBuilder {
 
     const driveways: DepotDriveway[] = [];
     for (const building of buildings) {
+      if (building.freeformSegments) continue;
       if (building.type === BuildingType.RAIL_CROSSING) {
         const tile = this.at(building.position.x, building.position.z);
         if (tile?.building.id === building.id) {
@@ -582,6 +583,7 @@ class RoadSurfaceBuilder {
     const paved = (x: number, z: number) => isPaved(this.at(x, z)?.type);
     const bends = new Set<string>();
     for (const [key, tile] of this.roads) {
+      if (tile.building.freeformSegments) continue;
       if (tile.type !== BuildingType.ROAD_STREET) continue;
       const links = this.links(tile);
       if (links.filter(Boolean).length === 2 && links[0] !== links[2]) bends.add(key);

@@ -290,9 +290,9 @@ const MUZZLES: Record<GunShape, [number, number]> = {
 };
 
 /** A gun built in metres, its grip at the origin and its barrel along +X; `userData.muzzle` is where the barrel ends. */
-export function createGun(shape: GunShape): THREE.Group {
+export function createGun(shape: GunShape, customModelUrl?: string | null): THREE.Group {
   const group = new THREE.Group();
-  group.name = `gun-${shape}`;
+  group.name = customModelUrl ? `gun-${shape}:${customModelUrl}` : `gun-${shape}`;
   const steel = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.45, metalness: 0.7 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.7 });
   const box = (material: THREE.Material, w: number, h: number, d: number, x: number, y: number, tilt = 0) => {
@@ -381,8 +381,9 @@ export function createGun(shape: GunShape): THREE.Group {
       break;
   }
   group.userData.muzzle = MUZZLES[shape];
-  // The pistol, revolver, SMG, shotgun, rifle, HK416 and sniper get their modelled Glock 17 / Korth revolver / Uzi / pump shotgun / AK-74 / HK416 / AWM once it has loaded.
-  dressGun(group, shape);
+  // The pistol, revolver, SMG, shotgun, rifle, HK416 and sniper get their modelled Glock 17 / Korth revolver / Uzi / pump shotgun / AK-74 / HK416 / AWM once it has loaded,
+  // and DLC weapons with a custom GLB model swap in their era-specific mesh.
+  dressGun(group, shape, customModelUrl);
   return group;
 }
 
@@ -425,10 +426,10 @@ const MODEL_MUZZLES: Partial<Record<GunShape, [number, number]>> = {
   smg: [0.266, 0.08],
 };
 
-const templates = new Map<GunShape, THREE.Group>();
-const pending = new Map<GunShape, Promise<THREE.Group | null>>();
+const templates = new Map<string, THREE.Group>();
+const pending = new Map<string, Promise<THREE.Group | null>>();
 /** Guns still showing their procedural stand-in, waiting for their model. */
-const waiting = new Map<GunShape, Set<THREE.Group>>();
+const waiting = new Map<string, Set<THREE.Group>>();
 const listeners = new Set<(gun: THREE.Group) => void>();
 let draco: import('three/addons/loaders/DRACOLoader.js').DRACOLoader | undefined;
 
@@ -437,12 +438,13 @@ function baseUrl(): string {
   return (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
 }
 
-export function loadGunModel(shape: GunShape): Promise<THREE.Group | null> {
-  const file = GUN_MODEL_FILES[shape];
-  if (!file) return Promise.resolve(null);
-  const ready = templates.get(shape);
+export function loadGunModel(shape: GunShape, customModelUrl?: string | null): Promise<THREE.Group | null> {
+  const url = customModelUrl || (GUN_MODEL_FILES[shape] ? `${baseUrl()}models/${GUN_MODEL_FILES[shape]}` : null);
+  if (!url) return Promise.resolve(null);
+  const cacheKey = customModelUrl ? `url:${customModelUrl}` : shape;
+  const ready = templates.get(cacheKey);
   if (ready) return Promise.resolve(ready);
-  let load = pending.get(shape);
+  let load = pending.get(cacheKey);
   if (!load) {
     load = Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
@@ -450,24 +452,24 @@ export function loadGunModel(shape: GunShape): Promise<THREE.Group | null> {
     ]).then(async ([{ GLTFLoader }, { DRACOLoader }]) => {
       const loader = new GLTFLoader();
       loader.setDRACOLoader(draco ??= new DRACOLoader().setDecoderPath(`${baseUrl()}draco/`));
-      const gltf = await loader.loadAsync(`${baseUrl()}models/${file}`);
+      const gltf = await loader.loadAsync(url);
       const template = gltf.scene;
       template.updateMatrixWorld(true);
-      templates.set(shape, template);
-      for (const gun of waiting.get(shape) ?? []) if (installGunModel(gun, template)) for (const listener of listeners) listener(gun);
-      waiting.delete(shape);
+      templates.set(cacheKey, template);
+      for (const gun of waiting.get(cacheKey) ?? []) if (installGunModel(gun, template, customModelUrl || GUN_MODEL_FILES[shape]!)) for (const listener of listeners) listener(gun);
+      waiting.delete(cacheKey);
       return template;
     }).catch(() => {
       // Keep the procedural stand-in; a later gun can try the download again.
-      pending.delete(shape);
+      pending.delete(cacheKey);
       return null;
     });
-    pending.set(shape, load);
+    pending.set(cacheKey, load);
   }
   return load;
 }
 
-function installGunModel(gun: THREE.Group, template: THREE.Group): boolean {
+function installGunModel(gun: THREE.Group, template: THREE.Group, modelId: string): boolean {
   if (gun.userData.disposed || gun.userData.model) return false;
   for (const child of [...gun.children]) {
     child.traverse(node => {
@@ -487,21 +489,24 @@ function installGunModel(gun: THREE.Group, template: THREE.Group): boolean {
   });
   gun.add(model);
   const shape = gun.userData.shape as GunShape;
-  gun.userData.model = GUN_MODEL_FILES[shape];
-  if (MODEL_MUZZLES[shape]) gun.userData.muzzle = MODEL_MUZZLES[shape];
+  gun.userData.model = modelId;
+  if (!gun.userData.customModelUrl && MODEL_MUZZLES[shape]) gun.userData.muzzle = MODEL_MUZZLES[shape];
   return true;
 }
 
 /** Called by createGun: fits the model now if it is loaded, otherwise when it arrives. */
-export function dressGun(gun: THREE.Group, shape: GunShape): void {
-  if (!GUN_MODEL_FILES[shape]) return;
+export function dressGun(gun: THREE.Group, shape: GunShape, customModelUrl?: string | null): void {
+  const modelId = customModelUrl || GUN_MODEL_FILES[shape];
+  if (!modelId) return;
+  const cacheKey = customModelUrl ? `url:${customModelUrl}` : shape;
   gun.userData.shape = shape;
-  const ready = templates.get(shape);
-  if (ready) { installGunModel(gun, ready); return; }
-  let set = waiting.get(shape);
-  if (!set) waiting.set(shape, set = new Set());
+  if (customModelUrl) gun.userData.customModelUrl = customModelUrl;
+  const ready = templates.get(cacheKey);
+  if (ready) { installGunModel(gun, ready, modelId); return; }
+  let set = waiting.get(cacheKey);
+  if (!set) waiting.set(cacheKey, set = new Set());
   set.add(gun);
-  void loadGunModel(shape);
+  void loadGunModel(shape, customModelUrl);
 }
 
 /** Called by disposeGun so a model arriving later does not refill a freed gun. */

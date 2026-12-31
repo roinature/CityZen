@@ -16,6 +16,7 @@ const THUMB_H = 112;
 
 export interface ExploreWeaponDisplay {
   gun: GunShape | null;
+  modelUrl?: string | null;
   label: string;
   icon: string;
   melee: boolean;
@@ -58,7 +59,8 @@ interface CachedThumb {
   modelled: boolean;
 }
 
-const thumbnailCache = new Map<GunShape, CachedThumb>();
+const thumbnailCache = new Map<string, CachedThumb>();
+const thumbKey = (shape: GunShape, modelUrl?: string | null): string => `${shape}|${modelUrl ?? ''}`;
 
 /** Measures a gun's bounding box in its own local coordinate frame. */
 function gunBox(gun: THREE.Object3D): THREE.Box3 {
@@ -80,8 +82,9 @@ function gunBox(gun: THREE.Object3D): THREE.Box3 {
  * Three.js, then immediately releases the offscreen renderer and WebGL context.
  * Returns null if WebGL is unavailable (e.g. headless test environments).
  */
-function renderGunThumbnail(shape: GunShape): CachedThumb | null {
-  const cached = thumbnailCache.get(shape);
+function renderGunThumbnail(shape: GunShape, modelUrl?: string | null): CachedThumb | null {
+  const cacheKey = thumbKey(shape, modelUrl);
+  const cached = thumbnailCache.get(cacheKey);
   if (cached?.modelled) return cached;
 
   let renderer: THREE.WebGLRenderer | undefined;
@@ -120,7 +123,7 @@ function renderGunThumbnail(shape: GunShape): CachedThumb | null {
     rim.position.set(-2.0, 0.8, -1.8);
     scene.add(rim);
 
-    gun = createGun(shape);
+    gun = createGun(shape, modelUrl);
     const modelled = Boolean(gun.userData.model);
     const holder = new THREE.Group();
     holder.add(gun);
@@ -157,7 +160,7 @@ function renderGunThumbnail(shape: GunShape): CachedThumb | null {
     renderer.render(scene, camera);
     const url = canvas.toDataURL('image/png');
     const entry: CachedThumb = { url, modelled };
-    thumbnailCache.set(shape, entry);
+    thumbnailCache.set(cacheKey, entry);
     return entry;
   } catch {
     return cached ?? null;
@@ -283,9 +286,10 @@ export class ExploreStatusGauge {
     this.unsubscribeGunModel = onGunModel((gun) => {
       const shape = gun.userData.shape as GunShape | undefined;
       if (!shape) return;
-      thumbnailCache.delete(shape);
-      if (this.weaponState?.gun === shape) {
-        this.applyWeaponVisual(shape, this.weaponState.icon);
+      const customUrl = (gun.userData.customModelUrl as string | undefined) ?? null;
+      thumbnailCache.delete(thumbKey(shape, customUrl));
+      if (this.weaponState?.gun === shape && (this.weaponState.modelUrl ?? null) === customUrl) {
+        this.applyWeaponVisual(shape, this.weaponState.icon, customUrl);
       }
     });
   }
@@ -335,9 +339,10 @@ export class ExploreStatusGauge {
   }
 
   setWeapon(state: ExploreWeaponDisplay): void {
-    const key = `${state.gun ?? 'unarmed'}:${state.label}:${state.melee ? 1 : 0}:${state.mag}/${state.reserve}:${state.low ? 1 : 0}:${state.empty ? 1 : 0}:${state.reloading ? 1 : 0}`;
+    const key = `${state.gun ?? 'unarmed'}:${state.modelUrl ?? ''}:${state.label}:${state.melee ? 1 : 0}:${state.mag}/${state.reserve}:${state.low ? 1 : 0}:${state.empty ? 1 : 0}:${state.reloading ? 1 : 0}`;
     if (key === this.weaponKey) return;
-    const prevGun = this.weaponState?.gun ?? undefined;
+    const prevVisualKey = this.weaponState ? `${this.weaponState.gun ?? ''}|${this.weaponState.modelUrl ?? ''}` : undefined;
+    const nextVisualKey = `${state.gun ?? ''}|${state.modelUrl ?? ''}`;
     this.weaponKey = key;
     this.weaponState = state;
 
@@ -360,14 +365,14 @@ export class ExploreStatusGauge {
       this.ammoEl.classList.toggle('reloading', state.reloading);
     }
 
-    if (prevGun !== state.gun) {
-      this.applyWeaponVisual(state.gun, state.icon);
+    if (prevVisualKey !== nextVisualKey) {
+      this.applyWeaponVisual(state.gun, state.icon, state.modelUrl);
     }
 
     this.syncTitle();
   }
 
-  private applyWeaponVisual(gun: GunShape | null, fallbackIcon: string): void {
+  private applyWeaponVisual(gun: GunShape | null, fallbackIcon: string, modelUrl?: string | null): void {
     if (!gun) {
       this.weaponImg.hidden = true;
       this.weaponImg.removeAttribute('src');
@@ -377,7 +382,7 @@ export class ExploreStatusGauge {
       return;
     }
 
-    const thumb = renderGunThumbnail(gun);
+    const thumb = renderGunThumbnail(gun, modelUrl);
     if (thumb) {
       this.weaponImg.src = thumb.url;
       this.weaponImg.hidden = false;
