@@ -5,12 +5,12 @@ export interface DlcCatalogEntry {
   id: string;
   name: string;
   eraLabel: string;
-  startYear: number;
+  /** Unknown for a registry pack that says nothing of its era until it is installed. */
+  startYear?: number;
   currencySymbol: string;
   tagline: string;
   description: string;
   badge?: 'NEW' | 'FEATURED';
-  featured?: boolean;
   cartFilename: string;
   /** CSS gradient / accent palette for the card artwork. */
   accent: string;
@@ -23,6 +23,28 @@ export interface DlcCatalogEntry {
   emblem: 'abyssal' | 'ww2' | 'egypt' | 'rome' | 'custom';
 }
 
+/** The base game, shown at the head of the DLC page. Not a DLC, so it is neither listed nor counted with them. */
+export const MODERN_ENTRY: DlcCatalogEntry = {
+  id: DEFAULT_CULTURE_ID,
+  name: 'Modern City',
+  eraLabel: 'Present Day',
+  currencySymbol: '$',
+  tagline: 'Build the City of Today',
+  description:
+    'Grow a contemporary city from its first street to a glass skyline, with zoned neighbourhoods, full utilities and public services, and every modern way to get around. Included with CityZen, with nothing to install.',
+  cartFilename: '',
+  accent: '#3e708a',
+  swatches: ['#3e708a', '#79bee0', '#6da35b', '#f0ede1'],
+  stats: ['Base Game', 'Every Site on Earth', '$ Dollars'],
+  highlights: [
+    'Residential, commercial and industrial zones that grow from low to high density',
+    'Solar, wind, coal and nuclear power, with water, sewage, police, fire, health and education',
+    'Highways, buses, electrified rail, ferries, harbors and airports',
+  ],
+  previewImage: 'dlc-previews/modern.jpg',
+  emblem: 'custom',
+};
+
 export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
   {
     id: 'abyssal-reef',
@@ -34,7 +56,6 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     description:
       'Establish a thriving 2085 underwater reef metropolis of translucent titanium biodomes, bioluminescent kelp gardens, pressurized seabed causeways, and mini-submersibles beneath a shimmering ocean ceiling.',
     badge: 'NEW',
-    featured: true,
     cartFilename: 'cityzen-culture-abyssal-reef.cart.png',
     accent: '#0d6e8a',
     swatches: ['#06263a', '#0d6e8a', '#32e8ff', '#f5b841'],
@@ -460,7 +481,7 @@ export function resolveDlcCatalog(
         id: baseId,
         name: mounted?.name ?? rc.title,
         eraLabel: mounted?.eraLabel ?? 'Era DLC',
-        startYear: mounted?.startYear ?? 2000,
+        startYear: mounted?.startYear,
         currencySymbol: mounted?.currencySymbol ?? '$',
         tagline: mounted?.eraLabel ? `${mounted.eraLabel} Expansion` : 'CityZen Carts Registry DLC',
         description: mounted?.description ?? rc.description ?? 'Era DLC pack available in the CityZen Carts registry.',
@@ -492,7 +513,7 @@ export function resolveDlcCatalog(
         id: c.id,
         name: c.name,
         eraLabel: c.eraLabel ?? 'Custom Era',
-        startYear: c.startYear ?? 2000,
+        startYear: c.startYear,
         currencySymbol: c.currencySymbol ?? '$',
         tagline: c.eraLabel ? `${c.eraLabel} Expansion` : 'Installed Community DLC',
         description: c.description ?? 'Custom Era DLC cart loaded in CityZen.',
@@ -520,4 +541,10 @@ export function resolveDlcCatalog(
   }
 
   return items;
+}
+
+/** Oldest era first; packs with no known year come last. */
+export function timelineOrder(items: readonly ResolvedDlcCatalogItem[]): ResolvedDlcCatalogItem[] {
+  const year = (item: ResolvedDlcCatalogItem) => item.entry.startYear ?? Number.MAX_SAFE_INTEGER;
+  return [...items].sort((a, b) => year(a) - year(b));
 }

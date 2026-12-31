@@ -6,16 +6,8 @@ import {
   type CultureConfig,
   type EarthSite,
 } from '@cityzen/shared';
-import { resolveDlcCatalog } from './dlcCatalogData.js';
+import { MODERN_ENTRY, resolveDlcCatalog } from './dlcCatalogData.js';
 import type { PreviewArt } from './dlcPreviewArt.js';
-
-/** Modern is the base game, so it has no catalog entry to take a picture from. */
-const MODERN_ART: PreviewArt = {
-  name: 'Modern',
-  accent: '#3e708a',
-  previewImage: 'dlc-previews/modern.jpg',
-  emblem: 'custom',
-};
 
 export interface EraOption {
   id: string;
@@ -59,7 +51,7 @@ export function eraOptions(cultures: readonly CultureConfig[], site?: EarthSite)
       description: c.description ?? '',
       locked,
       note: locked ? regionNote(c) : undefined,
-      art: c.id === DEFAULT_CULTURE_ID ? MODERN_ART : art.get(c.id),
+      art: c.id === DEFAULT_CULTURE_ID ? MODERN_ENTRY : art.get(c.id),
     };
   });
   return [...options.filter(o => !o.locked), ...options.filter(o => o.locked)];

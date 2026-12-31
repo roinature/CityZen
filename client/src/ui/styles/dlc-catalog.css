@@ -310,10 +310,144 @@
   border-radius: 4px;
 }
 
-.dlc-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+.dlc-timeline {
+  --stop: 292px;
+  min-width: 0;
+}
+
+.dlc-timeline-track {
+  display: flex;
+  /* Room for the cards to lift on hover. */
+  padding: 0 2px 6px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.dlc-timeline-track::-webkit-scrollbar { display: none; }
+
+/* Each stop draws its own stretch of the line, so the line is as long as the eras are many. */
+.dlc-timeline-stop,
+.dlc-timeline-today {
+  position: relative;
+  flex: none;
+  padding-top: 62px;
+}
+.dlc-timeline-stop {
+  display: flex;
+  width: var(--stop);
+  padding-right: 16px;
+}
+.dlc-timeline-stop > .dlc-card { flex: 1; min-width: 0; }
+
+.dlc-timeline-stop::before,
+.dlc-timeline-today::before {
+  content: '';
+  position: absolute;
+  top: 37px;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: #3d6a5c;
+}
+
+/* The pin's stem, down to the card. */
+.dlc-timeline-stop::after {
+  content: '';
+  position: absolute;
+  top: 38px;
+  left: 27px;
+  width: 2px;
+  height: 25px;
+  background: #79d4b2;
+}
+
+.dlc-timeline-year {
+  position: absolute;
+  top: 4px;
+  left: 20px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #dce8e3;
+  white-space: nowrap;
+}
+.dlc-timeline-year::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 26px;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #79d4b2;
+  border-radius: 50%;
+  background: #151b28;
+  transition: background 0.15s;
+}
+.dlc-timeline-stop.is-current .dlc-timeline-year { color: #f0c96a; }
+.dlc-timeline-stop.is-current .dlc-timeline-year::after { border-color: #f0c96a; background: #f0c96a; }
+.dlc-timeline-stop.is-current::after { background: #f0c96a; }
+
+.dlc-timeline-today {
+  width: 72px;
+  padding: 6px 16px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #ffffff;
+}
+.dlc-timeline-today::after {
+  content: '';
+  position: absolute;
+  top: 29px;
+  bottom: 0;
+  left: 27px;
+  border-left: 2px dashed rgba(255, 255, 255, 0.4);
+}
+
+.dlc-timeline-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+.dlc-timeline-scrub { flex: 1; min-width: 0; text-align: center; }
+
+.dlc-timeline-slider {
+  display: block;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(to right, #79d4b2 var(--fill, 0%), #33433f var(--fill, 0%)) center / 100% 5px no-repeat;
+  cursor: grab;
+}
+.dlc-timeline-slider:active { cursor: grabbing; }
+.dlc-timeline-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 4px solid #151b28;
+  border-radius: 50%;
+  background: #f0c96a;
+}
+.dlc-timeline-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 4px solid #151b28;
+  border-radius: 50%;
+  background: #f0c96a;
+}
+.dlc-timeline-slider:focus-visible { outline: 2px solid #8ee0be; outline-offset: 2px; border-radius: 11px; }
+
+.dlc-timeline-label {
+  display: block;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #dce8e3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dlc-card {
@@ -499,9 +633,6 @@
   .dlc-hero-art {
     min-height: 150px;
   }
-  .dlc-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 600px) {
@@ -515,7 +646,7 @@
   .dlc-catalog-scroll {
     padding: 16px;
   }
-  .dlc-grid {
-    grid-template-columns: 1fr;
+  .dlc-timeline {
+    --stop: 268px;
   }
 }

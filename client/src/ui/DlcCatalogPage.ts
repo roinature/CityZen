@@ -1,11 +1,11 @@
-import { formatCalendarYear } from '@cityzen/shared';
-import { getActiveCulture, listCultures, onActiveCultureChanged, onCulturesChanged } from '../cart/cultureRegistry.js';
+import { getActiveCulture, listCultures, MODERN_CULTURE, onActiveCultureChanged, onCulturesChanged } from '../cart/cultureRegistry.js';
 import {
+  MODERN_ENTRY,
   resolveDlcCatalog,
-  type DlcCatalogEntry,
   type RegistryCartEntry,
   type ResolvedDlcCatalogItem,
 } from './dlcCatalogData.js';
+import { DlcTimeline } from './DlcTimeline.js';
 import { escapeHtml, previewArtHtml } from './dlcPreviewArt.js';
 import './styles/dlc-catalog.css';
 
@@ -25,7 +25,7 @@ export interface DlcCatalogCallbacks {
 export class DlcCatalogPage {
   private overlay = document.createElement('div');
   private heroHost: HTMLElement;
-  private gridHost: HTMLElement;
+  private timeline: DlcTimeline;
   private countEl: HTMLElement;
   private registryCarts: RegistryCartEntry[] = [];
   private registryLoaded = false;
@@ -60,17 +60,17 @@ export class DlcCatalogPage {
         <div class="dlc-catalog-scroll">
           <div class="dlc-hero-host"></div>
           <div class="dlc-section-bar">
-            <h3>All Era DLCs</h3>
+            <h3>Eras Through Time</h3>
             <span class="dlc-section-hint">Select any installed era to found a city on Earth, or drop in a <code>.cart.png</code> cart.</span>
           </div>
-          <div class="dlc-grid"></div>
+          <div class="dlc-timeline"></div>
         </div>
       </section>
     `;
 
     parent.append(this.overlay);
     this.heroHost = this.overlay.querySelector('.dlc-hero-host')!;
-    this.gridHost = this.overlay.querySelector('.dlc-grid')!;
+    this.timeline = new DlcTimeline(this.overlay.querySelector('.dlc-timeline')!);
     this.countEl = this.overlay.querySelector('.dlc-catalog-count')!;
 
     const backBtn = this.overlay.querySelector('.dlc-back-btn') as HTMLButtonElement;
@@ -108,10 +108,10 @@ export class DlcCatalogPage {
     this.render();
   }
 
-  private renderHero(item: ResolvedDlcCatalogItem, activeId: string): HTMLElement {
-    const { entry, mounted } = item;
-    const isActive = Boolean(mounted && mounted.id === activeId);
-    const yearText = formatCalendarYear(1, entry.startYear);
+  /** The base game heads the page: always there to go back to, whatever is installed. */
+  private renderHero(activeId: string): HTMLElement {
+    const entry = MODERN_ENTRY;
+    const isActive = activeId === MODERN_CULTURE.id;
 
     const hero = document.createElement('article');
     hero.className = 'dlc-hero-card';
@@ -120,14 +120,12 @@ export class DlcCatalogPage {
     hero.innerHTML = `
       <div class="dlc-hero-art">
         ${previewArtHtml(entry)}
-        <span class="dlc-ribbon">NEW ERA DLC</span>
+        <span class="dlc-ribbon">DEFAULT ERA</span>
       </div>
       <div class="dlc-hero-body">
         <div class="dlc-meta-row">
-          <span class="dlc-year-pill">${escapeHtml(yearText)} · ${escapeHtml(entry.eraLabel)}</span>
-          <span class="dlc-status-pill ${mounted ? 'is-installed' : 'is-available'}">
-            ${isActive ? 'Selected Era' : mounted ? 'Installed & Ready' : 'DLC Cart Available'}
-          </span>
+          <span class="dlc-year-pill">${escapeHtml(entry.eraLabel)}</span>
+          <span class="dlc-status-pill is-installed">${isActive ? 'Selected Era' : 'Always Included'}</span>
         </div>
         <h3 class="dlc-hero-title">${escapeHtml(entry.name)}</h3>
         <p class="dlc-hero-tagline">${escapeHtml(entry.tagline)}</p>
@@ -145,14 +143,13 @@ export class DlcCatalogPage {
     `;
 
     const ctaHost = hero.querySelector('.dlc-hero-cta')!;
-    ctaHost.append(this.makeActionButton(item, isActive, true));
+    ctaHost.append(this.makeActionButton({ entry, mounted: MODERN_CULTURE }, isActive, true));
     return hero;
   }
 
   private renderCard(item: ResolvedDlcCatalogItem, activeId: string): HTMLElement {
     const { entry, mounted } = item;
     const isActive = Boolean(mounted && mounted.id === activeId);
-    const yearText = formatCalendarYear(1, entry.startYear);
 
     const card = document.createElement('article');
     card.className = `dlc-card${isActive ? ' is-selected' : ''}`;
@@ -169,7 +166,7 @@ export class DlcCatalogPage {
       </div>
       <div class="dlc-card-body">
         <div class="dlc-card-top">
-          <span class="dlc-year-pill">${escapeHtml(yearText)} · ${escapeHtml(entry.eraLabel)}</span>
+          <span class="dlc-year-pill">${escapeHtml(entry.eraLabel)}</span>
           <div class="dlc-swatches" title="Era palette">
             ${entry.swatches.map(c => `<i style="background:${escapeHtml(c)}"></i>`).join('')}
           </div>
@@ -233,16 +230,9 @@ export class DlcCatalogPage {
     const installedCount = items.filter(i => i.mounted).length;
     this.countEl.textContent = `${installedCount} of ${items.length} installed`;
 
-    const featured = items.find(i => i.entry.featured) ?? items[0];
-    this.heroHost.replaceChildren();
-    if (featured) {
-      this.heroHost.append(this.renderHero(featured, activeId));
-    }
+    this.heroHost.replaceChildren(this.renderHero(activeId));
 
-    this.gridHost.replaceChildren();
-    for (const item of items) {
-      this.gridHost.append(this.renderCard(item, activeId));
-    }
+    this.timeline.render(items, item => this.renderCard(item, activeId));
   }
 
   private resolveCartUrl(item: ResolvedDlcCatalogItem): string {
@@ -296,6 +286,9 @@ export class DlcCatalogPage {
   show(): void {
     this.render();
     this.overlay.style.display = 'flex';
+    const activeId = getActiveCulture().id;
+    const active = resolveDlcCatalog(listCultures(), this.registryCarts).find(item => item.mounted?.id === activeId);
+    if (active) this.timeline.show(active.entry.id);
     void this.loadRegistryIndex();
   }
 
@@ -312,6 +305,7 @@ export class DlcCatalogPage {
   dispose(): void {
     this.unsubList();
     this.unsubActive();
+    this.timeline.dispose();
     this.overlay.remove();
   }
 }

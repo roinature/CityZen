@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
 import { DEFAULT_CULTURE_ID, type CultureConfig } from '@cityzen/shared';
 import {
+  MODERN_ENTRY,
   OFFICIAL_DLC_CATALOG,
   matchesCultureBaseId,
   resolveDlcCatalog,
+  timelineOrder,
 } from '../src/ui/dlcCatalogData.ts';
 
 describe('Era DLC catalog promotion data', () => {
-  it('promotes all 16 official Era DLCs with Abyssal Reef featured and preview art on disk', async () => {
+  it('promotes all 16 official Era DLCs with preview art on disk', async () => {
     const ids = OFFICIAL_DLC_CATALOG.map(e => e.id);
     assert.deepEqual(ids, [
       'abyssal-reef',
@@ -29,13 +31,28 @@ describe('Era DLC catalog promotion data', () => {
       'maya-aztec-inca',
       'imperial-ethiopia',
     ]);
-    assert.equal(OFFICIAL_DLC_CATALOG[0].featured, true);
     assert.equal(OFFICIAL_DLC_CATALOG[0].badge, 'NEW');
-    for (const entry of OFFICIAL_DLC_CATALOG) {
+    for (const entry of [MODERN_ENTRY, ...OFFICIAL_DLC_CATALOG]) {
       assert.ok(entry.previewImage, `${entry.id} should define a previewImage`);
       const info = await stat(new URL(`../public/${entry.previewImage}`, import.meta.url));
       assert.ok(info.size > 10_000, `${entry.previewImage} should be a non-empty image`);
     }
+  });
+
+  it('keeps the base game out of the DLC list and its installed count', () => {
+    const items = resolveDlcCatalog([{ id: DEFAULT_CULTURE_ID, name: 'Modern (Default)' }]);
+    assert.equal(items.length, OFFICIAL_DLC_CATALOG.length);
+    assert.ok(items.every(item => !item.mounted && item.entry.id !== MODERN_ENTRY.id));
+  });
+
+  it('orders the timeline from the oldest era, with undated packs last', () => {
+    const items = timelineOrder(resolveDlcCatalog([], [
+      { id: 'cityzen-culture-mystery', title: 'Mystery', kind: 'dlc', path: 'carts/mystery.cart.png' },
+    ]));
+    assert.equal(items[0].entry.id, 'age-of-pyramids');
+    assert.equal(items.at(-2)?.entry.id, 'cyberpunk-2099');
+    assert.equal(items.at(-1)?.entry.id, 'mystery');
+    assert.equal(items.at(-1)?.entry.startYear, undefined);
   });
 
   it('matches both bare and cart-prefixed culture IDs', () => {
