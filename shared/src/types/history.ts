@@ -107,6 +107,16 @@ export type MissionObjective =
   | {
       id: string;
       description: string;
+      /** Completed when the player makes a choice on a story event. Any DLC pack may use it. */
+      kind: 'story_choice';
+      /** Story event that must have a recorded choice. */
+      eventId: string;
+      /** Optional subset of choices that complete the objective; omitted means any choice. */
+      choiceIds?: string[];
+    }
+  | {
+      id: string;
+      description: string;
       kind: 'destroy_camp';
       count?: number;
     };
@@ -190,8 +200,8 @@ export type StoryEventTrigger =
   | { kind: 'population'; target: number }
   | { kind: 'building_built'; buildingType: BuildingType; count?: number }
   | { kind: 'mission_completed'; missionId: string }
-  /** Follows up on an earlier choice, optionally not before a given game year. */
-  | { kind: 'choice_made'; eventId: string; choiceId: string; gameYear?: number };
+  /** Follows up on an earlier choice, optionally not before a given game year. Omit choiceId to follow any choice on that event. */
+  | { kind: 'choice_made'; eventId: string; choiceId?: string; gameYear?: number };
 
 /** A narrative beat that fires during play to relive a real historical moment. */
 export interface HistoricalStoryEvent {

@@ -1194,6 +1194,18 @@ export function validateCultureConfig(
       missionIds.add(m.id);
     }
     for (const obj of m.objectives ?? []) {
+      if (obj.kind === 'story_choice') {
+        const source = culture.storyEvents?.find(e => e.id === obj.eventId);
+        if (!source?.choices?.length) {
+          errors.push('Culture "' + tag + '": mission "' + m.id + '" objective "' + obj.id + '" references storyEvent "' + obj.eventId + '" without choices');
+        } else {
+          for (const cid of obj.choiceIds ?? []) {
+            if (!source.choices.some(ch => ch.id === cid)) {
+              errors.push('Culture "' + tag + '": mission "' + m.id + '" objective "' + obj.id + '" references unknown choice "' + obj.eventId + '/' + cid + '"');
+            }
+          }
+        }
+      }
       if (obj.kind === 'build') checkBuildingType(obj.buildingType, `mission "${m.id}" objective "${obj.id}"`);
     }
     for (const fid of [...(m.factIds ?? []), ...(m.reward?.unlockFactIds ?? [])]) {
@@ -1229,7 +1241,7 @@ export function validateCultureConfig(
     if (ev.trigger?.kind === 'choice_made') {
       const { eventId, choiceId } = ev.trigger;
       const source = culture.storyEvents?.find(e => e.id === eventId);
-      if (!source?.choices?.some(c => c.id === choiceId)) {
+      if (!source?.choices?.some(c => choiceId === undefined || c.id === choiceId)) {
         errors.push(`Culture "${tag}": storyEvent "${ev.id}" references unknown choice "${eventId}/${choiceId}"`);
       }
     }
