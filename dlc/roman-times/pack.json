@@ -5,6 +5,21 @@
       "name": "Imperial Rome",
       "description": "Build a thriving Roman civitas powered by aqueducts, water wheels, and the Cloaca Maxima — no modern electricity or motorways required.",
       "eraLabel": "Pax Romana",
+      "allowedLocations": {
+        "countries": [
+          "Italy",
+          "France",
+          "Spain",
+          "United Kingdom",
+          "Germany",
+          "Greece",
+          "Turkey",
+          "Israel",
+          "Egypt",
+          "Morocco"
+        ],
+        "label": "Roman Empire"
+      },
       "startYear": 117,
       "currencySymbol": "Æ",
       "streetTheme": "roman",

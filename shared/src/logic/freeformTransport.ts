@@ -82,7 +82,14 @@ export function clipTransportPolygon(points: readonly Position[], x: number, z: 
 /** The host derives occupied footprints from the ribbon, never from client-supplied cells. */
 export function planFreeformTransport(points: readonly Position[], type: BuildingType, size: number): FreeformPiece[] {
   if (!supportsFreeformTransport(type) || !isValidFreeformPath(points, size)) return [];
-  const clean = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) > 1e-5);
+  const clean: Position[] = [{ ...points[0] }];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    if (length < 1e-5) continue;
+    const steps = Math.ceil(length / .2);
+    for (let j = 1; j <= steps; j++) clean.push({ x: a.x + (b.x - a.x) * j / steps, z: a.z + (b.z - a.z) * j / steps });
+  }
   if (clean.length < 2) return [];
   const normals = clean.map((p, i) => {
     const a = clean[Math.max(0, i - 1)], b = clean[Math.min(clean.length - 1, i + 1)];

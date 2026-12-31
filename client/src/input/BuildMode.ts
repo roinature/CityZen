@@ -1,4 +1,4 @@
-import { freeformHalfWidth, planFreeformTransport, smoothTransportStroke, supportsFreeformTransport, type TransportDrawMode } from '@cityzen/shared';
+import { planFreeformTransport, smoothTransportStroke, supportsFreeformTransport, type TransportDrawMode } from '@cityzen/shared';
 import { buildFreeformTransport } from '../world/FreeformTransportSurface.js';
 import { FARM_USES, getFarmTileProblem, isStuntPiece, layoutStuntTrack, quoteFarmParcel, stuntSnapHeading, type FarmUse } from '@cityzen/shared';
 import * as THREE from 'three';
@@ -58,7 +58,9 @@ import {
   type Heading,
 } from '@cityzen/shared';
 import { stuntRampFacing } from '../world/StuntRamps.js';
-import type { RoadTile } from '../world/RoadSurface.js';
+import { indexRoads, type RoadTile } from '../world/RoadSurface.js';
+import { alignModelToRoad, canAlignToRoad } from '../world/RoadAlignment.js';
+import { serviceFront } from '../world/ServiceModels.js';
 import { buildServiceRadiusMesh } from '../world/ServiceCoverageOverlay.js';
 import {
   BuildingFactory,
@@ -683,7 +685,8 @@ export class BuildMode {
     let cost = 0, reason: string | undefined;
     for (const piece of pieces) {
       const p = piece.position;
-      const existing = state.buildings.find(b => b.id === state.grid[p.x]?.[p.z]?.buildingId);
+      const cell = state.grid[p.x]?.[p.z];
+      const existing = state.buildings.find(b => b.id === (isRailTrack(type) ? cell?.railId : cell?.buildingId));
       const matches = existing?.type === type && !existing.elevation && existing.position.x === p.x && existing.position.z === p.z
         && (!existing.orientation || existing.orientation === 'EW' || w === d);
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
@@ -691,7 +694,7 @@ export class BuildMode {
       }
       if (matches) continue;
       const check = canPlaceBuilding(state.grid, p, type, state.resources, true, state.buildings, undefined, 'EW');
-      if (!check.valid) reason ??= check.reason;
+      if (!check.valid) reason ??= check.reason ?? 'Route is blocked';
       const quote = getPlacementCost(state.grid, p, type, undefined, 'EW', leveled);
       const upgrade = getRoadUpgradeCredit(state.grid, p, type, state.buildings, 'EW');
       cost += Math.max(0, quote.totalCost - upgrade.credit);
@@ -1335,6 +1338,8 @@ export class BuildMode {
       if (elevLift > 0) {
         addElevationPreviewPiers(this.previewMesh, w, d, elevLift, result.valid);
       }
+      this.previewMesh.userData.rawRoadRotation = this.previewMesh.rotation.y;
+      this.previewMesh.userData.rawRoadScale = this.previewMesh.scale.toArray();
       this.previewMeshKey = meshKey;
       this.scene.add(this.previewMesh);
     }
@@ -1342,11 +1347,19 @@ export class BuildMode {
     const baseGroundY = activeElevation
       ? groundAt(hoverPos.x + effW / 2, hoverPos.z + effD / 2)
       : groundPad(activeType, orientation, hoverPos.x, hoverPos.z);
+    this.previewMesh.rotation.y = this.previewMesh.userData.rawRoadRotation;
+    this.previewMesh.scale.fromArray(this.previewMesh.userData.rawRoadScale);
     this.previewMesh.position.set(
       hoverPos.x * CELL_SIZE + w / 2,
       baseGroundY + elevLift,
       hoverPos.z * CELL_SIZE + d / 2,
     );
+    if (canAlignToRoad(activeType) && !isZone(activeType)) {
+      const roads = indexRoads(state.buildings);
+      const preview: PlacedBuilding = { id: '__preview__', type: activeType, position: hoverPos, orientation, placedBy: '', placedAt: 0 };
+      const front = serviceFront(preview, state.grid, roads)?.front ?? [0, 1];
+      alignModelToRoad(this.previewMesh, { ...hoverPos, w: effW, d: effD }, roads, { x: front[0], z: front[1] });
+    }
     if (activeType === BuildingType.UTILITY_POWER_LINE) {
       // On a road the pole goes on the sidewalk; show it there.
       const site = createPoleSiter(state)(hoverPos.x, hoverPos.z);

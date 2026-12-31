@@ -18,7 +18,7 @@ registerHooks({
 (globalThis as { document?: unknown }).document ??= {
   createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }),
 };
-const { GAIT_NAMES, HORSE_SPEED, gaitAt, gaitName, hoofAt, hoofbeats, strideAt } = await import('../src/world/explore/HorseGait.ts');
+const { GAIT_NAMES, HORSE_SPEED, gaitAt, gaitName, hoofAt, hoofLandings, hoofbeats, strideAt } = await import('../src/world/explore/HorseGait.ts');
 const { HORSE_SCALE, HorseFigure, horseWeights, standing } = await import('../src/world/explore/HorseFigure.ts');
 const { CAMEL, camelWeights } = await import('../src/world/explore/Mounts.ts');
 const { CAMEL_SHAPES } = await import('../src/world/explore/HorseGait.ts');
@@ -232,4 +232,24 @@ test('a camel kneels for its rider, rises, and waits on its knees when they get 
   again.enterCharacter({ character: new PlayerFigure(), position: new THREE.Vector3(rider.x, 0.01, rider.z - 0.15), yaw: 0 });
   for (let i = 0; i < 60 * (MOUNT_SECONDS + CAMEL.kneel + 0.1); i++) again.update(1 / 60, still, world);
   assert.equal(again.busy, false);
+});
+
+test('a ridden horse sets a print down under each hoof as it lands', () => {
+  const { world, rider, run } = mounted();
+  run(MOUNT_SECONDS + 0.2);
+  const prints: Array<{ x: number; z: number; shape: string }> = [];
+  (world as { onHoofprint?: unknown }).onHoofprint = (x: number, z: number, _yaw: number, shape: string) => prints.push({ x, z, shape });
+  run(2);
+  assert.equal(prints.length, 0, 'none while it stands');
+  const from = rider.x;
+  run(6, { forward: true });
+  const strides = (rider.x - from) / (strideAt(HORSE_SPEED.trot) * HORSE_SCALE);
+  assert.ok(prints.length > strides * 3 && prints.length < strides * 7, `${prints.length} prints in ${strides} strides`);
+  assert.ok(prints.every(print => print.shape === 'hoof'));
+  assert.ok(prints.some(print => print.z < rider.z) && prints.some(print => print.z > rider.z), 'both sides');
+  // Each print lies where the hoof stands while the horse passes over it.
+  const hoof = place(), gait = gaitAt(HORSE_SPEED.trot), stride = strideAt(HORSE_SPEED.trot);
+  for (const { leg, ahead } of hoofLandings(gait, 2.99, 4.01, stride)) {
+    assert.ok(Math.abs(hoofAt(gait, leg, gait.falls[leg] + 1e-6, stride, hoof).x - ahead) < 1e-3);
+  }
 });

@@ -732,7 +732,8 @@ export class CityRoom {
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
         if (this.state.grid[p.x + dx]?.[p.z + dz]?.terrain === 'water') return fail('Freeform routes need dry ground');
       }
-      const old = byId.get(this.state.grid[p.x]?.[p.z]?.buildingId ?? '');
+      const cell = this.state.grid[p.x]?.[p.z];
+      const old = byId.get((isRailTrack(type) ? cell?.railId : cell?.buildingId) ?? '');
       if (old && old.type === type && !old.elevation && old.position.x === p.x && old.position.z === p.z
         && (!old.orientation || old.orientation === 'EW' || w === d)) {
         existing.set(`${p.x},${p.z}`, old);
@@ -833,6 +834,12 @@ export class CityRoom {
       ...(oldLook?.bridgeStyle ? { bridgeStyle: oldLook.bridgeStyle } : {}),
       ...(oldLook?.bridgePaint ? { bridgePaint: oldLook.bridgePaint } : {}),
       ...(normElevation && normElevation > 0 ? { elevation: normElevation } : {}),
+      ...(!normElevation && supportsFreeformTransport(type) && replacedBuildings.length === 1 && replacedBuildings[0].freeformSegments
+        && replacedBuildings[0].position.x === position.x && replacedBuildings[0].position.z === position.z
+        && getEffectiveSize(replacedBuildings[0].type, replacedBuildings[0].orientation).w === getEffectiveSize(type, effOrientation).w
+        && getEffectiveSize(replacedBuildings[0].type, replacedBuildings[0].orientation).d === getEffectiveSize(type, effOrientation).d
+        && (isRailTrack(type) === isRailTrack(replacedBuildings[0].type))
+        ? { freeformSegments: replacedBuildings[0].freeformSegments } : {}),
     };
 
     // Grade steep terrain under and 1 tile alongside roads & rail tracks so corridors never break

@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('explorer', pathlib.Path(__file__).with_name('build-explorer.py'))
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import uniforms
 
 MODELS = {
     'construction': ('Construction_Male_01', 'm111'),
@@ -137,4 +139,6 @@ for role, (character_name, textures) in MODELS.items():
             export_animations=True, export_animation_mode='NLA_TRACKS', export_frame_range=False,
             export_optimize_animation_size=True, export_image_format='AUTO', export_morph=False,
             export_influence_nb=4, export_tangents=False)
+    if role == 'police':
+        uniforms.badge_police(out)
     print(f'{role}: {out.stat().st_size} bytes, height {scene["height"]:.3f}m', flush=True)

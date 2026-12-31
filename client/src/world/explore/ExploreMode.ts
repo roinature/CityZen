@@ -11,6 +11,7 @@ import type { ObstacleMap } from './ObstacleMap.js';
 import { RegionTraffic, RegionTrains, type FleetLookup } from './RegionFleet.js';
 import { SHOT_SCARE } from '../people/Crowd.js';
 import { ExploreWorld, type CrowdReactions, type ExploreTile, type ExploreTown, type RegionLookup } from './ExploreWorld.js';
+import type { GroundTrack } from './GroundTrack.js';
 import { HorseTraveller } from './HorseTraveller.js';
 import { HorseKeeper, type Pastures } from './HorseKeeper.js';
 import { loadHorse } from './HorseFigure.js';
@@ -1366,6 +1367,13 @@ export class ExploreMode {
   setSurfacePilot(height: (x: number, z: number, base: number) => number, grip: (x: number, z: number) => number): void {
     this.world.surfaceHeight = height;
     this.world.surfaceGrip = grip;
+  }
+  /** What the vehicle being driven presses into soft ground; null for none. */
+  getGroundTrack(): GroundTrack | null {
+    return this.traveller instanceof CarTraveller ? this.traveller.groundTrack() : null;
+  }
+  setHoofprintListener(listener: NonNullable<ExploreWorld['onHoofprint']>): void {
+    this.world.onHoofprint = listener;
   }
   getHeading(): number { return this.traveller?.yaw ?? 0; }
 

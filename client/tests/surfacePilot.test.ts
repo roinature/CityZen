@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { SurfacePilot } from '../src/world/explore/SurfacePilot.ts';
+import { registerHooks } from 'node:module';
+import type { GroundTrack } from '../src/world/explore/GroundTrack.ts';
+
+registerHooks({ resolve(specifier, context, nextResolve) {
+  if (specifier === './GroundTrack.js') return nextResolve('./GroundTrack.ts', context);
+  return nextResolve(specifier, context);
+} });
+const { SurfacePilot } = await import('../src/world/explore/SurfacePilot.ts');
+const { BICYCLE_TRACK, CAR_TRACK, MOTORCYCLE_TRACK } = await import('../src/world/explore/GroundTrack.ts');
 
 function storage(): Storage {
   const entries = new Map<string, string>();
@@ -60,5 +68,42 @@ test('crossing a cell boundary keeps one continuous contact view without terrain
   pilot.update(1 / 60, 'town', { x: 2.02, z: 0.5, yaw: 0, kind: 'walk' }, 0.5);
   assert.equal(scene.getObjectByName('grounds-reactive'), undefined);
   assert.equal((scene.getObjectByName('grounds-foot-marks') as THREE.InstancedMesh).count, 2);
+  pilot.dispose();
+});
+
+type Saved = Array<{ kind: string; print?: string; x: number; z: number }>;
+
+/** Rolls a vehicle east over open ground at walking-pace frames and returns the marks it leaves. */
+function drive(track: GroundTrack | null): Saved {
+  const saved = storage();
+  const pilot = new SurfacePilot(new THREE.Scene(), saved, 'w', () => 'ground', () => false, () => 0);
+  for (let i = 0; i <= 60; i++) pilot.update(1 / 60, 'town', { x: 1 + i * 0.01, z: 0.5, yaw: 0, kind: 'drive', track }, 0);
+  pilot.dispose();
+  return Object.values(JSON.parse(saved.getItem('cityzen_surface_pilot_w_town') ?? '{}') as Record<string, Saved>).flat();
+}
+const lines = (marks: Saved) => new Set(marks.map(mark => (mark.z - 6).toFixed(2)));
+
+test('a car leaves two tracks and a bike leaves one, even when slow', () => {
+  assert.deepEqual([...lines(drive(CAR_TRACK))].sort(), ['-0.74', '0.74']);
+  for (const track of [BICYCLE_TRACK, MOTORCYCLE_TRACK]) assert.deepEqual([...lines(drive(track))], ['0.00']);
+  assert.equal(drive(null).length, 0, 'nothing while in the air');
+});
+
+test('a cart leaves its wheels\' tracks and the hoofprints of its team', () => {
+  const marks = drive({ wheels: [{ ahead: -1, right: -0.6 }, { ahead: -1, right: 0.6 }], width: 0.1,
+    team: { shape: 'hoof', size: 0.15, animals: [{ ahead: 1.5, right: 0 }] } });
+  assert.deepEqual([...lines(marks.filter(mark => mark.kind === 'tyre'))].sort(), ['-0.60', '0.60']);
+  const hooves = marks.filter(mark => mark.print === 'hoof');
+  assert.ok(hooves.length >= 14 && hooves.length <= 17, `${hooves.length} hoofprints in 7.2 m`);
+  assert.deepEqual([...lines(hooves)].sort(), ['-0.16', '0.16']);
+});
+
+test('hoofprints are drawn as hooves, not as feet or tyres', () => {
+  const scene = new THREE.Scene();
+  const pilot = new SurfacePilot(scene, storage(), 'w', () => 'ground', () => false, () => 0);
+  pilot.hoofprint('town', 1.5, 0.5, 0, 'hoof', 0.15, 1);
+  pilot.update(1 / 60, 'town', { x: 1.5, z: 0.5, yaw: 0, kind: 'horse' }, 0);
+  const count = (kind: string) => (scene.getObjectByName(`grounds-${kind}-marks`) as THREE.InstancedMesh).count;
+  assert.deepEqual(['hoof', 'cloven', 'foot', 'tyre'].map(count), [1, 0, 0, 0]);
   pilot.dispose();
 });

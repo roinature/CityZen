@@ -118,6 +118,34 @@ export function paintHair(pixels: Pixels, hair: PlayerLook['hair']): void {
   }
 }
 
+/** The player's own scalp, clipped close. */
+const HIS_SCALP = [0x74, 0x54, 0x43] as const;
+
+/**
+ * Recolours or crops the player's own hair in place. His sheet is in scraps with no order to them,
+ * so `mask` (0..255 a pixel, from outfits/hair.png) says where the hair is.
+ */
+export function paintMaskedHair(pixels: Pixels, mask: Uint8Array | Uint8ClampedArray, hair: PlayerLook['hair']): void {
+  const { data } = pixels;
+  const crop = Math.max(0, Math.min(1, hair.crop ?? 0));
+  if (hair.shade === undefined && !crop) return;
+  const shade = hair.shade === undefined ? null : rgb(hair.shade);
+  /** How light his hair is, on average. */
+  const HAIR = 43;
+  for (let p = 0, i = 0; p < mask.length; p++, i += 4) {
+    const weight = mask[p] / 255;
+    if (!weight) continue;
+    const light = (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / HAIR;
+    // Evened out: pale dyes would show every strand's shadow.
+    const strand = 0.35 + 0.65 * Math.min(1.8, light);
+    for (let c = 0; c < 3; c++) {
+      let value = shade ? Math.min(255, shade[c] * strand) : data[i + c];
+      value += (HIS_SCALP[c] * (0.85 + 0.15 * Math.min(1.4, light)) - value) * crop;
+      data[i + c] += (value - data[i + c]) * weight;
+    }
+  }
+}
+
 /** Dyes the tufts that stand up off the scalp, a sheet of nothing else, in place. */
 export function paintTufts(pixels: Pixels, shade: number): void {
   const { data } = pixels;
@@ -240,6 +268,59 @@ function repaint(source: THREE.Texture, paint: (ctx: CanvasRenderingContext2D, s
   texture.anisotropy = source.anisotropy;
   texture.channel = source.channel;
   return texture;
+}
+
+const haircuts = new WeakMap<THREE.Texture, { key: string; texture: THREE.Texture | null }>();
+/**
+ * The player's own sheet with his hair cut and dyed, or null if it is as it grew. Kept until the next
+ * visit to the barber, as the sheet is large; the caller must not dispose of it.
+ */
+export function haircutTexture(source: THREE.Texture, mask: CanvasImageSource, hair: PlayerLook['hair']): THREE.Texture | null {
+  if (hair.shade === undefined && !hair.crop) return null;
+  const key = `${hair.shade ?? ''}:${hair.crop ?? 0}`;
+  const kept = haircuts.get(source);
+  if (kept?.key === key) return kept.texture;
+  kept?.texture?.dispose();
+  const texture = repaint(source, (ctx, size) => {
+    const pixels = ctx.getImageData(0, 0, size, size);
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(mask, 0, 0, size, size);
+    const drawn = ctx.getImageData(0, 0, size, size).data;
+    const share = new Uint8Array(size * size);
+    for (let p = 0; p < share.length; p++) share[p] = drawn[p * 4];
+    paintMaskedHair(pixels, share, hair);
+    ctx.putImageData(pixels, 0, 0);
+  });
+  haircuts.set(source, { key, texture });
+  return texture;
+}
+
+const inks = new Map<string, THREE.MeshStandardMaterial | null>();
+/** Ink for a patch of the player's skin (`tattoo_*` in his GLBs), shared by every figure; null for a design there is none of. */
+export function tattooMaterial(name: string): THREE.MeshStandardMaterial | null {
+  let material = inks.get(name);
+  if (material !== undefined) return material;
+  if (typeof document === 'undefined' || !(name in DESIGNS || name === 'bands')) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  // The edge stays clear: it is what the patch shows beyond the design.
+  if (name === 'bands') {
+    // Along the first joint of each finger, knuckle at the top.
+    ctx.fillStyle = INK;
+    ctx.globalAlpha = 0.8;
+    for (const y of [0.42, 0.68]) ctx.fillRect(0, y * 256, 256, 0.13 * 256);
+  } else inked(ctx, 128, 128, 236, DESIGNS[name]);
+  const map = new THREE.CanvasTexture(canvas);
+  map.flipY = false; // As glTF lays its pictures out.
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  material = new THREE.MeshStandardMaterial({
+    name: `ink-${name}`, map, roughness: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  inks.set(name, material);
+  return material;
 }
 
 /**

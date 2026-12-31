@@ -276,6 +276,9 @@ export function isGunWeaponItem(item: ShopItem | undefined): item is GunShopWeap
 /** The body the player arrives in (scripts/build-explorer-man.py), under the client's base URL. */
 export const DEFAULT_BODY = 'models/explorer/explorer-man.glb';
 
+/** What recoloured outfits are painted on: explorer.glb's clothes with the player's own head (scripts/build-outfits.py). */
+export const CLASSIC_BODY = 'models/explorer/outfits/classic.glb';
+
 export const SHOP_ITEMS: readonly ShopItem[] = [
   // Clothes: bought once, worn whenever.
   { id: 'outfit-original', shop: 'clothes', name: 'Olive tee and jeans', price: 0, note: 'What you arrived in', outfit: null, modelUrl: DEFAULT_BODY },
@@ -287,6 +290,14 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'outfit-track', shop: 'clothes', name: 'Tracksuit', price: 95, note: 'Red on red, yellow tee', outfit: { jacket: 0xc22f2f, shirt: 0xf0c63c, trousers: 0xb02a2a } },
   { id: 'outfit-scuba', shop: 'clothes', name: 'Scuba dive suit', price: 650, note: '4-min O₂ tank, mask & flippers · +20% underwater swim speed', outfit: { jacket: 0x161c24, shirt: 0x0e7490, trousers: 0x141920 }, scuba: true },
   { id: 'outfit-suit', shop: 'clothes', name: 'Charcoal suit', price: 950, note: 'Tailored, with a pale blue shirt', outfit: { jacket: 0x2e3136, shirt: 0xbcd3ea, trousers: 0x2e3136 } },
+  // Whole outfits (scripts/build-outfits.py): the default man in other clothes. The colours are for the swatch.
+  { id: 'outfit-business', shop: 'clothes', name: 'Business suit', price: 1200, note: 'Navy two-piece, white shirt and tie', outfit: { jacket: 0x2b2f42, shirt: 0xe8e6e0, trousers: 0x2b2f42 }, modelUrl: 'models/explorer/outfits/suit.glb' },
+  { id: 'outfit-firefighter', shop: 'clothes', name: 'Firefighter kit', price: 780, note: 'Turnout coat, gloves and helmet', outfit: { jacket: 0x23272c, shirt: 0xe0bf1a, trousers: 0x23272c }, modelUrl: 'models/explorer/outfits/firefighter.glb' },
+  { id: 'outfit-builder', shop: 'clothes', name: 'Construction worker', price: 260, note: 'Hard hat, plaid shirt and tool belt', outfit: { jacket: 0x6f9db5, shirt: 0xe9ebee, trousers: 0x4a6a8a }, modelUrl: 'models/explorer/outfits/builder.glb' },
+  { id: 'outfit-police', shop: 'clothes', name: 'Police uniform', price: 640, note: 'Blue shirt, duty belt and cap', outfit: { jacket: 0x4f7190, shirt: 0x1f3a8a, trousers: 0x3f5a75 }, modelUrl: 'models/explorer/outfits/police.glb' },
+  { id: 'outfit-security', shop: 'clothes', name: 'Security guard', price: 380, note: 'Grey shirt, black tie and peaked cap', outfit: { jacket: 0x55555c, shirt: 0x18181a, trousers: 0x232326 }, modelUrl: 'models/explorer/outfits/security.glb' },
+  { id: 'outfit-delivery', shop: 'clothes', name: 'Delivery driver', price: 170, note: 'Red check shirt, turned-up jeans and a woolly hat', outfit: { jacket: 0xb3262c, shirt: 0x37332f, trousers: 0x5b7185 }, modelUrl: 'models/explorer/outfits/delivery.glb' },
+  { id: 'outfit-farmer', shop: 'clothes', name: 'Farmer', price: 150, note: 'Work jacket, gloves and yellow wellingtons', outfit: { jacket: 0x4a3a28, shirt: 0xd8d6cc, trousers: 0xd0a52c }, modelUrl: 'models/explorer/outfits/farmer.glb' },
   { id: 'outfit-white', shop: 'clothes', name: 'White suit', price: 1600, note: 'Shows every speck of dirt', outfit: { jacket: 0xeeeae0, shirt: 0x1f2630, trousers: 0xeeeae0 } },
 
   // Barber: paid for each visit.
@@ -665,6 +676,8 @@ export interface PlayerLook {
   accessoryColor?: number;
   /** Optional URL of a rigged Bip01 GLB replacing the modern explorer body mesh. */
   modelUrl?: string;
+  /** Without the outfit's hat, as at the barber's. */
+  bareheaded?: boolean;
 }
 
 export type Purchase = { ok: true; item: ShopItem } | { ok: false; error: string };
@@ -1159,7 +1172,7 @@ export class PlayerWallet {
       scuba: Boolean(clothes?.scuba),
       ...(clothes?.accessories?.length ? { accessories: clothes.accessories } : {}),
       ...(clothes?.accessoryColor !== undefined ? { accessoryColor: clothes.accessoryColor } : {}),
-      ...(clothes?.modelUrl ? { modelUrl: clothes.modelUrl } : {}),
+      modelUrl: clothes?.modelUrl ?? CLASSIC_BODY,
     };
   }
 }

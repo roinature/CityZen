@@ -260,3 +260,43 @@ test('while building from a trip, a rail drag still builds', () => {
   s.pointer('up', 14, 3, 'mouse');
   assert.equal(s.painted.length, 1);
 });
+
+test('optional freeform roads and rails preserve the drawn curve and switch back to tile strokes', async () => {
+  const { CityRoom, createEmptyGrid } = await import('@cityzen/shared');
+  for (const type of [BuildingType.ROAD_STREET, BuildingType.RAIL_TRACK]) {
+    const s = setup(type);
+    const room = new CityRoom('drawing', 'Town', 'owner', 'Mayor');
+    room.state.grid = createEmptyGrid(); room.state.buildings = [];
+    s.build.setCityState(room.state);
+    s.build.setUnlimitedMoney(true);
+    assert.equal(s.build.getTransportDrawMode(), 'tile');
+    s.build.setTransportDrawMode('freeform');
+    s.pointer('down', 2, 3, 'mouse');
+    s.pointer('move', 8, 6, 'mouse');
+    s.pointer('up', 14, 3, 'mouse');
+    assert.equal(s.painted.length, 1);
+    assert.ok(s.painted[0].freeformPath!.length > 3);
+    assert.ok(s.painted[0].freeformPath!.some(p => p.z > 5));
+    s.build.setTransportDrawMode('tile');
+    s.pointer('down', 2, 12, 'mouse');
+    s.pointer('up', 14, 12, 'mouse');
+    assert.equal(s.painted.length, 2);
+    assert.equal(s.painted[1].freeformPath, undefined);
+    assert.ok(s.painted[1].positions.every(p => p.z === 12));
+  }
+});
+
+test('switching drawing modes discards a pending freeform touch route', async () => {
+  const { CityRoom, createEmptyGrid } = await import('@cityzen/shared');
+  const s = setup(BuildingType.RAIL_TRACK);
+  const room = new CityRoom('drawing', 'Town', 'owner', 'Mayor');
+  room.state.grid = createEmptyGrid(); room.state.buildings = [];
+  s.build.setCityState(room.state);
+  s.build.setTransportDrawMode('freeform');
+  s.pointer('down', 2, 3); s.pointer('up', 2, 3);
+  assert.equal(s.build.hasTouchPending(), true);
+  s.build.setTransportDrawMode('tile');
+  assert.equal(s.build.hasTouchPending(), false);
+  s.build.confirmTouch();
+  assert.equal(s.painted.length, 0);
+});

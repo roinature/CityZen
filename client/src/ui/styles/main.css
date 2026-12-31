@@ -3739,7 +3739,16 @@ body:not(.in-city) .weather-control {
 @media (max-width: 340px) {
   .earth-suggestions { grid-template-columns: 1fr; }
 }
-.earth-filters { display: flex; gap: 12px; margin: 14px 0 10px; }
+.earth-era-filter { margin: 12px 0 0; }
+.earth-era-filter label { display: block; text-align: left; font-size: 13px; }
+.earth-era-filter select { display: block; width: 100%; padding: 8px; margin-top: 4px; border-radius: 6px; }
+.earth-restriction-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 8px 10px;
+  font-size: 12px; color: #f6e7c1; background: rgba(164, 121, 45, 0.2); border: 1px solid rgba(217, 176, 72, 0.5); border-radius: 8px; }
+.earth-restriction-banner[hidden] { display: none; }
+.earth-restriction-clear { flex: none; padding: 4px 9px; font-size: 11px; font-weight: 600; color: #f6e7c1; background: rgba(24, 38, 44, 0.85);
+  border: 1px solid rgba(217, 176, 72, 0.6); border-radius: 6px; cursor: pointer; }
+.earth-restriction-clear:hover { background: rgba(45, 68, 72, 0.95); }
+.earth-filters { display: flex; gap: 12px; margin: 10px 0 10px; }
 .earth-filters label { flex: 1; text-align: left; font-size: 13px; }
 .earth-filters select { display: block; width: 100%; padding: 8px; margin-top: 4px; border-radius: 6px; }
 .earth-sites { display: grid; gap: 8px; }
@@ -7928,6 +7937,11 @@ body.driving:not(.explore-building) .building-card {
 
 /* Further out still, the buttons would run into the labels */
 .territory-controls.is-far .territory-button {
+  display: none;
+}
+
+/* Zoomed in past the border, there is no edge on screen to expand across */
+.territory-button.is-border-off-screen {
   display: none;
 }
 

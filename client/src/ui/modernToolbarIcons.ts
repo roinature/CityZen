@@ -137,6 +137,17 @@ export const MODERN_TOOL_ICONS = {
   autoStunt: icon('auto-stunt'),
 };
 
+export const MODERN_LAYER_ICONS = {
+  surface: icon('layer-surface'),
+  power: icon('layer-power'),
+  water: icon('layer-water'),
+  sewage: icon('layer-sewage'),
+  services: icon('layer-services'),
+  transport: icon('layer-transport'),
+  inspector: icon('layer-inspector'),
+  happiness: icon('layer-happiness'),
+} as const;
+
 export const MODERN_DENSITY_ICONS: Readonly<Record<ZoneDensity, string>> = {
   [ZoneDensity.LOW]: icon('density-low'),
   [ZoneDensity.MEDIUM]: icon('density-medium'),

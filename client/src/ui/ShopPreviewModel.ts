@@ -1,5 +1,5 @@
 import {
-  cleanlinessLabel, formatCash, getShopInfo, isGunWeaponItem, itemsOf, shopItem,
+  CLASSIC_BODY, cleanlinessLabel, formatCash, getShopInfo, isGunWeaponItem, itemsOf, shopItem,
   type GunShape, type Outfit, type PlayerLook, type PlayerWallet, type ShopItem, type ShopKind,
 } from '../world/explore/PlayerWallet.js';
 import { AMMO_SPECS, isMeleeWeapon, usableItemSpec } from '../world/explore/WeaponSystem.js';
@@ -199,10 +199,10 @@ export class ShopPreviewModel {
         scuba: Boolean(item.scuba),
         accessories: item.accessories,
         accessoryColor: item.accessoryColor,
-        modelUrl: item.modelUrl,
+        modelUrl: item.modelUrl ?? CLASSIC_BODY,
       };
-      case 'barber': return { ...base, hair: item.hair };
-      case 'tattoo': return { ...base, tattoos: look.tattoos.includes(item.tattoo) ? look.tattoos : [...look.tattoos, item.tattoo] };
+      case 'barber': return { ...base, hair: item.hair, bareheaded: true };
+      case 'tattoo': return { ...base, bareheaded: true, tattoos: look.tattoos.includes(item.tattoo) ? look.tattoos : [...look.tattoos, item.tattoo] };
       // The wash, as it will leave you.
       case 'laundry': return { ...base, clean: 1 };
       default: return base;

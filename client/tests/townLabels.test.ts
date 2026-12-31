@@ -172,3 +172,20 @@ test('the expand buttons go when zoomed far out, without flickering at the limit
   let far = false;
   assert.deepEqual([60, 120, 125, 118, 320, 110, 118].map(h => far = tooFarToExpand(h, far)), [false, false, true, true, true, false, false]);
 });
+
+test('an expand button has a border to cross only while that border is on screen', async () => {
+  const { borderInView } = await import('../src/ui/TerritoryControls.ts');
+  const { CELL_SIZE, DEFAULT_GRID_SIZE } = await import('@cityzen/shared');
+  const size = DEFAULT_GRID_SIZE * CELL_SIZE;
+  const inView = (height: number, x: number, z: number) => {
+    const half = height / 2;
+    const camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 1000);
+    camera.position.set(x + 200, 200, z + 200);
+    camera.lookAt(x, 0, z);
+    camera.updateMatrixWorld();
+    return (['north', 'east', 'south', 'west'] as const).filter(d => borderInView(d, camera, () => 0));
+  };
+  assert.deepEqual(inView(size * 2, size / 2, size / 2), ['north', 'east', 'south', 'west']);
+  assert.deepEqual(inView(size / 5, size / 2, size / 2), [], 'zoomed in on the middle');
+  assert.deepEqual(inView(size / 5, size, size / 2), ['east'], 'zoomed in on one border');
+});

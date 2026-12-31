@@ -1,6 +1,7 @@
 import { updateVehicleDoors } from './world/VehicleDoors.js';
 import * as THREE from 'three';
 import {
+  formatLocationRestriction,
   formatMoney,
   getCropSeason,
   collectStreets,
@@ -394,6 +395,10 @@ exploreMode.setFootstepListener((surface, strength) => {
   const mud = at && town && exploreMode.indoorsKey() === null
     ? surfacePilot.footstep(town.id, at.x, at.z, exploreMode.getHeading(), strength) : false;
   soundManager.triggerFootstep(mud ? 'mud' : surface, strength);
+});
+exploreMode.setHoofprintListener((x, z, yaw, shape, size, strength) => {
+  const town = cityRenderer.getOperatingCity() ?? cityState;
+  if (town) surfacePilot.hoofprint(town.id, x, z, yaw, shape, size, strength);
 });
 exploreMode.setSplashListener(strength => soundManager.triggerSplash(strength));
 exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
@@ -2756,7 +2761,13 @@ const dlcCatalogPage = new DlcCatalogPage(uiRoot, {
     optionsPanel.setCulture(cultureId);
     const chosen = getActiveCulture();
     worldMap.setPreferredCulture(chosen.id);
-    footerIndicator.toast(`Selected ${chosen.name} — pick a site on Earth to found your city`, 3200);
+    const region = formatLocationRestriction(chosen.allowedLocations);
+    footerIndicator.toast(
+      region
+        ? `Selected ${chosen.name} (${region}) — pick an allowed site on Earth`
+        : `Selected ${chosen.name} — pick a site on Earth to found your city`,
+      3200,
+    );
   },
 });
 
@@ -3788,7 +3799,7 @@ function gameLoop(now = performance.now()): void {
   const surfaceAt = exploreMode.getPosition();
   surfacePilot.update(deltaTime, (cityRenderer.getOperatingCity() ?? cityState)?.id ?? null,
     surfaceAt && exploreMode.indoorsKey() === null
-      ? { ...surfaceAt, yaw: exploreMode.getHeading(), kind: exploreMode.getKind() ?? '' } : null,
+      ? { ...surfaceAt, yaw: exploreMode.getHeading(), kind: exploreMode.getKind() ?? '', track: exploreMode.getGroundTrack() } : null,
     weatherSystem.getParams().rainIntensity);
   lighting.setWeather(weatherSystem.getLightingSnapshot());
   lighting.setUnderwater(underwater.active, underwater.depth);

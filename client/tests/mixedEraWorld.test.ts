@@ -29,10 +29,10 @@ const sites = EARTH_SITES.map(s => s.id);
 test('world summaries keep each city\'s own cultureId across a mixed-era world', () => {
   const host = new LocalCityHost('w', 'owner', null, sink);
   host.setCulture(ROME); // default era for towns founded without an explicit choice
-  const rome = host.claimSite(sites[0], 'Roma', 'owner', 'Mayor', ROME);
+  const rome = host.claimSite('tuscan-hills', 'Roma', 'owner', 'Mayor', ROME);
   const modern = host.claimSite(sites[1], 'Moderne', 'owner', 'Mayor', MODERN_CULTURE);
   const cyber = host.claimSite(sites[2], 'Neon', 'owner', 'Mayor', CYBER);
-  const viking = host.claimSite(sites[3], 'Fjord', 'owner', 'Mayor', VIKING);
+  const viking = host.claimSite('oslofjord', 'Fjord', 'owner', 'Mayor', VIKING);
   const ids = [rome, modern, cyber, viking].map(r => String(r.cityId));
 
   // An explicit Modern choice is not overwritten by the host's default (Roman) era.

@@ -47,7 +47,7 @@ test('the list is names with a price, Owned or Wearing pill', () => {
   assert.equal(rows['outfit-bomber'], 'Owned');
   assert.equal(rows['outfit-track'], 'Wearing');
   assert.equal(rows['outfit-summer'], formatCash(220));
-  assert.equal(model.rows().length, 10);
+  assert.equal(model.rows().length, 17);
   assert.equal(rows['outfit-scuba'], formatCash(650));
   assert.deepEqual(model.rows().find(row => row.id === 'outfit-summer')!.swatch, [0xc9b48d, 0x8fc0e0, 0xd9cfb8]);
 });

@@ -4,6 +4,12 @@
       "id": "tibetan-plateau",
       "name": "Tibetan Plateau (1645)",
       "eraLabel": "Ganden Phodrang Era",
+      "allowedLocations": {
+        "siteIds": [
+          "lhasa-valley"
+        ],
+        "label": "Tibetan Plateau"
+      },
       "description": "High-valley towns of whitewashed stone, gilded temple roofs and prayer flags beneath the snow line, with pack yaks, ponies and hide boats in place of wheels, and a Potala Palace to raise above it all.",
       "startYear": 1645,
       "currencySymbol": "Tk",

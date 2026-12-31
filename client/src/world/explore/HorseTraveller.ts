@@ -4,7 +4,7 @@ import type { ExploreWorld } from './ExploreWorld.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import { bikePlant, sampleBikeEntry, type BikeEntryFrame } from './BikeEntryMotion.js';
 import { DEFAULT_COAT, HORSE, HorseFigure, standing, type Breed } from './HorseFigure.js';
-import { HORSE_SPEED, gaitAt, gaitIndex, gaitName, hoofbeats, strideAt } from './HorseGait.js';
+import { HORSE_SPEED, gaitAt, gaitIndex, gaitName, hoofLandings, hoofbeats, LEGS, strideAt } from './HorseGait.js';
 import { HORSE_HALF_LENGTH, HORSE_HALF_WIDTH, LOOSE, type SaddledHorse, type StreetHorse } from './HorseKeeper.js';
 import { riderRig } from '../KawasakiNinja.js';
 import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
@@ -252,6 +252,7 @@ export class HorseTraveller implements Traveller {
         this.airborne = false;
         this.y = ground;
         this.beats += 2;
+        LEGS.forEach((_, leg) => this.print(world, leg, 0, 1));
       }
     } else this.y = ground;
     this.avoidTraffic(world);
@@ -261,6 +262,19 @@ export class HorseTraveller implements Traveller {
       this.warned = 0.4;
       world.crowd?.startle(this.x + Math.cos(this.yaw) * WARNS, this.z - Math.sin(this.yaw) * WARNS, WARNS);
     }
+  }
+
+  /** Marks the ground where a hoof lands `ahead` of where its leg hangs, in model units. */
+  private print(world: ExploreWorld, leg: number, ahead: number, strength: number): void {
+    const { joints, scale, kind } = this.breed;
+    const [jx, , jz] = joints[`${LEGS[leg]}3`];
+    // The toe is a little in front of the fetlock.
+    const along = (jx + 0.03 + ahead) * scale / CELL_SIZE, across = jz * scale / CELL_SIZE;
+    const cos = Math.cos(this.yaw), sin = Math.sin(this.yaw);
+    const x = this.x + cos * along + sin * across, z = this.z - sin * along + cos * across;
+    // Not through a deck it is standing on.
+    if (world.obstacles.walkableTopAt(x, z, this.y + STEP_UP) > world.groundY(x, z)) return;
+    world.onHoofprint?.(x, z, this.yaw, kind === 'camel' ? 'cloven' : 'hoof', kind === 'camel' ? 0.2 : 0.15, strength);
   }
 
   private leap(): void {
@@ -339,7 +353,13 @@ export class HorseTraveller implements Traveller {
     if (!this.airborne && moving) {
       const from = pose.phase;
       pose.phase += Math.sign(this.v || 1) * pace * dt * CELL_SIZE / (strideAt(Math.max(pace, 0.08)) * breed.scale);
-      this.beats += hoofbeats(gaitAt(this.v, breed.shapes), from, pose.phase);
+      const gait = gaitAt(this.v, breed.shapes);
+      this.beats += hoofbeats(gait, from, pose.phase);
+      if (this.world?.onHoofprint) {
+        for (const { leg, ahead } of hoofLandings(gait, from, pose.phase, strideAt(this.v) * pose.moving)) {
+          this.print(this.world, leg, ahead, 0.75 + 0.25 * Math.min(1, pace));
+        }
+      }
     }
     pose.bend += (THREE.MathUtils.clamp(this.turning / 1.4, -1, 1) - pose.bend) * (1 - Math.exp(-dt * 5));
     pose.air += ((this.airborne ? 1 : 0) - pose.air) * (1 - Math.exp(-dt * 13));

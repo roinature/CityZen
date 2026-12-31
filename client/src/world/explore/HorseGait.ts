@@ -117,6 +117,18 @@ export function hoofAt(gait: GaitShape, leg: number, phase: number, stride: numb
   return out;
 }
 
+/**
+ * The legs that come down between two moments of the stride, each with how far ahead of where it hangs it lands.
+ * Backing up, a hoof lands where going forward it would lift.
+ */
+export function hoofLandings(gait: GaitShape, from: number, to: number, stride: number): Array<{ leg: number; ahead: number }> {
+  const back = to < from, ahead = stride * gait.duty / 2;
+  return gait.falls.flatMap((fall, leg) => {
+    const at = back ? fall + gait.duty : fall;
+    return Math.floor(to - at) !== Math.floor(from - at) ? [{ leg, ahead: back ? -ahead : ahead }] : [];
+  });
+}
+
 /** Hooves that have come down between two moments of the stride. */
 export function hoofbeats(gait: GaitShape, from: number, to: number): number {
   let beats = 0;

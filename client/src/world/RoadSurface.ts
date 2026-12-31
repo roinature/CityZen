@@ -1,10 +1,11 @@
+import { planRoadTransitions } from './RoadTransitions.js';
 import { SNOW_GLSL, snowCover } from './snowCover.js';
 import * as THREE from 'three';
 import {
   isRoundabout, getRoundaboutGeometry,
   BuildingType, CELL_SIZE, DEFAULT_GRID_SIZE, ZoneDensity, getEffectiveSize, isRailStation, isRailTrack, isRoad, isRoadDrivable, isCityWall, isUtilityConduit, isZone,
   collectStreets, streetHash, hasRoadMarkings,
-  type CultureEraRules, type HeightField, type PlacedBuilding,
+  freeformTransportKey, type CultureEraRules, type HeightField, type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
 import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
@@ -123,6 +124,8 @@ class RoadSurfaceBuilder {
   /** One surface treatment per connected straight run, including both halves of a wide road. */
   private streetTone = new Map<string, { tone: number; axis: 'x' | 'z'; phase: number; seed: number }>();
   private railCells = new Set<string>();
+  private transitioned = new Set<string>();
+  private transitionDirections = new Map<string, number>();
   private gridSize: number;
   private o: RoadSurfaceOptions;
 
@@ -165,6 +168,11 @@ class RoadSurfaceBuilder {
   }
 
   private links(tile: RoadTile): boolean[] {
+    const joining = this.transitionDirections.get(tile.building.id);
+    if (joining !== undefined) return SIDES.map(([dx, dz], d) => {
+      const next = this.at(tile.x + dx, tile.z + dz);
+      return d === joining || Boolean(next && !next.building.freeformSegments);
+    });
     return SIDES.map(([dx, dz], d) => !!this.at(tile.x + dx, tile.z + dz)
       // Roads run off the edge of the map.
       || (this.leavesMap(tile, d) && !!this.at(tile.x - dx, tile.z - dz)));
@@ -177,6 +185,9 @@ class RoadSurfaceBuilder {
 
   build(buildings: readonly PlacedBuilding[]): void {
     this.assignStreetTones(buildings);
+    const joins = planRoadTransitions(buildings);
+    this.transitioned = new Set(joins.map(t => t.tileId));
+    this.transitionDirections = new Map(joins.map(t => [t.tileId, t.direction]));
     this.railCells.clear();
     for (const b of buildings) {
       if (isRailTrack(b.type)) {
@@ -186,7 +197,7 @@ class RoadSurfaceBuilder {
 
     const driveways: DepotDriveway[] = [];
     for (const building of buildings) {
-      if (building.freeformSegments) continue;
+      if (building.freeformSegments || this.transitioned.has(building.id)) continue;
       if (building.type === BuildingType.RAIL_CROSSING) {
         const tile = this.at(building.position.x, building.position.z);
         if (tile?.building.id === building.id) {
@@ -576,11 +587,12 @@ class RoadSurfaceBuilder {
   private sidewalks(driveways: readonly DepotDriveway[]): void {
     const { style } = this.o;
     const cells = new Set<string>();
-    for (const { x, z, type } of this.roads.values()) {
+    for (const { x, z, type, building } of this.roads.values()) {
+      if (building.freeformSegments || this.transitioned.has(building.id)) continue;
       if (!isPaved(type)) continue;
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) cells.add(`${x + dx},${z + dz}`);
     }
-    const paved = (x: number, z: number) => isPaved(this.at(x, z)?.type);
+    const paved = (x: number, z: number) => !this.at(x, z)?.building.freeformSegments && !this.transitioned.has(this.at(x, z)?.building.id ?? '') && isPaved(this.at(x, z)?.type);
     const bends = new Set<string>();
     for (const [key, tile] of this.roads) {
       if (tile.building.freeformSegments) continue;
@@ -757,6 +769,14 @@ function raisedSlab(mesh: MeshBuilder, x: number, z: number, y: number, paved: (
 function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads: RoadMap, style: CityStyle): void {
   const frontage = (x: number, z: number, d: number) => isPaved(roads.get(`${x + SIDES[d][0]},${z + SIDES[d][1]}`)?.type);
   for (const b of buildings) {
+    // Freeform-fronting developed lots bring their curved parcel surface with their building.
+    if (isZone(b.type) && (b.developmentLevel ?? 0) > 0 && !b.farm) {
+      let curvedNeighbourhood = false;
+      for (let dx = -3; dx <= 3 && !curvedNeighbourhood; dx++) for (let dz = -3; dz <= 3; dz++) {
+        if (roads.get(`${b.position.x + dx},${b.position.z + dz}`)?.building.freeformSegments) { curvedNeighbourhood = true; break; }
+      }
+      if (curvedNeighbourhood) continue;
+    }
     // Pipes, cables, and rail tracks sit on their own surface layer: no concrete lot slab.
     if (b.farm || isCityWall(b.type) || isUtilityConduit(b.type) || isRailTrack(b.type)) continue;
     const { x, z } = b.position;
@@ -1025,7 +1045,7 @@ export class RoadSurface {
     const romanRoads = !hasRoadMarkings(options.eraRules);
     let streets = `${gridSize}:${options.crossings}:${romanRoads ? 'roman' : 'modern'}:${streetGround === lotGround ? '' : 'deck'}`;
     for (const b of buildings) {
-      if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type) || isFleetBuilding(b.type)) streets += `;${footprintKey(b)}`;
+      if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type) || isFleetBuilding(b.type)) streets += `;${footprintKey(b)}:${freeformTransportKey(b)}`;
     }
     keep(streets, () => {
       const builder = new RoadSurfaceBuilder(roads, gridSize, options);
@@ -1144,7 +1164,7 @@ function chunkDetail(pieces: readonly SurfacePiece[]): THREE.BufferGeometry[] {
   return [...chunks.values()].map(chunk => joinPieces([chunk.map(values => Float32Array.from(values))], DETAIL_ATTRIBUTES));
 }
 
-const footprintKey = (b: PlacedBuilding) => `${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}`;
+const footprintKey = (b: PlacedBuilding) => `${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''},${b.freeformSegments ? 'freeform' : 'tile'}`;
 
 const NOTHING: SurfacePiece = SURFACE_ATTRIBUTES.map(() => new Float32Array(0));
 

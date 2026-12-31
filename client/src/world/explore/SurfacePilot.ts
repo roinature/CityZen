@@ -1,19 +1,30 @@
 import * as THREE from 'three';
 import { CELL_METRES, UNITS_PER_METRE } from '@cityzen/shared';
 import { createDeformation, type Deformation, type GroundStamp } from '../../vendor/groundsjs/reactive/index.js';
+import { CAR_TRACK, type GroundTrack, type HoofShape } from './GroundTrack.js';
 
 type GroundKind = 'ground' | 'road' | 'lot' | 'water' | 'steep' | 'outside';
 const FIELD_SIZE_METRES = 36;
+/** Metres rolled between two tyre contacts, and the furthest one step may go before it counts as a jump elsewhere. */
+const ROLL_METRES = 0.5, JUMP_METRES = 6;
+/** Metres between the hoofprints of one draft animal: four to a walking stride. */
+const DRAFT_STEP_METRES = 0.45;
+
+/** A contact as saved: hoofprints say which shape they are drawn with. */
+type Mark = GroundStamp & { print?: HoofShape };
 
 /** A moving GroundsJS contact field with marks drawn on CityZen's existing ground. */
 export class SurfacePilot {
   private field: Deformation | null = null;
   private fieldOrigin: { x: number; z: number } | null = null;
   private cityId = '';
-  private marks: Record<string, GroundStamp[]> = {};
+  private marks: Record<string, Mark[]> = {};
   private saveTimer: number | undefined;
   private lastCar: { x: number; z: number } | null = null;
   private footSide: -1 | 1 = -1;
+  /** Metres the team has walked since its last hoofprint, and how many it has left. */
+  private teamWalked = 0;
+  private teamSteps = 0;
   private rain = 0;
   private readonly visuals: GroundContactMarks;
 
@@ -41,7 +52,7 @@ export class SurfacePilot {
     this.cityId = cityId;
     try {
       const parsed: unknown = JSON.parse(this.storage.getItem(this.storageKey()) ?? '{}');
-      this.marks = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, GroundStamp[]> : {};
+      this.marks = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, Mark[]> : {};
     } catch { this.marks = {}; }
     this.visuals.changed();
   }
@@ -88,7 +99,7 @@ export class SurfacePilot {
     return ground;
   }
 
-  private stamp(cityId: string, x: number, z: number, mark: GroundStamp): void {
+  private stamp(cityId: string, x: number, z: number, mark: Mark): void {
     if (!this.eligible(x, z)) return;
     const ground = this.ensure(cityId, x, z);
     ground.stamp(mark);
@@ -114,6 +125,43 @@ export class SurfacePilot {
     return true;
   }
 
+  /** One hoof coming down at (x, z), in cells; `size` is its length in metres. */
+  hoofprint(cityId: string, x: number, z: number, yaw: number, shape: HoofShape, size: number, strength: number): void {
+    this.stamp(cityId, x, z, {
+      kind: 'body', print: shape, x: x * CELL_METRES, z: z * CELL_METRES,
+      dx: Math.cos(yaw), dz: -Math.sin(yaw), width: size * 0.92, length: size, pressure: Math.min(1, strength),
+    });
+  }
+
+  /** The wheels, and any team in front of them, as the vehicle rolls from `last` to `at`. */
+  private roll(cityId: string, last: { x: number; z: number }, at: { x: number; z: number; yaw: number }, moved: number, track: GroundTrack): void {
+    const fx = Math.cos(at.yaw), fz = -Math.sin(at.yaw), rx = Math.sin(at.yaw), rz = Math.cos(at.yaw);
+    const stepX = (at.x - last.x) * CELL_METRES, stepZ = (at.z - last.z) * CELL_METRES;
+    for (const { ahead, right } of track.wheels) {
+      const x = at.x * CELL_METRES + fx * ahead + rx * right;
+      const z = at.z * CELL_METRES + fz * ahead + rz * right;
+      this.stamp(cityId, x / CELL_METRES, z / CELL_METRES, {
+        kind: 'tyre', x, z, fromX: x - stepX, fromZ: z - stepZ,
+        dx: fx, dz: fz, width: track.width, length: 0.36, pressure: 0.8, travel: moved,
+      });
+    }
+    const { team } = track;
+    if (!team) return;
+    this.teamWalked += moved;
+    while (this.teamWalked >= DRAFT_STEP_METRES) {
+      this.teamWalked -= DRAFT_STEP_METRES;
+      const side = this.teamSteps++ % 2 ? 1 : -1;
+      const back = this.teamWalked / moved;
+      team.animals.forEach(({ ahead, right }, i) => {
+        // Side by side, but out of step with each other.
+        const along = ahead + (i % 2) * DRAFT_STEP_METRES / 2, across = right + side * 0.16;
+        const x = at.x * CELL_METRES - stepX * back + fx * along + rx * across;
+        const z = at.z * CELL_METRES - stepZ * back + fz * along + rz * across;
+        this.hoofprint(cityId, x / CELL_METRES, z / CELL_METRES, at.yaw, team.shape, team.size, 0.9);
+      });
+    }
+  }
+
   /** Return support displacement in CityZen units; never changes building or road heights. */
   heightAt(x: number, z: number, base: number): number {
     if (!this.field || !this.eligible(x, z)) return base;
@@ -127,28 +175,19 @@ export class SurfacePilot {
     return THREE.MathUtils.lerp(0.82, wetGrip, this.rain);
   }
 
-  update(dt: number, cityId: string | null, player: { x: number; z: number; yaw: number; kind: string } | null, rain: number): void {
+  /** `track` is what a driven vehicle presses into the ground: a car's four wheels if unset, nothing (in the air) if null. */
+  update(dt: number, cityId: string | null, player: { x: number; z: number; yaw: number; kind: string; track?: GroundTrack | null } | null, rain: number): void {
     this.rain = THREE.MathUtils.clamp(rain, 0, 1);
-    if (!cityId || !player || (player.kind !== 'walk' && player.kind !== 'drive')) { this.release(); return; }
+    if (!cityId || !player || (player.kind !== 'walk' && player.kind !== 'drive' && player.kind !== 'horse')) { this.release(); return; }
     this.switchCity(cityId);
     const ground = this.ensure(cityId, player.x, player.z);
-    if (player.kind === 'drive') {
+    const track = player.track === undefined ? CAR_TRACK : player.track;
+    if (player.kind === 'drive' && track) {
       const last = this.lastCar;
-      const moved = last ? Math.hypot(player.x - last.x, player.z - last.z) * CELL_METRES : 0;
-      if (moved > 0.35 && moved < 6) {
-        const fx = Math.cos(player.yaw), fz = -Math.sin(player.yaw);
-        const rx = Math.sin(player.yaw), rz = Math.cos(player.yaw);
-        for (const axle of [-1.15, 1.15]) for (const side of [-1, 1]) {
-          const x = player.x * CELL_METRES + fx * axle + rx * side * 0.74;
-          const z = player.z * CELL_METRES + fz * axle + rz * side * 0.74;
-          this.stamp(cityId, x / CELL_METRES, z / CELL_METRES, {
-            kind: 'tyre', x, z, fromX: x - (player.x - last!.x) * CELL_METRES,
-            fromZ: z - (player.z - last!.z) * CELL_METRES,
-            dx: fx, dz: fz, width: 0.24, length: 0.36, pressure: 0.8, travel: moved,
-          });
-        }
-      }
-      this.lastCar = { x: player.x, z: player.z };
+      const moved = last ? Math.hypot(player.x - last.x, player.z - last.z) * CELL_METRES : Infinity;
+      if (last && moved >= ROLL_METRES && moved < JUMP_METRES) this.roll(cityId, last, player, moved, track);
+      // A slow vehicle covers the distance over several frames.
+      if (moved >= ROLL_METRES) this.lastCar = { x: player.x, z: player.z };
     } else this.lastCar = null;
     ground.step(Math.min(dt, 0.1));
     this.visuals.update(player.x, player.z, this.marks, (x, z) => this.eligible(x, z));
@@ -160,19 +199,34 @@ export class SurfacePilot {
 
 const MAX_VISIBLE = 1024;
 
-function markTexture(tyre: boolean): THREE.DataTexture {
+type MarkShape = 'foot' | 'tyre' | HoofShape;
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+
+/** How deep each shape presses at (u, v), both -1 to 1, with v forward. */
+const SHAPES: Record<MarkShape, (u: number, v: number) => number> = {
+  foot: (u, v) => Math.max(
+    .8 * Math.exp(-2.1 * Math.pow(u / .72, 4) - 1.4 * Math.pow((v + .47) / .53, 4)),
+    Math.exp(-1.8 * Math.pow(u / .85, 4) - 1.5 * Math.pow((v - .32) / .69, 4)),
+  ),
+  tyre: (u, v) => Math.max(0, 1 - Math.pow(Math.abs(u), 8)) * Math.max(0, 1 - Math.pow(Math.abs(v), 8)) * (.83 + .17 * Math.sin(v * 38)),
+  // A horseshoe, open at the heel, around a shallower sole.
+  hoof: (u, v) => {
+    const r = Math.hypot(u, v), inside = clamp01((.96 - r) * 9);
+    const rim = clamp01((r - .5) * 7);
+    const heel = clamp01((-v - .35) * 6) * clamp01((.42 - Math.abs(u)) * 7);
+    return inside * (.3 + .7 * rim) * (1 - .9 * heel);
+  },
+  // Two toes with a gap between them, narrowing to the front.
+  cloven: (u, v) => clamp01((.96 - Math.hypot((Math.abs(u) - .46 + .12 * v) / .42, v)) * 5),
+};
+
+function markTexture(kind: MarkShape): THREE.DataTexture {
   const size = 64, data = new Uint8Array(size * size * 4);
   for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
-    const u = (x + .5) / size * 2 - 1, v = (z + .5) / size * 2 - 1;
-    const shape = tyre
-      ? Math.max(0, 1 - Math.pow(Math.abs(u), 8)) * Math.max(0, 1 - Math.pow(Math.abs(v), 8)) * (.83 + .17 * Math.sin(v * 38))
-      : Math.max(
-        .8 * Math.exp(-2.1 * Math.pow(u / .72, 4) - 1.4 * Math.pow((v + .47) / .53, 4)),
-        Math.exp(-1.8 * Math.pow(u / .85, 4) - 1.5 * Math.pow((v - .32) / .69, 4)),
-      );
+    const shape = SHAPES[kind]((x + .5) / size * 2 - 1, (z + .5) / size * 2 - 1);
     const i = (z * size + x) * 4;
     data[i] = 59; data[i + 1] = 39; data[i + 2] = 25;
-    data[i + 3] = Math.round(shape * (tyre ? 128 : 174));
+    data[i + 3] = Math.round(shape * (kind === 'tyre' ? 128 : 174));
   }
   const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -181,15 +235,15 @@ function markTexture(tyre: boolean): THREE.DataTexture {
   return texture;
 }
 
-function markMesh(tyre: boolean): THREE.InstancedMesh {
+function markMesh(kind: MarkShape): THREE.InstancedMesh {
   const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({
-    map: markTexture(tyre), transparent: true, depthWrite: false,
+    map: markTexture(kind), transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, MAX_VISIBLE);
-  mesh.name = tyre ? 'grounds-tyre-marks' : 'grounds-foot-marks';
+  mesh.name = `grounds-${kind}-marks`;
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -198,8 +252,9 @@ function markMesh(tyre: boolean): THREE.InstancedMesh {
 
 /** Draws only contacts, without a replacement terrain tile or a hard edge. */
 export class GroundContactMarks {
-  private readonly feet = markMesh(false);
-  private readonly tyres = markMesh(true);
+  private readonly meshes: Record<MarkShape, THREE.InstancedMesh> = {
+    foot: markMesh('foot'), tyre: markMesh('tyre'), hoof: markMesh('hoof'), cloven: markMesh('cloven'),
+  };
   private readonly position = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();
   private readonly yawRotation = new THREE.Quaternion();
@@ -212,11 +267,11 @@ export class GroundContactMarks {
   private dirty = true;
 
   constructor(private readonly scene: THREE.Scene, private readonly terrainAt: (x: number, z: number) => number) {
-    scene.add(this.feet, this.tyres);
+    scene.add(...Object.values(this.meshes));
   }
 
   changed(): void { this.dirty = true; }
-  hide(): void { this.feet.count = this.tyres.count = 0; this.dirty = true; }
+  hide(): void { for (const mesh of Object.values(this.meshes)) mesh.count = 0; this.dirty = true; }
 
   private place(mesh: THREE.InstancedMesh, index: number, mark: GroundStamp): void {
     const tyre = mark.kind === 'tyre';
@@ -242,26 +297,24 @@ export class GroundContactMarks {
     mesh.setMatrixAt(index, this.matrix);
   }
 
-  update(x: number, z: number, marks: Record<string, GroundStamp[]>, eligible: (x: number, z: number) => boolean): void {
+  update(x: number, z: number, marks: Record<string, Mark[]>, eligible: (x: number, z: number) => boolean): void {
     if (!this.dirty && Math.hypot(x - this.lastX, z - this.lastZ) < .5) return;
     this.dirty = false; this.lastX = x; this.lastZ = z;
-    let feet = 0, tyres = 0;
+    for (const mesh of Object.values(this.meshes)) mesh.count = 0;
     const cx = Math.floor(x), cz = Math.floor(z);
     for (let ix = cx - 3; ix <= cx + 3; ix++) for (let iz = cz - 3; iz <= cz + 3; iz++) {
       for (const mark of marks[`${ix},${iz}`] ?? []) {
         const px = mark.x / CELL_METRES, pz = mark.z / CELL_METRES;
         if (Math.hypot(px - x, pz - z) > 3 || !eligible(px, pz)) continue;
-        if (mark.kind === 'tyre') {
-          if (tyres < MAX_VISIBLE) this.place(this.tyres, tyres++, mark);
-        } else if (feet < MAX_VISIBLE) this.place(this.feet, feet++, mark);
+        const mesh = this.meshes[mark.print ?? (mark.kind === 'tyre' ? 'tyre' : 'foot')];
+        if (mesh.count < MAX_VISIBLE) this.place(mesh, mesh.count++, mark);
       }
     }
-    this.feet.count = feet; this.tyres.count = tyres;
-    this.feet.instanceMatrix.needsUpdate = this.tyres.instanceMatrix.needsUpdate = true;
+    for (const mesh of Object.values(this.meshes)) mesh.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
-    for (const mesh of [this.feet, this.tyres]) {
+    for (const mesh of Object.values(this.meshes)) {
       mesh.removeFromParent();
       mesh.geometry.dispose();
       const material = mesh.material as THREE.MeshBasicMaterial;

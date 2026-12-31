@@ -5,6 +5,16 @@
       "name": "Polynesian Island",
       "description": "Found a Wayfinder Age island village of thatched palm hales on stilts, a terraced basalt marae council hall, a moai sanctuary with red scoria topknots, luau pavilions, palm and tiki groves, bamboo carts, and double-hulled voyaging catamarans and outrigger canoes on the turquoise lagoon.",
       "eraLabel": "Wayfinder Age",
+      "allowedLocations": {
+        "continents": [
+          "Oceania"
+        ],
+        "siteIds": [
+          "mahe-island"
+        ],
+        "coastOnly": true,
+        "label": "Pacific & Tropical Islands"
+      },
       "startYear": 1350,
       "currencySymbol": "◈",
       "townNames": [

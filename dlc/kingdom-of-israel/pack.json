@@ -5,6 +5,12 @@
       "name": "Kingdom of Israel",
       "description": "Grow Samaria and its hinterland through royal administration, market exchange, roads and regional diplomacy.",
       "eraLabel": "Northern Kingdom",
+      "allowedLocations": {
+        "countries": [
+          "Israel"
+        ],
+        "label": "Land of Israel"
+      },
       "startYear": -880,
       "currencySymbol": "S",
       "baseStyle": "mediterranean",

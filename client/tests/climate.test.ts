@@ -63,7 +63,7 @@ test("a DLC's climate is validated", () => {
 
 test('a town keeps the climate it was founded with, and its region shares it', async () => {
   const host = emptyHost();
-  const founded = String(host.claimSite(SITE, 'Giza', 'owner', 'Mayor', EGYPT).cityId);
+  const founded = String(host.claimSite('nile-valley', 'Giza', 'owner', 'Mayor', EGYPT).cityId);
   assert.deepEqual(host.getCityState(founded)?.climate, DESERT);
 
   roadEast(host, founded);

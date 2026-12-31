@@ -1,3 +1,5 @@
+import type { StreetCurve } from '../StreetFrontage.js';
+import type { Position } from '@cityzen/shared';
 import type { PascalBuilding } from './PascalInterior.js';
 import type { InteriorPlanId } from './InteriorPlans.js';
 import type { FloorPlan } from '../floorplans/FloorPlan.js';
@@ -24,6 +26,10 @@ export interface BuildingEntrance {
 
 /** A box standing on the ground, in cells. */
 export interface Obstacle {
+  polygon?: Position[];
+  streetCurve?: StreetCurve;
+  /** Exact rotated footprint; the outer AABB remains the spatial-bucket bound. */
+  oriented?: { cx: number; cz: number; hx: number; hz: number; yaw: number };
   x0: number;
   z0: number;
   x1: number;
@@ -67,6 +73,27 @@ function topAt(o: Obstacle, x: number, z: number): number {
   const { low, dirX, dirZ } = o.slope;
   const along = dirX ? (dirX > 0 ? x - o.x0 : o.x1 - x) / (o.x1 - o.x0) : (dirZ > 0 ? z - o.z0 : o.z1 - z) / (o.z1 - o.z0);
   return base + low + (o.top - low) * Math.max(0, Math.min(1, along));
+}
+
+/** Circle-to-footprint distance, including arbitrary road-facing building rotations. */
+export function obstacleDistanceSquared(o: Obstacle, x: number, z: number): number {
+  if (o.polygon?.length) {
+    let inside = false, nearest = Infinity;
+    for (let i = 0, j = o.polygon.length - 1; i < o.polygon.length; j = i++) {
+      const a = o.polygon[j], b = o.polygon[i];
+      if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+      const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      nearest = Math.min(nearest, (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2);
+    }
+    return inside ? 0 : nearest;
+  }
+  if (o.oriented) {
+    const f = o.oriented, c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+    const dx = x - f.cx, dz = z - f.cz;
+    const localX = dx * c - dz * s, localZ = dx * s + dz * c;
+    return Math.max(Math.abs(localX) - f.hx, 0) ** 2 + Math.max(Math.abs(localZ) - f.hz, 0) ** 2;
+  }
+  return Math.max(o.x0 - x, 0, x - o.x1) ** 2 + Math.max(o.z0 - z, 0, z - o.z1) ** 2;
 }
 
 /** Below this, a box is something you step over rather than walk into. */
@@ -121,7 +148,7 @@ export class ObstacleMap implements Obstacles {
   heightAt(x: number, z: number): number {
     let top = 0;
     for (const o of this.bucket(x, z)) {
-      if (o.disabled?.() || x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+      if (o.disabled?.() || obstacleDistanceSquared(o, x, z) > 1e-12) continue;
       const y = topAt(o, x, z);
       if (y > top) top = y;
     }
@@ -137,9 +164,7 @@ export class ObstacleMap implements Obstacles {
           if (o.disabled?.()) continue;
           const y = (o.base ?? 0) + o.top;
           if (y <= top) continue;
-          const dx = Math.max(o.x0 - x, 0, x - o.x1);
-          const dz = Math.max(o.z0 - z, 0, z - o.z1);
-          if (dx * dx + dz * dz <= radius * radius) top = y;
+          if (obstacleDistanceSquared(o, x, z) <= radius * radius) top = y;
         }
       }
     }
@@ -151,7 +176,7 @@ export class ObstacleMap implements Obstacles {
     let top = -Infinity;
     for (const o of this.bucket(x, z)) {
       if (o.disabled?.() || (grounded && o.bottom !== undefined)) continue;
-      if (!o.walkable || x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+      if (!o.walkable || obstacleDistanceSquared(o, x, z) > 1e-12) continue;
       const y = topAt(o, x, z);
       if (y <= maxY && y > top) top = y;
     }
@@ -164,9 +189,7 @@ export class ObstacleMap implements Obstacles {
       for (let cz = Math.floor(z - radius); cz <= Math.floor(z + radius); cz++) {
         for (const o of this.bucket(cx + 0.5, cz + 0.5)) {
           if (o.disabled?.() || (o.base ?? 0) + o.top <= y || (o.bottom ?? -Infinity) >= head) continue;
-          const dx = Math.max(o.x0 - x, 0, x - o.x1);
-          const dz = Math.max(o.z0 - z, 0, z - o.z1);
-          if (dx * dx + dz * dz > radius * radius) continue;
+          if (obstacleDistanceSquared(o, x, z) > radius * radius) continue;
           // A ramp is only in the way where it stands taller than y: its low end is stepped onto.
           if (o.slope && topAt(o, Math.max(o.x0, Math.min(o.x1, x)), Math.max(o.z0, Math.min(o.z1, z))) <= y) continue;
           return true;

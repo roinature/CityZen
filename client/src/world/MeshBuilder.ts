@@ -54,6 +54,20 @@ export class MeshBuilder {
     }
   }
 
+  /** A gently crowned or banked surface, with a geometric normal for each triangle. */
+  polygon3D(points: readonly (readonly [number, number, number])[], color: number): void {
+    if (points.length < 3) return;
+    this.color.setHex(color);
+    const a = points[0];
+    for (let i = 1; i + 1 < points.length; i++) {
+      let b = points[i], c = points[i + 1];
+      if ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]) > 0) [b, c] = [c, b];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz) || 1;
+      for (const p of [a, b, c]) this.push(p[0], p[1], p[2], nx / length, ny / length, nz / length);
+    }
+  }
+
   rect(x0: number, z0: number, x1: number, z1: number, y: number, color: number): void {
     this.polygon([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], y, color);
   }

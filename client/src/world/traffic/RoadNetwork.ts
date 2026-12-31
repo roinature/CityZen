@@ -1,3 +1,6 @@
+import { planRoadTransitions, type RoadTransition } from '../RoadTransitions.js';
+import { FreeformNetwork, freeformTouches, offsetCurve, projectOnFreeform, type CurveSlice } from '../FreeformNetwork.js';
+import { freeformHalfWidth, type FreeformSegment } from '@cityzen/shared';
 import {
   isRoundabout, getRoundaboutGeometry,
   BUILDING_DEFS,
@@ -42,6 +45,7 @@ const RING_MERGE = 0.45;
 export type Control = 'signal' | 'yield';
 
 export interface Tile {
+  freeformSegments?: FreeformSegment[];
   idx: number;
   x: number;
   z: number;
@@ -107,6 +111,7 @@ export interface Roundabout {
 }
 
 export interface RouteStep {
+  curve?: CurveSlice;
   tile: Tile;
   /** Heading on which the car enters this tile (first step: initial heading). */
   dir: number;
@@ -217,9 +222,13 @@ export class RoadNetwork {
   /** How many road cells cars can use. */
   readonly connectedCount: number;
   private grid: Int32Array;
+  private freeform: FreeformNetwork;
+  private transitions: RoadTransition[];
 
   constructor(buildings: readonly PlacedBuilding[], readonly size: number) {
     this.grid = new Int32Array(size * size).fill(-1);
+    this.freeform = new FreeformNetwork(buildings.filter(b => isRoad(b.type)));
+    this.transitions = planRoadTransitions(buildings);
     const unconnected = findUnconnectedRoadCells(buildings, size);
     const byBuilding = new Map<string, Tile[]>();
     const railCells = new Set<string>();
@@ -238,7 +247,7 @@ export class RoadNetwork {
     for (const b of drivableBuildings) {
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const roundabout = isRoundabout(b.type);
-      const wide = !roundabout && (w > 1 || d > 1);
+      const wide = !b.freeformSegments && !roundabout && (w > 1 || d > 1);
       const axisX = (b.orientation ?? 'EW') === 'EW';
       const cells: Tile[] = [];
       for (let dx = 0; dx < w; dx++) {
@@ -249,7 +258,7 @@ export class RoadNetwork {
           if (this.grid[x * size + z] >= 0) continue;
           const tile: Tile = {
             idx: this.tiles.length, x, z,
-            building: b.id, type: b.type,
+            building: b.id, type: b.type, freeformSegments: b.freeformSegments,
             speed: (BUILDING_DEFS[b.type].speedMultiplier ?? 1) * getBridgeSpeedMultiplier(b),
             bx: b.position.x, bz: b.position.z, bw: w, bd: d,
             wide, axisX,
@@ -278,6 +287,12 @@ export class RoadNetwork {
     this.findGates();
     this.setEndpoints(buildings);
   }
+
+  private curveJoin = (a: Tile, b: Tile) => {
+    const tile = a.freeformSegments ? b : a;
+    const plan = this.transitions.find(p => p.tileId === tile.building);
+    return plan ? { point: plan.end, owner: plan.curveId } : undefined;
+  };
 
   tileAt(x: number, z: number): Tile | undefined {
     if (x < 0 || z < 0 || x >= this.size || z >= this.size) return undefined;
@@ -316,6 +331,8 @@ export class RoadNetwork {
   }
 
   private canMove(a: Tile, b: Tile, d: number): boolean {
+    if (a.freeformSegments && !b.freeformSegments && !freeformTouches(a.freeformSegments, freeformHalfWidth(a.type), b.x, b.z)) return false;
+    if (b.freeformSegments && !a.freeformSegments && !freeformTouches(b.freeformSegments, freeformHalfWidth(b.type), a.x, a.z)) return false;
     if (a.building === b.building) {
       if (a.roundabout) return !RoadNetwork.isRoundaboutCenter(a) && !RoadNetwork.isRoundaboutCenter(b);
       if (a.wide && isXAxis(d) === a.axisX) return RoadNetwork.rowAllows(a, d) && RoadNetwork.rowAllows(b, d);
@@ -379,7 +396,8 @@ export class RoadNetwork {
     const isJunctionCell = new Uint8Array(this.tiles.length);
     const wideJunction = new Set<string>();
     for (const t of this.tiles) {
-      if (t.roundabout) continue;
+      if (t.roundabout || this.transitions.some(p => p.tileId === t.building && p.endpoint)
+        || (t.freeformSegments && !this.freeform.hasJunction(t.x, t.z))) continue;
       let count = 0;
       for (let d = 0; d < 4; d++) if (t.adj & (1 << d)) count++;
       if (count >= 3) {
@@ -548,7 +566,9 @@ export class RoadNetwork {
     const steps: RouteStep[] = [];
     for (let s = found; s >= 0; s = prev[s]) steps.push({ tile: this.tiles[s >> 2], dir: s & 3 });
     steps.reverse();
-    return steps;
+    return this.freeform.active
+      ? this.freeform.refine(steps, t => t.building, t => t.freeformSegments, (x, z) => this.tileAt(x, z), startAt, this.curveJoin)
+      : steps;
   }
 
   /** A moving car cannot take a turn whose lane exit is already behind it. */
@@ -595,7 +615,19 @@ export class RoadNetwork {
   }
 
   /** Point where a car on heading d crosses into tile t. */
+  private static curvePoint(t: Tile, x: number, z: number, dir: number): [number, number] {
+    const q = t.freeformSegments && projectOnFreeform({ x, z }, t.freeformSegments);
+    if (!q) return [x, z];
+    const side = q.tx * DX[dir] + q.tz * DZ[dir] >= 0 ? 1 : -1;
+    return [q.x + q.nx * LANE * side, q.z + q.nz * LANE * side];
+  }
+
   private static entryPoint(t: Tile, d: number, lat: number): [number, number] {
+    if (t.freeformSegments) {
+      const x = d === 0 ? t.x : d === 2 ? t.x + 1 : lat;
+      const z = d === 1 ? t.z : d === 3 ? t.z + 1 : lat;
+      return RoadNetwork.curvePoint(t, x, z, d);
+    }
     switch (d) {
       case 0: return [t.x, lat];
       case 2: return [t.x + 1, lat];
@@ -605,6 +637,11 @@ export class RoadNetwork {
   }
 
   private static exitPoint(t: Tile, d: number, lat: number): [number, number] {
+    if (t.freeformSegments) {
+      const x = d === 0 ? t.x + 1 : d === 2 ? t.x : lat;
+      const z = d === 1 ? t.z + 1 : d === 3 ? t.z : lat;
+      return RoadNetwork.curvePoint(t, x, z, d);
+    }
     switch (d) {
       case 0: return [t.x + 1, lat];
       case 2: return [t.x, lat];
@@ -614,6 +651,7 @@ export class RoadNetwork {
   }
 
   private static midPoint(t: Tile, d: number, lat: number): [number, number] {
+    if (t.freeformSegments) return RoadNetwork.curvePoint(t, t.x + .5, t.z + .5, d);
     return isXAxis(d) ? [t.x + 0.5, lat] : [lat, t.z + 0.5];
   }
 
@@ -626,6 +664,11 @@ export class RoadNetwork {
   }
 
   buildPath(route: Route, pref: number, startAt?: { x: number; z: number; yaw: number }): Path {
+    if (route.steps.some(s => s.tile.freeformSegments && !s.curve)) {
+      const refined = this.freeform.refine(route.steps, t => t.building, t => t.freeformSegments, (x, z) => this.tileAt(x, z), startAt, this.curveJoin);
+      if (refined) route.steps = refined;
+      else return { xs: [], zs: [], ss: [], speed: [], stepS: [], length: 0, events: [] };
+    }
     const { steps } = route;
     const n = steps.length;
     const path: Path = { xs: [], zs: [], ss: [], speed: [], stepS: [], length: 0, events: [] };
@@ -750,6 +793,12 @@ export class RoadNetwork {
       cursor = edge;
     } else {
       cursor = startAt ? [startAt.x, startAt.z] : RoadNetwork.midPoint(first.tile, first.dir, lat[0]);
+      if (!startAt && first.curve) {
+        const sameRun = steps.filter(s => s.curve?.points === first.curve!.points);
+        const wide = sameRun.every(s => s.tile.type === BuildingType.ROAD_AVENUE || s.tile.type === BuildingType.ROAD_HIGHWAY);
+        const lane = offsetCurve(first.curve.points, wide && pref ? .65 : LANE)[first.curve.start];
+        cursor = [lane.x, lane.z];
+      }
       push(cursor[0], cursor[1], roadSpeed(first.tile));
     }
 
@@ -758,6 +807,75 @@ export class RoadNetwork {
     while (i < n) {
       const { tile, dir } = steps[i];
       path.stepS[i] = s();
+      const curve = steps[i].curve;
+      if (curve) {
+        let j = i;
+        while (j + 1 < n && steps[j + 1].curve?.points === curve.points) j++;
+        // A stable lane is offset from the complete curve, never from grid turns.
+        const wideRun = steps.slice(i, j + 1).every(s => s.tile.type === BuildingType.ROAD_AVENUE || s.tile.type === BuildingType.ROAD_HIGHWAY);
+        const amount = wideRun && pref ? .65 : LANE;
+        const lane = offsetCurve(curve.points, amount);
+        const start = curve.start, end = steps[j].curve!.end;
+        const firstPoint = lane[start], lastPoint = lane[end];
+        if (startAt && i === 0) {
+          const nextPoint = lane[Math.min(end, start + 1)];
+          const heading = Math.abs(nextPoint.x - firstPoint.x) >= Math.abs(nextPoint.z - firstPoint.z)
+            ? nextPoint.x >= firstPoint.x ? 0 : 2 : nextPoint.z >= firstPoint.z ? 1 : 3;
+          connect(cursor, dir, [firstPoint.x, firstPoint.z], heading, roadSpeed(tile));
+        } else if (Math.hypot(cursor[0] - firstPoint.x, cursor[1] - firstPoint.z) > .01) {
+          connect(cursor, dir, [firstPoint.x, firstPoint.z], dir, roadSpeed(tile));
+        }
+        const starts = new Map<number, number[]>();
+        for (let k = i; k <= j; k++) {
+          const at = steps[k].curve!.start;
+          const list = starts.get(at) ?? []; list.push(k); starts.set(at, list);
+        }
+        for (let k = start; k <= end; k++) {
+          const a = lane[Math.max(start, k - 1)], b = lane[k], c = lane[Math.min(end, k + 1)];
+          const la = Math.hypot(b.x - a.x, b.z - a.z), lb = Math.hypot(c.x - b.x, c.z - b.z);
+          const angle = la > 1e-6 && lb > 1e-6 ? Math.acos(Math.max(-1, Math.min(1, ((b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)) / (la * lb)))) : 0;
+          const safeSpeed = angle > .001 ? Math.sqrt(Math.max(.1, (la + lb) / angle)) : Infinity;
+          push(b.x, b.z, Math.min(roadSpeed(tile), safeSpeed));
+          for (const step of starts.get(k) ?? []) path.stepS[step] = s();
+        }
+        cursor = [lastPoint.x, lastPoint.z];
+        if (j + 1 < n) {
+          const next = steps[j + 1];
+          const plan = this.transitions.find(p => p.tileId === next.tile.building);
+          if (plan) {
+            const joining = offsetCurve([...plan.points].reverse(), LANE);
+            let end = joining.length - 1;
+            if (j + 1 === n - 1 && route.exitDir < 0) {
+              let best = Infinity;
+              joining.forEach((p, k) => { const d = Math.hypot(p.x - next.tile.x - .5, p.z - next.tile.z - .5); if (d < best) { best = d; end = k; } });
+            }
+            path.stepS[j + 1] = s();
+            for (let k = 0; k <= end; k++) push(joining[k].x, joining[k].z, Math.min(roadSpeed(tile), TURN_SPEED));
+            cursor = [joining[end].x, joining[end].z];
+            if (j + 1 === n - 1 && route.exitDir >= 0) push(cursor[0] + DX[route.exitDir] * OFFMAP, cursor[1] + DZ[route.exitDir] * OFFMAP, roadSpeed(next.tile));
+            i = j + 2; continue;
+          }
+          const to = RoadNetwork.entryPoint(next.tile, next.dir, lat[j + 1]);
+          connect(cursor, steps[j].dir, to, next.dir, Math.min(roadSpeed(tile), roadSpeed(next.tile)));
+          cursor = to;
+        } else if (route.exitDir >= 0) {
+          const previous = lane[Math.max(start, end - 1)], length = Math.hypot(lastPoint.x - previous.x, lastPoint.z - previous.z) || 1;
+          push(lastPoint.x + (lastPoint.x - previous.x) / length * OFFMAP, lastPoint.z + (lastPoint.z - previous.z) / length * OFFMAP, roadSpeed(tile));
+        }
+        i = j + 1;
+        continue;
+      }
+      if (i + 1 < n && steps[i + 1].curve) {
+        const plan = this.transitions.find(p => p.tileId === tile.building);
+        if (plan) {
+          const joining = offsetCurve(plan.points, LANE);
+          let start = 0, best = Infinity;
+          joining.forEach((p, k) => { const d = Math.hypot(p.x - cursor[0], p.z - cursor[1]); if (d < best) { best = d; start = k; } });
+          for (let k = start; k < joining.length; k++) push(joining[k].x, joining[k].z, Math.min(roadSpeed(tile), TURN_SPEED));
+          cursor = [joining.at(-1)!.x, joining.at(-1)!.z];
+          i++; continue;
+        }
+      }
       if (tile.roundabout) {
         let j = i;
         while (j + 1 < n && steps[j + 1].tile.building === tile.building) {

@@ -5,6 +5,12 @@
       "name": "Second Temple Days",
       "description": "Rebuild Jerusalem and support residents, craftspeople, merchants and pilgrims in the early Second Temple era.",
       "eraLabel": "Return and Rebuild",
+      "allowedLocations": {
+        "countries": [
+          "Israel"
+        ],
+        "label": "Land of Israel"
+      },
       "startYear": -520,
       "currencySymbol": "S",
       "baseStyle": "mediterranean",

@@ -26,7 +26,9 @@ import {
   applyCultureToCity,
   climateAt,
   createInitialHistoryProgress,
+  formatLocationRestriction,
   getActiveScenario,
+  isSiteAllowedForCulture,
   normalizeCultureId,
   DEFAULT_CULTURE_ID,
   chooseRemoteStarterHub,
@@ -744,6 +746,10 @@ export class LocalCityHost {
   claimSite(siteId: string, cityName: string, playerId: string, playerName: string, culture?: CultureConfig, scenarioId?: string): CommandResult {
     const site = getSite(siteId);
     if (!site) return { success: false, error: 'Choose an Earth site' };
+    if (!isSiteAllowedForCulture(site, culture)) {
+      const region = formatLocationRestriction(culture?.allowedLocations);
+      return { success: false, error: `${culture?.name ?? 'This era'} can only be founded in ${region || 'its allowed region'}.` };
+    }
 
     const key = tileKey(site.id);
     const taken = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);

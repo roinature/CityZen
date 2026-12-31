@@ -155,6 +155,11 @@ export class EarthGlobe {
       this.globe.remove(entry.group);
       this.hitTargets = this.hitTargets.filter(target => target.parent !== entry.group);
       this.pins.delete(id);
+      if (this.hoverId === id) this.hoverId = undefined;
+      if (this.selectedId === id) {
+        this.selectedId = undefined;
+        this.selectedRing.visible = false;
+      }
     }
   }
 

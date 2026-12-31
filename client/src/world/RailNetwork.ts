@@ -1,3 +1,5 @@
+import { FreeformNetwork, freeformTouches, curveHeading, type CurveSlice } from './FreeformNetwork.js';
+import { type FreeformSegment } from '@cityzen/shared';
 import {
   BuildingType,
   getEffectiveSize,
@@ -14,6 +16,7 @@ export const RAIL_DX = [1, 0, -1, 0] as const;
 export const RAIL_DZ = [0, 1, 0, -1] as const;
 
 export interface RailTile {
+  freeformSegments?: FreeformSegment[];
   key: string;
   x: number;
   z: number;
@@ -45,6 +48,7 @@ export interface RailEdgePortal {
 }
 
 export interface RailStep {
+  curve?: CurveSlice;
   tile: RailTile;
   /** Direction of travel leaving/traversing this tile (0..3). */
   dir: number;
@@ -122,7 +126,11 @@ export class RailNetwork {
   readonly crossings = new Map<string, RailTile>();
   readonly crossingClusters = new Map<string, string[]>();
 
+  private freeform: FreeformNetwork;
+  private electricFreeform: FreeformNetwork;
   constructor(buildings: readonly PlacedBuilding[], size: number) {
+    this.freeform = new FreeformNetwork(buildings.filter(b => isRailTrack(b.type)));
+    this.electricFreeform = new FreeformNetwork(buildings.filter(b => b.type === BuildingType.RAIL_ELECTRIFIED));
     this.size = size;
     const roadCells = new Set<string>();
     for (const b of buildings) {
@@ -144,7 +152,7 @@ export class RailNetwork {
           x: b.position.x,
           z: b.position.z,
           type: b.type,
-          buildingId: b.id,
+          buildingId: b.id, freeformSegments: b.freeformSegments,
           isStation: false,
           isElectrified: b.type === BuildingType.RAIL_ELECTRIFIED,
           isCrossing: b.type === BuildingType.RAIL_CROSSING || roadCells.has(key),
@@ -208,6 +216,8 @@ export class RailNetwork {
         const nz = tile.z + RAIL_DZ[dir];
         const next = this.tiles.get(`${nx},${nz}`);
         if (!next) continue;
+        if (tile.freeformSegments && !next.freeformSegments && !freeformTouches(tile.freeformSegments, .3, next.x, next.z)) continue;
+        if (next.freeformSegments && !tile.freeformSegments && !freeformTouches(next.freeformSegments, .3, tile.x, tile.z)) continue;
         if (next.stationAxis === 'EW' && (dir === 1 || dir === 3)) continue;
         if (next.stationAxis === 'NS' && (dir === 0 || dir === 2)) continue;
         tile.links |= 1 << dir;
@@ -337,7 +347,11 @@ export class RailNetwork {
       node = node.parent;
     }
     steps.reverse();
-    return steps;
+    const network = options.electrifiedOnly ? this.electricFreeform : this.freeform;
+    const initial = steps[0];
+    const pose = initial?.tile.freeformSegments ? { x: initial.tile.x + .5, z: initial.tile.z + .5,
+      yaw: Math.atan2(-RAIL_DZ[initial.dir], RAIL_DX[initial.dir]) } : undefined;
+    return network.active ? network.refine(steps, t => t.buildingId, t => t.freeformSegments, (x, z) => this.tileAt(x, z), pose) : steps;
   }
 
   /**
@@ -346,6 +360,9 @@ export class RailNetwork {
    * track for the direction of travel.
    */
   buildPath(steps: readonly RailStep[], opts: BuildPathOptions = {}): RailPath {
+    if (steps.some(s => s.tile.freeformSegments && !s.curve)) {
+      steps = this.freeform.refine(steps, t => t.buildingId, t => t.freeformSegments, (x, z) => this.tileAt(x, z)) ?? [];
+    }
     const { enterFromEdge = false, exitToEdge = false, crossover = false } = opts;
     const speedMul = opts.speedMul ?? 1;
     const curveMul = opts.curveMul ?? 1;
@@ -379,6 +396,39 @@ export class RailNetwork {
       const curveSpeed = SPEED_CURVE * curveMul;
       const prevDir = i > 0 ? steps[i - 1].dir : dir;
 
+      const curve = steps[i].curve;
+      if (curve) {
+        let j = i;
+        while (j + 1 < steps.length && steps[j + 1].curve?.points === curve.points) j++;
+        const start = curve.start, end = steps[j].curve!.end;
+        const first = curve.points[start], last = curve.points[end];
+        if (i === 0 && enterFromEdge) {
+          const next = curve.points[Math.min(end, start + 1)], length = Math.hypot(next.x - first.x, next.z - first.z) || 1;
+          pushPt(first.x - (next.x - first.x) / length * 2, first.z - (next.z - first.z) / length * 2, baseSpeed, tile.key, dir);
+        }
+        const starts = new Map<number, number[]>();
+        for (let k = i; k <= j; k++) {
+          const slice = steps[k].curve!, centre = Math.round((slice.start + slice.end) / 2);
+          const list = starts.get(centre) ?? []; list.push(k); starts.set(centre, list);
+        }
+        for (let k = start; k <= end; k++) {
+          const p = curve.points[k];
+          const live = this.tileAt(Math.floor(p.x), Math.floor(p.z)) ?? tile;
+          const speed = live.isCrossing ? SPEED_CROSSING * curveMul : live.isElectrified ? SPEED_ELECTRIFIED * speedMul : SPEED_STANDARD * speedMul;
+          const before = curve.points[Math.max(start, k - 1)], after = curve.points[Math.min(end, k + 1)];
+          const ax = p.x - before.x, az = p.z - before.z, bx = after.x - p.x, bz = after.z - p.z;
+          const turn = Math.abs(ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) || 1);
+          pushPt(p.x, p.z, turn > .01 ? Math.min(speed, SPEED_CURVE * curveMul) : speed, live.key, curveHeading(before, after));
+          for (const step of starts.get(k) ?? []) stepVertex[step] = xs.length - 1;
+        }
+        for (let k = i + 1; k <= j; k++) if (steps[k].tile.isElectrified) electrifiedCount++;
+        if (j === steps.length - 1 && exitToEdge) {
+          const previous = curve.points[Math.max(start, end - 1)], length = Math.hypot(last.x - previous.x, last.z - previous.z) || 1;
+          pushPt(last.x + (last.x - previous.x) / length * 2.6, last.z + (last.z - previous.z) / length * 2.6, baseSpeed, steps[j].tile.key, steps[j].dir);
+        }
+        i = j;
+        continue;
+      }
       if (i === 0) {
         if (enterFromEdge) {
           // Start two tiles outside the map border so the full train glides in smoothly

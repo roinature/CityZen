@@ -1,3 +1,4 @@
+import { freeformTransportKey } from '@cityzen/shared';
 import { operatingCity } from '@cityzen/shared';
 import * as THREE from 'three';
 import { createClass47Car, loadClass47 } from './Class47Train.js';
@@ -354,7 +355,7 @@ function railSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
     if (isRailBuilding(b.type) || isRoad(b.type)) {
-      sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''};`;
+      sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''}${freeformTransportKey(b)};`;
     }
   }
   return sig;

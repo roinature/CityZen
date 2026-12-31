@@ -4,6 +4,10 @@
       "id": "abyssal-reef",
       "name": "Abyssal Reef Colony",
       "eraLabel": "Deep Sea Age",
+      "allowedLocations": {
+        "coastOnly": true,
+        "label": "Coastal Waters"
+      },
       "description": "Establish a thriving 2085 underwater reef metropolis of translucent titanium biodomes, bioluminescent kelp gardens, pressurized seabed causeways, hyper-tube transit, and mini-submersibles gliding beneath a shimmering ocean ceiling.",
       "startYear": 2085,
       "currencySymbol": "≋",

@@ -5,6 +5,14 @@
       "name": "Viking Norse Coast",
       "description": "Found a Viking Age fjord settlement of turf-roofed timber longhouses, a sweeping jarl's great hall, a tiered stave church, runestone groves, ox carts and sledges, and dragon-prowed longships and knarrs on the fjord.",
       "eraLabel": "Viking Age",
+      "allowedLocations": {
+        "countries": [
+          "Norway",
+          "United Kingdom"
+        ],
+        "coastOnly": true,
+        "label": "Norse Coast"
+      },
       "startYear": 900,
       "currencySymbol": "kr",
       "townNames": [

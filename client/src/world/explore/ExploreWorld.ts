@@ -1,6 +1,7 @@
 import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
 import type { StreetBikes } from '../BikeRacks.js';
 import type { HorseKeeper } from './HorseKeeper.js';
+import type { HoofShape } from './GroundTrack.js';
 import type { BoatManager } from '../BoatManager.js';
 import type { AirTraffic, BoardablePlane } from '../AirTraffic.js';
 import type { LandedPlaneStore } from './PlaneTraveller.js';
@@ -73,6 +74,8 @@ export class ExploreWorld {
   /** Something of the player's hit the water: 0 a hand going in, 1 a car. */
   onSplash?: (strength: number) => void;
   /** A footfall of the explorer; strength 1 is a walking step. */
+  /** A ridden animal's hoof came down at (x, z), in cells; `size` is the length of its print in metres. */
+  onHoofprint?: (x: number, z: number, yaw: number, shape: HoofShape, size: number, strength: number) => void;
   onFootstep?: (surface: FootSurface, strength: number) => void;
   /** Optional local deformable ground, sampled only for the player's footing. */
   surfaceHeight?: (x: number, z: number, base: number) => number;

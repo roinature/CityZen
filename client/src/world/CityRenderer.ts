@@ -2,6 +2,7 @@ import type { PascalBuilding } from './explore/PascalInterior.js';
 import type { BusControl, CabControl, CrowdHit, CrowdStriker, Walker } from './people/Crowd.js';
 import type { PropHit } from './KnockableProps.js';
 import * as THREE from 'three';
+import { alignModelToRoad, roadFitObstacle } from './RoadAlignment.js';
 import { freeformTransportKey } from '@cityzen/shared';
 import { buildFreeformTransport, disposeFreeformTransport } from './FreeformTransportSurface.js';
 import { hasAirport } from './Airport.js';
@@ -905,7 +906,7 @@ export class CityRenderer {
         if (layoutChanged) {
           this.railSurface.rebuild(state.buildings, state.grid.length, style);
           disposeFreeformTransport(this.freeformTransport);
-          this.freeformTransport.add(buildFreeformTransport(state.buildings));
+          this.freeformTransport.add(buildFreeformTransport(state.buildings, undefined, style));
           this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
           this.tunnels.rebuild(isDeckGround(this.deck) && this.deck.tunnelRuns ? this.deck.tunnelRuns : [], this.ground);
           this.walls.rebuild(state.buildings, wallStyle);
@@ -913,7 +914,7 @@ export class CityRenderer {
         }
         if (furnitureChanged) {
           this.furnitureKey = furnitureKey;
-          this.furniture.rebuild(state.buildings, roads, state.grid.length, style, look.trees, isWater, state.streetNaming, busStops, activeRules, townCulture.lampModelUrl);
+          this.furniture.rebuild(state.buildings.filter(b => !b.freeformSegments), indexRoads(state.buildings.filter(b => !b.freeformSegments)), state.grid.length, style, look.trees, isWater, state.streetNaming, busStops, activeRules, townCulture.lampModelUrl);
           this.obstacles = null;
         }
         if ((surfaceChanged || furnitureChanged) && this.surface) {
@@ -1018,6 +1019,11 @@ export class CityRenderer {
 
   private syncModels(buildings: readonly PlacedBuilding[], style: CityStyle, grid?: Grid, roads?: RoadMap): void {
     const cultureId = this.townCultureId;
+    let roadAlignmentKey = 5381;
+    for (const b of buildings) if (b.freeformSegments) {
+      const key = freeformTransportKey(b);
+      for (let i = 0; i < key.length; i++) roadAlignmentKey = (Math.imul(roadAlignmentKey, 33) ^ key.charCodeAt(i)) >>> 0;
+    }
     for (const type of new Set(buildings.map(b => b.type))) {
       const loadKey = `${type}:${cultureId ?? ''}`;
       if (isBuildingModelReady(type, cultureId) || this.modelsLoading.has(loadKey)) continue;
@@ -1042,7 +1048,7 @@ export class CityRenderer {
       const eraRules = this.townEraRules;
       const waterVariant = `${Number(Boolean(eraRules?.aqueducts))}${Number(Boolean(eraRules?.waterWheels))}`;
       const dlcOverrideId = getActiveDLCBuildingModel(building.type, cultureId)?.id ?? '';
-      const variant = `${isBuildingModelReady(building.type, cultureId) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}:${dlcOverrideId}`;
+      const variant = `${isBuildingModelReady(building.type, cultureId) ? '' : 'loading:'}${building.type}:${building.position.x},${building.position.z}:${building.orientation ?? ''}:${drivewayFacing}:${building.upgradeLevel ?? 0}:${foundationInset?.join(',') ?? ''}:${Number(superyachtAccess ?? false)}:${waterVariant}:${dlcOverrideId}:${roadAlignmentKey}`;
       const existing = this.models.get(building.id);
       if (existing && existing.variant === variant) continue;
       if (existing) {
@@ -1058,6 +1064,11 @@ export class CityRenderer {
         const { w, d } = getEffectiveSize(building.type, building.orientation);
         model = buildCivicGarageBayMesh(building.type, style, drivewayFacing, building.orientation, false, foundationInset);
         model.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
+        if (roads) {
+          const front = serviceFront(building, grid, roads)?.front ?? [0, 1], raw = modelObstacles(model);
+          const fit = alignModelToRoad(model, { ...building.position, w, d }, roads, { x: front[0], z: front[1] }, true);
+          if (fit) model.userData.roadAlignedObstacles = raw.map(o => roadFitObstacle(o, fit));
+        }
       }
       model.position.y = this.ground?.padY(buildingFootprint(building)) ?? 0;
       if (this.ground) connectWaterfrontToShore(model, building.type, this.ground, grid);

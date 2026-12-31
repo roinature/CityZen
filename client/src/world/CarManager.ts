@@ -1,3 +1,6 @@
+import { roadFacingFit, roadFitPoint } from './RoadAlignment.js';
+import { projectOnFreeform } from './FreeformNetwork.js';
+import { freeformTransportKey } from '@cityzen/shared';
 import { TRIPO_ROAD_VEHICLES, createTripoVehicle, loadTripoVehicle, type TripoVehicleId } from './TripoVehicles.js';
 import { disposeVehicleDoors, vehicleDoorsInUse } from './VehicleDoors.js';
 import type { Obstacles } from './explore/ObstacleMap.js';
@@ -415,6 +418,8 @@ export interface LineBus {
 
 /** A service building and the road cell / driveway its vehicles pull out onto. */
 interface Depot {
+  inX?: number;
+  inZ?: number;
   id: string;
   kind: ServiceKind;
   fleet: number;
@@ -575,7 +580,7 @@ function roadSignature(buildings: readonly PlacedBuilding[]): string {
   let sig = '';
   for (const b of buildings) {
     if (isRoadDrivable(b.type) || isRailTrack(b.type)) {
-      sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''}${b.bridgeLevel ?? ''};`;
+      sig += `${b.id}@${b.type}:${b.position.x},${b.position.z}${b.orientation ?? ''}${b.bridgeLevel ?? ''}${freeformTransportKey(b)};`;
     }
   }
   return sig;
@@ -2255,11 +2260,27 @@ export class CarManager {
       return Boolean(t?.connected && !t.roundabout && !t.junction && !t.railCrossing && t.links);
     };
     const next = new Map<string, Depot>();
+    const roads = indexRoads(buildings);
     for (const b of buildings) {
       const cfg = SERVICE_FLEETS[b.type];
       if (!cfg) continue;
       const dw = computeDepotDriveway(b, isUsableRoad);
       if (!dw.hasRoad) continue;
+      const size = getEffectiveSize(b.type, b.orientation);
+      const fit = roadFacingFit({ ...b.position, ...size }, { x: -DX[dw.side], z: -DZ[dw.side] }, roads);
+      if (fit) {
+        for (const [x, z] of [['mouthX', 'mouthZ'], ['portalX', 'portalZ'], ['bayX', 'bayZ']] as const) {
+          const p = roadFitPoint({ x: dw[x], z: dw[z] }, fit); dw[x] = p.x; dw[z] = p.z;
+        }
+        let closest = Infinity;
+        for (const t of roads.values()) {
+          if (!t.building.freeformSegments) continue;
+          const q = projectOnFreeform({ x: dw.mouthX, z: dw.mouthZ }, t.building.freeformSegments);
+          if (q && q.distance < closest && isUsableRoad(Math.floor(q.x), Math.floor(q.z))) {
+            closest = q.distance; dw.roadX = Math.floor(q.x); dw.roadZ = Math.floor(q.z);
+          }
+        }
+      }
       const tile = net.tileAt(dw.roadX, dw.roadZ);
       if (!tile) continue;
       const old = this.depots.get(b.id);
@@ -2267,6 +2288,8 @@ export class CarManager {
       next.set(b.id, {
         id: b.id, kind: cfg.kind, fleet,
         tile, side: dw.side,
+        ...(fit ? { inX: (dw.bayX - dw.portalX) / (Math.hypot(dw.bayX - dw.portalX, dw.bayZ - dw.portalZ) || 1),
+          inZ: (dw.bayZ - dw.portalZ) / (Math.hypot(dw.bayX - dw.portalX, dw.bayZ - dw.portalZ) || 1) } : {}),
         mouthX: dw.mouthX, mouthZ: dw.mouthZ,
         portalX: dw.portalX, portalZ: dw.portalZ,
         bayX: dw.bayX, bayZ: dw.bayZ,
@@ -2457,7 +2480,7 @@ export class CarManager {
     const path: Path = { xs: [car.x], zs: [car.z], ss: [0], speed: [speed], stepS: [0], length: 0, events: [] };
     const k = Math.max(0.15, Math.min(0.6, Math.hypot(depot.portalX - car.x, depot.portalZ - car.z) * 0.55));
     const ax = car.x + fx * k, az = car.z + fz * k;
-    const bx = depot.portalX - DX[depot.side] * k, bz = depot.portalZ - DZ[depot.side] * k;
+    const bx = depot.portalX - (depot.inX ?? DX[depot.side]) * k, bz = depot.portalZ - (depot.inZ ?? DZ[depot.side]) * k;
     const points: [number, number][] = [];
     for (let i = 1; i <= 20; i++) {
       const t = i / 20, u = 1 - t;

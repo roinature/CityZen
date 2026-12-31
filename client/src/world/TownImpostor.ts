@@ -40,9 +40,13 @@ export class TownImpostor {
     this.group.name = 'town-impostor';
     const matrix = new THREE.Matrix4();
     const color = new THREE.Color();
-    const place = (x0: number, x1: number, z0: number, z1: number, y: number, h: number) =>
-      matrix.makeScale((x1 - x0) * CELL_SIZE, h * CELL_SIZE, (z1 - z0) * CELL_SIZE)
+    const place = (x0: number, x1: number, z0: number, z1: number, y: number, h: number, oriented?: Obstacle['oriented']) => {
+      if (oriented) return matrix.makeRotationY(oriented.yaw)
+        .scale(new THREE.Vector3(oriented.hx * 2 * CELL_SIZE, h * CELL_SIZE, oriented.hz * 2 * CELL_SIZE))
+        .setPosition(oriented.cx * CELL_SIZE, y * CELL_SIZE, oriented.cz * CELL_SIZE);
+      return matrix.makeScale((x1 - x0) * CELL_SIZE, h * CELL_SIZE, (z1 - z0) * CELL_SIZE)
         .setPosition((x0 + x1) / 2 * CELL_SIZE, y * CELL_SIZE, (z0 + z1) / 2 * CELL_SIZE);
+    };
 
     if (massing.length) {
       const geometry = unitBox();
@@ -53,7 +57,7 @@ export class TownImpostor {
       if (era) tintNightWindows(facadeMaterial, era.windowGlow);
       const walls = this.add('impostor-walls', geometry, facadeMaterial, massing.length);
       massing.forEach((m, i) => {
-        walls.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base, m.wall));
+        walls.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base, m.wall, m.oriented));
         walls.setColorAt(i, color.setHex(era ? tintImpostorColor(m.color, era.wall, era.tint) : m.color));
       });
     }
@@ -63,12 +67,12 @@ export class TownImpostor {
     if (boxes) {
       const mesh = this.add('impostor-boxes', unitBox(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), boxes);
       flat.forEach((m, i) => {
-        mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof));
+        mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof, m.oriented));
         mesh.setColorAt(i, color.setHex(era ? tintImpostorColor(m.roofColor, era.roof, era.tint) : m.roofColor));
       });
       solids.forEach((o, i) => {
         const base = o.walkable ? o.top - PLINTH_DEPTH : o.base ?? 0;
-        mesh.setMatrixAt(flat.length + i, place(o.x0, o.x1, o.z0, o.z1, base, o.walkable ? PLINTH_DEPTH : o.top));
+        mesh.setMatrixAt(flat.length + i, place(o.x0, o.x1, o.z0, o.z1, base, o.walkable ? PLINTH_DEPTH : o.top, o.oriented));
         mesh.setColorAt(flat.length + i, color.setHex(era && !o.walkable ? tintImpostorColor(concrete, era.concrete, era.tint) : concrete));
       });
     }
@@ -78,7 +82,7 @@ export class TownImpostor {
       const geometry = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
       const mesh = this.add('impostor-hips', geometry, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), hips.length);
       hips.forEach((m, i) => {
-        mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof));
+        mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof, m.oriented));
         mesh.setColorAt(i, color.setHex(era ? tintImpostorColor(m.roofColor, era.roof, era.tint) : m.roofColor));
       });
     }

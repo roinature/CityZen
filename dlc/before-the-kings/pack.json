@@ -5,6 +5,12 @@
       "name": "Before the Kings",
       "description": "Build a network of hill-country villages through water, farming, communal storage and local councils before the first kings.",
       "eraLabel": "Hill Country Communities",
+      "allowedLocations": {
+        "countries": [
+          "Israel"
+        ],
+        "label": "Land of Israel"
+      },
       "startYear": -1120,
       "currencySymbol": "S",
       "baseStyle": "mediterranean",

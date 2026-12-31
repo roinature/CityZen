@@ -5,6 +5,12 @@
       "name": "Early Israel: 1933–1950",
       "description": "Plan housing, water, schools and medical care from Mandatory Palestine through the first years of Israel, including the human consequences of war and displacement.",
       "eraLabel": "Mandate to Statehood",
+      "allowedLocations": {
+        "countries": [
+          "Israel"
+        ],
+        "label": "Israel"
+      },
       "startYear": 1933,
       "currencySymbol": "₪",
       "baseStyle": "classic",

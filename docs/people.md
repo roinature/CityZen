@@ -132,8 +132,35 @@ starting on the same footfall, with the metres per loop in the scene's extras.
 `explorer-man.glb` (`npm run models:explorer-man`) is a Tripo model, kept in
 `client/assets-src/explorer-man/muscular-man.glb` (git-ignored), moved bone by bone onto the
 Rocketbox skeleton so it plays the clips of `explorer.glb`. The wallet's `outfit-original`
-wears it through `modelUrl`. It has one texture for skin, hair and clothes, so dirt, haircuts
-and tattoos do not show on it; the other outfits are painted on the Rocketbox body.
+wears it through `modelUrl`. Its one texture is in hundreds of scraps, so
+`build-outfits.py` adds what haircuts and tattoos need (below). Run that after rebuilding it.
+
+### Whole outfits
+
+`npm run models:outfits` (Blender) bakes `explorer/outfits/*.glb`: the default man's head on
+the clothes of other Rocketbox men, from the GLBs already in `client/public/models`. All of
+them share one skeleton, so every clip and pose works unchanged. A wallet item wears one
+through `modelUrl`; its `outfit` colours are only the shop's swatch. Dirt does not show
+on these or on the default body.
+
+`classic.glb` is explorer.glb's body with his head: the wallet puts any recoloured outfit
+(`outfit` colours and no model, DLC ones too) on it, so he is the same man in all of them.
+explorer.glb itself is still the shopkeepers and other people, and holds the clips.
+
+Every file, the default body included, carries what `PersonAvatar.applyLook` cuts and inks:
+
+- a `crop` morph on his head, which lays the hair on the skull;
+- `tattoo_*` patches of skin, shown and drawn on by `tattooMaterial` (`_bare`: hidden by a hood);
+- `outfits/hair.png`, shared: which of his sheet is hair, for `haircutTexture`.
+
+To add one, bake the person with `build-workers.py`, then add a line to `OUTFITS` in
+`scripts/build-outfits.py` and an item to `SHOP_ITEMS`. Clothes need a collar: the script
+gives him a lower neck in the Rocketbox shape, and the collar hides the join. A hat is grown
+to his head (`grow`) and the hair under it pressed flat; he takes it off in a car, where there
+is no room for it, and in the water, so these files hold his bare head too (`PersonAvatar.showHat`).
+The name on the fire coat is taken off (`heal`).
+A cap that is part of its first owner's head is cut from it: `above` or `knit` in `OUTFITS`. `client/tests/outfits.test.ts`
+checks the files.
 
 ## Worker crews
 
@@ -146,7 +173,8 @@ Run `npm run models:workers:sources` to fetch the FBXs, colour/normal TGAs and
 motion clips from the pinned upstream revision into the ignored Rocketbox source
 cache. Run `npm run models:workers` with Blender installed to rebuild the five
 GLBs, or name the roles to rebuild after `-- --` (`npm run models:workers -- -- farm`). The bake reuses the explorer's material conversion and bone animation
-helpers, retaining uniforms, helmets, hair and equipment. Each asset includes
+helpers, retaining uniforms, helmets, hair and equipment. The police officer's national flag and
+emblem are replaced by a city badge of our own (`scripts/uniforms.py`, which the bake runs). Each asset includes
 idle, in-place walk and role-specific work clips. Construction uses Rocketbox's
 `m_work_mid`, police use `m_cell_phone_talk_01` with a radio, and medical staff use
 `m_crouch_gestic` with a medical kit. The firefighter's planted two-hand hose

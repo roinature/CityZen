@@ -1,4 +1,17 @@
-import { DEFAULT_CULTURE_ID, EARTH_SITES, distanceKm, formatCalendarYear, type EarthSite, type WorldState, type SiteId } from '@cityzen/shared';
+import {
+  DEFAULT_CULTURE_ID,
+  EARTH_SITES,
+  distanceKm,
+  filterSitesForCulture,
+  formatCalendarYear,
+  formatLocationRestriction,
+  hasLocationRestriction,
+  isSiteAllowedForCulture,
+  type CultureConfig,
+  type EarthSite,
+  type SiteId,
+  type WorldState,
+} from '@cityzen/shared';
 import { getActiveCulture, getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
 import { resolveEraBadge, type EraBadge } from '../world/eraWorld.js';
 import { drawSiteMap } from '../world/SiteMap.js';
@@ -64,6 +77,10 @@ export class WorldMap {
   private scenarioDesc: HTMLElement;
   private continent: HTMLSelectElement;
   private country: HTMLSelectElement;
+  private eraFilter: HTMLSelectElement;
+  private restrictionBanner: HTMLElement;
+  private restrictionText: HTMLElement;
+  private eraFilterId: string = ALL;
   private locateBtn: HTMLButtonElement;
   private locationNote: HTMLElement;
   private globeHost: HTMLElement;
@@ -96,6 +113,13 @@ export class WorldMap {
             <h3>Suggested for you</h3>
             <p class="earth-location-note"></p>
             <div class="earth-suggestions"></div>
+            <div class="earth-era-filter">
+              <label>Era / DLC<select class="era-filter"></select></label>
+            </div>
+            <div class="earth-restriction-banner" hidden>
+              <span class="earth-restriction-text"></span>
+              <button type="button" class="earth-restriction-clear">Show all sites</button>
+            </div>
             <div class="earth-filters">
               <label>Continent<select class="continent"></select></label>
               <label>Country<select class="country"></select></label>
@@ -181,9 +205,16 @@ export class WorldMap {
     this.scenarioDesc = this.form.querySelector('.worldmap-scenario-desc')!;
     this.continent = this.overlay.querySelector('.continent')!;
     this.country = this.overlay.querySelector('.country')!;
+    this.eraFilter = this.overlay.querySelector('.era-filter')!;
+    this.restrictionBanner = this.overlay.querySelector('.earth-restriction-banner')!;
+    this.restrictionText = this.overlay.querySelector('.earth-restriction-text')!;
 
-    this.continent.add(new Option('All continents', ALL));
-    for (const name of new Set(EARTH_SITES.map(site => site.continent))) this.continent.add(new Option(name, name));
+    this.eraFilter.onchange = () => {
+      this.applyEraFilter(this.eraFilter.value, { frame: true });
+    };
+    (this.restrictionBanner.querySelector('.earth-restriction-clear') as HTMLButtonElement).onclick = () => {
+      this.applyEraFilter(ALL, { frame: true });
+    };
     this.continent.onchange = () => {
       this.userSteered = true;
       this.loadCountries();
@@ -198,18 +229,26 @@ export class WorldMap {
     this.locateBtn.onclick = () => void this.locate(true);
     this.form.onsubmit = event => {
       event.preventDefault();
-      if (this.selected && this.cityName.value.trim()) {
+      const site = this.selected ? EARTH_SITES.find(s => s.id === this.selected) : undefined;
+      const chosenId = this.cultureSelect.value || DEFAULT_CULTURE_ID;
+      if (site && this.cityName.value.trim() && isSiteAllowedForCulture(site, getCulture(chosenId))) {
         this.callbacks.onClaimPlot(
-          this.selected,
+          site.id,
           this.cityName.value.trim(),
-          this.cultureSelect.value || DEFAULT_CULTURE_ID,
+          chosenId,
           this.scenarioSelect.value || undefined,
         );
       }
     };
     this.cultureSelect.onchange = () => this.updateCultureDesc();
     this.scenarioSelect.onchange = () => this.updateScenarioDesc();
-    onCulturesChanged(() => { this.refreshCultureSelect(); this.render(); });
+    onCulturesChanged(() => {
+      this.refreshEraFilter();
+      this.syncLocationFilters();
+      this.refreshCultureSelect(undefined, this.selected ? EARTH_SITES.find(s => s.id === this.selected) : undefined);
+      this.render();
+    });
+    this.refreshEraFilter();
     this.refreshCultureSelect();
     (this.form.querySelector('.worldmap-shuffle-btn') as HTMLButtonElement).onclick = () => {
       const taken = new Set([...(this.world?.cities ?? []).map(city => city.name), this.cityName.value]);
@@ -236,9 +275,58 @@ export class WorldMap {
     this.resetFiltersToLocation();
   }
 
-  // ---- Location ------------------------------------------------------------
+  // ---- Location & Era Filter -----------------------------------------------
 
-  private sitesByDistance(sites: readonly EarthSite[] = EARTH_SITES) {
+  private activeEraFilter(): CultureConfig | undefined {
+    return this.eraFilterId ? getCulture(this.eraFilterId) : undefined;
+  }
+
+  private allowedSites(): readonly EarthSite[] {
+    const culture = this.activeEraFilter();
+    return hasLocationRestriction(culture) ? filterSitesForCulture(EARTH_SITES, culture) : EARTH_SITES;
+  }
+
+  private refreshEraFilter() {
+    const cultures = listCultures();
+    this.eraFilter.replaceChildren(new Option('All eras (any site)', ALL));
+    for (const c of cultures) {
+      const region = formatLocationRestriction(c.allowedLocations);
+      const label = region ? `${c.name} · ${region}` : c.name;
+      this.eraFilter.add(new Option(label, c.id));
+    }
+    if (this.eraFilterId && !cultures.some(c => c.id === this.eraFilterId)) {
+      this.eraFilterId = ALL;
+    }
+    this.eraFilter.value = this.eraFilterId;
+  }
+
+  private applyEraFilter(cultureId: string, { frame = false } = {}) {
+    this.eraFilterId = cultureId && getCulture(cultureId) ? cultureId : ALL;
+    this.eraFilter.value = this.eraFilterId;
+    const restricted = hasLocationRestriction(this.activeEraFilter());
+    if (this.selected && !this.allowedSites().some(s => s.id === this.selected)) {
+      this.selected = undefined;
+    }
+    if (restricted) {
+      this.userSteered = true;
+      this.syncLocationFilters(ALL, ALL);
+    } else {
+      this.syncLocationFilters();
+    }
+    this.render();
+    if (frame) this.frameFilter();
+  }
+
+  private syncLocationFilters(preferredContinent = this.continent.value, preferredCountry = this.country.value) {
+    const allowed = this.allowedSites();
+    const continents = [...new Set(allowed.map(site => site.continent))];
+    this.continent.replaceChildren(new Option('All continents', ALL));
+    for (const name of continents) this.continent.add(new Option(name, name));
+    this.continent.value = preferredContinent && continents.includes(preferredContinent) ? preferredContinent : ALL;
+    this.loadCountries(preferredCountry, false);
+  }
+
+  private sitesByDistance(sites: readonly EarthSite[] = this.allowedSites()) {
     const { latitude, longitude } = this.location;
     return sites
       .map(site => ({ site, km: distanceKm(latitude, longitude, site.latitude, site.longitude) }))
@@ -246,9 +334,13 @@ export class WorldMap {
   }
 
   private resetFiltersToLocation() {
-    const nearest = this.sitesByDistance()[0].site;
-    this.continent.value = nearest.continent;
-    this.loadCountries(nearest.country);
+    const allowed = this.allowedSites();
+    if (!allowed.length) {
+      this.syncLocationFilters(ALL, ALL);
+      return;
+    }
+    const nearest = this.sitesByDistance(allowed)[0].site;
+    this.syncLocationFilters(nearest.continent, nearest.country);
   }
 
   private async locate(userAsked: boolean) {
@@ -300,7 +392,7 @@ export class WorldMap {
 
   private syncGlobe() {
     if (!this.globe) return;
-    this.globe.setPins(EARTH_SITES.map(site => {
+    this.globe.setPins(this.allowedSites().map(site => {
       const city = this.cityAt(site.id);
       const era = city ? this.eraBadge(city) : undefined;
       return {
@@ -318,7 +410,10 @@ export class WorldMap {
   private frameFilter() {
     const sites = this.filteredSites();
     if (!this.globe || !sites.length) return;
-    const { lat, lon, dist } = this.continent.value === ALL ? { ...centroid(EARTH_SITES), dist: 4.2 } : centroid(sites);
+    const restricted = hasLocationRestriction(this.activeEraFilter());
+    const { lat, lon, dist } = !restricted && this.continent.value === ALL
+      ? { ...centroid(EARTH_SITES), dist: 4.2 }
+      : centroid(sites);
     this.globe.flyTo(lat, lon, dist);
   }
 
@@ -329,12 +424,12 @@ export class WorldMap {
   }
 
   private selectSite(id: SiteId, { fromGlobe = false } = {}) {
-    const site = EARTH_SITES.find(s => s.id === id);
+    const site = this.allowedSites().find(s => s.id === id);
     if (!site) return;
     this.userSteered = true;
     if (this.continent.value !== ALL && this.continent.value !== site.continent) {
       this.continent.value = site.continent;
-      this.loadCountries(site.country);
+      this.loadCountries(site.country, false);
     } else if (this.country.value !== ALL && this.country.value !== site.country) {
       this.country.value = site.country;
     }
@@ -346,19 +441,19 @@ export class WorldMap {
   }
 
   private filteredSites() {
-    return EARTH_SITES.filter(site =>
+    return this.allowedSites().filter(site =>
       (this.continent.value === ALL || site.continent === this.continent.value) &&
       (this.country.value === ALL || site.country === this.country.value));
   }
 
-  private loadCountries(preferred?: string) {
+  private loadCountries(preferred?: string, rerender = true) {
     this.country.replaceChildren(new Option('All countries', ALL));
-    const sites = EARTH_SITES.filter(site => this.continent.value === ALL || site.continent === this.continent.value);
+    const sites = this.allowedSites().filter(site => this.continent.value === ALL || site.continent === this.continent.value);
     const countries = [...new Set(sites.map(site => site.country))].sort();
     for (const name of countries) this.country.add(new Option(name, name));
     this.country.value = preferred && countries.includes(preferred) ? preferred : ALL;
     this.selected = undefined;
-    this.render();
+    if (rerender) this.render();
   }
 
   /** The town's own era, from the cultureId on its world summary. */
@@ -441,9 +536,23 @@ export class WorldMap {
     return button;
   }
 
+  private renderRestrictionBanner() {
+    const culture = this.activeEraFilter();
+    if (!hasLocationRestriction(culture)) {
+      this.restrictionBanner.hidden = true;
+      return;
+    }
+    const count = this.allowedSites().length;
+    const region = formatLocationRestriction(culture!.allowedLocations);
+    this.restrictionText.textContent = `${culture!.name} is limited to ${region} (${count} ${count === 1 ? 'site' : 'sites'}).`;
+    this.restrictionBanner.hidden = false;
+  }
+
   private renderSuggestions() {
     this.suggestions.replaceChildren();
-    const open = this.sitesByDistance().filter(({ site }) => !this.cityAt(site.id));
+    const culture = this.activeEraFilter();
+    const restricted = hasLocationRestriction(culture);
+    const open = this.sitesByDistance(this.allowedSites()).filter(({ site }) => !this.cityAt(site.id));
     const picks = open.slice(0, 3);
     // Fill the last slot with a roomy, flat site when the nearby picks are cramped, else the next closest.
     const roomy = picks.every(p => siteStats(p.site.id).buildable < 95)
@@ -452,10 +561,18 @@ export class WorldMap {
     const fourth = roomy ?? open[3];
     if (fourth) picks.push(fourth);
     for (const { site, km } of picks) this.suggestions.append(this.siteCard(site, km, true));
-    if (!picks.length) this.suggestions.textContent = 'Every site is taken. Visit a neighbour below!';
-    this.locationNote.textContent = this.location.source === 'precise'
-      ? 'Closest open sites to you.'
-      : 'Closest open sites to your time zone. Tap ◎ Near me for a precise match.';
+    if (!picks.length) {
+      this.suggestions.textContent = restricted
+        ? `Every site for ${culture!.name} is taken. Visit one below or show all sites.`
+        : 'Every site is taken. Visit a neighbour below!';
+    }
+    if (restricted) {
+      this.locationNote.textContent = `Open sites for ${culture!.name} (${formatLocationRestriction(culture!.allowedLocations)}).`;
+    } else {
+      this.locationNote.textContent = this.location.source === 'precise'
+        ? 'Closest open sites to you.'
+        : 'Closest open sites to your time zone. Tap ◎ Near me for a precise match.';
+    }
   }
 
   private closeClaimModal() {
@@ -464,23 +581,34 @@ export class WorldMap {
     this.render();
   }
 
-  private refreshCultureSelect(preferredId?: string) {
+  private refreshCultureSelect(preferredId?: string, site?: EarthSite) {
     const prev = preferredId ?? this.cultureSelect.value ?? getActiveCulture().id;
     const cultures = listCultures();
     this.cultureSelect.replaceChildren();
+    let firstAllowed: string | undefined;
     for (const c of cultures) {
+      const allowed = !site || isSiteAllowedForCulture(site, c);
+      if (allowed && !firstAllowed) firstAllowed = c.id;
       const suffix = c.startYear !== undefined
         ? ` (${formatCalendarYear(1, c.startYear)}${c.eraLabel ? ` · ${c.eraLabel}` : ''})`
         : c.eraLabel ? ` (${c.eraLabel})` : '';
-      this.cultureSelect.add(new Option(`${c.name}${suffix}`, c.id));
+      const regionHint = !allowed ? ` — ${formatLocationRestriction(c.allowedLocations)} only` : '';
+      const option = new Option(`${c.name}${suffix}${regionHint}`, c.id);
+      option.disabled = !allowed;
+      this.cultureSelect.add(option);
     }
-    this.cultureSelect.value = cultures.some(c => c.id === prev) ? prev : DEFAULT_CULTURE_ID;
+    const prevAllowed = cultures.some(c => c.id === prev && (!site || isSiteAllowedForCulture(site, c)));
+    this.cultureSelect.value = prevAllowed ? prev : (firstAllowed ?? DEFAULT_CULTURE_ID);
     this.updateCultureDesc();
   }
 
   private updateCultureDesc() {
     const culture = getCulture(this.cultureSelect.value);
-    this.cultureDesc.textContent = culture?.description ?? '';
+    const region = formatLocationRestriction(culture?.allowedLocations);
+    const baseDesc = culture?.description ?? '';
+    this.cultureDesc.textContent = region
+      ? (baseDesc ? `${baseDesc} Region: ${region}.` : `Region: ${region}.`)
+      : baseDesc;
     const scenarios = culture?.scenarios ?? [];
     this.scenarioSelect.replaceChildren();
     if (!scenarios.length) {
@@ -509,9 +637,11 @@ export class WorldMap {
     }
   }
 
-  /** Pre-selects an Era DLC in the Found City dialog (e.g. after picking one from the DLC showcase). */
+  /** Pre-selects an Era DLC on the map and in the Found City dialog (e.g. after picking one from the DLC showcase). */
   setPreferredCulture(cultureId: string) {
-    this.refreshCultureSelect(cultureId);
+    this.refreshEraFilter();
+    this.applyEraFilter(cultureId === DEFAULT_CULTURE_ID ? ALL : cultureId, { frame: true });
+    this.refreshCultureSelect(cultureId, this.selected ? EARTH_SITES.find(s => s.id === this.selected) : undefined);
   }
 
   private renderClaimModal() {
@@ -520,7 +650,10 @@ export class WorldMap {
       this.claimModal.hidden = true;
       return;
     }
-    this.refreshCultureSelect(this.claimModal.hidden ? getActiveCulture().id : this.cultureSelect.value);
+    const preferred = this.claimModal.hidden
+      ? (this.eraFilterId || getActiveCulture().id)
+      : this.cultureSelect.value;
+    this.refreshCultureSelect(preferred, site);
     const { canvas: source, min, max, buildable } = siteStats(site.id);
     this.claimPreview.width = source.width;
     this.claimPreview.height = source.height;
@@ -531,6 +664,7 @@ export class WorldMap {
   }
 
   private render(scrollTo?: string) {
+    this.renderRestrictionBanner();
     this.renderSuggestions();
     this.sites.replaceChildren();
     for (const { site, km } of this.sitesByDistance(this.filteredSites())) this.sites.append(this.siteCard(site, km));
@@ -557,10 +691,14 @@ export class WorldMap {
     if (globe) {
       globe.start();
       if (!this.introPlayed) {
-        // Open on the far side of the planet, then sweep around to the player.
+        // Open on the far side of the planet, then sweep around to the player (or active DLC region).
         this.introPlayed = true;
-        globe.setView(15, this.location.longitude + 150, 5.5);
-        globe.flyTo(this.location.latitude, this.location.longitude, 3.1, 2200);
+        const restricted = hasLocationRestriction(this.activeEraFilter());
+        const target = restricted && this.allowedSites().length
+          ? centroid(this.allowedSites())
+          : { lat: this.location.latitude, lon: this.location.longitude, dist: 3.1 };
+        globe.setView(15, target.lon + 150, 5.5);
+        globe.flyTo(target.lat, target.lon, target.dist, 2200);
       }
     }
     void this.locate(false);

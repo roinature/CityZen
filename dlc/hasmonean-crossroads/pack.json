@@ -5,6 +5,12 @@
       "name": "Hasmonean Crossroads",
       "description": "Steer independent Judaea through rebuilding, civic factions and the approach of Roman power.",
       "eraLabel": "Before Roman Rule",
+      "allowedLocations": {
+        "countries": [
+          "Israel"
+        ],
+        "label": "Land of Israel"
+      },
       "startYear": -140,
       "currencySymbol": "S",
       "baseStyle": "mediterranean",

@@ -4,7 +4,7 @@ import {
 } from '@cityzen/shared';
 import { ERA_ICONS } from './EraIcons.js';
 import { CATEGORY_ICONS, SERVICE_CATEGORY_ICONS, TOOL_ICONS, getBuildingSvgIcon } from './ToolbarIcons.js';
-import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
+import { MODERN_BUILDING_ICONS, MODERN_CATEGORY_ICONS, MODERN_LAYER_ICONS, MODERN_SERVICE_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
 
 export type CultureToolKey = 'pointer' | 'bulldoze' | 'terrain';
 export type CultureLayerIconKey = 'surface' | 'power' | 'water' | 'sewage' | 'services' | 'transport' | 'warfare';
@@ -76,7 +76,10 @@ export function getCultureToolIcon(tool: CultureToolKey, culture: CultureConfig 
 
 /** The icon of a utility layer tab or warfare toggle in this era. */
 export function getCultureLayerIcon(layer: CultureLayerIconKey, culture: CultureConfig | null, fallback: string): string {
-  return eraIcon(culture?.toolbar?.layerIcons?.[layer], fallback);
+  const modernFallback = usesModernToolbarIcons(culture) && Object.hasOwn(MODERN_LAYER_ICONS, layer)
+    ? MODERN_LAYER_ICONS[layer as keyof typeof MODERN_LAYER_ICONS]
+    : fallback;
+  return eraIcon(culture?.toolbar?.layerIcons?.[layer], modernFallback);
 }
 
 /** What the main build rail offers besides Services, without what the era lacks. A group may come out empty. */

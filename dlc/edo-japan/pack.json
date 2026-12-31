@@ -4,6 +4,12 @@
       "id": "edo-japan",
       "name": "Edo Japan (1603)",
       "eraLabel": "Edo Period",
+      "allowedLocations": {
+        "countries": [
+          "Japan"
+        ],
+        "label": "Japan"
+      },
       "description": "Tokugawa-era castle towns with cedar machiya townhouses, multi-tiered Tenshukaku keeps, vermilion Torii shrines, Tōrō street lanterns, palanquins, handcarts, and wooden river sampans.",
       "startYear": 1603,
       "currencySymbol": "両",

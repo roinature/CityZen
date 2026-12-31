@@ -1,4 +1,7 @@
+import { MeshBuilder } from './MeshBuilder.js';
 import * as THREE from 'three';
+import { setStreetFrontages, subdivideFrontage } from './StreetFrontage.js';
+import { roadFacingFit, roadFitMatrix, roadFitObstacle, type RoadFit } from './RoadAlignment.js';
 import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
   isRailTrack, isRoad, isStuntPiece, isCityWall, isUtilityConduit, isZone,
@@ -203,6 +206,8 @@ function shapeBlocks({ plan }: ZonePlan, x: number, z: number, w: number, d: num
 }
 
 interface Unit {
+  roadFit?: RoadFit;
+  frontFacing?: number;
   key: string;
   /** Its imported model is still being fetched: the site is held, with nothing drawn on it. */
   awaitingModel?: boolean;
@@ -422,6 +427,8 @@ export interface CityBuildingsOptions {
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
 export interface Massing {
+  oriented?: Obstacle['oriented'];
+  streetCurve?: Obstacle['streetCurve'];
   x0: number;
   x1: number;
   z0: number;
@@ -951,6 +958,7 @@ export class CityBuildings {
   private zoneTints?: { key: string; ground: HeightField | null | undefined };
   /** Counts rebuilds, after which some meshes are new. */
   revision = 0;
+  private streetFits = new Map<string, RoadFit>();
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
   private requestResidentialModels(featuredApartment = false, cultureId?: string): void {
@@ -1130,6 +1138,25 @@ export class CityBuildings {
     const planned = this.layOut(buildings, roads, options);
     if (planned.some(unit => unit.courtyard)) this.requestGardenPlants(options.style);
     const units = planned.filter(unit => !unit.awaitingModel);
+    const bySite = new Map<string, Unit[]>();
+    this.streetFits.clear();
+    for (const unit of units) {
+      const site = unit.site ?? unit.cells;
+      if (!site) continue;
+      const key = `${site.x},${site.z},${site.w},${site.d}`, list = bySite.get(key) ?? [];
+      list.push(unit); bySite.set(key, list);
+    }
+    for (const group of bySite.values()) {
+      const primary = group.find(u => u.planDoor) ?? group.find(u => u.residential || u.shop) ?? group[0];
+      const site = primary.site ?? primary.cells!;
+      const [fx, fz] = SIDES[primary.haussmann?.facing ?? primary.residential?.facing ?? primary.importedFacing ?? primary.shop?.facing ?? primary.sawmill?.facing ?? primary.frontFacing ?? 1];
+      const front = primary.planDoor ? { x: primary.planDoor.fx, z: primary.planDoor.fz } : { x: fx, z: fz };
+      const fit = roadFacingFit(site, front, roads, undefined, true);
+      if (fit) {
+        this.streetFits.set(`${site.x},${site.z},${site.w},${site.d}`, fit);
+        for (const unit of group) unit.roadFit = fit;
+      }
+    }
     this.awaitingModels = units.length < planned.length;
     // Service buildings drawn as their own models (see CityRenderer) still need a plinth.
     const modelSites = buildings.filter(b => hasServiceModel(b.type, options.cultureId))
@@ -1137,9 +1164,12 @@ export class CityBuildings {
     const foundations = this.placeOnGround(units, options.ground, modelSites);
     const massing: Massing[] = [];
     const mass = (u: Unit, box: Obstacle, roof: number, block?: Block) => {
+      if (u.roadFit) Object.assign(box, roadFitObstacle(box, u.roadFit));
       const house = u.kind === HOUSE && roof > 0.15;
       massing.push({
         x0: box.x0, x1: box.x1, z0: box.z0, z1: box.z1, base: box.base ?? 0,
+        ...(box.oriented ? { oriented: box.oriented } : {}),
+        ...(box.streetCurve ? { streetCurve: box.streetCurve } : {}),
         wall: Math.max(0.05, box.top - roof), roof, hip: house,
         color: block?.color ?? u.wall, roofColor: block?.roofColor ?? (house ? pick(options.style.houseRoofs, u.seed)
           : u.fireStation ? FIRE_STATION_ROOF : u.accent ?? options.style.flatRoof),
@@ -1193,24 +1223,27 @@ export class CityBuildings {
       return obstacle;
     }));
     this.massing = massing;
-    for (const { works, groundY, kind, seed } of units) {
+    for (const { works, groundY, kind, seed, roadFit } of units) {
       for (const part of works ?? []) {
         if (!part.solid) continue;
         const box = {
           x0: part.x - part.w / 2, x1: part.x + part.w / 2, z0: part.z - part.d / 2, z1: part.z + part.d / 2, base: groundY ?? 0,
         };
-        this.footprints.push({ ...box, top: 0.03 + part.y + part.h });
+        const obstacle = { ...box, top: 0.03 + part.y + part.h };
+        const fitted: Obstacle = roadFit ? roadFitObstacle(obstacle, roadFit) : obstacle;
+        this.footprints.push(fitted);
         // Nearly all roof, which has no windows from afar.
-        massing.push({ ...box, wall: 0.05, roof: part.h, hip: false, color: part.color, roofColor: part.color, kind, seed, facade: 0 });
+        massing.push({ ...box, ...(roadFit ? { x0: fitted.x0, x1: fitted.x1, z0: fitted.z0, z1: fitted.z1, oriented: fitted.oriented } : {}), wall: 0.05, roof: part.h, hip: false, color: part.color, roofColor: part.color, kind, seed, facade: 0 });
       }
     }
-    for (const { details, groundY } of units) {
+    for (const { details, groundY, roadFit } of units) {
       for (const part of details ?? []) {
         if (part.y > 0.1) continue;
-        this.footprints.push({
+        const obstacle = {
           x0: part.x - part.w / 2, x1: part.x + part.w / 2,
           z0: part.z - part.d / 2, z1: part.z + part.d / 2, top: 0.03 + part.y + part.h, base: groundY ?? 0,
-        });
+        };
+        this.footprints.push(roadFit ? roadFitObstacle(obstacle, roadFit) : obstacle);
       }
     }
     // Plinths stand back behind their sidewalks, which stay at street level, as far as what stands on them allows.
@@ -1225,7 +1258,9 @@ export class CityBuildings {
     }
     // Plinths are decks a walker stands on (or jumps onto), not walls they sink through.
     for (const f of foundations) {
-      this.footprints.push({ ...plinthRect(f), top: f.top / CELL_SIZE, walkable: true });
+      const base = { ...plinthRect(f), top: f.top / CELL_SIZE, walkable: true };
+      const fit = this.streetFits.get(`${f.x},${f.z},${f.w},${f.d}`);
+      this.footprints.push(fit?.curve ? roadFitObstacle(base, fit) : base);
     }
     // A building's own street door fronts its lot; models bring their front with their site.
     const doors = this.footprints.flatMap(o => o.entrance ? [o.entrance] : []);
@@ -1244,10 +1279,11 @@ export class CityBuildings {
     for (const ramp of stunts) this.footprints.push(stuntRampObstacle(ramp));
     for (const piece of this.stuntTrack.pieces) this.footprints.push(...stuntTrackObstacles(piece, options.ground));
     this.drawUnits(units, options.style, options.constructionCells);
-    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'street-frontage-lots');
     if (stunts.length) this.group.add(stuntRampMesh(stunts));
     if (this.stuntTrack.pieces.length) this.group.add(stuntTrackMesh(this.stuntTrack.pieces, options.ground));
     this.addFoundations(this.group, foundations, options.style);
+    this.addStreetLots(units, options.style);
     this.addRamps(this.group, ramps, options.style);
     const transportLots = new Set(buildings.filter(b => isTransportType(b.type)).map(b => `${b.position.x},${b.position.z}`));
     const transportFoundations = foundations.filter(f => transportLots.has(`${f.x},${f.z}`));
@@ -1319,7 +1355,15 @@ export class CityBuildings {
     const staying = new Map([...thinned].map(name => [name, this.batches.get(name)!.parts.filter(part => !gone.has(part.unit))]));
 
     const partsOf = new Map([...this.drawn.values()].map(({ unit, parts }) => [unit, parts]));
-    for (const [name, { look, drafts }] of this.draftUnits(fresh, style)) {
+    const draftsByName = new Map<string, { look: BatchLook; drafts: Draft[] }>();
+    for (const [name, batch] of this.draftUnits(fresh, style)) {
+      for (const draft of batch.drafts) {
+        const key = name + (draft.unit.roadFit?.curve ? ':street-frontage' : '');
+        let target = draftsByName.get(key); if (!target) draftsByName.set(key, target = { look: batch.look, drafts: [] });
+        target.drafts.push(draft);
+      }
+    }
+    for (const [name, { look, drafts }] of draftsByName) {
       const added = this.drawBatch(name, staying.get(name) ?? this.batches.get(name)?.parts ?? [], drafts, look);
       staying.delete(name);
       for (const part of added) partsOf.get(part.unit)!.push(part);
@@ -1352,7 +1396,11 @@ export class CityBuildings {
     if (!kept.length && !drafts.length) return [];
     const last = kept.length ? old!.mesh : undefined;
 
-    const geometry = last && !look.perPart ? last.geometry : look.geometry([...kept, ...drafts]);
+    const curved = name.endsWith(':street-frontage');
+    let geometry = last && !look.perPart ? last.geometry : look.geometry([...kept, ...drafts]);
+    if (curved && (!last || look.perPart)) {
+      const divided = subdivideFrontage(geometry); if (divided !== geometry) geometry.dispose(); geometry = divided;
+    }
     const mesh = new THREE.InstancedMesh(geometry, last ? last.material : look.material(), kept.length + drafts.length);
     mesh.name = name;
     mesh.castShadow = true;
@@ -1375,16 +1423,18 @@ export class CityBuildings {
       if (draft.color !== undefined) mesh.setColorAt(index, color.setHex(draft.color));
       return { ...draft, mesh, index };
     });
+    if (curved) setStreetFrontages(mesh, [...kept, ...added].map(part => part.unit.roadFit?.curve));
     this.placeParts(added, 1);
     mesh.computeBoundingSphere();
     this.group.add(mesh);
-    if (look.simpler) {
+    if (look.simpler && !curved) {
       if (last) this.facades.replace(last, mesh);
       else this.facades.add(mesh, look.simpler(mesh.geometry), look.detailSize?.(mesh.geometry), look.detailChangeAt);
     }
     if (last) {
       this.group.remove(last);
       last.dispose();
+      last.customDepthMaterial?.dispose(); last.customDistanceMaterial?.dispose();
       if (look.perPart) last.geometry.dispose();
     }
     this.batches.set(name, { mesh, parts: [...kept, ...added], look });
@@ -1396,6 +1446,7 @@ export class CityBuildings {
     this.group.remove(mesh);
     mesh.geometry.dispose();
     mesh.dispose();
+    mesh.customDepthMaterial?.dispose(); mesh.customDistanceMaterial?.dispose();
     const material = mesh.material as THREE.Material;
     // Other batches may still be using it.
     if (![...this.haussmannMaterials?.values() ?? []].includes(material)) material.dispose();
@@ -1416,6 +1467,7 @@ export class CityBuildings {
     for (const child of [...this.group.children, ...this.transportPlinths.children].filter(child => names.includes(child.name))) {
       child.removeFromParent();
       const mesh = child as THREE.Mesh;
+      mesh.customDepthMaterial?.dispose(); mesh.customDistanceMaterial?.dispose();
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
       if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
@@ -1505,7 +1557,7 @@ export class CityBuildings {
     this.farms.clear();
     this.revision++;
     this.disposeBatches();
-    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'zone-tints');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'zone-tints', 'street-frontage-lots');
     this.zoneTints = undefined;
     this.footprints = [];
     this.foundationInsets.clear();
@@ -2066,6 +2118,7 @@ export class CityBuildings {
     }
 
     let works: WorksPart[] | undefined;
+    let frontFacing: number | undefined;
     let sawmill: SawmillDesign | undefined;
     const family = !imported && kind === WORKS ? worksFamily(x, z) : 'classic';
     if (family !== 'classic') {
@@ -2073,6 +2126,7 @@ export class CityBuildings {
       const side = streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1;
       const laid = layoutWorks(family, { x: cx, z: cz, w: bw, d: bd, h, level, front: SIDES[side] }, channel => hash(x, z, 210 + channel));
       works = laid.parts;
+      frontFacing = side;
       if (family === 'timber' && density === ZoneDensity.LOW && level === 1 && w === 1 && d === 1) {
         const { side: millSide, ...colors } = timberLook(channel => hash(x, z, 210 + channel));
         sawmill = { facing: side, mirrored: millSide > 0, ...colors };
@@ -2096,7 +2150,7 @@ export class CityBuildings {
     } : undefined;
     return {
       key, awaitingModel, lotId: lot.id, kind, x: cx, z: cz, w: bw, d: bd, h, wall,
-      seed: hash(x, z, 9), residential, importedResidential, importedFacing: importedResidential ? facing : undefined, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, shop, cornerShop, commercialBlock, sawmill, ...shaped,
+      seed: hash(x, z, 9), residential, importedResidential, importedFacing: importedResidential ? facing : undefined, liveDesign, doorOffset, pascalTarget, cells: { x, z, w, d }, haussmann, works, frontFacing, shop, cornerShop, commercialBlock, sawmill, ...shaped,
     };
   }
 
@@ -2714,6 +2768,7 @@ export class CityBuildings {
       if (matrix) this.transform.makeScale(CELL_SIZE, scale * CELL_SIZE, CELL_SIZE).multiply(matrix);
       else this.transform.makeScale(w * CELL_SIZE, h * scale * CELL_SIZE, d * CELL_SIZE)
         .setPosition(x * CELL_SIZE, y * scale * CELL_SIZE, z * CELL_SIZE);
+      if (unit.roadFit) roadFitMatrix(this.transform, unit.roadFit);
       // Raise onto the pad after scaling, so growth still rises from the pad.
       this.transform.elements[13] += (unit.groundY ?? 0) * CELL_SIZE;
       mesh.setMatrixAt(index, this.transform);
@@ -2746,11 +2801,37 @@ export class CityBuildings {
     return [...foundations.values()];
   }
 
+  /** A single parcel surface follows the same curved boundary as its building, rather than leaving square pads. */
+  private addStreetLots(units: readonly Unit[], style: CityStyle): void {
+    const mesh = new MeshBuilder(), seen = new Set<string>();
+    for (const unit of units) {
+      const site = unit.cells, fit = unit.roadFit;
+      if (!site || !fit) continue;
+      const key = `${site.x},${site.z},${site.w},${site.d}`;
+      if (seen.has(key)) continue; seen.add(key);
+      const parcel = roadFitObstacle({ x0: site.x, z0: site.z, x1: site.x + site.w, z1: site.z + site.d, top: 0 }, fit);
+      const points = parcel.polygon ?? [{ x: site.x, z: site.z }, { x: site.x + site.w, z: site.z }, { x: site.x + site.w, z: site.z + site.d }, { x: site.x, z: site.z + site.d }].map(p => {
+        const matrix = new THREE.Matrix4().setPosition(p.x * CELL_SIZE, 0, p.z * CELL_SIZE); roadFitMatrix(matrix, fit);
+        return { x: matrix.elements[12] / CELL_SIZE, z: matrix.elements[14] / CELL_SIZE };
+      });
+      const contour = points.map(p => new THREE.Vector2(p.x, p.z));
+      const triangles = THREE.ShapeUtils.triangulateShape(contour, []);
+      const top = (unit.groundY ?? 0) + .024, color = unit.kind === HOUSE ? style.lawn : style.concrete;
+      for (const indices of triangles) mesh.polygon(indices.map(i => [points[i].x, points[i].z] as const), top, color);
+      points.forEach((p, i) => { const q = points[(i + 1) % points.length]; mesh.wall([p.x, p.z], [q.x, q.z], top - .012, top, style.kerb); });
+    }
+    const geometry = mesh.build();
+    if (!geometry.attributes.position.count) { geometry.dispose(); return; }
+    geometry.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
+    const surface = new THREE.Mesh(geometry, createRoadSurfaceMaterial()); surface.name = 'street-frontage-lots'; surface.receiveShadow = true; surface.castShadow = true;
+    this.group.add(surface);
+  }
+
   /** Plinths under buildings on sloping ground, from their pad down into the ground. */
   private addFoundations(parent: THREE.Group, foundations: Array<Foundation & { bottom: number }>, style: CityStyle): void {
     if (!foundations.length) return;
     const mesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      subdivideFrontage(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)),
       new THREE.MeshStandardMaterial({ color: style.concrete, roughness: 0.95 }),
       foundations.length,
     );

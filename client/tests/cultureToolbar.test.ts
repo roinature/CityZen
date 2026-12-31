@@ -16,9 +16,9 @@ registerHooks({
   },
 });
 
-const { buildCategories, getCultureBuildingIcon, getCultureToolIcon, serviceCategories } = await import('../src/ui/cultureToolbar.ts');
-const { TOOL_ICONS, getBuildingSvgIcon } = await import('../src/ui/ToolbarIcons.ts');
-const { MODERN_DENSITY_ICONS, MODERN_FARM_ICONS, MODERN_TOOL_ICONS } = await import('../src/ui/modernToolbarIcons.ts');
+const { buildCategories, getCultureBuildingIcon, getCultureLayerIcon, getCultureToolIcon, serviceCategories } = await import('../src/ui/cultureToolbar.ts');
+const { LAYER_ICONS, TOOL_ICONS, getBuildingSvgIcon } = await import('../src/ui/ToolbarIcons.ts');
+const { MODERN_DENSITY_ICONS, MODERN_FARM_ICONS, MODERN_LAYER_ICONS, MODERN_TOOL_ICONS } = await import('../src/ui/modernToolbarIcons.ts');
 
 const DEFAULTS = [
   { label: 'Roads', types: ROAD_TYPES }, { label: 'Rail', types: RAIL_CATALOG_TYPES }, { label: 'Zones', types: ZONE_TYPES },
@@ -52,6 +52,7 @@ test('the default and active Modern toolbars resolve to bundled miniature icons'
     ...[...categories, ...subgroups].map(group => group.icon),
     ...buildingIcons,
     ...Object.values(MODERN_TOOL_ICONS),
+    ...Object.values(MODERN_LAYER_ICONS),
     ...Object.values(MODERN_DENSITY_ICONS),
     ...Object.values(MODERN_FARM_ICONS),
   ]);
@@ -126,4 +127,19 @@ test('getCultureToolIcon resolves custom DLC bulldoze icons and falls back clean
   };
   assert.equal(getCultureToolIcon('bulldoze', custom), 'icons/bulldoze.webp');
   assert.equal(getCultureToolIcon('pointer', custom), TOOL_ICONS.pointer);
+});
+
+test('getCultureLayerIcon resolves modern layer icons and falls back cleanly for DLCs', () => {
+  const modern: CultureConfig = { id: DEFAULT_CULTURE_ID, name: 'Modern' };
+  for (const layer of ['surface', 'power', 'water', 'sewage', 'services', 'transport'] as const) {
+    assert.equal(getCultureLayerIcon(layer, null, LAYER_ICONS[layer]), MODERN_LAYER_ICONS[layer]);
+    assert.equal(getCultureLayerIcon(layer, modern, LAYER_ICONS[layer]), MODERN_LAYER_ICONS[layer]);
+  }
+  const custom: CultureConfig = {
+    id: 'test-era',
+    name: 'Test Era',
+    toolbar: { layerIcons: { water: 'icons/layer-water.webp' } },
+  };
+  assert.equal(getCultureLayerIcon('water', custom, LAYER_ICONS.water), 'icons/layer-water.webp');
+  assert.equal(getCultureLayerIcon('power', custom, LAYER_ICONS.power), LAYER_ICONS.power);
 });

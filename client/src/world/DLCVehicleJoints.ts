@@ -90,11 +90,26 @@ export function prepareVehicleJoints(parts: readonly VehiclePart[], origins: Map
   return { origins, reach: { horse: middle(boxes.horse), cart: middle(boxes.cart) }, stride: STRIDE * (boxes.horse.max.x - boxes.horse.min.x) };
 }
 
+/** Where the animals in front of a vehicle stand, in world units from its middle. */
+export interface DraftTeam { front: number; back: number; halfWidth: number }
+
+function draftTeamOf(parts: readonly VehiclePart[], joints: VehicleJoints | undefined, scale: number): DraftTeam | undefined {
+  const box = new THREE.Box3();
+  for (const part of parts) {
+    if (!part.draft && part.joint !== 'joint-horse') continue;
+    const bounds = (part.geometry.boundingBox ?? restBounds(part.geometry)).clone(), origin = part.joint && joints?.origins.get(part.joint);
+    box.union(origin ? bounds.translate(origin) : bounds);
+  }
+  return box.isEmpty() ? undefined
+    : { front: box.max.x * scale, back: box.min.x * scale, halfWidth: (box.max.z - box.min.z) / 2 * scale };
+}
+
 /**
  * Adds a vehicle's meshes to `root`, sharing geometry and materials between vehicles. With joints, the horse leads into
  * a turn, the cart swings in behind it and the wheels roll. `scale` is the size of the model in the world.
  */
 export function assembleVehicle(root: THREE.Group, parts: readonly VehiclePart[], joints: VehicleJoints | undefined, scale: number): void {
+  root.userData.draftTeam = draftTeamOf(parts, joints, scale);
   // Static draft animals ride a pivot at their hoof line so they can bob and nod with their gait.
   let draftPivot: THREE.Group | null = null;
   if (parts.some(part => part.draft)) {

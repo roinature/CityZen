@@ -1,5 +1,6 @@
 import { validateClimate, type ClimatePreset, type CultureClimateConfig } from './climate.js';
 import { BuildingType, isCityWall, isMilitaryBuilding } from './building.js';
+import { EARTH_SITES, getSite, type EarthSite, type SiteId } from '../terrain/sites.js';
 import type { CultureWarfareConfig } from './warfare.js';
 import type {
   HistoricalFact,
@@ -435,6 +436,20 @@ export type BillboardAdEntry =
 /** Environment rendering mode for a culture (opt-in underwater atmosphere). */
 export type CultureEnvironmentMode = 'surface' | 'underwater';
 
+/** Geographic restriction limiting which Earth sites a DLC era can be founded on. */
+export interface CultureLocationRestriction {
+  /** Optional human-readable region label shown in UI hints (e.g. "Land of Israel", "Roman Empire"). */
+  label?: string;
+  /** Specific EarthSite IDs where this culture can be founded. */
+  siteIds?: readonly SiteId[];
+  /** Country names (matching EarthSite.country) where this culture can be founded. */
+  countries?: readonly string[];
+  /** Continent names (matching EarthSite.continent) where this culture can be founded. */
+  continents?: readonly string[];
+  /** When true, only coastal sites (`site.coast === true`) are allowed. */
+  coastOnly?: boolean;
+}
+
 /** Optional environment atmosphere configuration for a culture. */
 export interface CultureEnvironmentConfig {
   mode: CultureEnvironmentMode;
@@ -593,6 +608,8 @@ export interface CultureConfig {
   environment?: CultureEnvironmentMode | CultureEnvironmentConfig;
   /** The climate of regions founded in this era: a preset's name, or a preset with changes (default: the site's own). */
   climate?: ClimatePreset | CultureClimateConfig;
+  /** Optional geographic restriction limiting which Earth sites this era can be founded on. */
+  allowedLocations?: CultureLocationRestriction;
   /** Historical facts / codex lessons bundled with this era, correlated to buildings & missions. */
   facts?: HistoricalFact[];
   /** Era-scoped missions teaching historical urbanism and guiding the player through the era. */
@@ -627,6 +644,69 @@ export function formatCalendarYear(gameYear: number, startYear?: number): string
 /** Landmarks of today's city. A culture pack has landmarks of its own, so its towns do without these. */
 function isModernOnlyLandmark(type: BuildingType, cultureId?: string): boolean {
   return type === BuildingType.TOUR_REICHSTAG && normalizeCultureId(cultureId) !== DEFAULT_CULTURE_ID;
+}
+
+/** Whether a culture restricts which Earth sites it can be founded on. */
+export function hasLocationRestriction(
+  culture?: Pick<CultureConfig, 'allowedLocations'> | null,
+): boolean {
+  const loc = culture?.allowedLocations;
+  if (!loc) return false;
+  return Boolean(
+    loc.coastOnly ||
+    (loc.siteIds && loc.siteIds.length > 0) ||
+    (loc.countries && loc.countries.length > 0) ||
+    (loc.continents && loc.continents.length > 0),
+  );
+}
+
+/** Whether an Earth site is allowed for founding a town in the given culture. */
+export function isSiteAllowedForCulture(
+  site: Pick<EarthSite, 'id' | 'country' | 'continent' | 'coast'> | undefined | null,
+  culture?: Pick<CultureConfig, 'allowedLocations'> | null,
+): boolean {
+  if (!site) return false;
+  const loc = culture?.allowedLocations;
+  if (!loc || !hasLocationRestriction(culture)) return true;
+  if (loc.coastOnly && !site.coast) return false;
+  const hasAreaList = Boolean(
+    (loc.siteIds && loc.siteIds.length > 0) ||
+    (loc.countries && loc.countries.length > 0) ||
+    (loc.continents && loc.continents.length > 0),
+  );
+  if (!hasAreaList) return true;
+  return Boolean(
+    loc.siteIds?.includes(site.id) ||
+    loc.countries?.includes(site.country) ||
+    loc.continents?.includes(site.continent),
+  );
+}
+
+/** Filters a list of Earth sites to those allowed for the given culture. */
+export function filterSitesForCulture<T extends Pick<EarthSite, 'id' | 'country' | 'continent' | 'coast'>>(
+  sites: readonly T[],
+  culture?: Pick<CultureConfig, 'allowedLocations'> | null,
+): T[] {
+  if (!hasLocationRestriction(culture)) return [...sites];
+  return sites.filter(site => isSiteAllowedForCulture(site, culture));
+}
+
+/** Returns a concise human-readable label for a culture's geographic restriction (empty if unrestricted). */
+export function formatLocationRestriction(
+  restriction?: CultureLocationRestriction | null,
+): string {
+  if (!restriction) return '';
+  if (restriction.label?.trim()) return restriction.label.trim();
+  const parts: string[] = [];
+  if (restriction.countries?.length) parts.push(...restriction.countries);
+  if (restriction.continents?.length) parts.push(...restriction.continents);
+  if (restriction.siteIds?.length) {
+    parts.push(...restriction.siteIds.map(id => getSite(id)?.name ?? id));
+  }
+  const unique = [...new Set(parts)];
+  if (!unique.length) return restriction.coastOnly ? 'Coastal sites' : '';
+  const area = unique.length <= 3 ? unique.join(', ') : `${unique.slice(0, 2).join(', ')} +${unique.length - 2} more`;
+  return restriction.coastOnly ? `${area} (coastal)` : area;
 }
 
 /** Returns whether a BuildingType is enabled under the given culture config. */
@@ -791,6 +871,58 @@ export function validateCultureConfig(
   }
   if (culture.climate !== undefined) {
     errors.push(...validateClimate(culture.climate).map(error => `Culture "${tag}": ${error}`));
+  }
+  if (culture.allowedLocations !== undefined) {
+    const loc = culture.allowedLocations;
+    if (!loc || typeof loc !== 'object' || Array.isArray(loc)) {
+      errors.push(`Culture "${tag}": allowedLocations must be an object`);
+    } else {
+      const validSiteIds = new Set<string>(EARTH_SITES.map(s => s.id));
+      const validCountries = new Set<string>(EARTH_SITES.map(s => s.country));
+      const validContinents = new Set<string>(EARTH_SITES.map(s => s.continent));
+      if (loc.label !== undefined && (typeof loc.label !== 'string' || !loc.label.trim())) {
+        errors.push(`Culture "${tag}": allowedLocations.label must be a non-empty string`);
+      }
+      if (loc.coastOnly !== undefined && typeof loc.coastOnly !== 'boolean') {
+        errors.push(`Culture "${tag}": allowedLocations.coastOnly must be a boolean`);
+      }
+      if (loc.siteIds !== undefined) {
+        if (!Array.isArray(loc.siteIds)) {
+          errors.push(`Culture "${tag}": allowedLocations.siteIds must be an array`);
+        } else {
+          for (const sid of loc.siteIds) {
+            if (!validSiteIds.has(sid)) {
+              errors.push(`Culture "${tag}": allowedLocations.siteIds references unknown site "${sid}"`);
+            }
+          }
+        }
+      }
+      if (loc.countries !== undefined) {
+        if (!Array.isArray(loc.countries)) {
+          errors.push(`Culture "${tag}": allowedLocations.countries must be an array`);
+        } else {
+          for (const country of loc.countries) {
+            if (!validCountries.has(country)) {
+              errors.push(`Culture "${tag}": allowedLocations.countries references unknown country "${country}"`);
+            }
+          }
+        }
+      }
+      if (loc.continents !== undefined) {
+        if (!Array.isArray(loc.continents)) {
+          errors.push(`Culture "${tag}": allowedLocations.continents must be an array`);
+        } else {
+          for (const continent of loc.continents) {
+            if (!validContinents.has(continent)) {
+              errors.push(`Culture "${tag}": allowedLocations.continents references unknown continent "${continent}"`);
+            }
+          }
+        }
+      }
+      if (hasLocationRestriction({ allowedLocations: loc }) && filterSitesForCulture(EARTH_SITES, { allowedLocations: loc }).length === 0) {
+        errors.push(`Culture "${tag}": allowedLocations matches no Earth sites`);
+      }
+    }
   }
 
   const fileSet = files ? new Set(files.map(f => f.replace(/^\/+/, ''))) : null;
@@ -1101,6 +1233,12 @@ export function validateCultureConfig(
     }
     for (const fid of sc.factIds ?? []) {
       if (!factIds.has(fid)) errors.push(`Culture "${tag}": scenario "${sc.id}" references unknown fact "${fid}"`);
+    }
+    if (sc.siteId) {
+      const scenarioSite = getSite(sc.siteId);
+      if (scenarioSite && !isSiteAllowedForCulture(scenarioSite, culture)) {
+        errors.push(`Culture "${tag}": scenario "${sc.id}" siteId "${sc.siteId}" is not allowed by allowedLocations`);
+      }
     }
   }
   return errors;

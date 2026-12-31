@@ -5,6 +5,14 @@
       "name": "Ancient Greece",
       "description": "Found a Classical Age polis of whitewashed Attic houses and peristyle courtyard homes, a Doric Bouleuterion council hall, the marble Parthenon with its gold Athena, an open hillside amphitheater, the Agora stoa, olive and laurel groves, horse chariots and amphora carts, and Athenian triremes with painted bow eyes and bronze rams on the deep Aegean sea.",
       "eraLabel": "Classical Age",
+      "allowedLocations": {
+        "countries": [
+          "Greece",
+          "Italy",
+          "Turkey"
+        ],
+        "label": "Greece & Eastern Mediterranean"
+      },
       "startYear": -450,
       "currencySymbol": "Δ",
       "townNames": [

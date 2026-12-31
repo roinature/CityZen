@@ -1,7 +1,7 @@
 import { alignTrailerToRoad } from '../ground.js';
 import { vehicleCabin } from '../VehicleCabins.js';
 import * as THREE from 'three';
-import { CELL_SIZE, getEffectiveSize, isRoad } from '@cityzen/shared';
+import { CELL_METRES, CELL_SIZE, getEffectiveSize, isRoad } from '@cityzen/shared';
 import type { Traffic } from './RegionFleet.js';
 import { createContactShadow, disposeCarMesh } from '../CarManager.js';
 import type { Rideable } from '../CarManager.js';
@@ -18,6 +18,8 @@ import type { StreetBike, StreetBikes } from '../BikeRacks.js';
 import type { BuiltinCarModelId, CarModelId } from './PlayerWallet.js';
 import { createDLCVehicleMesh, draftOfMesh, getDLCVehicleSpecById, loadDLCVehicleModel } from '../DLCVehicleModels.js';
 import { DraftDynamics, isDraftDynamics } from './DraftDynamics.js';
+import type { DraftTeam } from '../DLCVehicleJoints.js';
+import { BICYCLE_TRACK, CAR_TRACK, MOTORCYCLE_TRACK, type GroundTrack } from './GroundTrack.js';
 import { draftSpecOf, gaitLabel, type DraftSpec } from '@cityzen/shared';
 import { CAR_SCALE } from '../CarScale.js';
 import { advanceVehicleWheels } from '../VehicleWheels.js';
@@ -770,6 +772,32 @@ export class CarTraveller implements Traveller {
       rpm: this.dynamics.rpm,
       throttle: this.throttle,
       running: this.dynamics.fuelled && this.sinking === null,
+    };
+  }
+
+  /** What it presses into soft ground; null while it is off the ground. */
+  groundTrack(): GroundTrack | null {
+    if (this.airborne || this.sinking !== null) return null;
+    if (this.isBicycle) return BICYCLE_TRACK;
+    if (this.motorcycle) return MOTORCYCLE_TRACK;
+    return isDraftDynamics(this.dynamics) ? this.draftTrack(this.dynamics.draft.drawnBy) : CAR_TRACK;
+  }
+
+  /** The wheels of the cart, and the hooves in front of it. */
+  private draftTrack(drawnBy: DraftSpec['drawnBy']): GroundTrack {
+    const mesh = this.body.children[0];
+    const known = (mesh?.userData.draftTeam ?? mesh?.children.find(child => child.userData.draftTeam)?.userData.draftTeam) as DraftTeam | undefined;
+    const metres = CELL_METRES / CELL_SIZE;
+    // A model in one piece does not say where its animals end: take the front of it.
+    const team = known ?? { front: this.halfLength * CELL_SIZE, back: 0, halfWidth: this.halfWidth * CELL_SIZE };
+    const ahead = (team.front + team.back) / 2 * metres;
+    const cart = (Math.min(team.back, 0) - this.halfLength * CELL_SIZE) / 2 * metres;
+    const gauge = this.halfWidth * CELL_METRES * 0.85, spread = team.halfWidth * metres;
+    // Wider than one animal between its shafts: a pair.
+    const animals = spread > 0.65 ? [{ ahead, right: -spread / 2 }, { ahead, right: spread / 2 }] : [{ ahead, right: 0 }];
+    return {
+      wheels: [{ ahead: cart, right: -gauge }, { ahead: cart, right: gauge }], width: 0.1,
+      team: { shape: drawnBy === 'horse' ? 'hoof' : 'cloven', size: drawnBy === 'camel' ? 0.2 : 0.15, animals },
     };
   }
 

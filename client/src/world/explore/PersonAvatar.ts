@@ -3,10 +3,10 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { CharacterCarPose, type BikePlant, type BikeRig, type BikeTrickPose, type CarLegPose } from './CharacterCarPose.js';
 import { mirroredPhase, runsReversed, stepLength } from './GunFootwork.js';
 import type { SwimPoseFrame } from './SwimStrokes.js';
-import { createGun, disposeGun, lookTextures } from './PlayerAppearance.js';
+import { createGun, disposeGun, haircutTexture, lookTextures, tattooMaterial } from './PlayerAppearance.js';
 import { createScubaKit, disposeScubaKit, SCUBA_MOUNT_SPECS, type ScubaKit, type ScubaMountSlot } from './ScubaGear.js';
 import { createAccessory, disposeWearable } from './WearableAccessories.js';
-import { DEFAULT_BODY, type PlayerLook } from './PlayerWallet.js';
+import { DEFAULT_BODY, activeWallet, type PlayerLook } from './PlayerWallet.js';
 import {
   gunHold, gunOrientation, GunRecoilSpring, isTwoHandedGun,
   PISTOL_AIM, TWO_HANDED_AIM, TWO_HANDED_CARRY,
@@ -35,18 +35,28 @@ export type CarActionClip = 'car-hit' | 'death';
 interface Explorer { scene: THREE.Object3D; clips: THREE.AnimationClip[]; /** World units per metre. */ unit: number }
 interface Gait { action: THREE.AnimationAction; /** World units per loop. */ stride: number; /** World units per second up to which this gait plays alone. */ speed: number }
 
+/** The player's own head, bare, under a hat, and on his default body (scripts/build-outfits.py). */
+const HIS_HEADS = ['player_head', 'player_head_hat', 'explorer_man'];
+
+/** Headwear his hair does not go under: it is worn round the head, or on the face. */
+const OPEN_HEADWEAR = new Set<string>(['laurel', 'lei-crown', 'cyber-visor']);
+/** The wearables are made to the measure of explorer.glb's head; his is larger, and further forward (in heights). */
+const HIS_HAT = { scale: 1.12, ahead: 0.011 };
+
 let pending: Promise<Explorer> | undefined;
+/** Which of the player's sheet is hair; without it the barber can only cut, not dye. */
+let hairMask: HTMLImageElement | null = null;
 const customBodies = new Map<string, Promise<THREE.Object3D>>();
 
 const baseUrl = (): string => (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
 
-/** Loads a custom rigged Bip01 body GLB once; every avatar clones it and shares geometry/textures. */
+/** Loads a custom rigged Bip01 body GLB once, the game's own from under its base URL; every avatar clones it and shares geometry/textures. */
 function loadCustomBody(url: string): Promise<THREE.Object3D> {
   let cached = customBodies.get(url);
   if (!cached) {
     cached = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
       const loader = new GLTFLoader();
-      const { scene } = await loader.loadAsync(url === DEFAULT_BODY ? `${baseUrl()}${url}` : url);
+      const { scene } = await loader.loadAsync(url.startsWith('models/explorer/') ? `${baseUrl()}${url}` : url);
       return scene;
     }).catch(error => {
       customBodies.delete(url);
@@ -64,11 +74,13 @@ function loadExplorer(): Promise<Explorer> {
     const loader = new GLTFLoader();
     const optionalClip = (file: string) =>
       loader.loadAsync(`${base}models/explorer/${file}`).catch(() => ({ animations: [] as THREE.AnimationClip[] }));
-    const [{ scene, animations }, gesturesGltf, hurtGltf] = await Promise.all([
+    const [{ scene, animations }, gesturesGltf, hurtGltf, mask] = await Promise.all([
       loader.loadAsync(`${base}models/explorer/explorer.glb`),
       optionalClip('gestures.glb'),
       optionalClip('hurt.glb'),
+      new THREE.ImageLoader().loadAsync(`${base}models/explorer/outfits/hair.png`).catch(() => null),
     ]);
+    hairMask = mask;
     const clips = [
       ...animations,
       ...gesturesGltf.animations,
@@ -82,7 +94,7 @@ function loadExplorer(): Promise<Explorer> {
 export function preloadExplorer(): Promise<unknown> {
   return Promise.all([
     loadExplorer(), import('three/addons/utils/SkeletonUtils.js'),
-    loadCustomBody(DEFAULT_BODY).catch(() => undefined), // Without it the player walks in explorer.glb's own body.
+    loadCustomBody(activeWallet()?.getLook().modelUrl ?? DEFAULT_BODY).catch(() => undefined), // Without it the player walks in explorer.glb's own body.
   ]);
 }
 
@@ -145,7 +157,7 @@ export class PersonAvatar {
   private look: PlayerLook | null = null;
   private lookKey = '';
   /** The character's own skins, and this avatar's repainted copies of them. */
-  private skins: { mesh: THREE.Mesh; original: THREE.MeshStandardMaterial; own?: THREE.MeshStandardMaterial }[] = [];
+  private skins: { mesh: THREE.Mesh; original: THREE.MeshStandardMaterial; own?: THREE.MeshStandardMaterial; /** `own` wears a picture that outlives it. */ shared?: boolean }[] = [];
   private gun?: THREE.Group;
   /** Where a gun sits in the right hand, worked out once in the standing pose. */
   private gunMount?: THREE.Matrix4;
@@ -180,6 +192,10 @@ export class PersonAvatar {
   /** In the water: the pose of the stroke. */
   private swimming: SwimPoseFrame | null = null;
   private skydiving: { mode: 'freefall' | 'canopy' | 'dive'; bank: number; track: number; time: number } | null = null;
+  /** Meshes seen only with an outfit's hat on (`worn`), or only with it off. */
+  private hats: { mesh: THREE.Mesh; worn: boolean }[] = [];
+  /** Patches of skin to be tattooed; a `bare` one is under the hat's hood. */
+  private inks: { mesh: THREE.Mesh; name: string; bare: boolean }[] = [];
   private seated: { amount: number; duck: number; steer: number; recline?: number; bike?: boolean; swing?: number; side?: number; entry?: CarLegPose; rig?: BikeRig; tricks?: BikeTrickPose; plant?: BikePlant } | null = null;
   /** The whole-body clip the last pose came from. */
   private lastClip: CarActionClip | null = null;
@@ -199,6 +215,13 @@ export class PersonAvatar {
       this.installFigure(explorer.scene);
       onReady();
     }).catch(error => console.warn('Explore figure unavailable; keeping the original Explore character.', error));
+  }
+
+  /** An outfit's hat comes off under a car's roof and in the water; the head under it has its hair pressed flat. */
+  private showHat(): void {
+    const off = !!this.look?.bareheaded || !!this.swimming || (!!this.seated && !this.seated.bike && this.seated.amount > 0.3);
+    for (const { mesh, worn } of this.hats) mesh.visible = worn !== off;
+    for (const { mesh, name, bare } of this.inks) mesh.visible = (off || !bare) && !!this.look?.tattoos.includes(name);
   }
 
   private installFigure(sourceScene: THREE.Object3D): void {
@@ -275,9 +298,27 @@ export class PersonAvatar {
     this.unit = explorer.unit;
     figure.traverse(child => {
       if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
-      if (['body', 'head', 'opacity', 'garment_main', 'garment_trim', 'garment_accent'].includes(child.material.name)) {
+      if (['body', 'head', 'opacity', 'garment_main', 'garment_trim', 'garment_accent', ...HIS_HEADS].includes(child.material.name)) {
         this.skins.push({ mesh: child, original: child.material });
       }
+    });
+    this.hats = [];
+    this.inks = [];
+    figure.traverse(child => {
+      if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
+      const name = child.material.name;
+      const patch = /^tattoo_([a-z]+)(_bare)?$/.exec(name);
+      if (patch) {
+        child.visible = false;
+        const ink = tattooMaterial(patch[1]);
+        if (!ink) return;
+        child.material = ink;
+        this.inks.push({ mesh: child, name: patch[1], bare: !!patch[2] });
+      }
+      if (name === 'outfit_hat' || name === 'player_head_hat') this.hats.push({ mesh: child, worn: true });
+    });
+    if (this.hats.length) figure.traverse(child => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material) && child.material.name === 'player_head') this.hats.push({ mesh: child, worn: false });
     });
     this.gunMount = this.mountGun(figure);
     this.scubaMounts = this.mountScuba(figure);
@@ -454,11 +495,24 @@ export class PersonAvatar {
     this.clearLook();
     if (!look) return;
     const sheet = (name: string) => this.skins.find(skin => skin.original.name === name)?.original.map ?? null;
-    const textures = lookTextures(sheet('body'), sheet('head'), sheet('opacity'), look);
+    // Patches take the ink where the body has them; otherwise it is painted on the sheet.
+    const painted = this.inks.length ? { ...look, tattoos: [] } : look;
+    const textures = lookTextures(sheet('body'), sheet('head'), sheet('opacity'), painted);
     for (const skin of this.skins) {
       const name = skin.original.name;
       // The tufts on top are the first thing a barber's clippers take off.
       if (name === 'opacity') skin.mesh.visible = !look.hair.crop;
+      if (HIS_HEADS.includes(name)) {
+        const press = skin.mesh.morphTargetDictionary?.crop;
+        if (press !== undefined) skin.mesh.morphTargetInfluences![press] = Math.min(1, (look.hair.crop ?? 0) * 1.25);
+        const cut = hairMask && skin.original.map && haircutTexture(skin.original.map, hairMask, look.hair);
+        if (!cut) continue;
+        skin.own = skin.original.clone();
+        skin.own.map = cut;
+        skin.shared = true;
+        skin.mesh.material = skin.own;
+        continue;
+      }
       if (look.outfit && (name === 'garment_main' || name === 'garment_trim' || name === 'garment_accent')) {
         skin.own = skin.original.clone();
         const hex = name === 'garment_main'
@@ -496,6 +550,7 @@ export class PersonAvatar {
     }
     this.syncScubaKit();
     this.syncWearables(look);
+    this.showHat();
   }
 
   private captureWearableBones(figure: THREE.Object3D): void {
@@ -515,6 +570,7 @@ export class PersonAvatar {
     this.clearWearables();
     const list = look.accessories;
     if (!list?.length) return;
+    const his = this.skins.filter(skin => HIS_HEADS.includes(skin.original.name));
     for (const id of list) {
       const mount = createAccessory(id, look.accessoryColor);
       const frame = this.wearableBones.get(mount.bone);
@@ -523,7 +579,17 @@ export class PersonAvatar {
         continue;
       }
       const at = frame.posInGroup.clone().add(mount.offset);
-      const worn = new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+      const fit = new THREE.Vector3(1, 1, 1);
+      if (his.length && mount.bone === 'Bip01_Head') {
+        fit.setScalar(HIS_HAT.scale);
+        at.x += HIS_HAT.ahead * EXPLORE_HUMAN_HEIGHT;
+        if (id === 'medieval-hood') at.y += 0.016 * EXPLORE_HUMAN_HEIGHT; // Clear of his eyes.
+        if (!OPEN_HEADWEAR.has(id)) for (const { mesh } of his) {
+          const press = mesh.morphTargetDictionary?.crop;
+          if (press !== undefined) mesh.morphTargetInfluences![press] = 1;
+        }
+      }
+      const worn = new THREE.Matrix4().compose(at, new THREE.Quaternion(), fit);
       frame.boneToGroupInv.clone().multiply(worn).decompose(
         mount.object.position,
         mount.object.quaternion,
@@ -580,7 +646,8 @@ export class PersonAvatar {
       skin.mesh.visible = true;
       if (!skin.own) continue;
       skin.mesh.material = skin.original;
-      skin.own.map?.dispose();
+      if (!skin.shared) skin.own.map?.dispose();
+      skin.shared = false;
       skin.own.dispose();
       skin.own = undefined;
     }
@@ -1191,6 +1258,7 @@ export class PersonAvatar {
   }
 
   private pose(): void {
+    this.showHat();
     const lastClip = this.lastClip;
     this.lastClip = null;
     this.carRig?.clearGunStep();

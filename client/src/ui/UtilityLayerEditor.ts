@@ -39,6 +39,7 @@ import { BuildingFactory } from '../world/BuildingFactory.js';
 import type { ToolMode } from './BuildTools.js';
 import { LAYER_ICONS } from './ToolbarIcons.js';
 import { applyToolbarIcon, getCultureBuildingIcon, getCultureLayerIcon, getCultureToolIcon, isRasterIconUrl } from './cultureToolbar.js';
+import { MODERN_LAYER_ICONS } from './modernToolbarIcons.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 
@@ -259,14 +260,14 @@ export class UtilityLayerEditor {
       btn.dataset.tooltipTitle = meta.title;
       btn.dataset.tooltipSub = meta.id === 'surface' ? 'Normal city view (L)'
         : meta.id === 'transport' ? 'Roads, rail and bus lines without the buildings (L)' : 'Click to edit (L)';
-      btn.innerHTML = meta.icon;
 
+      let dot: HTMLSpanElement | undefined;
       if (meta.id !== 'surface' && meta.id !== 'transport') {
-        const dot = document.createElement('span');
+        dot = document.createElement('span');
         dot.className = 'utility-layer-dot';
-        btn.appendChild(dot);
         this.tabDots.set(meta.id, dot);
       }
+      this.applyLayerTabIcon(btn, getCultureLayerIcon(meta.id, this.culture, meta.icon), dot);
 
       btn.addEventListener('click', () => {
         const next = this.activeLayer === meta.id && meta.id !== 'surface' ? 'surface' : meta.id;
@@ -703,9 +704,12 @@ export class UtilityLayerEditor {
       btn.dataset.tooltipSub = filter === 'happiness'
         ? 'Homes coloured by how happy their residents are'
         : `${label} reach only · red homes are outside it`;
-      btn.innerHTML = filter === 'happiness'
-        ? LAYER_ICONS.happiness
-        : `<span class="service-filter-swatch" style="color:${color}"></span>`;
+      if (filter === 'happiness') {
+        btn.classList.remove('tool-round-btn-tinted');
+        applyToolbarIcon(btn, MODERN_LAYER_ICONS.happiness);
+      } else {
+        btn.innerHTML = `<span class="service-filter-swatch" style="color:${color}"></span>`;
+      }
       btn.addEventListener('click', () => {
         if (this.serviceFilter === filter) return;
         this.setServiceFilter(filter);
@@ -825,7 +829,6 @@ export class UtilityLayerEditor {
     this.inspectorBtn = document.createElement('button');
     this.inspectorBtn.type = 'button';
     this.inspectorBtn.className = 'tool-round-btn utility-layer-tab';
-    this.inspectorBtn.innerHTML = LAYER_ICONS.inspector;
     this.inspectorBtn.setAttribute('aria-label', `${title} stats & legend`);
     this.inspectorBtn.setAttribute('aria-controls', this.panel.id);
     this.inspectorBtn.setAttribute('aria-expanded', String(this.inspectorOpen));
@@ -836,7 +839,7 @@ export class UtilityLayerEditor {
     const currentStatus = this.tabStatuses.get(layer) ?? 'idle';
     this.inspectorDot.dataset.status = currentStatus;
     this.inspectorBtn.dataset.status = currentStatus;
-    this.inspectorBtn.appendChild(this.inspectorDot);
+    this.applyLayerTabIcon(this.inspectorBtn, MODERN_LAYER_ICONS.inspector, this.inspectorDot);
 
     this.inspectorBtn.addEventListener('click', () => this.setInspectorOpen(!this.inspectorOpen));
     this.toolsRail.appendChild(this.inspectorBtn);

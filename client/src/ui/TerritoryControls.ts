@@ -17,6 +17,7 @@ import {
 import type { TownNameDialog } from './TownNameDialog.js';
 import type { Box } from './TownLabels.js';
 import { suggestTownName } from './townNames.js';
+import { groundAt } from '../world/ground.js';
 
 export interface TerritoryControlsOptions {
   /** Found a town across this edge of the current one. */
@@ -56,6 +57,21 @@ export function tooFarToExpand(height: number, far: boolean): boolean {
   return height >= (far ? SHOW_AT : HIDE_AT);
 }
 
+const borderPoint = new THREE.Vector3();
+
+/** Whether any of the town's border along this edge, as it lies on the ground, is on screen. */
+export function borderInView(direction: EdgeDirection, camera: THREE.Camera, ground: (x: number, z: number) => number = groundAt): boolean {
+  const across = direction === 'north' || direction === 'west' ? 0 : DEFAULT_GRID_SIZE;
+  const alongX = direction === 'north' || direction === 'south';
+  for (let i = 0; i <= DEFAULT_GRID_SIZE; i++) {
+    const x = alongX ? i : across;
+    const z = alongX ? across : i;
+    borderPoint.set(x * CELL_SIZE, ground(x, z), z * CELL_SIZE).project(camera);
+    if (Math.abs(borderPoint.x) <= 1 && Math.abs(borderPoint.y) <= 1 && Math.abs(borderPoint.z) <= 1) return true;
+  }
+  return false;
+}
+
 /** Space kept between a button and a point it stepped aside for, in pixels. */
 const ASIDE = 14;
 
@@ -72,7 +88,8 @@ type EdgeState = { kind: 'expand'; byAir: boolean } | { kind: 'travel'; town: Wo
 /**
  * One button at the middle of each edge of the town on screen: "Expand" where
  * the neighbouring tile is free and can be reached, or "Go to" the town already
- * there. An edge that can't be expanded across yet has no button.
+ * there. An edge that can't be expanded across yet has no button, and "Expand"
+ * goes away while the border it crosses is off screen.
  */
 export class TerritoryControls {
   private container = document.createElement('div');
@@ -173,6 +190,9 @@ export class TerritoryControls {
     for (const direction of DIRECTIONS) {
       const button = this.buttons.get(direction)!;
       if (button.hidden || (this.labelled && this.states.get(direction)?.kind === 'travel')) continue;
+      const offScreen = this.states.get(direction)?.kind === 'expand' && !borderInView(direction, camera);
+      button.classList.toggle('is-border-off-screen', offScreen);
+      if (offScreen) continue;
       this.point.copy(ANCHOR[direction]).project(camera);
       const x = rect.left + (this.point.x + 1) / 2 * rect.width;
       const y = rect.top + (1 - this.point.y) / 2 * rect.height;

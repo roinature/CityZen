@@ -5,6 +5,17 @@
       "name": "Islamic Golden Age",
       "description": "Connect markets, workshops, care and scholarship in an Abbasid-inspired river city.",
       "eraLabel": "Abbasid Cities",
+      "allowedLocations": {
+        "countries": [
+          "United Arab Emirates",
+          "Turkey",
+          "Israel",
+          "Egypt",
+          "Morocco",
+          "Spain"
+        ],
+        "label": "Abbasid Caliphate"
+      },
       "startYear": 830,
       "currencySymbol": "د",
       "baseStyle": "mediterranean",

@@ -1,3 +1,4 @@
+import { alignModelToRoad, canAlignToRoad, roadFitObstacle } from './RoadAlignment.js';
 import * as THREE from 'three';
 import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
 import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
@@ -1046,6 +1047,12 @@ function planEntrance(building: PlacedBuilding, yaw: number): BuildingEntrance |
 
 /** What a placed model puts in a walker's way, and its public door if it has one. */
 export function modelObstacles(model: THREE.Group): Obstacle[] {
+  const aligned = model.userData.roadAlignedObstacles as Obstacle[] | undefined;
+  if (aligned) {
+    const base = model.position.y / CELL_SIZE;
+    return aligned.map(o => ({ ...o, base: (o.base ?? 0) + base,
+      ...(o.bottom === undefined ? {} : { bottom: o.bottom + base }) }));
+  }
   const boxes: Obstacle[] = [];
   const entrance: BuildingEntrance | undefined = model.userData.entrance;
   if (entrance) boxes.push({ x0: entrance.x, z0: entrance.z, x1: entrance.x, z1: entrance.z, top: 0, entrance });
@@ -1202,5 +1209,13 @@ export function createServiceModel(
   );
   group.position.set((building.position.x + w / 2) * CELL_SIZE, 0, (building.position.z + d / 2) * CELL_SIZE);
   group.userData.entrance = planEntrance(building, group.rotation.y);
+  if (roads && canAlignToRoad(building.type)) {
+    const raw = modelObstacles(group);
+    const door = group.userData.entrance;
+    const facing = serviceFront(building, grid, roads)?.front;
+    const front = door ? { x: door.fx, z: door.fz } : { x: facing?.[0] ?? 0, z: facing?.[1] ?? 1 };
+    const fit = alignModelToRoad(group, { ...building.position, w, d }, roads, front, isFleetBuilding(building.type));
+    if (fit) group.userData.roadAlignedObstacles = raw.map(o => roadFitObstacle(o, fit));
+  }
   return group;
 }

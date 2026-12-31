@@ -5,6 +5,12 @@
       "name": "Wild West Frontier",
       "description": "Stake a boomtown on the 1870s American Frontier with false-front main streets, steam railroads, stagecoaches, wooden water towers, gold mines, and Mississippi sternwheel riverboats.",
       "eraLabel": "Wild West",
+      "allowedLocations": {
+        "countries": [
+          "United States"
+        ],
+        "label": "United States"
+      },
       "startYear": 1875,
       "currencySymbol": "$",
       "townNames": [

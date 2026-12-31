@@ -11,6 +11,9 @@ Jump and landing: Universal Animation Library (Standard) by Quaternius, CC0 1.0
 https://quaternius.com  ·  https://creativecommons.org/publicdomain/zero/1.0/
 The player's default body (explorer-man.glb): generated with Tripo (AI), fitted to the
 Rocketbox skeleton by scripts/build-explorer-man.py
+Outfits (outfits/*.glb): the clothes of Microsoft Rocketbox's Business_Male_02, Fire_Male_01,
+Construction_Male_01, Police_Male_01, Security_Male_01, Delivery_Male_01, Gardener_Male_01 and
+Male_Adult_07 with the default body's head, baked by scripts/build-outfits.py
 Baked for CityZen by scripts/build-explorer.py (one GLB, gaits in place, shrunk textures).
 
 MIT License

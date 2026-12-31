@@ -5,6 +5,12 @@
       "name": "Age of Pyramids",
       "description": "Raise monumental pyramids, obelisks, and Nile irrigation canals in Old Kingdom Egypt — powered by the river and sunlight, with no modern electricity or sewers required.",
       "eraLabel": "Old Kingdom",
+      "allowedLocations": {
+        "countries": [
+          "Egypt"
+        ],
+        "label": "Nile Valley, Egypt"
+      },
       "startYear": -2560,
       "currencySymbol": "Db",
       "streetTheme": "egyptian",

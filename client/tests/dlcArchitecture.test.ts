@@ -275,7 +275,7 @@ describe('DLC Architecture Refactor', () => {
     assert.equal(host.getCityState('rom')?.eraRules?.requiresPower, false);
 
     // Founding a new town gets Egypt without touching mod or rom
-    const res = host.claimSite('jezreel-valley', 'Memphis', 'owner', 'Mayor', EGYPT);
+    const res = host.claimSite('nile-valley', 'Memphis', 'owner', 'Mayor', EGYPT);
     assert.equal(res.success, true);
     assert.equal(host.getCityState(String(res.cityId))?.cultureId, EGYPT.id);
     assert.equal(host.getCityState('rom')?.cultureId, ROME.id);
