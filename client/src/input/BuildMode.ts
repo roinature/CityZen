@@ -1,3 +1,4 @@
+import {planTransportReshape} from '@cityzen/shared';
 import { freeformRoadIdsAt, planLiveRoadLots, proposedFreeformRoads, normalizeGridSlots } from '@cityzen/shared';
 import { quoteRoadParcels, isParcelZone, parcelAt, surfacePolygons, type ParcelStroke } from '@cityzen/shared';
 import { parcelOverlay } from '../world/ParcelOverlay.js';
@@ -671,8 +672,8 @@ export class BuildMode {
     if(this.currentCityState)this.updatePreview(this.currentCityState);
   }
   private beginFreeformEdit(world: Position): void {
-    this.editRoadIds=this.freeformEditMode && this.selectedType && isRoad(this.selectedType) && this.currentCityState
-      ? freeformRoadIdsAt(this.currentCityState.buildings,{x:world.x/CELL_SIZE,z:world.z/CELL_SIZE}) : [];
+    this.editRoadIds=this.freeformEditMode && this.selectedType && supportsFreeformTransport(this.selectedType) && this.currentCityState
+      ? freeformRoadIdsAt(this.currentCityState.buildings,{x:world.x/CELL_SIZE,z:world.z/CELL_SIZE},isRailTrack(this.selectedType)) : [];
   }
 
   getTransportDrawMode(): TransportDrawMode { return this.transportDrawMode; }
@@ -716,16 +717,19 @@ export class BuildMode {
 
   private freeformQuote(state: CityState): { pieces: ReturnType<typeof planFreeformTransport>; changes?: ReturnType<typeof planLiveRoadLots>['changes']; valid: boolean; cost: number; reason?: string } {
     const type = this.selectedType!;
-    const pieces = planFreeformTransport(this.freeformPath(), type, state.grid.length);
-    const live = isRoad(type) && pieces.length ? planLiveRoadLots(state,proposedFreeformRoads(state,type,pieces,this.editRoadIds),this.editRoadIds) : null;
+    const reshape=planTransportReshape(state.buildings,type,this.freeformPath(),this.editRoadIds);
+    const pieces = planFreeformTransport(reshape.path, type, state.grid.length);
+    const retained=new Map(reshape.retained.map(b=>[b.id,b]));
+    const base={...state,buildings:state.buildings.map(b=>retained.get(b.id)??b)};
+    const live = isRoad(type) && pieces.length ? planLiveRoadLots(base,proposedFreeformRoads(base,type,pieces,reshape.removedIds),reshape.removedIds) : null;
     const changed = new Map(live?.changes.map(c=>[c.buildingId,c.parcel]) ?? []);
-    const validationBuildings = state.buildings.filter(b=>!this.editRoadIds.includes(b.id)).map(b=>changed.has(b.id)?{...b,parcel:changed.get(b.id)!}:b);
+    const validationBuildings = base.buildings.filter(b=>!reshape.removedIds.includes(b.id)).map(b=>changed.has(b.id)?{...b,parcel:changed.get(b.id)!}:b);
     const validationGrid=state.grid.map(column=>column.map(cell=>({...cell,parcelIds:cell.parcelIds?.slice()})));
     normalizeGridSlots(validationGrid,validationBuildings);
     const { w, d } = getEffectiveSize(type, 'EW');
     const leveled = new Set<string>();
-    let cost = 0, reason: string | undefined = live?.reason;
-    if(this.freeformEditMode && isRoad(type) && !this.editRoadIds.length) reason = 'Start on a freeform road to reshape it';
+    let cost = 0, reason: string | undefined = reshape.reason ?? live?.reason;
+    if(this.freeformEditMode && !this.editRoadIds.length) reason = 'Start on a freeform route to reshape it';
     for (const piece of pieces) {
       const p = piece.position;
       const cell = validationGrid[p.x]?.[p.z];

@@ -1,3 +1,4 @@
+import {applyBuildingChanges} from '@cityzen/shared';
 import { ZoneLayoutBar } from './ui/ZoneLayoutBar.js';
 import { updateVehicleDoors } from './world/VehicleDoors.js';
 import * as THREE from 'three';
@@ -2161,12 +2162,16 @@ connect({
     if (buildingCard.isVisible()) buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
   },
 
-  onBuildingsUpdated: ({ buildings, resources }) => {
+  onBuildingsUpdated: ({ buildings, resources, removedIds = [] }) => {
     if (!cityState) return;
-    const updated = new Map(buildings.map(b => [b.id, b]));
-    for (const b of cityState.buildings) if (updated.has(b.id)) clearGridBuilding(cityState.grid,b);
-    cityState.buildings = cityState.buildings.map(b => updated.get(b.id) ?? b);
-    for (const b of buildings) setGridBuilding(cityState.grid,b);
+    const oldIds=new Set(cityState.buildings.map(b=>b.id));
+    cityState.buildings=applyBuildingChanges(cityState.grid,cityState.buildings,buildings,removedIds);
+    let graded=false;
+    for(const b of buildings)if(!oldIds.has(b.id)){
+      firstCityGuide.placed(b.type);
+      if((isRoad(b.type)||isRailTrack(b.type))&&levelRoadTerrain(cityState.grid,b.position,b.type,b.orientation)>0)graded=true;
+    }
+    if(graded)setSite(cityState.siteId,cityState.grid,cityState.tile);
     cityState.resources = resources;
     cityRenderer.syncState(cityState);
     utilityLayerEditor.update(cityState);
@@ -2174,6 +2179,7 @@ connect({
     if (buildingCard.isVisible()) {
       const selected=cityState.buildings.find(b=>b.id===buildingCard.getBuildingId());
       if(selected)cityRenderer.setSelectedBuilding(selected);
+      else {buildingCard.hide();cityRenderer.setSelectedBuilding(null);}
     }
     resourceBar.update(cityState.resources, cityState);
     if (financePanel.isVisible()) financePanel.update(cityState);
@@ -2524,7 +2530,8 @@ buildMode.onZoneLayoutChange = () => zoneLayoutBar.setState(buildMode.zoneLayout
 buildMode.onTransportDrawModeChange = (mode) => roadElevationBar.setDrawMode(mode);
 buildMode.onRoadElevationChange = (elevation, visible) => {
   roadElevationBar.setDrawMode(buildMode.getTransportDrawMode());
-  roadElevationBar.setState(elevation, visible && !isReadOnlyCity, !!buildMode.getSelectedType() && isRoad(buildMode.getSelectedType()!));
+  roadElevationBar.setRouteKind(!!buildMode.getSelectedType() && isRailTrack(buildMode.getSelectedType()!));
+  roadElevationBar.setState(elevation, visible && !isReadOnlyCity, !!buildMode.getSelectedType() && (isRoad(buildMode.getSelectedType()!) || isRailTrack(buildMode.getSelectedType()!)));
 };
 
 buildMode.onPlace = (pos, type, density, orientation, heading, elevation) => {

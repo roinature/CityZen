@@ -1,5 +1,5 @@
 import { FreeformNetwork, freeformTouches, curveHeading, type CurveSlice } from './FreeformNetwork.js';
-import { type FreeformSegment } from '@cityzen/shared';
+import { freeformTransportKey, type FreeformSegment } from '@cityzen/shared';
 import {
   BuildingType,
   getEffectiveSize,
@@ -16,6 +16,7 @@ export const RAIL_DX = [1, 0, -1, 0] as const;
 export const RAIL_DZ = [0, 1, 0, -1] as const;
 
 export interface RailTile {
+  geometryKey?: string;
   freeformSegments?: FreeformSegment[];
   key: string;
   x: number;
@@ -152,7 +153,7 @@ export class RailNetwork {
           x: b.position.x,
           z: b.position.z,
           type: b.type,
-          buildingId: b.id, freeformSegments: b.freeformSegments,
+          geometryKey: freeformTransportKey(b), buildingId: b.id, freeformSegments: b.freeformSegments,
           isStation: false,
           isElectrified: b.type === BuildingType.RAIL_ELECTRIFIED,
           isCrossing: b.type === BuildingType.RAIL_CROSSING || roadCells.has(key),

@@ -1,6 +1,6 @@
 import { planRoadTransitions, type RoadTransition } from '../RoadTransitions.js';
 import { FreeformNetwork, freeformTouches, offsetCurve, projectOnFreeform, type CurveSlice } from '../FreeformNetwork.js';
-import { freeformHalfWidth, type FreeformSegment } from '@cityzen/shared';
+import { freeformTransportKey, freeformHalfWidth, type FreeformSegment } from '@cityzen/shared';
 import {
   isRoundabout, getRoundaboutGeometry,
   BUILDING_DEFS,
@@ -45,6 +45,8 @@ const RING_MERGE = 0.45;
 export type Control = 'signal' | 'yield';
 
 export interface Tile {
+  /** Captured at rebuild time, including when a caller edits segment arrays in place. */
+  geometryKey?: string;
   freeformSegments?: FreeformSegment[];
   idx: number;
   x: number;
@@ -258,7 +260,7 @@ export class RoadNetwork {
           if (this.grid[x * size + z] >= 0) continue;
           const tile: Tile = {
             idx: this.tiles.length, x, z,
-            building: b.id, type: b.type, freeformSegments: b.freeformSegments,
+            geometryKey: freeformTransportKey(b), building: b.id, type: b.type, freeformSegments: b.freeformSegments,
             speed: (BUILDING_DEFS[b.type].speedMultiplier ?? 1) * getBridgeSpeedMultiplier(b),
             bx: b.position.x, bz: b.position.z, bw: w, bd: d,
             wide, axisX,
@@ -662,6 +664,10 @@ export class RoadNetwork {
 
   /** Keep an existing car in its current wide-road lane when replanning. */
   lanePreference(tile: Tile, dir: number, x: number, z: number): number {
+    if(tile.freeformSegments && (tile.type===BuildingType.ROAD_AVENUE || tile.type===BuildingType.ROAD_HIGHWAY)) {
+      const q=projectOnFreeform({x,z},tile.freeformSegments);
+      if(q) {const offset=Math.abs((x-q.x)*q.nx+(z-q.z)*q.nz);return Math.abs(offset-.65)<Math.abs(offset-LANE)?1:0;}
+    }
     const lateral = isXAxis(dir) ? z : x;
     const a = RoadNetwork.laneLat(tile, dir, 0) ?? RoadNetwork.streetLat(tile, dir);
     const b = RoadNetwork.laneLat(tile, dir, 1) ?? RoadNetwork.streetLat(tile, dir);

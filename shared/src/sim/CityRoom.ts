@@ -1,3 +1,4 @@
+import {planTransportReshape} from '../logic/transportEdit.js';
 import { planLiveRoadLots, proposedFreeformRoads, planExistingRoadLots, quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
 import { isValidFreeformPath, planFreeformTransport, supportsFreeformTransport } from '../logic/freeformTransport.js';
 import { isStuntPiece } from '../logic/stuntTrack.js';
@@ -768,21 +769,46 @@ export class CityRoom {
     return { success: true, buildings: [...placed, ...updated] };
   }
 
-  private placeFreeformTransport(playerId: string, type: BuildingType, path: Position[], elevation?: number, replaceIds: string[] = []): {
+  private placeFreeformTransport(playerId:string,type:BuildingType,path:Position[],elevation?:number,replaceIds:string[]=[]):{success:boolean;buildings:PlacedBuilding[];error?:string}{
+    if(!replaceIds.length)return this.applyFreeformTransport(playerId,type,path,elevation,replaceIds);
+    const snapshot=structuredClone(this.state),originals=new Map(this.state.buildings.map(b=>[b.id,b]));
+    const broadcast=this.broadcast,mutated=this.onMutated;
+    this.broadcast=()=>{};this.onMutated=()=>{};
+    const restore=()=>{
+      const buildings=snapshot.buildings.map(saved=>{const original=originals.get(saved.id)!;for(const k of Object.keys(original))if(!Object.hasOwn(saved,k))delete (original as unknown as Record<string,unknown>)[k];return Object.assign(original,saved);});
+      Object.assign(this.state,{...snapshot,buildings});
+    };
+    let result:{success:boolean;buildings:PlacedBuilding[];error?:string};
+    try{result=this.applyFreeformTransport(playerId,type,path,elevation,replaceIds);if(!result.success)restore();}
+    catch(error){restore();throw error;}
+    finally{this.broadcast=broadcast;this.onMutated=mutated;}
+    if(result.success){
+      const before=new Map(snapshot.buildings.map(b=>[b.id,JSON.stringify(b)])),after=new Set(this.state.buildings.map(b=>b.id));
+      this.broadcast(S2C.BUILDINGS_UPDATED,{buildings:this.state.buildings.filter(b=>before.get(b.id)!==JSON.stringify(b)),removedIds:snapshot.buildings.filter(b=>!after.has(b.id)).map(b=>b.id),resources:this.state.resources});
+      this.onMutated();
+    }
+    return result;
+  }
+
+  private applyFreeformTransport(playerId: string, type: BuildingType, path: Position[], elevation?: number, replaceIds: string[] = []): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
     const fail = (error: string) => ({ success: false, buildings: [] as PlacedBuilding[], error });
     if (!supportsFreeformTransport(type) || !isValidFreeformPath(path, this.state.grid.length) || elevation) {
       return fail('Invalid freeform route (ground level only)');
     }
-    const pieces = planFreeformTransport(path, type, this.state.grid.length);
+    const reshape=planTransportReshape(this.state.buildings,type,path,replaceIds);
+    if(reshape.reason)return fail(reshape.reason);
+    const pieces = planFreeformTransport(reshape.path, type, this.state.grid.length);
     if (!pieces.length) return fail('Draw a longer route');
-    if (replaceIds.length && (!isRoad(type) || replaceIds.some(id => !this.state.buildings.some(b => b.id === id && isRoad(b.type) && b.freeformSegments && !b.elevation)))) return fail('Select an existing freeform road to reshape');
-    const removed = new Set(replaceIds);
-    const live = isRoad(type) ? planLiveRoadLots(this.state, proposedFreeformRoads(this.state,type,pieces,replaceIds),replaceIds) : null;
+    if (replaceIds.length && (!supportsFreeformTransport(type) || replaceIds.some(id => !this.state.buildings.some(b => b.id === id && (isRailTrack(type) ? isRailTrack(b.type) : isRoad(b.type)) && b.freeformSegments && !b.elevation)))) return fail('Select an existing freeform route to reshape');
+    const removed = new Set(reshape.removedIds);
+    const retained=new Map(reshape.retained.map(b=>[b.id,b]));
+    const base={...this.state,buildings:this.state.buildings.map(b=>retained.get(b.id)??b)};
+    const live = isRoad(type) ? planLiveRoadLots(base, proposedFreeformRoads(base,type,pieces,reshape.removedIds),reshape.removedIds) : null;
     if (live?.reason) return fail(live.reason);
     const changes = new Map(live?.changes.map(c => [c.buildingId,c.parcel]) ?? []);
-    const validationBuildings = this.state.buildings.filter(b => !removed.has(b.id)).map(b => changes.has(b.id) ? {...b,parcel:changes.get(b.id)!} : b);
+    const validationBuildings = base.buildings.filter(b => !removed.has(b.id)).map(b => changes.has(b.id) ? {...b,parcel:changes.get(b.id)!} : b);
     const validationGrid = this.state.grid.map(column => column.map(cell => ({...cell,parcelIds:cell.parcelIds?.slice()})));
     normalizeGridSlots(validationGrid,validationBuildings);
     const { w, d } = getEffectiveSize(type, 'EW');
@@ -813,12 +839,13 @@ export class CityRoom {
     }
     if (!this.unlimitedMoney && total > this.state.resources.money) return fail('Not enough money');
     const adapted: PlacedBuilding[] = [];
+    for(const update of reshape.retained){const b=this.state.buildings.find(b=>b.id===update.id)!;b.freeformSegments=update.freeformSegments;}
     for (const b of this.state.buildings) if (changes.has(b.id)) clearGridBuilding(this.state.grid,b);
     for (const b of this.state.buildings) if (changes.has(b.id)) { b.parcel=changes.get(b.id)!;setGridBuilding(this.state.grid,b);adapted.push(b); }
-    for (const id of replaceIds) {
+    for (const id of reshape.removedIds) {
       const road=this.state.buildings.find(b=>b.id===id);if(road)this.demolishBuildingByEntity(road,road.position,false);
     }
-    const placed: PlacedBuilding[] = [], updated: PlacedBuilding[] = [];
+    const placed: PlacedBuilding[] = [], updated: PlacedBuilding[] = [...reshape.retained];
     for (const piece of pieces) {
       const old = existing.get(`${piece.position.x},${piece.position.z}`);
       if (old) {
@@ -830,7 +857,7 @@ export class CityRoom {
         continue;
       }
       const result = this.addBuilding(playerId, piece.position, type, undefined, 'EW', undefined, 0, surfacePolygons({ id: '__quote__', type, position: piece.position, orientation: 'EW', placedBy: playerId, placedAt: 0, freeformSegments: piece.segments }));
-      if (!result.success) continue;
+      if (!result.success) return fail(result.error ?? 'Route is blocked');
       result.building.freeformSegments = piece.segments;
       placed.push(result.building);
     }

@@ -1,3 +1,4 @@
+import { rejoinPath } from './traffic/rejoinPath.js';
 import { roadFacingFit, roadFitPoint } from './RoadAlignment.js';
 import { projectOnFreeform } from './FreeformNetwork.js';
 import { freeformTransportKey } from '@cityzen/shared';
@@ -320,6 +321,11 @@ interface Car extends AmbientModel {
   departurePlanned?: boolean;
   garage?: string;
   routeInvalid?: boolean;
+  /** Hold a visible vehicle while its reshaped road is temporarily under construction. */
+  roadEditPending?: boolean;
+  roadRetryAt?: number;
+  /** Ignore the removed footprint until the physical merge reaches the new lane. */
+  roadRejoinUntil?: number;
   retryAt?: number;
   /** Player-owned vehicles stay physical, but are no longer moved by traffic AI. */
   manual?: 'driving' | 'parked';
@@ -612,6 +618,7 @@ export class CarManager {
   private fleetSig = '';
   private lastBuildings: readonly PlacedBuilding[] | null = null;
   private lastBuildingCount = -1;
+  private lastCityUpdate = -1;
   private endpointAge = 0;
   private enabled = true;
   private maxCarLimit = 20;
@@ -1394,6 +1401,7 @@ export class CarManager {
     this.fleetSig = '';
     this.lastBuildings = null;
     this.lastBuildingCount = -1;
+    this.lastCityUpdate = -1;
     this.freightDispatchAt = 0;
     this.lastWarehouseDelivery.clear();
     this.freightBuildings = [];
@@ -1415,6 +1423,9 @@ export class CarManager {
     this.syncNetwork(state, dt);
     const net = this.network;
     if (!net) return;
+    for(const car of this.cars)if(car.roadEditPending && this.time >= (car.roadRetryAt ?? 0)) {
+      car.roadRetryAt=this.time+.5;this.replanEditedRoad(car,net);
+    }
     this.commuters = commuterFlow(state, 'road');
     this.syncBusLines(state);
 
@@ -1589,10 +1600,11 @@ export class CarManager {
     const buildings = state.buildings;
     const nextFleetSig = fleetSignature(buildings);
     const fleetChanged = nextFleetSig !== this.fleetSig;
-    const changed = buildings !== this.lastBuildings || buildings.length !== this.lastBuildingCount || fleetChanged;
+    const changed = buildings !== this.lastBuildings || buildings.length !== this.lastBuildingCount || state.updatedAt !== this.lastCityUpdate || fleetChanged;
     if (!changed && this.network && this.endpointAge < 5) return;
     this.lastBuildings = buildings;
     this.lastBuildingCount = buildings.length;
+    this.lastCityUpdate = state.updatedAt;
     this.fleetSig = nextFleetSig;
     this.endpointAge = 0;
 
@@ -1623,6 +1635,13 @@ export class CarManager {
         const nt = net.tileAt(t.x, t.z);
         return nt && nt.building === t.building ? nt : null;
       });
+      const edited=car.roadEditPending || car.tiles.some((old,i)=>i>=current && old?.freeformSegments
+        && (!tiles[i] || tiles[i]!.geometryKey!==old.geometryKey || tiles[i]!.building!==old.building));
+      if(edited && car.leaving<0 && !car.lotSlot) {
+        car.path.events=[];car.permitted=false;car.movement=null;
+        if(!this.replanEditedRoad(car,net)) { car.roadEditPending=true;car.routeInvalid=true;car.roadRetryAt=this.time+.5; }
+        continue;
+      }
       car.tiles = tiles;
       car.ev = 0;
       car.permitted = false;
@@ -1636,7 +1655,44 @@ export class CarManager {
         continue;
       }
       car.path.events = net.computeEvents(car.path, tiles, car.dirs, car.finalDir);
+      if(car.freight)car.freight.topology=net;
     }
+  }
+
+  /** Locate the edited lane locally; never relocate a physical vehicle to a tile midpoint. */
+  private nearbyRoads(net: RoadNetwork, x:number, z:number): Tile[] {
+    return net.tiles.filter(t=>t.connected&&t.links&&Math.hypot(t.x+.5-x,t.z+.5-z)<4)
+      .map(tile=>({tile,distance:tile.freeformSegments?projectOnFreeform({x,z},tile.freeformSegments)?.distance??Infinity:Math.hypot(tile.x+.5-x,tile.z+.5-z)}))
+      .filter(c=>c.distance<=3).sort((a,b)=>a.distance-b.distance||a.tile.idx-b.tile.idx).map(c=>c.tile);
+  }
+
+  /** Preserve the trip end and vehicle identity, replacing only its remaining driving path. */
+  private replanEditedRoad(car:Car,net:RoadNetwork):boolean {
+    if(car.manual || car.leaving>=0 || car.lotSlot)return false;
+    const current=this.currentStep(car),old=car.tiles[current],last=car.tiles.at(-1);
+    if(!last)return false;
+    const goals=this.nearbyRoads(net,last.x+.5,last.z+.5).slice(0,8);
+    const pref=old?net.lanePreference(old,car.dirs[current]??car.finalDir,car.x,car.z):0;
+    const heading=Math.abs(Math.cos(car.yaw))>=Math.abs(Math.sin(car.yaw))?(Math.cos(car.yaw)>=0?0:2):(Math.sin(car.yaw)<=0?1:3);
+    for(const from of this.nearbyRoads(net,car.x,car.z).slice(0,8))for(const goal of goals) {
+      if(goal===from)continue;
+      const steps=net.findRoute(from,[heading],{tile:goal,exitDir:car.exiting?car.finalDir:-1},car);
+      if(!steps || steps.length<2)continue;
+      const raw=net.buildPath({steps,entering:false,exitDir:car.exiting?car.finalDir:-1},pref);
+      const joined=rejoinPath(raw,car);if(!joined)continue;
+      const remaining=steps.slice(joined.startStep),path=joined.path;
+      if(car.service)for(let i=0;i<path.speed.length;i++)path.speed[i]*=SERVICE_PROFILES[car.service.kind].speed;
+      const garage=this.depots.get(car.garage??(car.service?.returning?car.service.home:''));
+      if(garage&&!this.appendDriveway(path,garage,remaining.at(-1)!.dir,DRIVEWAY_SPEED))continue;
+      path.events=net.computeEvents(path,remaining.map(s=>s.tile),remaining.map(s=>s.dir),car.exiting?car.finalDir:remaining.at(-1)!.dir);
+      const finalDir=car.finalDir;
+      this.continueFromHere(car,path,remaining.map(s=>s.tile),remaining.map(s=>s.dir));
+      if(car.exiting)car.finalDir=finalDir;
+      car.roadRejoinUntil=joined.joinLength;car.roadRetryAt=undefined;
+      if(car.freight)car.freight.topology=net;
+      return true;
+    }
+    return false;
   }
 
   private currentStep(car: Car): number {
@@ -1659,7 +1715,7 @@ export class CarManager {
     }
 
     for (let i = this.cars.length - 1; i >= 0 && active > desired; i--) {
-      if (this.cars[i].leaving < 0 && !this.cars[i].manual && !this.cars[i].retiring && !this.cars[i].service && !this.cars[i].constructionTrip && !this.cars[i].freight && this.cars[i] !== this.riding) {
+      if (this.cars[i].leaving < 0 && !this.cars[i].manual && !this.cars[i].retiring && !this.cars[i].roadEditPending && !this.cars[i].service && !this.cars[i].constructionTrip && !this.cars[i].freight && this.cars[i] !== this.riding) {
         this.requestRetirement(this.cars[i]);
         active--;
       }
@@ -2323,6 +2379,7 @@ export class CarManager {
       activeByDepot.set(car.service.home, list);
     }
     for (const [depotId, list] of activeByDepot) {
+      if(!next.has(depotId) && buildings.some(b=>b.id===depotId))continue;
       const limit = next.get(depotId)?.fleet ?? 0;
       let over = list.length - limit;
       for (let i = list.length - 1; i >= 0 && over > 0; i--) {
@@ -3500,6 +3557,8 @@ export class CarManager {
     car.stuck = 0;
     car.stuckTotal = 0;
     car.routeInvalid = false;
+    car.roadEditPending = false;
+    car.roadRejoinUntil = undefined;
   }
 
   // ── Perception ────────────────────────────────────────────
@@ -3828,7 +3887,7 @@ export class CarManager {
 
   /** Whether a car is on a road that has since become unconnected (not one the player is in or has driven). */
   private isCutOff(car: Car): boolean {
-    if (car.manual || car.lotSlot || car === this.riding || !this.network) return false;
+    if (car.manual || car.lotSlot || car.roadEditPending || car.s < (car.roadRejoinUntil ?? 0) || car === this.riding || !this.network) return false;
     // On a depot's driveway, the road it is leaving or heading for decides.
     const at = this.network.tileAt(Math.floor(car.x), Math.floor(car.z)) ?? car.tiles[this.currentStep(car)];
     return !!at && !at.connected;
@@ -3836,9 +3895,10 @@ export class CarManager {
 
   /** Advances one car; only removes it beyond the map, fully inside a garage, or on an unconnected road. */
   private move(car: Car, dt: number): boolean {
-    if (!car.manual && this.freightStop(car, dt)) return true;
+    if (!car.manual && !car.roadEditPending && this.freightStop(car, dt)) return true;
     if (!car.manual && this.moveConstructionCrew(car)) return true;
     if (!car.manual && this.moveEmergencyCrew(car, dt)) return true;
+    if (car.roadEditPending && !car.manual) {car.v=0;car.age+=dt;return true;}
     // A pedestrian may be standing in the doorway. Keep traffic stopped until it shuts.
     if (!car.manual && (this.pedestrian?.boarding === car.mesh || vehicleDoorsInUse(car.mesh))) {
       car.v = 0;
@@ -4031,7 +4091,8 @@ export class CarManager {
     car.x = xs[k] + (xs[k + 1] - xs[k]) * t;
     car.z = zs[k] + (zs[k + 1] - zs[k]) * t;
     const heading = Math.atan2(-(zs[k + 1] - zs[k]), xs[k + 1] - xs[k]);
-    car.yaw = dt > 0 ? car.yaw + angleDelta(car.yaw, heading) * (1 - Math.exp(-dt * 14)) : heading;
+    car.yaw = dt > 0 ? car.yaw + angleDelta(car.yaw, heading) * (1 - Math.exp(-dt * 14))
+      : car.roadRejoinUntil && car.s===0 ? car.yaw : heading;
     placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
     const rig = articulatedRigOf(car.mesh);
     if (rig) {

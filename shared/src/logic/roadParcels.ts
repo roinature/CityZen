@@ -1,4 +1,5 @@
-import { BuildingType, ZoneDensity, isRoad, isZone, type PlacedBuilding } from '../types/building.js';
+import {selectFreeformRoute} from './transportEdit.js';
+import { BuildingType, ZoneDensity, isRailTrack, isRoad, isZone, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Grid, Position } from '../types/grid.js';
 import { getEffectiveSize, normalizeGridSlots, getReplacedBuildings } from './placement.js';
@@ -67,11 +68,11 @@ function clipLine(a: Position, b: Position, x: number, z: number, w: number, d: 
   return hi - lo > 1e-7 ? [mix(a, b, lo), mix(a, b, hi)] : null;
 }
 interface Chain { ids: Set<string>; points: Position[]; widths: number[]; ss: number[]; closed: boolean }
-function roadChains(buildings: readonly PlacedBuilding[]): Chain[] {
+function roadChains(buildings: readonly PlacedBuilding[], rails = false): Chain[] {
   const nodes = new Map<string, { p: Position; edges: number[] }>();
   const edges: Array<{ a: string; b: string; half: number; id: string }> = [], keys = new Set<string>();
   for (const b of buildings) {
-    if (!isRoad(b.type) || !b.freeformSegments || b.elevation) continue;
+    if (!(rails ? isRailTrack(b.type) : isRoad(b.type)) || !b.freeformSegments || b.elevation) continue;
     const { w, d } = getEffectiveSize(b.type, b.orientation);
     for (const segment of b.freeformSegments) {
       const clipped = clipLine(segment.a, segment.b, b.position.x, b.position.z, w, d); if (!clipped) continue;
@@ -336,15 +337,8 @@ export function planExistingRoadLots(
 
 
 /** Select one uninterrupted freeform road, ending at junctions and tiled connections. */
-export function freeformRoadIdsAt(buildings: readonly PlacedBuilding[], point: Position): string[] {
-  let best: { chain: Chain; distance: number } | undefined;
-  for (const chain of roadChains(buildings)) {
-    const d=nearest(chain,point).distance;
-    if(d < Math.max(...chain.widths)+.2 && (!best || d<best.distance))best={chain,distance:d};
-  }
-  if(!best)return [];
-  const chains=roadChains(buildings);
-  return [...best.chain.ids].filter(id=>chains.filter(chain=>chain.ids.has(id)).length===1);
+export function freeformRoadIdsAt(buildings: readonly PlacedBuilding[], point: Position, rails = false): string[] {
+  return selectFreeformRoute(buildings,point,rails).ids;
 }
 
 /** Pure preview and preflight shared by the editor and authoritative placement. */

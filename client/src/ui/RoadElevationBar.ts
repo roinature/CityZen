@@ -100,6 +100,13 @@ export class RoadElevationBar {
     this.sync();
   }
 
+  setRouteKind(rails: boolean): void {
+    const input=this.editLabel.querySelector('input')!;
+    input.setAttribute('aria-label',rails?'Reshape existing freeform rails':'Reshape existing freeform road');
+    this.editLabel.lastChild!.textContent=rails?'Reshape rails':'Reshape road';
+    this.editLabel.title='Start at a route end, then redraw its full path. Vehicles keep their positions while rerouting.';
+  }
+
   setState(level: number, visible: boolean, canEditRoad = true): void {
     this.editLabel.style.display = canEditRoad ? '' : 'none';
     this.level = Math.max(0, Math.min(MAX_ROAD_ELEVATION, Math.round(level)));

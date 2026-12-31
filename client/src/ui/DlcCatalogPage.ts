@@ -119,11 +119,11 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function previewArtHtml(entry: DlcCatalogEntry): string {
+export function previewArtHtml(entry: DlcCatalogEntry, lazy = false): string {
   if (entry.previewImage) {
     const base = import.meta.env?.BASE_URL ?? '/';
     const src = `${base.endsWith('/') ? base : `${base}/`}${entry.previewImage}`;
-    return `<img class="dlc-preview-img" src="${escapeHtml(src)}" alt="${escapeHtml(entry.name)} preview" decoding="async" />`;
+    return `<img class="dlc-preview-img" src="${escapeHtml(src)}" alt="${escapeHtml(entry.name)} preview" decoding="async"${lazy ? ' loading="lazy"' : ''} />`;
   }
   return EMBLEM_SVG[entry.emblem];
 }

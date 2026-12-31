@@ -1021,3 +1021,13 @@ export function createEmptyGrid(size: number = DEFAULT_GRID_SIZE): Grid {
   }
   return grid;
 }
+
+/** Apply an accepted edit as one ownership change, clearing all old slots before reserving new ones. */
+export function applyBuildingChanges(grid:Grid,buildings:readonly PlacedBuilding[],updates:readonly PlacedBuilding[],removedIds:readonly string[]=[]):PlacedBuilding[]{
+  const changed=new Map(updates.map(b=>[b.id,b])),removed=new Set(removedIds);
+  for(const b of buildings)if(changed.has(b.id)||removed.has(b.id))clearGridBuilding(grid,b);
+  const next=buildings.filter(b=>!removed.has(b.id)).map(b=>changed.get(b.id)??b),known=new Set(next.map(b=>b.id));
+  for(const b of updates)if(!known.has(b.id)){next.push(b);known.add(b.id);}
+  for(const b of updates)setGridBuilding(grid,b);
+  return next;
+}

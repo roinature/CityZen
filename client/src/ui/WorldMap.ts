@@ -3,7 +3,6 @@ import {
   EARTH_SITES,
   distanceKm,
   filterSitesForCulture,
-  formatCalendarYear,
   formatLocationRestriction,
   hasLocationRestriction,
   isSiteAllowedForCulture,
@@ -18,6 +17,8 @@ import { drawSiteMap } from '../world/SiteMap.js';
 import { estimateUserLocation, hasGeolocationPermission, requestPreciseLocation, type UserLocation } from '../world/userLocation.js';
 import { DICE_ICON } from './ToolbarIcons.js';
 import { randomTownName } from './townNames.js';
+import { EraPicker } from './EraPicker.js';
+import { eraOptions } from './eraOptions.js';
 import { EarthGlobe, type PinState } from './EarthGlobe.js';
 
 interface WorldMapCallbacks {
@@ -70,7 +71,8 @@ export class WorldMap {
   private claimSiteMeta: HTMLElement;
   private form: HTMLFormElement;
   private cityName: HTMLInputElement;
-  private cultureSelect: HTMLSelectElement;
+  private eraPicker: EraPicker;
+  private scenarioKey = '';
   private cultureDesc: HTMLElement;
   private scenarioWrap: HTMLElement;
   private scenarioSelect: HTMLSelectElement;
@@ -154,7 +156,9 @@ export class WorldMap {
               <label for="worldmap-city-culture">Era / DLC</label>
               <button type="button" class="worldmap-dlc-link" hidden>Explore Era DLCs →</button>
             </div>
-            <select id="worldmap-city-culture" class="worldmap-city-culture"></select>
+            <div class="era-picker">
+              <button type="button" id="worldmap-city-culture" class="era-picker-trigger"></button>
+            </div>
             <span class="worldmap-culture-desc"></span>
           </div>
           <div class="worldmap-claim-label worldmap-scenario-wrap" hidden>
@@ -198,7 +202,7 @@ export class WorldMap {
     this.claimSiteMeta = this.claimModal.querySelector('.worldmap-claim-site-meta')!;
     this.form = this.claimModal.querySelector('form')!;
     this.cityName = this.form.querySelector('input')!;
-    this.cultureSelect = this.form.querySelector('.worldmap-city-culture')!;
+    this.eraPicker = new EraPicker(this.form.querySelector('.era-picker')!, this.form.querySelector('.era-picker-trigger')!);
     this.cultureDesc = this.form.querySelector('.worldmap-culture-desc')!;
     this.scenarioWrap = this.form.querySelector('.worldmap-scenario-wrap')!;
     this.scenarioSelect = this.form.querySelector('.worldmap-city-scenario')!;
@@ -230,7 +234,7 @@ export class WorldMap {
     this.form.onsubmit = event => {
       event.preventDefault();
       const site = this.selected ? EARTH_SITES.find(s => s.id === this.selected) : undefined;
-      const chosenId = this.cultureSelect.value || DEFAULT_CULTURE_ID;
+      const chosenId = this.eraPicker.value || DEFAULT_CULTURE_ID;
       if (site && this.cityName.value.trim() && isSiteAllowedForCulture(site, getCulture(chosenId))) {
         this.callbacks.onClaimPlot(
           site.id,
@@ -240,7 +244,7 @@ export class WorldMap {
         );
       }
     };
-    this.cultureSelect.onchange = () => this.updateCultureDesc();
+    this.eraPicker.onChange = () => this.updateCultureDesc();
     this.scenarioSelect.onchange = () => this.updateScenarioDesc();
     onCulturesChanged(() => {
       this.refreshEraFilter();
@@ -252,7 +256,7 @@ export class WorldMap {
     this.refreshCultureSelect();
     (this.form.querySelector('.worldmap-shuffle-btn') as HTMLButtonElement).onclick = () => {
       const taken = new Set([...(this.world?.cities ?? []).map(city => city.name), this.cityName.value]);
-      const cultureNames = getCulture(this.cultureSelect.value)?.townNames;
+      const cultureNames = getCulture(this.eraPicker.value)?.townNames;
       if (cultureNames?.length) {
         const free = cultureNames.filter(n => !taken.has(n));
         const pool = free.length ? free : cultureNames;
@@ -582,34 +586,25 @@ export class WorldMap {
   }
 
   private refreshCultureSelect(preferredId?: string, site?: EarthSite) {
-    const prev = preferredId ?? this.cultureSelect.value ?? getActiveCulture().id;
-    const cultures = listCultures();
-    this.cultureSelect.replaceChildren();
-    let firstAllowed: string | undefined;
-    for (const c of cultures) {
-      const allowed = !site || isSiteAllowedForCulture(site, c);
-      if (allowed && !firstAllowed) firstAllowed = c.id;
-      const suffix = c.startYear !== undefined
-        ? ` (${formatCalendarYear(1, c.startYear)}${c.eraLabel ? ` · ${c.eraLabel}` : ''})`
-        : c.eraLabel ? ` (${c.eraLabel})` : '';
-      const regionHint = !allowed ? ` — ${formatLocationRestriction(c.allowedLocations)} only` : '';
-      const option = new Option(`${c.name}${suffix}${regionHint}`, c.id);
-      option.disabled = !allowed;
-      this.cultureSelect.add(option);
-    }
-    const prevAllowed = cultures.some(c => c.id === prev && (!site || isSiteAllowedForCulture(site, c)));
-    this.cultureSelect.value = prevAllowed ? prev : (firstAllowed ?? DEFAULT_CULTURE_ID);
+    const prev = preferredId ?? this.eraPicker.value;
+    const options = eraOptions(listCultures(), site);
+    const open = options.filter(o => !o.lockedReason);
+    this.eraPicker.update(options, (open.find(o => o.id === prev) ?? open[0])?.id ?? DEFAULT_CULTURE_ID);
     this.updateCultureDesc();
   }
 
   private updateCultureDesc() {
-    const culture = getCulture(this.cultureSelect.value);
+    const culture = getCulture(this.eraPicker.value);
     const region = formatLocationRestriction(culture?.allowedLocations);
     const baseDesc = culture?.description ?? '';
     this.cultureDesc.textContent = region
       ? (baseDesc ? `${baseDesc} Region: ${region}.` : `Region: ${region}.`)
       : baseDesc;
     const scenarios = culture?.scenarios ?? [];
+    // World updates land here too; leave the player's scenario choice alone unless the list changed.
+    const key = JSON.stringify([culture?.id, scenarios.map(sc => sc.id)]);
+    if (key === this.scenarioKey) return;
+    this.scenarioKey = key;
     this.scenarioSelect.replaceChildren();
     if (!scenarios.length) {
       this.scenarioWrap.hidden = true;
@@ -625,7 +620,7 @@ export class WorldMap {
   }
 
   private updateScenarioDesc() {
-    const culture = getCulture(this.cultureSelect.value);
+    const culture = getCulture(this.eraPicker.value);
     const sc = culture?.scenarios?.find(s => s.id === this.scenarioSelect.value);
     if (!sc) {
       this.scenarioDesc.textContent = 'Build freely while completing era missions and unlocking historical facts.';
@@ -647,12 +642,14 @@ export class WorldMap {
   private renderClaimModal() {
     const site = this.selected ? EARTH_SITES.find(s => s.id === this.selected) : undefined;
     if (!site) {
+      this.eraPicker.close();
       this.claimModal.hidden = true;
       return;
     }
+    if (this.claimModal.hidden) this.scenarioKey = '';
     const preferred = this.claimModal.hidden
       ? (this.eraFilterId || getActiveCulture().id)
-      : this.cultureSelect.value;
+      : this.eraPicker.value;
     this.refreshCultureSelect(preferred, site);
     const { canvas: source, min, max, buildable } = siteStats(site.id);
     this.claimPreview.width = source.width;

@@ -540,3 +540,7 @@ export * from './logic/freeformTransport.js';
 
 export * from './logic/parcelGeometry.js';
 export * from './logic/roadParcels.js';
+
+export * from './logic/transportEdit.js';
+
+export {applyBuildingChanges} from './logic/placement.js';

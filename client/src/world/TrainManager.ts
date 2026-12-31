@@ -1,3 +1,5 @@
+import {rejoinRailPath} from './rejoinRailPath.js';
+import {projectOnFreeform} from './FreeformNetwork.js';
 import { freeformTransportKey } from '@cityzen/shared';
 import { operatingCity } from '@cityzen/shared';
 import * as THREE from 'three';
@@ -186,6 +188,12 @@ interface Train {
   dwell: number;
   age: number;
   leaving: number;
+  railEditPending?: boolean;
+  railMergeEnd?: number;
+  /** Distance coordinate offset used by a neighbouring town following this formation. */
+  railProgressOffset?: number;
+  /** Keep old crossing barriers shut while the retained carriage trail still occupies them. */
+  railCrossings?: Map<string, readonly string[]>;
   originBuildingId: string | null;
   destBuildingId: string | null;
   destTile: RailTile;
@@ -589,32 +597,89 @@ export class TrainManager {
     const sig = railSignature(state.buildings);
     if (sig === this.railSig && this.network) return;
     this.railSig = sig;
-    this.network = new RailNetwork(state.buildings, state.grid.length);
-    this.nameStations(this.network);
-    if (this.network.tiles.size < 3) {
-      this.clearTrains();
-      return;
-    }
-    // Gracefully fade out trains whose tracks were demolished
+    const previous=this.network;
+    const net=this.network = new RailNetwork(state.buildings, state.grid.length);
+    this.nameStations(net);
     for (const train of this.trains) {
-      if (train.leaving >= 0) continue;
-      const head = sampleRailPath(train.path, train.s);
-      const dest = this.network.tiles.get(train.destTile.key);
-      if (!this.network.tiles.has(head.cellKey) || !dest || dest.buildingId !== train.destTile.buildingId) {
-        train.leaving = 0;
+      if (train.leaving >= 0 || train.follow) continue;
+      const rear=Math.max(0,train.s-trainLength(train)-CAR_HALF);
+      const edited=train.railEditPending || train.path.cellKeys.some((key,i)=>{
+        if((train.path.ss[i+1]??train.path.length)<Math.max(rear,train.railMergeEnd??0))return false;
+        const old=previous?.tiles.get(key),next=net.tiles.get(key);
+        return old?.freeformSegments && (!next || old.buildingId!==next.buildingId || old.geometryKey!==next.geometryKey || old.type!==next.type);
+      });
+      if(edited){
+        train.railCrossings ??= new Map();
+        for(const [key] of previous?.crossings ?? [])train.railCrossings.set(key,previous!.crossingClusters.get(key)??[key]);
+        if(net.tiles.size<3||!this.replanEditedRail(train,net)){
+          train.railEditPending=true;train.v=0;train.committed=false;train.reserve=[];train.departClaim=null;train.pendingDepart=null;train.commitHold=Infinity;
+        }
         continue;
       }
-      const rear = Math.max(0, train.s - trainLength(train) - CAR_HALF);
-      const needsWire = electricTram(train.commuterModel);
-      const routeClosed = train.path.cellKeys.some((key, i) => {
-        if ((train.path.ss[i + 1] ?? train.path.length) < rear) return false;
-        const tile = this.network!.tiles.get(key);
-        return !tile || (needsWire && !tile.isElectrified);
+      const head=sampleRailPath(train.path,train.s),dest=net.tiles.get(train.destTile.key);
+      if(!net.tiles.has(head.cellKey)||!dest||dest.buildingId!==train.destTile.buildingId){train.leaving=0;continue;}
+      const needsWire=electricTram(train.commuterModel);
+      const closed=train.path.cellKeys.some((key,i)=>{
+        if((train.path.ss[i+1]??train.path.length)<Math.max(rear,train.railMergeEnd??0))return false;
+        const tile=net.tiles.get(key);return !tile||(needsWire&&!tile.isElectrified);
       });
-      if (routeClosed) { train.v = 0; train.leaving = 0; continue; }
-      // Re-bind to the new tile objects so route-finding from them works
-      train.destTile = dest;
+      if(closed){train.v=0;train.leaving=0;continue;}
+      train.destTile=dest;
     }
+    if(net.tiles.size<3) {
+      this.trains=this.trains.filter(train=>{
+        if(train.railEditPending||train.follow)return true;
+        this.removeMeshes(train);if(train.id===this.ridingId)this.ridingId=null;return false;
+      });
+    }
+  }
+
+  private nearbyRails(net:RailNetwork,x:number,z:number,electric:boolean):RailTile[]{
+    return [...net.tiles.values()].filter(t=>(!electric||t.isElectrified)&&t.links&&Math.hypot(t.x+.5-x,t.z+.5-z)<4)
+      .map(tile=>({tile,distance:tile.freeformSegments?projectOnFreeform({x,z},tile.freeformSegments)?.distance??Infinity:Math.hypot(tile.x+.5-x,tile.z+.5-z)}))
+      .filter(p=>p.distance<=3).sort((a,b)=>a.distance-b.distance||a.tile.key.localeCompare(b.tile.key)).map(p=>p.tile);
+  }
+
+  private replanEditedRail(train:Train,net:RailNetwork):boolean{
+    const head=sampleRailPath(train.path,train.s),needsWire=electricTram(train.commuterModel);
+    const stop=train.destBuildingId?net.stopByBuildingId.get(train.destBuildingId):null;
+    if(train.destBuildingId&&!stop)return false;
+    if(stop && train.phase==='boarding' && train.s>=train.path.length-.05) {
+      train.destTile=stop.centerTile;train.railEditPending=false;train.railMergeEnd=train.path.length+1;
+      train.committed=false;train.reserve=[];train.departClaim=null;train.pendingDepart=null;train.commitHold=Infinity;
+      if(train.nextTarget) {
+        const next=train.nextTarget.buildingId?net.stopByBuildingId.get(train.nextTarget.buildingId)?.centerTile:net.tiles.get(train.nextTarget.tile.key);
+        if(next)train.nextTarget={...train.nextTarget,tile:next};
+      }
+      return true;
+    }
+    const wasBorder=train.destIsEdge&&(train.destTile.x===0||train.destTile.z===0||train.destTile.x===net.size-1||train.destTile.z===net.size-1);
+    const goals=stop?[stop.centerTile]:this.nearbyRails(net,train.destTile.x+.5,train.destTile.z+.5,needsWire)
+      .filter(t=>!wasBorder||net.edgePortals.some(p=>p.tile.key===t.key&&p.outDir===train.lastHeadingDir)).slice(0,8);
+    const dir=Math.abs(Math.cos(head.yaw))>=Math.abs(Math.sin(head.yaw))?(Math.cos(head.yaw)>=0?0:2):(Math.sin(head.yaw)<=0?1:3);
+    for(const from of this.nearbyRails(net,head.x,head.z,needsWire).slice(0,8))for(const goal of goals){
+      if(from===goal)continue;
+      const steps=net.findRoute(from,[dir],goal,{electrifiedOnly:needsWire});if(!steps||steps.length<2)continue;
+      const raw=this.buildLeg(train.kind,net,steps,{exitToEdge:train.destIsEdge,endCrossover:train.wrongWay?trainLength(train)+WRONG_TRACK_MARGIN:undefined});
+      const joined=rejoinRailPath(train.path,train.s,trainLength(train),raw,train.v);if(!joined)continue;
+      const target:Endpoint={...train.leg.target,tile:goal};
+      train.railProgressOffset=(train.railProgressOffset??0)+train.s-joined.s;
+      train.path=joined.path;train.s=joined.s;train.destTile=goal;train.lastHeadingDir=steps.at(-1)!.dir;
+      train.railEditPending=false;train.railMergeEnd=joined.mergeEnd;
+      if(train.nextTarget) {
+        const next=train.nextTarget.buildingId?net.stopByBuildingId.get(train.nextTarget.buildingId)?.centerTile:net.tiles.get(train.nextTarget.tile.key);
+        if(next)train.nextTarget={...train.nextTarget,tile:next};
+      }
+      train.wrongWay=raw.endCrossoverS!==null;train.committed=false;train.reserve=[];train.departClaim=null;train.pendingDepart=null;
+      train.commitHold=Infinity;train.claimWait=0;train.limit=Infinity;train.blocker=null;train.stalled=0;
+      train.claimS=train.wrongWay?this.waitingSpot(net,train.path,train.path.endCrossoverS!,train.s+CAR_HALF):Infinity;
+      train.leg={steps,target,prefix:sliceRailPath(train.path,0,joined.mergeEnd,false),base:{}};
+      const served=new Set(train.originBuildingId?[train.originBuildingId]:[]);if(train.dwellAt)served.add(train.dwellAt);
+      train.stops=this.plannedStops(train.kind,steps,train.path,train.s,net,served);
+      this.positionCars(train);
+      return true;
+    }
+    return false;
   }
 
   /** "Central Station", "North Freight Yard", … from where each stop sits in the city. */
@@ -649,11 +714,7 @@ export class TrainManager {
     this.syncNetwork(state);
     this.riders = commuterFlow(state, 'rail');
     const net = this.network;
-    if (!net || net.tiles.size < 3) {
-      if (this.trains.length > 0) this.clearTrains();
-      this.closedCrossings.clear();
-      return;
-    }
+    if (!net) {this.closedCrossings.clear();return;}
 
     // Desired train count scales with stations, depots, commuters, and track network size
     const depots = net.stops.filter(s => s.type === BuildingType.RAIL_DEPOT).length;
@@ -692,7 +753,7 @@ export class TrainManager {
 
   private updateClosedCrossings(net: RailNetwork): void {
     this.closedCrossings.clear();
-    if (net.crossings.size === 0 || this.trains.length === 0) return;
+    if (this.trains.length === 0) return;
 
     for (const train of this.trains) {
       if (train.leaving >= 0) continue;
@@ -700,8 +761,8 @@ export class TrainManager {
       const aheadS = Math.min(train.path.length, train.s + CROSSING_WARN_AHEAD);
       const { ss, cellKeys } = train.path;
       const mark = (key: string) => {
-        if (!net.crossings.has(key)) return;
-        for (const ck of net.crossingClusters.get(key) ?? [key]) this.closedCrossings.add(ck);
+        if (!net.crossings.has(key) && !train.railCrossings?.has(key)) return;
+        for (const ck of net.crossingClusters.get(key) ?? train.railCrossings?.get(key) ?? [key]) this.closedCrossings.add(ck);
       };
       // The tail may still hang back past the start of the path
       if (tailS < 0) mark(cellKeys[0]);
@@ -906,7 +967,7 @@ export class TrainManager {
   private claimWrongTrackRuns(live: readonly Train[], dt: number): void {
     // Plain reversals claim their crossover while standing at the platform
     for (const t of live) {
-      if (t.departClaim || t.phase !== 'boarding' || t.s < t.path.length - 0.05 || !this.reversesPlainly(t)) continue;
+      if (t.railEditPending || t.departClaim || t.phase !== 'boarding' || t.s < t.path.length - 0.05 || !this.reversesPlainly(t)) continue;
       const pts = this.departureStretch(t);
       let obstacle: Train | null = null;
       for (const o of live) {
@@ -929,7 +990,7 @@ export class TrainManager {
     for (const t of live) {
       t.commitHold = Infinity;
       const startS = t.path.endCrossoverS;
-      if (!t.wrongWay || t.committed || startS === null) continue;
+      if (t.railEditPending || !t.wrongWay || t.committed || startS === null) continue;
       const toStart = t.claimS - (t.s + CAR_HALF);
       if (toStart > (t.v * t.v) / (2 * BRAKE) + 1.5) continue;
       const from = t.path.endReserveS ?? startS;
@@ -982,7 +1043,7 @@ export class TrainManager {
    */
   private breakGridlock(): void {
     for (const t of this.trains) {
-      if (t.ghost > 0 || t.leaving >= 0) continue;
+      if (t.ghost > 0 || t.leaving >= 0 || t.railEditPending) continue;
       if (t.stalled > STALL_GIVE_UP) {
         t.ghost = GHOST_SECONDS;
         t.stalled = 0;
@@ -1403,6 +1464,8 @@ export class TrainManager {
       return train.leaving < FADE_SECONDS;
     }
 
+    if(train.railEditPending){train.v=0;this.positionCars(train);return true;}
+
     // Loading formations hold their departure position and never run invisibly.
     if (train.cars[0]?.mesh.name === 'train-model-loading') return true;
 
@@ -1418,7 +1481,10 @@ export class TrainManager {
       } else if (train.dwell <= 0) {
         train.dwellAt = null;
         if (atEnd) {
-          if (!this.planNextLeg(train, net)) train.leaving = 0;
+          if (!this.planNextLeg(train, net)) {
+            if(train.railMergeEnd!==undefined)train.railEditPending=true;
+            else train.leaving=0;
+          }
         } else {
           train.phase = 'departing';
         }
@@ -1579,6 +1645,7 @@ export class TrainManager {
     train.destTile = target.tile;
     train.destIsEdge = !target.buildingId;
     train.lastHeadingDir = steps[steps.length - 1].dir;
+    train.railEditPending=false;train.railMergeEnd=undefined;
     train.path = leg.path;
     train.s = leg.s;
     train.v = 0;
@@ -1713,7 +1780,7 @@ export class TrainManager {
       this.trains.push(train);
       this.positionCars(train);
       const id = train.id;
-      return { trains: this, id, progress: () => this.trains.find(t => t.id === id)?.s ?? null };
+      return { trains: this, id, progress: () => {const t=this.trains.find(t=>t.id===id);return t?t.s+(t.railProgressOffset??0):null;} };
     }
     return null;
   }

@@ -86,7 +86,7 @@ export interface PlaceBuildingsPayload extends Omit<PlaceBuildingPayload, 'posit
   positions: Position[];
   /** Continuous cell-space road/rail path; occupied cells are recomputed by the host. */
   freeformPath?: Position[];
-  /** Replace this selected freeform road rather than appending another route. */
+  /** Replace this selected freeform road or rail line rather than appending another route. */
   replaceFreeformIds?: string[];
   /** Host computes parcel ownership polygons from the live road and this zoning gesture. */
   parcelStroke?: import('../logic/roadParcels.js').ParcelStroke;
@@ -164,6 +164,8 @@ export interface BuildingUpdatedPayload {
 }
 
 export interface BuildingsUpdatedPayload {
+  /** Atomic transport edits can replace or add pieces as well as update them. */
+  removedIds?: string[];
   buildings: PlacedBuilding[];
   resources: ResourceState;
 }
