@@ -1,4 +1,4 @@
-import { BuildingType, ZoneDensity, type BuildingDef, type ZoneType } from '../types/building.js';
+import { BuildingType, ZoneDensity, type BuildingDef, type ZoneType, type PlacedBuilding } from '../types/building.js';
 import { MaslowNeed } from '../types/person.js';
 import { BRIDGE_COST, BUILD_COST, GRADING_COST, LOT_COST, UPKEEP } from './buildCosts.js';
 import { MONEY_ESTIMATES } from './money.js';
@@ -1344,4 +1344,11 @@ export const ROAD_GRADING_MARGIN = 1;
 export function getZoneLevelDef(type: ZoneType, density: ZoneDensity | undefined, level: number): ZoneLevelDef {
   const d = density ?? ZoneDensity.MEDIUM;
   return ZONE_LEVELS[type][d][level - 1];
+}
+
+/** A polygon lot is measured in actual land area; a legacy one-cell zone keeps its old capacity. */
+export function getBuildingZoneLevelDef(building: Pick<PlacedBuilding, 'type' | 'density' | 'developmentLevel' | 'parcel'>, level = building.developmentLevel ?? 0): ZoneLevelDef {
+  const def = getZoneLevelDef(building.type as ZoneType, building.density, level);
+  if (!def || !building.parcel) return def;
+  return { ...def, populationCapacity: Math.floor(def.populationCapacity * building.parcel.area), jobs: Math.floor(def.jobs * building.parcel.area) };
 }

@@ -769,6 +769,7 @@ function raisedSlab(mesh: MeshBuilder, x: number, z: number, y: number, paved: (
 function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads: RoadMap, style: CityStyle): void {
   const frontage = (x: number, z: number, d: number) => isPaved(roads.get(`${x + SIDES[d][0]},${z + SIDES[d][1]}`)?.type);
   for (const b of buildings) {
+    if (b.parcel) continue;
     // Freeform-fronting developed lots bring their curved parcel surface with their building.
     if (isZone(b.type) && (b.developmentLevel ?? 0) > 0 && !b.farm) {
       let curvedNeighbourhood = false;

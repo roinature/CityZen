@@ -1,3 +1,4 @@
+import { parcelOverlay } from './ParcelOverlay.js';
 import type { PascalBuilding } from './explore/PascalInterior.js';
 import type { BusControl, CabControl, CrowdHit, CrowdStriker, Walker } from './people/Crowd.js';
 import type { PropHit } from './KnockableProps.js';
@@ -658,6 +659,10 @@ export class CityRenderer {
       this.selectionId = building.id;
       this.selectionVariant = this.selectedVariant(building);
       this.selectionPulse = 0;
+      if (building.parcel) {
+        const group = parcelOverlay(building.parcel.boundary, 0x69f0ae, .22, this.ground);
+        group.name = 'selected-building-highlight'; this.selectionGroup = group; this.scene.add(group); this.refreshSeriesFocus(); return;
+      }
       const { x, z, w: effW, d: effD } = this.getBuildingFootprint(building);
       const w = effW * CELL_SIZE;
       const d = effD * CELL_SIZE;
@@ -873,7 +878,7 @@ export class CityRenderer {
     let furnitureKey = `${commonPrefix}:${townCulture.lampModelUrl ?? ''}`;
     let key = commonPrefix;
     for (const b of state.buildings) {
-      const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}${b.elevation ?? ''}:${freeformTransportKey(b)}`;
+      const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}${b.elevation ?? ''}:${freeformTransportKey(b)}:${b.parcel ? JSON.stringify(b.parcel.boundary) : ''}`;
       const dev = b.developmentLevel ? 1 : 0;
       layoutKey += base;
       // StreetFurniture only depends on developmentLevel for low-density residential yards.
@@ -1150,7 +1155,7 @@ function keepsModel(type: BuildingType): boolean {
 function disposeModel(group: THREE.Group): void {
   freightPortOperations(group)?.dispose();
   group.traverse(child => {
-    if (!(child instanceof THREE.Mesh)) return;
+    if (!(child instanceof THREE.Mesh) && !(child instanceof THREE.Line)) return;
     if (child instanceof THREE.InstancedMesh) child.dispose();
     if (!child.userData.sharedGeometry) child.geometry.dispose();
     if (!child.userData.sharedMaterial) {

@@ -337,7 +337,7 @@ export {
   CAR_SERVICE_BUILDINGS, carServiceCost,
 } from './constants/buildings.js';
 export type { CarService } from './constants/buildings.js';
-export { BUILDING_DEFS, ZONE_LEVELS, ZONE_DENSITY_COSTS, ZONE_DENSITY_COLORS, ROAD_GRADING_COST, BRIDGE_COST_PER_CELL, ROAD_GRADING_MARGIN, getZoneColor, getZoneLevelDef } from './constants/buildings.js';
+export { BUILDING_DEFS, ZONE_LEVELS, ZONE_DENSITY_COSTS, ZONE_DENSITY_COLORS, ROAD_GRADING_COST, BRIDGE_COST_PER_CELL, ROAD_GRADING_MARGIN, getZoneColor, getZoneLevelDef, getBuildingZoneLevelDef } from './constants/buildings.js';
 export type { ZoneLevelDef } from './constants/buildings.js';
 export {
   BUILDING_UPGRADES,
@@ -526,3 +526,6 @@ export * from './logic/streetNames.js';
 export * from './logic/busLines.js';
 
 export * from './logic/freeformTransport.js';
+
+export * from './logic/parcelGeometry.js';
+export * from './logic/roadParcels.js';

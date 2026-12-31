@@ -2440,6 +2440,12 @@ export class CarManager {
 
   /** The road cell fronting a building closest to its middle, with the heading into the building. */
   private findAccess(net: RoadNetwork, b: PlacedBuilding): { tile: Tile; side: number } | null {
+    if (b.parcel) {
+      const tile = net.tileAt(Math.floor(b.parcel.access.x), Math.floor(b.parcel.access.z));
+      if (!tile?.connected || !tile.links) return null;
+      const dx = b.parcel.centre.x - b.parcel.access.x, dz = b.parcel.centre.z - b.parcel.access.z;
+      return {tile, side: Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 0 : 2) : (dz > 0 ? 1 : 3)};
+    }
     const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
     const cx = b.position.x + w / 2, cz = b.position.z + d / 2;
     let best: { tile: Tile; side: number } | null = null;

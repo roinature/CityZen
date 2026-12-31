@@ -1,3 +1,4 @@
+import { parcelAt, pointInPolygon } from '@cityzen/shared';
 import * as THREE from 'three';
 import {
   BUILDING_DEFS,
@@ -139,11 +140,11 @@ export class GridRaycaster {
     for (const b of state.buildings) {
       if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type)) continue;
       if (pickable && !pickable(b.type)) continue;
-      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
-      const x0 = b.position.x * CELL_SIZE;
-      const z0 = b.position.z * CELL_SIZE;
-      const x1 = (b.position.x + w) * CELL_SIZE;
-      const z1 = (b.position.z + d) * CELL_SIZE;
+      const {x, z, w, d} = buildingFootprint(b);
+      const x0 = x * CELL_SIZE;
+      const z0 = z * CELL_SIZE;
+      const x1 = (x + w) * CELL_SIZE;
+      const z1 = (z + d) * CELL_SIZE;
       // A building stands on its pad, with its foundation down to the lowest ground under it.
       const ground = getGround();
       const range = ground ? ground.footprintRange(buildingFootprint(b)) : { min: 0, max: 0 };
@@ -152,6 +153,7 @@ export class GridRaycaster {
       this.tmpBox.max.set(x1, topY, z1);
 
       if (ray.intersectBox(this.tmpBox, this.tmpHit)) {
+        if (b.parcel && !pointInPolygon({x: this.tmpHit.x / CELL_SIZE, z: this.tmpHit.z / CELL_SIZE}, b.parcel.boundary)) continue;
         const distSq = ray.origin.distanceToSquared(this.tmpHit);
         if (distSq < bestDistSq) {
           bestDistSq = distSq;
@@ -162,6 +164,9 @@ export class GridRaycaster {
 
     if (bestBuilding) return bestBuilding;
 
+    const world = this.getWorldPosition(screenX, screenY, camera);
+    const lot = world ? parcelAt(state.buildings, {x: world.x / CELL_SIZE, z: world.z / CELL_SIZE}) : undefined;
+    if (lot && (!pickable || pickable(lot.type))) return lot;
     const pos = this.getGridPosition(screenX, screenY, camera);
     if (!pos) return null;
     const cell = state.grid[pos.x]?.[pos.z];

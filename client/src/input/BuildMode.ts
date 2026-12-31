@@ -1,3 +1,5 @@
+import { quoteRoadParcels, isParcelZone, parcelAt, surfacePolygons, type ParcelStroke } from '@cityzen/shared';
+import { parcelOverlay } from '../world/ParcelOverlay.js';
 import { planFreeformTransport, smoothTransportStroke, supportsFreeformTransport, type TransportDrawMode } from '@cityzen/shared';
 import { buildFreeformTransport } from '../world/FreeformTransportSurface.js';
 import { FARM_USES, getFarmTileProblem, isStuntPiece, layoutStuntTrack, quoteFarmParcel, stuntSnapHeading, type FarmUse } from '@cityzen/shared';
@@ -84,7 +86,7 @@ import { POLE_WIRE_OFFSET, POLE_WIRE_Y, POWER_POLE_NODE, createPoleSiter } from 
 
 function disposePreviewGroup(group: THREE.Group): void {
   group.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
+    if (!(child instanceof THREE.Mesh) && !(child instanceof THREE.Line)) return;
     if (child instanceof THREE.InstancedMesh) child.dispose();
     if (!child.userData.sharedGeometry) child.geometry.dispose();
     if (!child.userData.sharedMaterial) {
@@ -481,7 +483,7 @@ export class BuildMode {
   onMoveBuilding: ((building: PlacedBuilding, pos: Position, orientation?: RoadOrientation, heading?: Heading) => void) | null = null;
   onCancelMove: ((building: PlacedBuilding) => void) | null = null;
   onMoveStatusUpdate: ((building: PlacedBuilding | null, valid?: boolean, invalidReason?: string, rotatable?: boolean) => void) | null = null;
-  onDemolish: ((pos: Position, layer: UtilityLayer) => void) | null = null;
+  onDemolish: ((pos: Position, layer: UtilityLayer, parcelId?: string) => void) | null = null;
   onEdgeRoadClick: ((direction: EdgeDirection, position: number) => boolean) | null = null;
   /** A pointer-tool tap on the ground outside the town, in world units. */
   onOutsideTap: ((x: number, z: number) => void) | null = null;
@@ -528,6 +530,7 @@ export class BuildMode {
     this.clearPreview();
     this.clearRectPreview();
     this.onRoadElevationChange?.(this.roadElevation, supportsRoadElevationType(type));
+    this.onZoneLayoutChange?.();
   }
 
   /** Enters drag-a-rectangle mode to pick the zone where Auto Stunt will build. */
@@ -636,6 +639,28 @@ export class BuildMode {
     this.cancelInteraction();
     this.clearHover();
     this.onRoadElevationChange?.(this.roadElevation, false);
+    this.onZoneLayoutChange?.();
+  }
+
+  zoneLayout: 'road' | 'grid' = 'road';
+  parcelWidth = 1.5;
+  parcelDepth = 2;
+  onZoneLayoutChange: (() => void) | null = null;
+  supportsRoadLots(): boolean {
+    return !this.movingBuilding && this.toolMode === 'build' && !!this.selectedType && isParcelZone(this.selectedType)
+      && !!this.currentCityState?.buildings.some(b => isRoad(b.type) && b.freeformSegments?.length);
+  }
+  setZoneLayout(mode: 'road' | 'grid', width = this.parcelWidth, depth = this.parcelDepth): void {
+    this.cancelTouch(); this.cancelInteraction();
+    this.zoneLayout = mode; this.parcelWidth = width; this.parcelDepth = depth;
+    this.lastPreviewKey = null; this.onZoneLayoutChange?.();
+    if (this.currentCityState) this.updatePreview(this.currentCityState);
+  }
+  private usesRoadLots(): boolean { return this.zoneLayout === 'road' && this.supportsRoadLots(); }
+  private parcelStroke(): ParcelStroke {
+    const end = this.currentHoverWorld ?? { x: this.currentHoverPos!.x * CELL_SIZE, z: this.currentHoverPos!.z * CELL_SIZE };
+    const start = this.dragStartWorld ?? end;
+    return { start: { x: start.x / CELL_SIZE, z: start.z / CELL_SIZE }, end: { x: end.x / CELL_SIZE, z: end.z / CELL_SIZE }, width: this.parcelWidth, depth: this.parcelDepth };
   }
 
   getTransportDrawMode(): TransportDrawMode { return this.transportDrawMode; }
@@ -692,9 +717,9 @@ export class BuildMode {
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
         if (state.grid[p.x + dx]?.[p.z + dz]?.terrain === 'water') reason ??= 'Freeform routes need dry ground';
       }
-      if (matches) continue;
-      const check = canPlaceBuilding(state.grid, p, type, state.resources, true, state.buildings, undefined, 'EW');
+      const check = canPlaceBuilding(state.grid, p, type, state.resources, true, state.buildings, undefined, 'EW', matches ? existing?.id : undefined, undefined, undefined, surfacePolygons({ id: '__preview', type, position: p, orientation: 'EW', placedAt: 0, placedBy: '', freeformSegments: piece.segments }));
       if (!check.valid) reason ??= check.reason ?? 'Route is blocked';
+      if (matches) continue;
       const quote = getPlacementCost(state.grid, p, type, undefined, 'EW', leveled);
       const upgrade = getRoadUpgradeCredit(state.grid, p, type, state.buildings, 'EW');
       cost += Math.max(0, quote.totalCost - upgrade.credit);
@@ -788,7 +813,7 @@ export class BuildMode {
       previewed === BuildingType.ZONE_AGRICULTURE ? state?.updatedAt : undefined,
       this.movingBuilding?.id ?? '', this.movingBuilding?.upgradeLevel ?? '', this.movingBuilding?.developmentLevel ?? '',
       this.preferredOrientation, this.manualOrientationOverride, this.hoverFlowDir, subDragDir, this.brushSize, this.roadElevation, this.styleId, this.transportDrawMode,
-      this.freeformPoints.length, this.usesFreeform() ? JSON.stringify(this.currentHoverWorld) : '',
+      this.toolMode === 'bulldoze' ? JSON.stringify(this.currentHoverWorld) : '', this.freeformPoints.length, this.zoneLayout, this.parcelWidth, this.parcelDepth, (this.usesFreeform() || this.usesRoadLots()) ? JSON.stringify(this.currentHoverWorld) : '',
       pos(this.currentHoverPos), this.stationSideKey(), this.isDragging, pos(this.lineDragStart), pos(this.rectDragStart),
       state?.id, state?.buildings.length, lastId, state?.resources.money, this.unlimitedMoney,
       previewed && isBuildingModelReady(previewed),
@@ -1233,6 +1258,17 @@ export class BuildMode {
       } else {
         this.onDragCostUpdate?.(null);
       }
+      return;
+    }
+
+    if (this.usesRoadLots()) {
+      this.clearPreview(); this.clearLineDragPreview(); this.clearRectPreview();
+      const quote = quoteRoadParcels(state, this.parcelStroke(), activeType, this.selectedDensity ?? undefined, this.unlimitedMoney);
+      this.rectPreviewGroup = new THREE.Group();
+      for (const entry of quote.entries) this.rectPreviewGroup.add(parcelOverlay(entry.parcel.boundary, quote.valid ? new THREE.Color(getZoneColor(activeType as ZoneType, this.selectedDensity ?? undefined)).getHex() : 0xe96359, .45, getGround()));
+      for (const parcel of quote.blocked) this.rectPreviewGroup.add(parcelOverlay(parcel.boundary, 0xe96359, .35, getGround()));
+      this.scene.add(this.rectPreviewGroup);
+      this.onDragCostUpdate?.(quote.cost, quote.valid, 0, quote.valid ? undefined : quote.reason);
       return;
     }
 
@@ -1691,6 +1727,11 @@ export class BuildMode {
     }
     if (this.isDragging && this.selectedType && this.currentHoverPos) {
       const type = this.selectedType;
+      if (this.usesRoadLots() && this.currentCityState) {
+        const stroke = this.parcelStroke(), quote = quoteRoadParcels(this.currentCityState, stroke, type, this.selectedDensity ?? undefined, this.unlimitedMoney);
+        if (quote.valid) this.onPaint?.({ type, density: this.selectedDensity ?? undefined, positions: quote.entries.map(e => ({x: Math.floor(e.parcel.centre.x), z: Math.floor(e.parcel.centre.z)})), parcelStroke: stroke });
+        return;
+      }
       if (this.lineDragStart && this.usesFreeform() && this.currentCityState) {
         const quote = this.freeformQuote(this.currentCityState);
         if (quote.valid) this.onPaint?.({ type, positions: quote.pieces.map(p => p.position), freeformPath: this.freeformPath() });
@@ -1948,6 +1989,10 @@ export class BuildMode {
 
   private demolishArea(center: Position): void {
     if (!this.onDemolish) return;
+    if (this.brushSize === 1 && this.activeLayer === 'surface' && this.currentHoverWorld && this.currentCityState) {
+      const lot = parcelAt(this.currentCityState.buildings, { x: this.currentHoverWorld.x / CELL_SIZE, z: this.currentHoverWorld.z / CELL_SIZE });
+      if (lot) { this.onDemolish(center, this.activeLayer, lot.id); return; }
+    }
     const half = Math.floor(this.brushSize / 2);
     for (let dx = -half; dx < this.brushSize - half; dx++) {
       for (let dz = -half; dz < this.brushSize - half; dz++) {
@@ -1958,7 +2003,9 @@ export class BuildMode {
 
   demolishAt(x: number, y: number): void {
     const pos = this.raycaster.getGridPosition(x, y, this.getCamera());
-    if (pos) this.onDemolish?.(pos, this.activeLayer);
+    const world = this.raycaster.getWorldPosition(x, y, this.getCamera());
+    const lot = world && this.currentCityState && this.activeLayer === 'surface' ? parcelAt(this.currentCityState.buildings, {x: world.x / CELL_SIZE, z: world.z / CELL_SIZE}) : undefined;
+    if (pos) this.onDemolish?.(pos, this.activeLayer, lot?.id);
   }
 
   /**
@@ -2003,6 +2050,7 @@ export class BuildMode {
 
   setCityState(state: CityState | null): void {
     this.currentCityState = state;
+    this.onZoneLayoutChange?.();
   }
 
   private updateLineDragPreview(state: CityState): void {
@@ -2181,6 +2229,13 @@ export class BuildMode {
     if (!this.currentHoverPos) return;
 
     this.bulldozePreviewGroup = new THREE.Group();
+    if (this.brushSize === 1 && this.activeLayer === 'surface' && this.currentHoverWorld) {
+      const lot = parcelAt(state.buildings, {x: this.currentHoverWorld.x / CELL_SIZE, z: this.currentHoverWorld.z / CELL_SIZE});
+      if (lot) {
+        this.bulldozePreviewGroup.add(parcelOverlay(lot.parcel!.boundary, 0xef5656, .5, getGround()));
+        this.scene.add(this.bulldozePreviewGroup); return;
+      }
+    }
     const half = Math.floor(this.brushSize / 2);
     const seen = new Set<string>();
     let siteOf: ReturnType<typeof createPoleSiter> | undefined;
@@ -2195,6 +2250,10 @@ export class BuildMode {
         if (!building || seen.has(building.id)) continue;
         seen.add(building.id);
 
+        if (building.parcel) {
+          this.bulldozePreviewGroup.add(parcelOverlay(building.parcel.boundary, 0xef5656, .5, getGround()));
+          continue;
+        }
         if (building.type === BuildingType.UTILITY_POWER_LINE) {
           // Mark just the pole, where it stands, so it reads apart from the road under it.
           const site = (siteOf ??= createPoleSiter(state))(building.position.x, building.position.z);

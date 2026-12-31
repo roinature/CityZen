@@ -598,6 +598,8 @@ export function getPumpPowerMultiplier(building: Pick<PlacedBuilding, 'type' | '
 }
 
 export interface PlacedBuilding {
+  /** Authoritative, non-grid ownership boundary for an urban road-fronting lot. */
+  parcel?: import('../logic/roadParcels.js').RoadParcel;
   /** Ground-level freeform road/rail ribbon, clipped to this building’s reserved footprint. */
   freeformSegments?: import('../logic/freeformTransport.js').FreeformSegment[];
   /** Host game-time window. Older saves and starter layouts are already complete. */

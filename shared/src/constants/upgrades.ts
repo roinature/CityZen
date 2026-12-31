@@ -468,7 +468,7 @@ export function getSubstationUpgradeRadiusBonus(building: Pick<PlacedBuilding, '
 
 /** Total money invested in a building: base cost (or density cost for zones) plus all purchased upgrade tiers. */
 export function getBuildingTotalInvestedCost(
-  building: Pick<PlacedBuilding, 'type' | 'density' | 'upgradeLevel' | 'farm'>,
+  building: Pick<PlacedBuilding, 'type' | 'density' | 'upgradeLevel' | 'farm' | 'parcel'>,
 ): number {
   if (building.farm) return getFarmCost(building.farm);
   const def = BUILDING_DEFS[building.type];
@@ -480,5 +480,5 @@ export function getBuildingTotalInvestedCost(
   for (let t = 1; t <= level; t++) {
     upgradeSpent += getUpgradeTierCost(building.type, t as 1 | 2 | 3);
   }
-  return base + upgradeSpent;
+  return Math.ceil(base * (building.parcel?.area ?? 1)) + upgradeSpent;
 }

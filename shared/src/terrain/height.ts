@@ -103,7 +103,11 @@ export interface Footprint {
 }
 
 /** The cells a building covers, in tile cells. */
-export function buildingFootprint(building: Pick<PlacedBuilding, 'type' | 'position' | 'orientation' | 'farm'>): Footprint {
+export function buildingFootprint(building: Pick<PlacedBuilding, 'type' | 'position' | 'orientation' | 'farm' | 'parcel'>): Footprint {
+  if (building.parcel) {
+    const p = building.parcel.boundary, x = Math.min(...p.map(v => v.x)), z = Math.min(...p.map(v => v.z));
+    return { x, z, w: Math.max(...p.map(v => v.x)) - x, d: Math.max(...p.map(v => v.z)) - z };
+  }
   const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
   return { x: building.position.x, z: building.position.z, w, d };
 }

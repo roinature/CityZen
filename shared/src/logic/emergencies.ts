@@ -1,3 +1,4 @@
+import { parcelRoadAccess } from './roadParcels.js';
 import { isStuntPiece } from './stuntTrack.js';
 import { findUnconnectedRoadCells, roadCellKey } from './unconnectedRoads.js';
 import { isUnderConstruction } from './construction.js';
@@ -88,6 +89,10 @@ export function hasVehicleAccess(
 function frontsRoad(
   state: CityState, b: PlacedBuilding, byId?: ReadonlyMap<string, PlacedBuilding>, except?: ReadonlySet<number>,
 ): boolean {
+  if (b.parcel) {
+    const road = parcelRoadAccess(state, b.parcel);
+    return !!road && !except?.has(roadCellKey(Math.floor(b.parcel.access.x), Math.floor(b.parcel.access.z), state.grid.length));
+  }
   const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
   const size = state.grid.length;
   const isReachableRoad = (x: number, z: number): boolean => {

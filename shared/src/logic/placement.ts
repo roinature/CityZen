@@ -1,3 +1,5 @@
+import { parcelCells } from './roadParcels.js';
+import { polygonsOverlap, rectanglePolygon, pointInPolygon } from './parcelGeometry.js';
 import { resolveRoundaboutPlacement } from './roundabouts.js';
 import type { Grid, GridCell, Position, UtilityLayer } from '../types/grid.js';
 import type { ResourceState } from '../types/resources.js';
@@ -454,6 +456,13 @@ function getConduitCellId(cell: GridCell, type: BuildingType): string | null {
 
 /** Registers a placed building, rail track, or utility conduit onto the appropriate layer slot(s) of `grid`. */
 export function setGridBuilding(grid: Grid, building: PlacedBuilding): void {
+  if (building.parcel) {
+    for (const p of parcelCells(building.parcel.boundary, grid.length)) {
+      const cell = grid[p.x][p.z]; cell.parcelIds ??= [];
+      if (!cell.parcelIds.includes(building.id)) cell.parcelIds.push(building.id);
+    }
+    return;
+  }
   const { x, z } = building.position;
   if (building.type === BuildingType.UTILITY_POWER_LINE) {
     if (grid[x]?.[z]) grid[x][z].powerLineId = building.id;
@@ -482,6 +491,13 @@ export function setGridBuilding(grid: Grid, building: PlacedBuilding): void {
 
 /** Clears a building, rail track, or utility conduit from its layer slot(s) in `grid`. */
 export function clearGridBuilding(grid: Grid, building: PlacedBuilding): void {
+  if (building.parcel) {
+    for (const p of parcelCells(building.parcel.boundary, grid.length)) {
+      const cell = grid[p.x][p.z]; cell.parcelIds = cell.parcelIds?.filter(id => id !== building.id);
+      if (!cell.parcelIds?.length) delete cell.parcelIds;
+    }
+    return;
+  }
   const { x, z } = building.position;
   if (building.type === BuildingType.UTILITY_POWER_LINE) {
     if (grid[x]?.[z]?.powerLineId === building.id) grid[x][z].powerLineId = null;
@@ -552,7 +568,8 @@ export function findGridBuildingToDemolish(
   const surface = byId(cell.buildingId);
   const line = byId(cell.powerLineId);
   if (line && (!surface || isRoad(surface.type))) return line;
-  return rail ?? surface ?? line;
+  const parcel = cell.parcelIds?.map(id => byId(id)).find(b => b?.parcel && pointInPolygon({ x: position.x + .5, z: position.z + .5 }, b.parcel.boundary));
+  return rail ?? surface ?? parcel ?? line;
 }
 
 /**
@@ -568,9 +585,12 @@ export function normalizeGridSlots(grid: Grid, buildings: readonly PlacedBuildin
     for (let z = 0; z < col.length; z++) {
       const cell = col[z];
       if (!cell) continue;
+      delete cell.parcelIds;
       if (cell.buildingId) {
         const b = byId.get(cell.buildingId);
         if (!b) {
+          cell.buildingId = null;
+        } else if (b.parcel) {
           cell.buildingId = null;
         } else if (isRailTrack(b.type)) {
           cell.railId = b.id;
@@ -797,6 +817,7 @@ export function canPlaceBuilding(
   ignoreBuildingId?: string,
   era?: Pick<CityEra, 'cultureId' | 'disabledBuildings' | 'eraRules'> | null,
   elevation?: number,
+  surfaceShapes?: readonly (readonly Position[])[],
 ): PlacementResult {
   if (era && !isBuildingAllowedInEra(type, era)) {
     return { valid: false, reason: 'Not available in this era' };
@@ -839,6 +860,15 @@ export function canPlaceBuilding(
     : orientation;
   const { w, d } = getEffectiveSize(type, resolvedOrientation);
   const roadOrRail = isRoad(type) || isRailTrack(type);
+  if (buildings?.some(b => b.parcel && b.id !== ignoreBuildingId)) {
+    const shapes = surfaceShapes ?? [rectanglePolygon(pos.x, pos.z, w, d)];
+    const owners = new Set<string>();
+    for (let x = Math.max(0, Math.floor(pos.x)); x < Math.min(grid.length, Math.ceil(pos.x + w)); x++) {
+      for (let z = Math.max(0, Math.floor(pos.z)); z < Math.min(grid.length, Math.ceil(pos.z + d)); z++) for (const id of grid[x]?.[z]?.parcelIds ?? []) owners.add(id);
+    }
+    for (const b of buildings) if (b.parcel && b.id !== ignoreBuildingId && owners.has(b.id)
+      && shapes.some(shape => polygonsOverlap(shape, b.parcel!.boundary))) return { valid: false, reason: 'Site intersects a road-following lot' };
+  }
   const canStraddleShore = waterfront || type === BuildingType.TRANS_HARBOR;
   const canSpanWater = canStraddleShore || roadOrRail;
   let hasWaterInFootprint = false;

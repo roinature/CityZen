@@ -1,3 +1,4 @@
+import { quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
 import { isValidFreeformPath, planFreeformTransport, supportsFreeformTransport } from '../logic/freeformTransport.js';
 import { isStuntPiece } from '../logic/stuntTrack.js';
 import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
@@ -634,12 +635,13 @@ export class CityRoom {
     return { success: true };
   }
 
-  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse, elevation, freeformPath }: PlaceBuildingsPayload): {
+  placeBuildings(playerId: string, { positions, type, density, orientation, streets, farmUse, elevation, freeformPath, parcelStroke }: PlaceBuildingsPayload): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
     if (!isBuildingAllowedInEra(type, this.state)) {
       return { success: false, buildings: [], error: 'Not available in this era' };
     }
+    if (parcelStroke !== undefined) return this.placeRoadParcels(playerId, type, density, parcelStroke);
     if (freeformPath !== undefined) {
       return this.placeFreeformTransport(playerId, type, freeformPath, elevation);
     }
@@ -712,6 +714,39 @@ export class CityRoom {
     return { success: buildings.length > 0, buildings, error };
   }
 
+  private placeRoadParcels(playerId: string, type: BuildingType, density: ZoneDensity | undefined, stroke: ParcelStroke): {
+    success: boolean; buildings: PlacedBuilding[]; error?: string;
+  } {
+    const quote = quoteRoadParcels(this.state, stroke, type, density, this.unlimitedMoney);
+    if (!quote.valid) return { success: false, buildings: [], error: quote.reason };
+    const byId = new Map(this.state.buildings.map(b => [b.id, b]));
+    for (const id of quote.replaceIds) {
+      const b = byId.get(id); if (b) this.demolishBuildingByEntity(b, b.position, false);
+    }
+    const placed: PlacedBuilding[] = [], updated: PlacedBuilding[] = [];
+    for (const entry of quote.entries) {
+      const existing = entry.existingId ? byId.get(entry.existingId) : undefined;
+      if (existing) {
+        if (existing.type === type && (existing.density ?? ZoneDensity.MEDIUM) === (density ?? ZoneDensity.MEDIUM)) continue;
+        existing.type = type; existing.density = density ?? ZoneDensity.MEDIUM;
+        existing.developmentLevel = 0; existing.placedAt = this.state.tick; delete existing.construction; delete existing.developedAt;
+        updated.push(existing);
+      } else {
+        const p = entry.parcel.centre;
+        const building: PlacedBuilding = { id: newId(), type, density: density ?? ZoneDensity.MEDIUM,
+          position: { x: Math.floor(p.x), z: Math.floor(p.z) }, placedBy: playerId, placedAt: this.state.tick,
+          developmentLevel: 0, parcel: entry.parcel };
+        this.state.buildings.push(building); setGridBuilding(this.state.grid, building); placed.push(building);
+      }
+    }
+    if (!this.unlimitedMoney) this.state.resources.money -= quote.cost;
+    this.state.updatedAt = Date.now(); this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
+    for (const building of updated) this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+    for (let i = 0; i < placed.length; i += 64) this.broadcast(S2C.BUILDINGS_PLACED, { buildings: placed.slice(i, i + 64), resources: this.state.resources });
+    this.onMutated();
+    return { success: true, buildings: [...placed, ...updated] };
+  }
+
   private placeFreeformTransport(playerId: string, type: BuildingType, path: Position[], elevation?: number): {
     success: boolean; buildings: PlacedBuilding[]; error?: string;
   } {
@@ -737,10 +772,11 @@ export class CityRoom {
       if (old && old.type === type && !old.elevation && old.position.x === p.x && old.position.z === p.z
         && (!old.orientation || old.orientation === 'EW' || w === d)) {
         existing.set(`${p.x},${p.z}`, old);
-        continue;
       }
-      const check = canPlaceBuilding(this.state.grid, p, type, this.state.resources, true, this.state.buildings, undefined, 'EW');
+      const shape = surfacePolygons({ id: '__quote__', type, position: p, orientation: 'EW', placedBy: playerId, placedAt: 0, freeformSegments: piece.segments });
+      const check = canPlaceBuilding(this.state.grid, p, type, this.state.resources, true, this.state.buildings, undefined, 'EW', existing.get(`${p.x},${p.z}`)?.id, this.state, 0, shape);
       if (!check.valid) return fail(check.reason ?? 'Route is blocked');
+      if (existing.has(`${p.x},${p.z}`)) continue;
       const quote = getPlacementCost(this.state.grid, p, type, undefined, 'EW', leveled);
       const upgrade = getRoadUpgradeCredit(this.state.grid, p, type, this.state.buildings, 'EW');
       total += Math.max(0, quote.totalCost - upgrade.credit);
@@ -758,7 +794,7 @@ export class CityRoom {
         }
         continue;
       }
-      const result = this.addBuilding(playerId, piece.position, type, undefined, 'EW');
+      const result = this.addBuilding(playerId, piece.position, type, undefined, 'EW', undefined, 0, surfacePolygons({ id: '__quote__', type, position: piece.position, orientation: 'EW', placedBy: playerId, placedAt: 0, freeformSegments: piece.segments }));
       if (!result.success) continue;
       result.building.freeformSegments = piece.segments;
       placed.push(result.building);
@@ -776,7 +812,7 @@ export class CityRoom {
 
   protected addBuilding(
     playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation,
-    heading?: Heading, elevation?: number,
+    heading?: Heading, elevation?: number, surfaceShapes?: Position[][],
   ): { success: true; building: PlacedBuilding } | { success: false; error?: string } {
     if (isRoundabout(type)) {
       const resolved = resolveRoundaboutPlacement(position, this.state.buildings);
@@ -792,7 +828,7 @@ export class CityRoom {
     const result = canPlaceBuilding(
       this.state.grid, position, type, this.state.resources,
       this.unlimitedMoney, this.state.buildings, density, effOrientation,
-      undefined, this.state, normElevation,
+      undefined, this.state, normElevation, surfaceShapes,
     );
     if (!result.valid) {
       return { success: false, error: result.reason };
@@ -898,7 +934,12 @@ export class CityRoom {
     this.onMutated();
   }
 
-  demolishBuilding(position: Position, layer: UtilityLayer = 'surface'): { success: boolean; error?: string } {
+  demolishBuilding(position: Position, layer: UtilityLayer = 'surface', parcelId?: string): { success: boolean; error?: string } {
+    if (parcelId) {
+      const b = this.state.buildings.find(b => b.id === parcelId && b.parcel);
+      if (!b || !this.state.grid[position.x]?.[position.z]?.parcelIds?.includes(parcelId)) return { success: false, error: 'Lot not found here' };
+      return this.demolishBuildingByEntity(b);
+    }
     const building = findGridBuildingToDemolish(this.state.grid, this.state.buildings, position, layer);
     if (!building) {
       return { success: false, error: 'No building here' };
@@ -1162,7 +1203,7 @@ export class CityRoom {
       return { success: false, error: 'Building not found' };
     }
     const building = this.state.buildings[idx];
-    if (building.farm || isRoad(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) {
+    if (building.farm || building.parcel || isRoad(building.type) || isRailTrack(building.type) || isUtilityConduit(building.type)) {
       return { success: false, error: 'This structure cannot be moved' };
     }
 

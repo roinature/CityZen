@@ -1,3 +1,4 @@
+import { validParcelStroke, isParcelZone } from '@cityzen/shared';
 import { isValidFreeformPath, supportsFreeformTransport } from '@cityzen/shared';
 import {
   BuildingType, autoMaintenanceFor, isFarmUse,
@@ -1124,7 +1125,7 @@ export class LocalCityHost {
         const building = args.position
           ? findGridBuildingToDemolish(room.state.grid, room.state.buildings, args.position, args.layer)
           : undefined;
-        const result = room.demolishBuilding(args.position, args.layer);
+        const result = room.demolishBuilding(args.position, args.layer, args.parcelId);
         if (result.success) {
           this.markDirty();
           if (building && (isRoad(building.type) || isRailTrack(building.type))) this.publishEdges();
@@ -1371,8 +1372,9 @@ export class LocalCityHost {
   }
 }
 
-function isValidStroke({ positions, type, density, orientation, farmUse, elevation, freeformPath }: PlaceBuildingsPayload): boolean {
+function isValidStroke({ positions, type, density, orientation, farmUse, elevation, freeformPath, parcelStroke }: PlaceBuildingsPayload): boolean {
   return (isRoad(type) || isRailTrack(type) || isZone(type) || isCityWall(type) || isUtilityConduit(type))
+    && (parcelStroke === undefined || (isParcelZone(type) && freeformPath === undefined && !elevation && validParcelStroke(parcelStroke, DEFAULT_GRID_SIZE)))
     && (freeformPath === undefined || (supportsFreeformTransport(type) && !elevation && isValidFreeformPath(freeformPath, DEFAULT_GRID_SIZE)))
     && (farmUse === undefined || (type === BuildingType.ZONE_AGRICULTURE && isFarmUse(farmUse)))
     && (density === undefined || Object.values(ZoneDensity).includes(density))

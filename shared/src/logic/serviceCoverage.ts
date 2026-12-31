@@ -89,8 +89,9 @@ export function getServiceRadius(building: Pick<PlacedBuilding, 'type' | 'upgrad
 
 /** Centre of a building's footprint, in tile units. */
 export function getServiceCenter(
-  building: { type: BuildingType; position: { x: number; z: number }; orientation?: RoadOrientation },
+  building: { type: BuildingType; position: { x: number; z: number }; orientation?: RoadOrientation; parcel?: PlacedBuilding['parcel'] },
 ): { x: number; z: number } {
+  if (building.parcel) return building.parcel.centre;
   const { w, d } = getEffectiveSize(building.type, building.orientation);
   return { x: building.position.x + w / 2, z: building.position.z + d / 2 };
 }

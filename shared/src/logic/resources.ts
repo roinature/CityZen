@@ -3,7 +3,7 @@ import { getFoodBalance } from './agriculture.js';
 import { operatingCity } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { CityMilestone, FarmShipment, ResourceState, TaxRates } from '../types/resources.js';
-import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
+import { BUILDING_DEFS, getBuildingZoneLevelDef } from '../constants/buildings.js';
 import {
   getUpgradeHappinessBonus,
   getUpgradeOutputMultiplier,
@@ -257,7 +257,7 @@ export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityG
 
   for (const b of state.buildings) {
     if (!isZone(b.type) || (b.developmentLevel ?? 0) <= 0) continue;
-    const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel!);
+    const levelDef = getBuildingZoneLevelDef(b);
     const valMult = getZoneTaxValueMultiplier(b);
     const eff = utilities.buildings.get(b.id)?.efficiency ?? 1;
 
@@ -354,7 +354,7 @@ export function calculateTaxPenalty(
 
 export function getBuildingMaintenance(b: PlacedBuilding): number {
   const def = BUILDING_DEFS[b.type];
-  let maint = def?.effects?.maintenance ?? 0;
+  let maint = (def?.effects?.maintenance ?? 0) * (b.parcel?.area ?? 1);
 
   if (isZone(b.type) && b.developmentLevel && b.developmentLevel > 0) {
   }
@@ -515,7 +515,7 @@ export function calculatePopulationGrowth(state: CityState): number {
     jobs += def?.effects?.jobs ?? 0;
 
     if (isZone(b.type) && b.developmentLevel && b.developmentLevel > 0) {
-      const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel!);
+      const levelDef = getBuildingZoneLevelDef(b);
       capacity += levelDef.populationCapacity;
       jobs += levelDef.jobs;
     }
@@ -547,7 +547,7 @@ export function calculateHappiness(state: CityState): number {
     capacity += def?.effects?.populationCapacity ?? 0;
 
     if (isZone(b.type) && b.developmentLevel && b.developmentLevel > 0) {
-      const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel!);
+      const levelDef = getBuildingZoneLevelDef(b);
       buildingEffect += levelDef.happiness;
       capacity += levelDef.populationCapacity;
     }
@@ -575,7 +575,7 @@ export function calculateHousingCapacity(state: CityState): number {
     const def = BUILDING_DEFS[b.type];
     capacity += def?.effects?.populationCapacity ?? 0;
     if (isZone(b.type) && b.developmentLevel && b.developmentLevel > 0) {
-      const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel!);
+      const levelDef = getBuildingZoneLevelDef(b);
       capacity += levelDef.populationCapacity;
     }
   }

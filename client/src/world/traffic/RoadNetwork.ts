@@ -489,6 +489,11 @@ export class RoadNetwork {
     const found = new Set<Tile>();
     for (const b of buildings) {
       if (isRoad(b.type)) continue;
+      if (b.parcel) {
+        const tile = this.tileAt(Math.floor(b.parcel.access.x), Math.floor(b.parcel.access.z));
+        if (tile?.connected && tile.links) found.add(tile);
+        continue;
+      }
       const { w, d } = getEffectiveSize(b.type, b.orientation);
       const visit = (x: number, z: number) => {
         const t = this.tileAt(x, z);

@@ -6,6 +6,8 @@ export interface Position {
 }
 
 export interface GridCell {
+  /** Coarse lookup only: several disjoint polygon lots may intersect one cell. */
+  parcelIds?: string[];
   terrain?: 'water' | 'steep';
   buildingId: string | null;
   railId?: string | null;

@@ -43,7 +43,7 @@ export class RoadElevationBar {
     }
     this.drawHint = document.createElement('span');
     this.drawHint.className = 'transport-draw-hint';
-    this.drawHint.title = 'Vehicles follow the curves and buildings face nearby roads. Land reservation stays on the grid.';
+    this.drawHint.title = 'Vehicles follow the curves and buildings face nearby roads. Choose Road lots in the zoning tool to create curved properties.';
     drawing.append(this.drawHint);
     this.root.append(drawing);
 

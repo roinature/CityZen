@@ -9694,3 +9694,10 @@ body:not(.in-city) .back-to-street {
   .transport-draw-controls { flex-wrap: wrap; justify-content: center; }
   .transport-draw-mode { min-height: 32px; }
 }
+
+.zone-layout-bar .transport-draw-controls[hidden] { display: none; }
+.zone-layout-bar label { white-space: nowrap; margin-left: 5px; }
+.zone-layout-bar select {
+  color: inherit; background: #263842; border: 1px solid #52656d;
+  border-radius: 5px; padding: 3px 5px; font: inherit;
+}

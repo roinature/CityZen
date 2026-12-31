@@ -1,3 +1,4 @@
+import { parcelCells } from './roadParcels.js';
 import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { getEffectiveSize } from './placement.js';
 import { isRoad, isRailTrack, isUpgradableBuilding, isZone, type PlacedBuilding } from '../types/building.js';
@@ -102,6 +103,13 @@ export function operatingCity(state: CityState, now = state.clock?.gameTimeMs ??
     }
     changes.set(b.id, null);
     if (grid === state.grid) grid = state.grid.slice();
+    if (b.parcel) {
+      for (const p of parcelCells(b.parcel.boundary, grid.length)) {
+        if (grid[p.x] === state.grid[p.x]) grid[p.x] = grid[p.x].slice();
+        grid[p.x][p.z] = { ...grid[p.x][p.z], parcelIds: grid[p.x][p.z].parcelIds?.filter(id => id !== b.id) };
+      }
+      continue;
+    }
     const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
     for (let x = b.position.x; x < b.position.x + w; x++) {
       for (let z = b.position.z; z < b.position.z + d; z++) {

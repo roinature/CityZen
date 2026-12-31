@@ -1,3 +1,5 @@
+import { setParcelFrontages } from './ParcelFrontage.js';
+import { subdivideFrontage } from './StreetFrontage.js';
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { createFacadeMaterial, type Massing } from './CityBuildings.js';
@@ -49,7 +51,7 @@ export class TownImpostor {
     };
 
     if (massing.length) {
-      const geometry = unitBox();
+      const geometry = massing.some(m => m.parcelFrame) ? subdivideFrontage(unitBox()) : unitBox();
       const facade = new Float32Array(massing.length * 3);
       massing.forEach((m, i) => facade.set([m.kind, m.seed, m.facade], i * 3));
       geometry.setAttribute('facade', new THREE.InstancedBufferAttribute(facade, 3));
@@ -60,12 +62,13 @@ export class TownImpostor {
         walls.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base, m.wall, m.oriented));
         walls.setColorAt(i, color.setHex(era ? tintImpostorColor(m.color, era.wall, era.tint) : m.color));
       });
+      if (massing.some(m => m.parcelFrame)) setParcelFrontages(walls, massing.map(m => m.parcelFrame));
     }
 
     const flat = massing.filter(m => !m.hip && m.roof > 0);
     const boxes = flat.length + solids.length;
     if (boxes) {
-      const mesh = this.add('impostor-boxes', unitBox(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), boxes);
+      const mesh = this.add('impostor-boxes', flat.some(m=>m.parcelFrame) ? subdivideFrontage(unitBox()) : unitBox(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), boxes);
       flat.forEach((m, i) => {
         mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof, m.oriented));
         mesh.setColorAt(i, color.setHex(era ? tintImpostorColor(m.roofColor, era.roof, era.tint) : m.roofColor));
@@ -75,16 +78,19 @@ export class TownImpostor {
         mesh.setMatrixAt(flat.length + i, place(o.x0, o.x1, o.z0, o.z1, base, o.walkable ? PLINTH_DEPTH : o.top, o.oriented));
         mesh.setColorAt(flat.length + i, color.setHex(era && !o.walkable ? tintImpostorColor(concrete, era.concrete, era.tint) : concrete));
       });
+      if(flat.some(m=>m.parcelFrame)) setParcelFrontages(mesh, [...flat.map(m=>m.parcelFrame), ...solids.map(()=>undefined)]);
     }
 
     const hips = massing.filter(m => m.hip);
     if (hips.length) {
-      const geometry = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+      let geometry: THREE.BufferGeometry = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+      if(hips.some(m=>m.parcelFrame)) geometry = subdivideFrontage(geometry);
       const mesh = this.add('impostor-hips', geometry, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), hips.length);
       hips.forEach((m, i) => {
         mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof, m.oriented));
         mesh.setColorAt(i, color.setHex(era ? tintImpostorColor(m.roofColor, era.roof, era.tint) : m.roofColor));
       });
+      if(hips.some(m=>m.parcelFrame)) setParcelFrontages(mesh, hips.map(m=>m.parcelFrame));
     }
 
     for (const child of this.group.children) {
@@ -110,6 +116,7 @@ export class TownImpostor {
       const mesh = child as THREE.InstancedMesh;
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
+      mesh.userData.parcelAtlas?.dispose(); mesh.customDepthMaterial?.dispose(); mesh.customDistanceMaterial?.dispose();
       mesh.dispose();
     }
     this.group.clear();

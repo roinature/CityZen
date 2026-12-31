@@ -987,8 +987,8 @@ export class P2PGameClient implements CityConnection {
     }
   }
 
-  async demolish(position: Position, playerId = this.playerId, layer?: UtilityLayer): Promise<void> {
-    const result = await this.sendCityCommand('demolish', { position, layer }, playerId);
+  async demolish(position: Position, playerId = this.playerId, layer?: UtilityLayer, parcelId?: string): Promise<void> {
+    const result = await this.sendCityCommand('demolish', { position, layer, parcelId }, playerId);
     if (!result.success) {
       this.callbacks.onError({ message: result.error || 'Demolish failed', code: 'DEMOLISH_FAILED' });
     }

@@ -1,7 +1,7 @@
 import { isStuntPiece } from './stuntTrack.js';
 import { FARM_USES } from '../constants/agriculture.js';
 import { operatingCity } from './construction.js';
-import { BUILDING_DEFS, getZoneLevelDef } from '../constants/buildings.js';
+import { BUILDING_DEFS, getBuildingZoneLevelDef } from '../constants/buildings.js';
 import {
   CELL_POWER_MW,
   OPEN_SPACE_WATER_M3,
@@ -382,7 +382,7 @@ export function getBuildingUtilityProfile(building: PlacedBuilding): UtilityReso
       };
     }
     // Sized for a full building: every home lived in and every job filled.
-    const { populationCapacity, jobs } = getZoneLevelDef(type as ZoneType, building.density, Math.min(3, level));
+    const { populationCapacity, jobs } = getBuildingZoneLevelDef(building, Math.min(3, level));
     const [people, powerEach, waterEach, sewageShare, priority] =
       type === BuildingType.ZONE_RESIDENTIAL ? [populationCapacity, POWER_PER_RESIDENT_MW, WATER_PER_RESIDENT_M3, SEWAGE_SHARE.residential, 2]
         : type === BuildingType.ZONE_COMMERCIAL ? [jobs, POWER_PER_COMMERCIAL_JOB_MW, WATER_PER_COMMERCIAL_JOB_M3, SEWAGE_SHARE.commercial, 3]

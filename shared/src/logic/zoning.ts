@@ -1,3 +1,6 @@
+import { clipTransportPolygon } from './freeformTransport.js';
+import { surfacePolygons } from './roadParcels.js';
+import { polygonArea, polygonUnionArea } from './parcelGeometry.js';
 import { BuildingType, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '../types/building.js';
 import { ZONE_DENSITY_COSTS } from '../constants/buildings.js';
 import { getBuildingTotalInvestedCost } from '../constants/upgrades.js';
@@ -10,6 +13,29 @@ import type { ZoningSummary } from '../types/world.js';
  * steep ground are left out: they are neither a zone nor free to become one.
  */
 export function summarizeZoning({ grid, buildings }: Pick<CityState, 'grid' | 'buildings'>): ZoningSummary {
+  if (buildings.some(b => b.parcel)) {
+    const zoning: ZoningSummary = { residential: 0, commercial: 0, industrial: 0, unzoned: 0 };
+    const byId = new Map(buildings.map(b => [b.id, b]));
+    for (const b of buildings) {
+      const area = b.parcel?.area ?? (b.farm ? b.farm.w * b.farm.d : 1);
+      if (b.type === BuildingType.ZONE_RESIDENTIAL) zoning.residential += area;
+      else if (b.type === BuildingType.ZONE_COMMERCIAL) zoning.commercial += area;
+      else if (b.type === BuildingType.ZONE_INDUSTRIAL) zoning.industrial += area;
+      else if (b.type === BuildingType.ZONE_AGRICULTURE) zoning.agriculture = (zoning.agriculture ?? 0) + area;
+    }
+    const polygons = new Map<string, ReturnType<typeof surfacePolygons>>();
+    for (let x = 0; x < grid.length; x++) for (let z = 0; z < grid[x].length; z++) {
+      const cell = grid[x][z]; if (cell.terrain) continue;
+      const parts = [];
+      for (const id of new Set([cell.buildingId, cell.railId, ...(cell.parcelIds ?? [])])) {
+        if (!id) continue; const b = byId.get(id); if (!b) continue;
+        let shape = polygons.get(id); if (!shape) polygons.set(id, shape = surfacePolygons(b));
+        for (const p of shape) { const clipped = clipTransportPolygon(p, x, z, 1, 1); if (polygonArea(clipped) > 1e-8) parts.push(clipped); }
+      }
+      zoning.unzoned += Math.max(0, 1 - polygonUnionArea(parts));
+    }
+    return zoning;
+  }
   const types = new Map(buildings.map(b => [b.id, b.type]));
   const zoning: ZoningSummary = { residential: 0, commercial: 0, industrial: 0, unzoned: 0 };
   for (const column of grid) {
@@ -78,5 +104,5 @@ export function getNextZoneDensity(b: Pick<PlacedBuilding, 'type' | 'density' | 
 
 /** Price of moving a lot up to `density`: what rezoning it by hand costs, less the half refunded for the old lot. */
 export function getDensifyCost(b: PlacedBuilding, density: ZoneDensity): number {
-  return ZONE_DENSITY_COSTS[density] - Math.floor(getBuildingTotalInvestedCost(b) / 2);
+  return Math.ceil(ZONE_DENSITY_COSTS[density] * (b.parcel?.area ?? 1)) - Math.floor(getBuildingTotalInvestedCost(b) / 2);
 }

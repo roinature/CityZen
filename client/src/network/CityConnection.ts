@@ -58,7 +58,7 @@ export interface CityConnection {
   expandToTile?(fromCityId: string, tile: import('@cityzen/shared').TilePosition, cityName: string, playerName: string, playerId?: string): Promise<void>;
   placeBuilding(position: Position, type: BuildingType, playerId?: string, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading, elevation?: number): Promise<void>;
   paintBuildings(stroke: PlaceBuildingsPayload, playerId: string): Promise<void>;
-  demolish(position: Position, playerId?: string, layer?: UtilityLayer): Promise<void>;
+  demolish(position: Position, playerId?: string, layer?: UtilityLayer, parcelId?: string): Promise<void>;
   setBuildingFleet(buildingId: string, fleetSize: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   setBuildingPumpLevel(buildingId: string, pumpLevel: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   upgradeBuilding(buildingId: string, playerId?: string): Promise<{ success: boolean; error?: string }>;

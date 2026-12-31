@@ -1,3 +1,5 @@
+import { CELL_METRES } from '@cityzen/shared';
+import { getBuildingZoneLevelDef } from '@cityzen/shared';
 import {
   TERRAIN_SAMPLE_METRES, CROP_SEASONS, FARM_USES, getCropSeason, getFarmJobs, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel, type FarmUse,
   formatMoney, formatYearly, isStuntPiece, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
@@ -802,7 +804,7 @@ export class BuildingCard {
       ['Value', `${formatMoney(paidCost)}`],
       ['Upkeep', `${formatYearly(maint)}${MaintNote}`, maint > 0 ? 'warn-soft' : undefined],
       ['Happiness', `${happiness > 0 ? '+' : ''}${happiness}`, happiness > 0 ? 'positive' : happiness < 0 ? 'negative' : undefined],
-      ['Footprint', `${w}×${d} (${w * d} tile${w * d === 1 ? '' : 's'})`],
+      ['Footprint', building.parcel ? `${Math.round(building.parcel.area * CELL_METRES * CELL_METRES).toLocaleString()} m² · road lot` : `${w}×${d} (${w * d} tile${w * d === 1 ? '' : 's'})`],
     ];
     for (const [label, val, cls] of cells) {
       const item = document.createElement('div');
@@ -1588,7 +1590,7 @@ export class BuildingCard {
         this.occupancyEl.appendChild(empty);
         return;
       }
-      const levelDef = getZoneLevelDef(building.type, building.density, level);
+      const levelDef = getBuildingZoneLevelDef(building, level);
       const entry = state.resources.zonePopulations?.find(z => z.buildingId === building.id);
       const cap = entry?.capacity ?? levelDef.populationCapacity;
       const pop = entry
@@ -1617,7 +1619,7 @@ export class BuildingCard {
         this.occupancyEl.appendChild(empty);
         return;
       }
-      const levelDef = getZoneLevelDef(building.type, building.density, level);
+      const levelDef = getBuildingZoneLevelDef(building, level);
       const jobs = levelDef.jobs;
       const filled = Math.min(jobs, Math.round(jobs * staffingRatio * (uEff > 0 ? 1 : 0)));
       const accent = building.type === BuildingType.ZONE_COMMERCIAL ? '#42a5f5' : '#ffa726';
@@ -1972,7 +1974,7 @@ export class BuildingCard {
     const paid = getBuildingTotalInvestedCost(building) + (this.lastState ? getBridgeUpgradeSpend(this.lastState.grid, building) : 0);
     const refund = Math.floor(paid / 2);
     this.designBtn.hidden = this.readOnly || !this.callbacks.canEditDesign?.(building);
-    this.moveBtn.hidden = this.readOnly || !!building.farm || isRoad(building.type);
+    this.moveBtn.hidden = this.readOnly || !!building.farm || !!building.parcel || isRoad(building.type);
     this.demolishBtn.hidden = this.readOnly;
     if (this.confirmDemolish) {
       this.demolishBtn.textContent = `Confirm (+${formatMoney(refund)})`;

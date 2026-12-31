@@ -1,3 +1,6 @@
+import { polygonBounds } from '@cityzen/shared';
+import { parcelOverlay, parcelPad } from './ParcelOverlay.js';
+import { parcelObstacle, setParcelFrontages, type ParcelFrame } from './ParcelFrontage.js';
 import { MeshBuilder } from './MeshBuilder.js';
 import * as THREE from 'three';
 import { setStreetFrontages, subdivideFrontage } from './StreetFrontage.js';
@@ -206,6 +209,7 @@ function shapeBlocks({ plan }: ZonePlan, x: number, z: number, w: number, d: num
 }
 
 interface Unit {
+  parcelFrame?: ParcelFrame;
   roadFit?: RoadFit;
   frontFacing?: number;
   key: string;
@@ -427,6 +431,7 @@ export interface CityBuildingsOptions {
 
 /** One block of a building seen from afar, in cells: walls from `base`, then a roof `roof` high. */
 export interface Massing {
+  parcelFrame?: ParcelFrame;
   oriented?: Obstacle['oriented'];
   streetCurve?: Obstacle['streetCurve'];
   x0: number;
@@ -1056,6 +1061,7 @@ export class CityBuildings {
 
   getPascalBuilding(building: PlacedBuilding): BuildingTarget | undefined {
     if (!isZone(building.type) || building.farm) return undefined;
+    if (building.parcel) return this.zoneUnitParts.find(({unit}) => unit.lotId === building.id)?.unit.pascalTarget;
     const { x, z } = building.position;
     return this.zoneUnitParts.find(({ cells }) => x >= cells.x && x < cells.x + cells.w
       && z >= cells.z && z < cells.z + cells.d)?.unit.pascalTarget;
@@ -1095,6 +1101,7 @@ export class CityBuildings {
   /** The developed complex containing a zoning tile; simulation lots remain individual tiles. */
   getDevelopedLot(building: PlacedBuilding): GridRect | undefined {
     if (!isZone(building.type) || building.farm) return undefined;
+    if (building.parcel) return polygonBounds(building.parcel.boundary);
     const { x, z } = building.position;
     return this.zoneUnitParts.find(({ cells }) => x >= cells.x && x < cells.x + cells.w
       && z >= cells.z && z < cells.z + cells.d)?.cells;
@@ -1112,8 +1119,8 @@ export class CityBuildings {
           ...(unit.blocks ?? []).map(block => (block.h ?? unit.h) + roofHeight(unit, block.w, block.d, block)),
           ...(unit.works ?? []).filter(part => part.solid).map(part => part.y + part.h));
       const roofline = top + (options.ground?.padY(rect) ?? 0) / CELL_SIZE;
-      for (let x = rect.x; x < rect.x + rect.w; x++) {
-        for (let z = rect.z; z < rect.z + rect.d; z++) heights.set(z * size + x, roofline);
+      for (let x = Math.floor(rect.x); x < Math.ceil(rect.x + rect.w); x++) {
+        for (let z = Math.floor(rect.z); z < Math.ceil(rect.z + rect.d); z++) heights.set(z * size + x, roofline);
       }
     }
     return heights;
@@ -1142,7 +1149,7 @@ export class CityBuildings {
     this.streetFits.clear();
     for (const unit of units) {
       const site = unit.site ?? unit.cells;
-      if (!site) continue;
+      if (!site || unit.parcelFrame) continue;
       const key = `${site.x},${site.z},${site.w},${site.d}`, list = bySite.get(key) ?? [];
       list.push(unit); bySite.set(key, list);
     }
@@ -1164,10 +1171,13 @@ export class CityBuildings {
     const foundations = this.placeOnGround(units, options.ground, modelSites);
     const massing: Massing[] = [];
     const mass = (u: Unit, box: Obstacle, roof: number, block?: Block) => {
+      const source = {...box};
       if (u.roadFit) Object.assign(box, roadFitObstacle(box, u.roadFit));
+      if (u.parcelFrame) parcelObstacle(box, u.parcelFrame);
       const house = u.kind === HOUSE && roof > 0.15;
       massing.push({
-        x0: box.x0, x1: box.x1, z0: box.z0, z1: box.z1, base: box.base ?? 0,
+        ...(u.parcelFrame ? {parcelFrame: u.parcelFrame} : {}),
+        x0: u.parcelFrame ? source.x0 : box.x0, x1: u.parcelFrame ? source.x1 : box.x1, z0: u.parcelFrame ? source.z0 : box.z0, z1: u.parcelFrame ? source.z1 : box.z1, base: box.base ?? 0,
         ...(box.oriented ? { oriented: box.oriented } : {}),
         ...(box.streetCurve ? { streetCurve: box.streetCurve } : {}),
         wall: Math.max(0.05, box.top - roof), roof, hip: house,
@@ -1223,7 +1233,7 @@ export class CityBuildings {
       return obstacle;
     }));
     this.massing = massing;
-    for (const { works, groundY, kind, seed, roadFit } of units) {
+    for (const { works, groundY, kind, seed, roadFit, parcelFrame } of units) {
       for (const part of works ?? []) {
         if (!part.solid) continue;
         const box = {
@@ -1231,18 +1241,20 @@ export class CityBuildings {
         };
         const obstacle = { ...box, top: 0.03 + part.y + part.h };
         const fitted: Obstacle = roadFit ? roadFitObstacle(obstacle, roadFit) : obstacle;
+        if (parcelFrame) parcelObstacle(fitted, parcelFrame);
         this.footprints.push(fitted);
         // Nearly all roof, which has no windows from afar.
-        massing.push({ ...box, ...(roadFit ? { x0: fitted.x0, x1: fitted.x1, z0: fitted.z0, z1: fitted.z1, oriented: fitted.oriented } : {}), wall: 0.05, roof: part.h, hip: false, color: part.color, roofColor: part.color, kind, seed, facade: 0 });
+        massing.push({ ...box, ...(parcelFrame ? {parcelFrame} : {}), ...(roadFit ? { x0: fitted.x0, x1: fitted.x1, z0: fitted.z0, z1: fitted.z1, oriented: fitted.oriented } : {}), wall: 0.05, roof: part.h, hip: false, color: part.color, roofColor: part.color, kind, seed, facade: 0 });
       }
     }
-    for (const { details, groundY, roadFit } of units) {
+    for (const { details, groundY, roadFit, parcelFrame } of units) {
       for (const part of details ?? []) {
         if (part.y > 0.1) continue;
         const obstacle = {
           x0: part.x - part.w / 2, x1: part.x + part.w / 2,
           z0: part.z - part.d / 2, z1: part.z + part.d / 2, top: 0.03 + part.y + part.h, base: groundY ?? 0,
         };
+        if (parcelFrame) parcelObstacle(obstacle, parcelFrame);
         this.footprints.push(roadFit ? roadFitObstacle(obstacle, roadFit) : obstacle);
       }
     }
@@ -1279,11 +1291,23 @@ export class CityBuildings {
     for (const ramp of stunts) this.footprints.push(stuntRampObstacle(ramp));
     for (const piece of this.stuntTrack.pieces) this.footprints.push(...stuntTrackObstacles(piece, options.ground));
     this.drawUnits(units, options.style, options.constructionCells);
-    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'street-frontage-lots');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'street-frontage-lots', 'road-parcel-lots');
     if (stunts.length) this.group.add(stuntRampMesh(stunts));
     if (this.stuntTrack.pieces.length) this.group.add(stuntTrackMesh(this.stuntTrack.pieces, options.ground));
     this.addFoundations(this.group, foundations, options.style);
     this.addStreetLots(units, options.style);
+    const parcels = new THREE.Group(); parcels.name = 'road-parcel-lots';
+    for (const b of buildings) if (b.parcel) {
+      const color = (b.developmentLevel ?? 0) > 0 ? options.style.walk : new THREE.Color(getZoneColor(b.type as ZoneType, b.density)).getHex();
+      if ((b.developmentLevel ?? 0) > 0) {
+        const bounds = polygonBounds(b.parcel.boundary);
+        const top = (options.ground?.footprintRange(bounds).max ?? 0) + .03 * CELL_SIZE;
+        parcels.add(parcelPad(b.parcel.boundary, color, top, options.ground));
+        this.footprints.push({polygon: b.parcel.boundary, x0: bounds.x, x1: bounds.x + bounds.w,
+          z0: bounds.z, z1: bounds.z + bounds.d, top: top / CELL_SIZE, walkable: true});
+      } else parcels.add(parcelOverlay(b.parcel.boundary, color, .3, options.ground));
+    }
+    if (parcels.children.length) this.group.add(parcels);
     this.addRamps(this.group, ramps, options.style);
     const transportLots = new Set(buildings.filter(b => isTransportType(b.type)).map(b => `${b.position.x},${b.position.z}`));
     const transportFoundations = foundations.filter(f => transportLots.has(`${f.x},${f.z}`));
@@ -1293,6 +1317,12 @@ export class CityBuildings {
     this.farms.rebuild(buildings, options.grid, options.ground, options.cropSeason, farmAnimals, farmBarn);
     this.footprints.push(...this.farms.obstacles);
     this.massing.push(...this.farms.massing);
+    this.disposeNamed('parcel-zone-tints');
+    if (options.zoneTints !== false) {
+      const tints = new THREE.Group(); tints.name = 'parcel-zone-tints'; tints.visible = this.highlighted;
+      for (const b of buildings) if (b.parcel) tints.add(parcelOverlay(b.parcel.boundary, new THREE.Color(getZoneColor(b.type as ZoneType, b.density)).getHex(), .5, options.ground, .055 * CELL_SIZE));
+      if (tints.children.length) this.group.add(tints);
+    }
     if (options.zoneTints !== false) this.addZoneTints(buildings, options.ground);
     // Homes that waited for their model appear full-grown.
     this.known = new Set(planned.map(unit => unit.key));
@@ -1358,7 +1388,7 @@ export class CityBuildings {
     const draftsByName = new Map<string, { look: BatchLook; drafts: Draft[] }>();
     for (const [name, batch] of this.draftUnits(fresh, style)) {
       for (const draft of batch.drafts) {
-        const key = name + (draft.unit.roadFit?.curve ? ':street-frontage' : '');
+        const key = name + (draft.unit.parcelFrame ? ':road-parcel' : draft.unit.roadFit?.curve ? ':street-frontage' : '');
         let target = draftsByName.get(key); if (!target) draftsByName.set(key, target = { look: batch.look, drafts: [] });
         target.drafts.push(draft);
       }
@@ -1396,12 +1426,13 @@ export class CityBuildings {
     if (!kept.length && !drafts.length) return [];
     const last = kept.length ? old!.mesh : undefined;
 
-    const curved = name.endsWith(':street-frontage');
+    const parcel = name.endsWith(':road-parcel');
+    const curved = parcel || name.endsWith(':street-frontage');
     let geometry = last && !look.perPart ? last.geometry : look.geometry([...kept, ...drafts]);
     if (curved && (!last || look.perPart)) {
       const divided = subdivideFrontage(geometry); if (divided !== geometry) geometry.dispose(); geometry = divided;
     }
-    const mesh = new THREE.InstancedMesh(geometry, last ? last.material : look.material(), kept.length + drafts.length);
+    const mesh = new THREE.InstancedMesh(geometry, last && !parcel ? last.material : look.material(), kept.length + drafts.length);
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -1423,7 +1454,8 @@ export class CityBuildings {
       if (draft.color !== undefined) mesh.setColorAt(index, color.setHex(draft.color));
       return { ...draft, mesh, index };
     });
-    if (curved) setStreetFrontages(mesh, [...kept, ...added].map(part => part.unit.roadFit?.curve));
+    if (parcel) setParcelFrontages(mesh, [...kept, ...added].map(part => part.unit.parcelFrame));
+    else if (curved) setStreetFrontages(mesh, [...kept, ...added].map(part => part.unit.roadFit?.curve));
     this.placeParts(added, 1);
     mesh.computeBoundingSphere();
     this.group.add(mesh);
@@ -1433,6 +1465,8 @@ export class CityBuildings {
     }
     if (last) {
       this.group.remove(last);
+      last.userData.parcelAtlas?.dispose();
+      if (parcel) (last.material as THREE.Material).dispose();
       last.dispose();
       last.customDepthMaterial?.dispose(); last.customDistanceMaterial?.dispose();
       if (look.perPart) last.geometry.dispose();
@@ -1446,6 +1480,7 @@ export class CityBuildings {
     this.group.remove(mesh);
     mesh.geometry.dispose();
     mesh.dispose();
+    mesh.userData.parcelAtlas?.dispose();
     mesh.customDepthMaterial?.dispose(); mesh.customDistanceMaterial?.dispose();
     const material = mesh.material as THREE.Material;
     // Other batches may still be using it.
@@ -1466,11 +1501,13 @@ export class CityBuildings {
   private disposeNamed(...names: string[]): void {
     for (const child of [...this.group.children, ...this.transportPlinths.children].filter(child => names.includes(child.name))) {
       child.removeFromParent();
-      const mesh = child as THREE.Mesh;
-      mesh.customDepthMaterial?.dispose(); mesh.customDistanceMaterial?.dispose();
-      mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
-      if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
+      child.traverse(object => {
+        if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Line)) return;
+        object.geometry.dispose();
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
+        if (object instanceof THREE.Mesh) { object.customDepthMaterial?.dispose(); object.customDistanceMaterial?.dispose(); }
+        if (object instanceof THREE.InstancedMesh) object.dispose();
+      });
     }
   }
 
@@ -1484,7 +1521,7 @@ export class CityBuildings {
   private applyLayerOpacity(): void {
     for (const child of this.group.children) {
       if (!(child instanceof THREE.Mesh) || (!(child instanceof THREE.InstancedMesh) && !isFarmModel(child.name))) continue;
-      if (child.name === 'zone-tints') continue;
+      if ((child.name === 'zone-tints' || child.name === 'parcel-zone-tints')) continue;
       const mat = child.material as THREE.Material;
       const opacity = this.layerOpacity * ownOpacity(mat);
       const translucent = opacity < 0.99;
@@ -1548,7 +1585,7 @@ export class CityBuildings {
   highlightZones(highlighted: boolean): void {
     this.highlighted = highlighted;
     for (const child of this.group.children) {
-      if (child.name === 'zone-tints') child.visible = highlighted;
+      if ((child.name === 'zone-tints' || child.name === 'parcel-zone-tints')) child.visible = highlighted;
     }
   }
 
@@ -1557,7 +1594,7 @@ export class CityBuildings {
     this.farms.clear();
     this.revision++;
     this.disposeBatches();
-    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'zone-tints', 'street-frontage-lots');
+    this.disposeNamed('foundations', 'foundation-ramps', 'stunt-ramps', 'stunt-track', 'zone-tints', 'parcel-zone-tints', 'street-frontage-lots', 'road-parcel-lots');
     this.zoneTints = undefined;
     this.footprints = [];
     this.foundationInsets.clear();
@@ -1609,14 +1646,20 @@ export class CityBuildings {
   private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment, modelFront, cultureId }: CityBuildingsOptions): Unit[] {
     const lots = new Map<string, PlacedBuilding>();
     for (const b of buildings) {
-      if (isZone(b.type) && b.type !== BuildingType.ZONE_AGRICULTURE && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
+      if (!b.parcel && isZone(b.type) && b.type !== BuildingType.ZONE_AGRICULTURE && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
     }
     // Adjacent low-density addresses along one paved street form a brick terrace.
     // Include empty zones so a neighbour developing never re-rolls an existing house.
-    const lowLots = new Set(buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL && b.density === ZoneDensity.LOW)
+    const lowLots = new Set(buildings.filter(b => !b.parcel && b.type === BuildingType.ZONE_RESIDENTIAL && b.density === ZoneDensity.LOW)
       .map(b => `${b.position.x},${b.position.z}`));
     const taken = new Set<string>();
     const units: Unit[] = [];
+    for (const lot of buildings) if (lot.parcel && (lot.developmentLevel ?? 0) > 0) {
+      const f: ParcelFrame = {parcel: lot.parcel, x: lot.position.x, z: lot.position.z, w: lot.parcel.width, d: lot.parcel.depth};
+      const unit = this.unit(lot, f.w, f.d, lot.density ?? ZoneDensity.MEDIUM, hash(lot.parcel.centre.x, lot.parcel.centre.z), new Map(), style, skyline);
+      unit.parcelFrame = f; unit.cells = polygonBounds(lot.parcel.boundary); unit.site = unit.cells;
+      units.push(unit);
+    }
 
     const skipModernHighRes = isExclusiveCultureResidentialMode()
       && getDLCResidentialModelIds(cultureId, 'residential', ZoneDensity.HIGH).length > 0;
@@ -2785,9 +2828,10 @@ export class CityBuildings {
     units: Unit[], ground: HeightField | null | undefined, modelSites: Array<GridRect & Pick<Foundation, 'front' | 'driveway'>>,
   ): Array<Foundation & { bottom: number; model?: boolean }> {
     if (!ground || ground.scale === 0) return [];
+    for (const u of units) if (u.parcelFrame) u.groundY = ground.footprintRange(u.site!).max / CELL_SIZE;
     const foundations = new Map<string, Foundation & { bottom: number; model?: boolean }>();
     const sites = [
-      ...units.map(unit => ({ unit, site: unit.site ?? unit.cells ?? { x: unit.x - unit.w / 2, z: unit.z - unit.d / 2, w: unit.w, d: unit.d } })),
+      ...units.filter(unit => !unit.parcelFrame).map(unit => ({ unit, site: unit.site ?? unit.cells ?? { x: unit.x - unit.w / 2, z: unit.z - unit.d / 2, w: unit.w, d: unit.d } })),
       ...modelSites.map(site => ({ unit: undefined, site })),
     ];
     for (const { unit, site } of sites) {
@@ -2862,7 +2906,7 @@ export class CityBuildings {
 
   /** Zone colours (shaded light → dark by density) over every lot, shown only while the zone tool is selected. */
   private addZoneTints(buildings: readonly PlacedBuilding[], ground: HeightField | null | undefined): void {
-    const zones = buildings.filter(b => isZone(b.type)).flatMap(b => {
+    const zones = buildings.filter(b => isZone(b.type) && !b.parcel).flatMap(b => {
       if (!b.farm) return [b];
       const { x, z, w, d } = buildingFootprint(b);
       return Array.from({ length: w * d }, (_, i) => ({

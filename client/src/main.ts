@@ -1,3 +1,4 @@
+import { ZoneLayoutBar } from './ui/ZoneLayoutBar.js';
 import { updateVehicleDoors } from './world/VehicleDoors.js';
 import * as THREE from 'three';
 import {
@@ -738,6 +739,7 @@ const terrainEditor = new TerrainEditorController(terrainRaycaster, terrainBrush
   onStateChange: () => terrainEditorBar.sync(),
 });
 const terrainEditorBar = new TerrainEditorBar(uiRoot, terrainEditor, () => setToolMode('pointer'));
+const zoneLayoutBar = new ZoneLayoutBar(uiRoot, (mode, width, depth) => buildMode.setZoneLayout(mode, width, depth));
 const roadElevationBar = new RoadElevationBar(uiRoot, (level) => buildMode.setRoadElevation(level), (mode) => buildMode.setTransportDrawMode(mode));
 mapInput.terrainEditor = terrainEditor;
 const touchConfirmBar = new TouchConfirmBar(uiRoot, {
@@ -1009,7 +1011,7 @@ const buildingCard = new BuildingCard(uiRoot, {
   onDemolish: (building) => {
     if (isReadOnlyCity) return;
     cityRenderer.setSelectedBuilding(null);
-    void gameClient.demolish(building.position, playerId, 'surface');
+    void gameClient.demolish(building.position, playerId, 'surface', building.parcel ? building.id : undefined);
   },
   onClose: () => {
     cityRenderer.setSelectedBuilding(null);
@@ -2032,7 +2034,7 @@ connect({
     let terrainLeveled = false;
     for (const building of additions) {
       // A rezoned tile replaces the old zone; drop it now in case its demolish broadcast lags.
-      if (isZone(building.type)) {
+      if (isZone(building.type) && !building.parcel) {
         const oldId = cityState.grid[building.position.x]?.[building.position.z]?.buildingId;
         const old = oldId ? cityState.buildings.find(b => b.id === oldId) : undefined;
         if (old && isZone(old.type)) {
@@ -2424,6 +2426,7 @@ resourceBar.onGameSpeedChange = (speed) => {
   gameClient.setGameSpeed(speed, playerId);
 };
 
+buildMode.onZoneLayoutChange = () => zoneLayoutBar.setState(buildMode.zoneLayout, buildMode.parcelWidth, buildMode.parcelDepth, buildMode.supportsRoadLots() && !isReadOnlyCity);
 buildMode.onTransportDrawModeChange = (mode) => roadElevationBar.setDrawMode(mode);
 buildMode.onRoadElevationChange = (elevation, visible) => {
   roadElevationBar.setDrawMode(buildMode.getTransportDrawMode());
@@ -2509,9 +2512,9 @@ buildMode.onPaint = (stroke) => {
   void gameClient.paintBuildings(stroke, playerId);
 };
 
-buildMode.onDemolish = (pos, layer) => {
+buildMode.onDemolish = (pos, layer, parcelId) => {
   if (isReadOnlyCity) return;
-  gameClient.demolish(pos, playerId, layer);
+  gameClient.demolish(pos, playerId, layer, parcelId);
 };
 
 buildMode.onPreviewClearance = (rect) => {

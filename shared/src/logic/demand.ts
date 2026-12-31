@@ -1,9 +1,10 @@
+import { parcelRoadAccess } from './roadParcels.js';
 import { getOperatingFarmEntrance } from './agriculture.js';
 import { developZone, isUnderConstruction } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { DemandState } from '../types/resources.js';
 import { BuildingType, isZone, type ZoneType } from '../types/building.js';
-import { getZoneLevelDef, type ZoneLevelDef } from '../constants/buildings.js';
+import { getBuildingZoneLevelDef, type ZoneLevelDef } from '../constants/buildings.js';
 import {
   DEMAND_GROWTH_RATE, MIN_DEMAND_TO_GROW, ZONE_GROWTH_MIN_CHANCE, ZONE_GROWTH_CHANCE,
   ZONE_LEVEL_MIN_HAPPINESS, DEMAND_UNHAPPY_BELOW,
@@ -173,6 +174,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
       result.upgradedBuildings.push(building.id);
       continue;
     }
+    if (building.parcel && !parcelRoadAccess(state, building.parcel)) continue;
     if (level >= 3) continue;
 
     // Check if demand is positive for this zone type
@@ -203,7 +205,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
     }
 
     // Check time requirement (now using game ticks instead of Date.now())
-    const nextLevelDef = getZoneLevelDef(building.type as ZoneType, building.density, level + 1);
+    const nextLevelDef = getBuildingZoneLevelDef(building, level + 1);
     const ticksRequired = nextLevelDef.ticksRequired;
     const referenceTime = building.developedAt ?? building.placedAt;
     const ticksSinceLast = currentTick - referenceTime;
@@ -218,7 +220,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
       // The upgrade that crosses the line still happens; the next one waits.
       const added = (def: ZoneLevelDef | undefined) =>
         kind === 'residential' ? (def?.populationCapacity ?? 0) : (def?.jobs ?? 0);
-      const previous = level > 0 ? getZoneLevelDef(building.type as ZoneType, building.density, level) : undefined;
+      const previous = level > 0 ? getBuildingZoneLevelDef(building, level) : undefined;
       budget[kind] -= added(nextLevelDef) - added(previous);
     }
   }

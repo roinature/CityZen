@@ -13,7 +13,7 @@ import {
   createDefaultMaslow,
 } from '../types/person.js';
 import { MASLOW_LERP_RATE } from '../constants/simulation.js';
-import { getZoneLevelDef } from '../constants/buildings.js';
+import { getBuildingZoneLevelDef } from '../constants/buildings.js';
 import { getDeathProbability } from '../logic/death.js';
 import { isPackedPopulation, packPopulation, unpackPopulation, type PackedPopulation } from './packedPopulation.js';
 import { adjustTargetsForLifeStage } from '../logic/maslow.js';
@@ -490,7 +490,7 @@ export class PopulationManager {
     const residentialZones: Array<{ id: string; capacity: number }> = [];
     for (const b of buildings) {
       if (isZone(b.type) && b.type === BuildingType.ZONE_RESIDENTIAL && b.developmentLevel && b.developmentLevel > 0) {
-        const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel);
+        const levelDef = getBuildingZoneLevelDef(b);
         residentialZones.push({ id: b.id, capacity: levelDef.populationCapacity });
       }
     }
@@ -532,7 +532,7 @@ export class PopulationManager {
     for (const b of buildings) {
       if (!isZone(b.type) || !b.developmentLevel || b.developmentLevel <= 0) continue;
 
-      const levelDef = getZoneLevelDef(b.type as ZoneType, b.density, b.developmentLevel);
+      const levelDef = getBuildingZoneLevelDef(b);
 
       if (b.type === BuildingType.ZONE_RESIDENTIAL) {
         entries.push({
