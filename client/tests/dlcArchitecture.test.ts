@@ -85,11 +85,16 @@ describe('DLC Architecture Refactor', () => {
     assert.equal(hasTrafficSignals(EGYPT.rules), false);
     assert.equal(resolveStreetFurniture(EGYPT.rules).style, 'none');
 
-    // Lantern style supports custom lamp/bench GLB models
+    // Lantern style supports custom lamp/bench/sign GLB models
     const lanternRules = {
       roadMarkings: false,
       trafficSignals: false,
-      streetFurniture: { style: 'lantern' as const, lampModel: 'models/toro.glb' },
+      streetFurniture: {
+        style: 'lantern' as const,
+        lampModel: 'models/toro.glb',
+        signModel: 'models/edo-sign.glb',
+        signLabelColor: '#1a120b',
+      },
     };
     assert.equal(hasRoadMarkings(lanternRules), false);
     assert.equal(hasTrafficSignals(lanternRules), false);
@@ -98,6 +103,8 @@ describe('DLC Architecture Refactor', () => {
       hideModernProps: true,
       lampModel: 'models/toro.glb',
       benchModel: undefined,
+      signModel: 'models/edo-sign.glb',
+      signLabelColor: '#1a120b',
     });
 
     // WW2 motorized vehicles have working headlights

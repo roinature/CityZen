@@ -44,6 +44,14 @@ export interface CultureStreetFurnitureConfig {
   lampModel?: string;
   /** Optional pack-relative .glb/.gltf model for street benches. */
   benchModel?: string;
+  /**
+   * Optional pack-relative .glb/.gltf model for street signs (metres, Y-up, bottom at Y=0, centred on X/Z).
+   * Name label panel meshes `upper_panel`/`lower_panel` (or `label_upper`/`label_lower`) to auto-fit live
+   * street names, or match the default 3.0 m blade layout.
+   */
+  signModel?: string;
+  /** Optional CSS colour for live street-name lettering on street signs (default: '#f0e0b0'). */
+  signLabelColor?: string;
   /** When true, omits modern street props (hydrants, bins, bus shelters, newsboxes, etc.). */
   hideModernProps?: boolean;
 }
@@ -678,6 +686,8 @@ export interface CultureConfig {
   lampModelUrl?: string;
   /** Runtime metadata: where `rules.streetFurniture.benchModel` is served, while its cart is mounted. */
   benchModelUrl?: string;
+  /** Runtime metadata: where `rules.streetFurniture.signModel` is served, while its cart is mounted. */
+  signModelUrl?: string;
   /** Optional environment atmosphere hook (default: 'surface'). */
   environment?: CultureEnvironmentMode | CultureEnvironmentConfig;
   /** The climate of regions founded in this era: a preset's name, or a preset with changes (default: the site's own). */
@@ -856,6 +866,8 @@ export function resolveStreetFurniture(rules?: CultureEraRules | null): {
   hideModernProps: boolean;
   lampModel?: string;
   benchModel?: string;
+  signModel?: string;
+  signLabelColor?: string;
 } {
   const sf = rules?.streetFurniture;
   if (!sf) return { style: 'modern', hideModernProps: false };
@@ -871,6 +883,8 @@ export function resolveStreetFurniture(rules?: CultureEraRules | null): {
     hideModernProps: sf.hideModernProps ?? style !== 'modern',
     lampModel: sf.lampModel,
     benchModel: sf.benchModel,
+    ...(sf.signModel !== undefined ? { signModel: sf.signModel } : {}),
+    ...(sf.signLabelColor !== undefined ? { signLabelColor: sf.signLabelColor } : {}),
   };
 }
 
@@ -1206,6 +1220,7 @@ export function validateCultureConfig(
   const sf = resolveStreetFurniture(culture.rules);
   checkFile(sf.lampModel, 'rules.streetFurniture.lampModel');
   checkFile(sf.benchModel, 'rules.streetFurniture.benchModel');
+  checkFile(sf.signModel, 'rules.streetFurniture.signModel');
   checkFile(culture.waterworksModels?.pump, 'waterworksModels.pump');
   checkFile(culture.waterworksModels?.tower, 'waterworksModels.tower');
   checkFile(culture.waterworksModels?.treatment, 'waterworksModels.treatment');

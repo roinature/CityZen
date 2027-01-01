@@ -608,6 +608,8 @@ export class StreetFurniture {
     eraRules?: CultureEraRules,
     /** The era's own street lamp model, drawn instead of the built-in one of its style. */
     lampModelUrl?: string,
+    /** The era's own street sign model, drawn instead of the built-in green street sign. */
+    signModelUrl?: string,
   ): void {
     this.clear(true);
     const lots = new Map<string, PlacedBuilding>();
@@ -860,7 +862,7 @@ export class StreetFurniture {
     }
     if (this.bins.rebuild(binList)) this.hideProceduralBins();
     if (this.hydrants.rebuild(hydrants)) this.hideProceduralHydrants();
-    if (this.signs.rebuild(signs)) this.hideProceduralSigns();
+    if (this.signs.rebuild(signs, signModelUrl ?? '', sfConfig.signLabelColor)) this.hideProceduralSigns();
     this.sidewalkProps.rebuild({ 'newspaper-box': newspaperBoxes, 'sandwich-board': sandwichBoards });
     this.bikeRacks.rebuild(bikeRacks);
     // Forma now supplies every street bin; NVIDIA still supplies logistics props.

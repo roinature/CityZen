@@ -935,7 +935,7 @@ export class CityRenderer {
     const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');
     const commonPrefix = `${state.grid.length}:${Number(hasParkingStructure())}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     let layoutKey = `${state.grid.length}:${landClimateKey()}:${wallStyle ?? ''}`;
-    let furnitureKey = `${commonPrefix}:${townCulture.lampModelUrl ?? ''}`;
+    let furnitureKey = `${commonPrefix}:${townCulture.lampModelUrl ?? ''}:${townCulture.signModelUrl ?? ''}`;
     let key = commonPrefix;
     for (const b of state.buildings) {
       const base = `;${b.type},${b.position.x},${b.position.z},${b.orientation ?? ''}${b.heading ?? ''}${b.density ?? ''}${b.bridgeLevel ?? ''}${b.bridgeStyle ?? ''}${b.bridgePaint ?? ''}${b.elevation ?? ''}:${freeformTransportKey(b)}:${b.parcel ? JSON.stringify(b.parcel.boundary) : ''}`;
@@ -985,7 +985,7 @@ export class CityRenderer {
         if (wallsChanged) this.walls.rebuild(state.buildings, wallStyle, wallKit);
         if (furnitureChanged) {
           this.furnitureKey = furnitureKey;
-          this.furniture.rebuild(state.buildings.filter(b => !b.freeformSegments), indexRoads(state.buildings.filter(b => !b.freeformSegments)), state.grid.length, style, look.trees, isWater, state.streetNaming, busStops, activeRules, townCulture.lampModelUrl);
+          this.furniture.rebuild(state.buildings.filter(b => !b.freeformSegments), indexRoads(state.buildings.filter(b => !b.freeformSegments)), state.grid.length, style, look.trees, isWater, state.streetNaming, busStops, activeRules, townCulture.lampModelUrl, townCulture.signModelUrl);
           this.obstacles = null;
         }
         if ((surfaceChanged || furnitureChanged) && this.surface) {

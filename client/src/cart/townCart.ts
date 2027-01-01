@@ -253,6 +253,8 @@ function checkTown(raw: unknown): TownRecord {
         ...(typeof sf.hideModernProps === 'boolean' ? { hideModernProps: sf.hideModernProps } : {}),
         ...(typeof sf.lampModel === 'string' ? { lampModel: sf.lampModel } : {}),
         ...(typeof sf.benchModel === 'string' ? { benchModel: sf.benchModel } : {}),
+        ...(typeof sf.signModel === 'string' ? { signModel: sf.signModel } : {}),
+        ...(typeof sf.signLabelColor === 'string' ? { signLabelColor: sf.signLabelColor } : {}),
       };
     }
     if (Object.keys(eraRules).length) checked.eraRules = eraRules;

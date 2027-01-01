@@ -36,6 +36,7 @@ import {
 } from '../world/ResidentialModels.js';
 import { forgetAqueductKit } from '../world/Aqueduct.js';
 import { forgetWallKit } from '../world/WallKit.js';
+import { forgetStreetSignModel } from '../world/StreetSigns.js';
 import {
   registerCultureClothing,
   unregisterCultureClothing,
@@ -589,6 +590,7 @@ export class DLCManager {
         wallModelUrl: rawCulture.wallModel ? resolveDLCUrl(dlc, rawCulture.wallModel) : undefined,
         lampModelUrl: sfResolved.lampModel ? resolveDLCUrl(dlc, sfResolved.lampModel) : undefined,
         benchModelUrl: sfResolved.benchModel ? resolveDLCUrl(dlc, sfResolved.benchModel) : undefined,
+        signModelUrl: sfResolved.signModel ? resolveDLCUrl(dlc, sfResolved.signModel) : undefined,
         styleId,
       };
       registerCulture(resolvedCulture);
@@ -708,11 +710,13 @@ export class DLCManager {
       }
     }
     for (const id of record.cultureIds) {
-      const aqueduct = getCulture(id)?.aqueductModelUrl, walls = getCulture(id)?.wallModelUrl;
+      const culture = getCulture(id);
+      const aqueduct = culture?.aqueductModelUrl, walls = culture?.wallModelUrl, sign = culture?.signModelUrl;
       unregisterCultureClothing(id);
       unregisterCulture(id);
       if (aqueduct) forgetAqueductKit(aqueduct);
       if (walls) forgetWallKit(walls);
+      if (sign) forgetStreetSignModel(sign);
     }
     for (const id of record.styleIds) {
       unregisterCityStyle(id);
