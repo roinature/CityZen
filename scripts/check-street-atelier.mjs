@@ -1,7 +1,7 @@
 // Isolated browser context; all generated city state is disposable test data.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -15,8 +15,10 @@ await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/
   const lot = (x,z) => ({ id:x+','+z, type:'road_street', position:{x,z}, placedBy:'qa', placedAt:0 });
   q.room.state.buildings = Array.from({length:22},(_,i)=>lot(i+4,12)).concat(Array.from({length:20},(_,i)=>lot(14,i+3)).filter(b=>b.position.z!==12));
   q.furniture = new StreetFurniture(false);
-  q.failSave = false; q.applied = 0;
+  q.failSave = false; q.applied = 0; q.saveCalls = 0; q.saveDelay = 0;
   q.atelier = new StreetAtelier(document.body, async naming => {
+    q.saveCalls++;
+    if (q.saveDelay) await new Promise(resolve=>setTimeout(resolve,q.saveDelay));
     if (q.failSave) return {success:false,error:'Connection interrupted. Your draft is safe.'};
     const result=q.room.setStreetNames(naming); q.applied++;
     if(result.success) q.furniture.rebuild(q.room.state.buildings,q.indexRoads(q.room.state.buildings),64,q.CITY_STYLES.classic,false,()=>false,naming);
@@ -42,9 +44,14 @@ try {
   await page.screenshot({path:`${output}/desktop.png`});
   await input.fill(''); await dialog.getByRole('button',{name:'Apply names to city'}).click();
   assert.match(await dialog.locator('[role=status]').innerText(),/1–32/);
-  await input.fill('Harbor & Pine'); await page.evaluate(()=>window.qa.failSave=true);
+  await input.fill('Harbor & Pine'); await page.evaluate(()=>{window.qa.failSave=true;window.qa.saveDelay=150;});
+  const beforeFailure=await dialog.boundingBox();
+  const saveCallsBefore=await page.evaluate(()=>window.qa.saveCalls);
   await dialog.getByRole('button',{name:'Apply names to city'}).click();
+  await page.evaluate(()=>{void window.qa.atelier.apply();});
   await page.waitForFunction(()=>!window.qa.atelier.busy);
+  assert.equal(await page.evaluate(()=>window.qa.saveCalls),saveCallsBefore+1,'Repeated save attempts submit once');
+  assert.deepEqual(await dialog.boundingBox(),beforeFailure,'Save errors do not resize or reposition the dialog');
   assert.equal(await dialog.isVisible(),true); assert.equal(await input.inputValue(),'Harbor & Pine');
   assert.match(await dialog.locator('[role=status]').innerText(),/draft is safe/);
   await page.evaluate(()=>window.qa.failSave=false); await dialog.getByRole('button',{name:'Apply names to city'}).click();
@@ -64,7 +71,43 @@ try {
   await page.evaluate(()=>window.qa.atelier.show(window.qa.room.state));
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:`${output}/mobile.png`});
   assert.equal(await page.evaluate(()=>{const d=document.querySelector('.street-atelier');return d.scrollWidth<=d.clientWidth+1;}),true,'No mobile horizontal overflow');
+  await dialog.getByRole('button',{name:'Apply names to city'}).scrollIntoViewIfNeeded();
+  const mobileApply=await dialog.getByRole('button',{name:'Apply names to city'}).boundingBox();
+  assert.ok(mobileApply.y>=0 && mobileApply.y+mobileApply.height<=844,'Mobile save action remains onscreen');
   await page.keyboard.press('Escape'); assert.equal(await dialog.isVisible(),false,'Escape closes the modal');
+  // Stress editing uses stable fields and paints no map geometry for text-only edits.
+  await page.setViewportSize({width:1440,height:1000});
+  await page.evaluate(()=>{
+    const q=window.qa;
+    q.room.state.buildings=Array.from({length:64},(_,z)=>Array.from({length:64},(_,x)=>({id:`${x},${z}`,type:'road_street',position:{x,z},placedBy:'qa',placedAt:0}))).flat();
+    q.atelier.show(q.room.state);
+  });
+  await page.waitForTimeout(100);
+  assert.equal(await dialog.locator('.atelier-row').count(),128);
+  const stability=await page.evaluate(async()=>{
+    const q=window.qa,a=q.atelier,list=document.querySelector('.atelier-streets');
+    const field=list.querySelector('input'); field.focus();
+    await new Promise(requestAnimationFrame);
+    let paints=0;const draw=a.draw.bind(a);a.draw=()=>{paints++;draw();};
+    const start=performance.now();
+    for(let i=0;i<100;i++){field.value='A name '+i;field.dispatchEvent(new Event('input',{bubbles:true}));}
+    const editMs=performance.now()-start;
+    await new Promise(requestAnimationFrame);
+    const box=field.getBoundingClientRect();document.querySelector('[data-pin]').click();
+    const pinnedBox=field.getBoundingClientRect();
+    list.scrollTop=400;const scroll=list.scrollTop;
+    document.querySelector('[data-action=shuffle]').click();
+    const same=field===list.querySelector('input'),focused=document.activeElement===field;
+    return {paints,editMs,same,focused,scrollStable:list.scrollTop===scroll,pinStable:box.x===pinnedBox.x&&box.width===pinnedBox.width};
+  });
+  assert.equal(stability.paints,0,'Typing and reshuffling never redraw map geometry');
+  assert.ok(stability.same&&stability.focused&&stability.scrollStable&&stability.pinStable,'Editing preserves field identity, focus, list scroll, and pin width');
+  assert.ok(stability.editMs<500,'100 text updates avoid a long UI stall');
+  await page.screenshot({path:`${output}/large-city.png`});
+  await page.setViewportSize({width:900,height:520});
+  await dialog.getByRole('button',{name:/Reshuffle/}).click();
+  assert.ok(await dialog.getByRole('button',{name:'Apply names to city'}).isVisible(),'Save stays available on short screens');
+  await page.evaluate(()=>window.qa.atelier.hide());
   // Gallery uses the same runtime labels, and releases the atlas on close.
   await page.setViewportSize({width:1440,height:1000});
   await page.evaluate(()=>{
@@ -89,6 +132,6 @@ try {
     q.furniture.clear();return disposed;
   }); assert.equal(cleanup,3);
   assert.deepEqual(errors,[]);
-  const result={draftAndPinning:true,saveFailureRecovery:true,savedNames:true,cancel:true,mobile:true,runtimeAtlas:true,cleanup:true,errors};
+  const result={draftAndPinning:true,saveFailureRecovery:true,savedNames:true,cancel:true,mobile:true,runtimeAtlas:true,cleanup:true,stability,errors};
   await fs.writeFile(`${output}/results.json`,JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 } finally {await browser.close();}

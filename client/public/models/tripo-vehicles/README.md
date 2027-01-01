@@ -25,7 +25,9 @@ two vehicles; only the complete one is used.
 
 Each JSON records the source filename and the geometry and file-size reductions.
 
-The 24 road vehicles join ambient traffic, and all but the tailfin coupe, camper and
+The off-road pickup and the M1 Abrams came later, from `Downloads/buildings`.
+
+The 25 road vehicles join ambient traffic, and all but the tailfin coupe, camper and
 Ecto-1, which are longer than a parking bay, stand in parking lots. The three motorcycles
 use the existing rider, entry, lean and handling systems. The haunted carriage
 uses horse-drawn handling. The airship circles a city's airports and clears the
@@ -36,6 +38,8 @@ each depot's forecourt, with or without a line, and is the next to leave. Tripo 
 its rear; its cab, doors and mirrors decide which end leads. The vintage tram, supplied as
 "vintage bus", runs on electrified track, cut at its joint into two cars. The three
 shelters from the same folder are in `../tripo-bus-stops`.
+The Abrams is never in traffic. One stands in the yard of each barracks in a modern town: it turns on the
+spot, shoves cars aside and takes no dents. Its turret is part of the one mesh, so it neither turns nor fires.
 Exclusive historical culture fleets retain their own vehicles.
 
 The prepared models are fused textured meshes: they do not have separate door,

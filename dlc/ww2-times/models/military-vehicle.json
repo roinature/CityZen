@@ -3,7 +3,7 @@
   "sourceBytes": 151998980,
   "sourceTriangles": 4925558,
   "triangles": 345702,
-  "fileBytes": 15578280,
+  "fileBytes": 15578636,
   "forward": "+X",
   "up": "+Y",
   "length": 1,
@@ -12,5 +12,7 @@
     0.4027284815470795,
     0.45925904710427456
   ],
-  "animatedWheels": 14
+  "animatedWheels": 14,
+  "trackBelts": 2,
+  "linksPerBelt": 108
 }

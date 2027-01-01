@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { installVehicleTracks, type TrackBeltSpec } from './VehicleTracks.js';
 import { UNITS_PER_METRE } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
 import { draftSpecOf, type DraftSpec } from '@cityzen/shared';
@@ -31,6 +32,7 @@ export interface DLCVehicleSpec {
 interface LoadedVehicleProto {
   parts: VehiclePart[];
   joints?: VehicleJoints;
+  tracks: TrackBeltSpec[];
   scale: number;
 }
 
@@ -141,6 +143,7 @@ export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group |
   const scale = proto.scale / 0.9;
   body.scale.setScalar(scale);
   assembleVehicle(body, proto.parts, proto.joints, proto.scale);
+  installVehicleTracks(body, proto.tracks, proto.scale);
   body.userData.disposeVehicle = () => { /* shared prototype geometry & materials */ };
   return body;
 }
@@ -159,8 +162,10 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       const parts: VehiclePart[] = [];
       const origins = new Map<string, THREE.Vector3>();
       const wheelRadii = new Map<string, number>();
+      const tracks: TrackBeltSpec[] = [];
       const bounds = new THREE.Box3();
       gltf.scene.traverse(child => {
+        if (Array.isArray(child.userData.trackBelts)) tracks.push(...child.userData.trackBelts);
         if (!(child instanceof THREE.Mesh)) return;
         const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
         bounds.union(geometry.boundingBox = restBounds(geometry));
@@ -186,7 +191,12 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       const rawLen = Math.max(size.x, 0.01);
       const targetMeters = spec.lengthMeters ?? rawLen;
       const scale = (targetMeters * UNITS_PER_METRE) / rawLen;
-      loaded.set(spec.url, { parts, joints, scale });
+      // Authored track paths use the same source coordinates as the wheel pivots.
+      for (const track of tracks) {
+        track.path = track.path.map(([x, y]) => [x - center.x, y - bounds.min.y]);
+        track.zCenters = track.zCenters.map(z => z - center.z);
+      }
+      loaded.set(spec.url, { parts, joints, tracks, scale });
       return true;
     } catch (err) {
       console.warn(`Failed to load DLC vehicle model "${spec.id}" (${spec.url}):`, err);
@@ -217,6 +227,7 @@ export function createDLCVehicleMesh(
   const group = new THREE.Group();
   group.name = `dlc-vehicle-${spec.id}`;
   assembleVehicle(group, proto.parts, proto.joints, proto.scale);
+  installVehicleTracks(group, proto.tracks, proto.scale);
   const shadow = createShadow();
   // Match shadow scale to normalized mesh space
   shadow.scale.setScalar(1 / Math.max(proto.scale, 0.01) * UNITS_PER_METRE * 0.4);

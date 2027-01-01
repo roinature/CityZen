@@ -32,6 +32,22 @@ do not trigger the stuck watchdog. The watchdog requests a departure instead of
 deleting a car. Failed service continuation uses the same departure path.
 Explicit city clear/reload still tears down the old scene.
 
+## Parking lots
+
+A finished ambient trip may end in a free bay of an open parking lot. The car
+reserves the bay, turns in at the entrance (giving way to oncoming cars when it
+crosses their lane), keeps right along the lanes and aisles and parks nose first.
+It is then an ordinary parked, boardable car. When the town wants another car on
+its roads, one may set out from a bay instead of appearing at a kerb: it backs
+into the aisle if it is nose-in, pulls away, waits at the lot's edge for a gap
+and joins its lane. A car with the lot's road gone still finishes parking.
+
+`ParkingLayout.ts` lays the lot out, `ParkingRoutes.ts` turns that into drives in
+and out, and the "Parking trips" part of `CarManager.ts` runs them. Bays by the
+closed end of an aisle have no room to back out of, so traffic leaves them alone.
+Motorcycles, long and articulated vehicles and lots on freeform roads or only one
+tile deep are not used by traffic either. See `client/tests/parkingTraffic.test.ts`.
+
 ## Freeform road and rail edits
 
 The [freeform transport handoff](freeform-transport.md) documents live route

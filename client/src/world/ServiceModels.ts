@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createNuclearPlant, hasNuclearPlant } from './NuclearPlant.js';
 import { createPumpingStation, hasPumpingStation, type PumpCollisionPart } from './PumpingStation.js';
 import { createReichstag, hasReichstag } from './Reichstag.js';
+import { createGasStation, hasGasStation } from './GasStation.js';
 import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.js';
 import { createStadium, STADIUM_FLOOR_Y, type StadiumCollisionPart } from './Stadium.js';
 import { createSculpturePark } from './SculpturePark.js';
@@ -10,10 +11,10 @@ import { FREIGHT_CONTAINER_20 } from './FreightContainers.js';
 import { buildMaritimeModel } from './MaritimeModels.js';
 import { createPubgHelipad, hasPubgHelipad } from './explore/PubgHelicopter.js';
 import {
-  BUILDING_DEFS, BuildingType, CELL_SIZE, UNITS_PER_METRE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
+  BUILDING_DEFS, BuildingType, CELL_SIZE, DEFAULT_CULTURE_ID, UNITS_PER_METRE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
   type CultureEraRules, type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
-import { resolveTownCulture } from '../cart/cultureRegistry.js';
+import { getActiveCulture, resolveTownCulture } from '../cart/cultureRegistry.js';
 import { createDLCBuildingModel, getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 import { hasParkingStructure } from './ParkingLayout.js';
 import type { CityStyle } from './CityStyle.js';
@@ -254,6 +255,9 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     if (!hasReichstag()) return;
     kit.box(w, 0.03, d, kit.style.lawn);
     kit.group.add(createReichstag());
+  },
+  [BuildingType.GAS_STATION]: kit => {
+    if (hasGasStation()) kit.group.add(createGasStation());
   },
   [BuildingType.TOUR_STADIUM]: (kit, _w, _d, level) => {
     kit.group.add(createStadium(kit.style, kit.accent, level ?? 0));
@@ -777,6 +781,8 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
 export function hasServiceModel(type: BuildingType, cultureId?: string): boolean {
   // Open lots are laid out across their tiles, never as a model on each.
   if (type === BuildingType.PARKING && !hasParkingStructure(cultureId)) return false;
+  // The imported one is today's. Other eras keep the plain one, unless they bring their own.
+  if (type === BuildingType.GAS_STATION && (cultureId ?? getActiveCulture().id) !== DEFAULT_CULTURE_ID) return Boolean(getActiveDLCBuildingModel(type, cultureId));
   return type === BuildingType.WATERFRONT_MARINA || type in MODELS || Boolean(getActiveDLCBuildingModel(type, cultureId));
 }
 
@@ -802,6 +808,9 @@ export function facingToYaw(facing: WaterfrontFacing): number {
   }
 }
 
+/** Buildings that cars drive into, which are turned to the road. */
+export const facesDriveway = (type: BuildingType): boolean => isFleetBuilding(type) || type === BuildingType.GAS_STATION;
+
 /** Oblong models built for their unturned lot, and turned as a whole with it. */
 const turnsWithLot = (type: BuildingType): boolean =>
   isAirport(type) || type === BuildingType.TOUR_STADIUM || type === BuildingType.TOUR_REICHSTAG;
@@ -815,8 +824,8 @@ function serviceModelYaw(type: BuildingType, orientation?: RoadOrientation, faci
   }
   if (resolvedFacing) return facingToYaw(resolvedFacing);
   if (turnsWithLot(type) && orientation === 'NS') return Math.PI / 2;
-  // Square fleet buildings rotate freely
-  if (drivewayFacing && isFleetBuilding(type)) return drivewayFacingToYaw(drivewayFacing);
+  // Square buildings with a driveway rotate freely
+  if (drivewayFacing && facesDriveway(type)) return drivewayFacingToYaw(drivewayFacing);
   return 0;
 }
 
@@ -827,11 +836,11 @@ export interface ServiceFront {
 }
 
 /**
- * The front of a service building: its driveway for a fleet depot, otherwise
+ * The front of a service building: its driveway for a fleet depot or gas station, otherwise
  * its street door. Undefined when it has neither.
  */
 export function serviceFront(building: PlacedBuilding, grid?: Grid, roads?: RoadMap): ServiceFront | undefined {
-  const fleet = Boolean(roads && isFleetBuilding(building.type));
+  const fleet = Boolean(roads && facesDriveway(building.type));
   if (!fleet && !FLOOR_PLANS[building.type]) return undefined;
   const facing = grid && (isWaterfront(building.type) || building.type === BuildingType.TRANS_HARBOR)
     ? getWaterfrontFacing(grid, building.position, building.type, building.orientation, true) ?? undefined
@@ -1064,16 +1073,17 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
   const base = model.position.y / CELL_SIZE;
   model.updateMatrixWorld(true);
   model.traverse(child => {
-    const parts = child.userData.collisionBoxes as Array<{ x: number; z: number; w: number; d: number; top: number; walkable?: boolean; slopeLow?: number }> | undefined;
+    const parts = child.userData.collisionBoxes as Array<{ x: number; z: number; w: number; d: number; bottom?: number; top: number; walkable?: boolean; slopeLow?: number }> | undefined;
     if (!parts) return;
     for (const part of parts) {
-      box.min.set(part.x - part.w / 2, 0, part.z - part.d / 2);
+      box.min.set(part.x - part.w / 2, part.bottom ?? 0, part.z - part.d / 2);
       box.max.set(part.x + part.w / 2, part.top, part.z + part.d / 2);
       box.applyMatrix4(child.matrixWorld);
       const direction = part.slopeLow === undefined ? undefined
         : new THREE.Vector3(0, 0, -1).transformDirection(child.matrixWorld).round();
       boxes.push({ x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
         x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+        bottom: part.bottom === undefined ? undefined : box.min.y / CELL_SIZE,
         top: box.max.y / CELL_SIZE - base, base,
         walkable: part.walkable,
         slope: direction && { low: part.slopeLow!, dirX: direction.x, dirZ: direction.z } });
@@ -1201,7 +1211,7 @@ export function createServiceModel(
   const facing = grid && (isWaterfront(building.type) || building.type === BuildingType.TRANS_HARBOR)
     ? getWaterfrontFacing(grid, building.position, building.type, building.orientation, true) ?? undefined
     : undefined;
-  const drivewayFacing = roads && isFleetBuilding(building.type)
+  const drivewayFacing = roads && facesDriveway(building.type)
     ? findDepotDriveway(building, roads).facing
     : undefined;
   const group = buildServiceModelMesh(
@@ -1217,7 +1227,7 @@ export function createServiceModel(
     const door = group.userData.entrance;
     const facing = serviceFront(building, grid, roads)?.front;
     const front = door ? { x: door.fx, z: door.fz } : { x: facing?.[0] ?? 0, z: facing?.[1] ?? 1 };
-    const fit = alignModelToRoad(group, { ...building.position, w, d }, roads, front, isFleetBuilding(building.type));
+    const fit = alignModelToRoad(group, { ...building.position, w, d }, roads, front, facesDriveway(building.type));
     if (fit) group.userData.roadAlignedObstacles = raw.map(o => roadFitObstacle(o, fit));
   }
   return group;

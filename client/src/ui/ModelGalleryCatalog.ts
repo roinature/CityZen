@@ -1,3 +1,5 @@
+import { MODERN_MODELS } from '../world/modernSites.js';
+import { STREET_MODELS } from '../world/StreetModels.js';
 import { TRIPO_VEHICLES } from '../world/TripoVehicles.js';
 import * as THREE from 'three';
 import {
@@ -61,7 +63,9 @@ export interface GalleryModel {
 }
 
 const imported: Array<[string, string, GalleryModel['category'], string]> = [
-  ...TRIPO_VEHICLES.map(spec => [`tripo-vehicles/${spec.id}`, spec.name, 'aircraft' in spec ? 'Aircraft' : 'Vehicles', `User-supplied Tripo model. ${'aircraft' in spec ? 'Cruises above city airports.' : 'bus' in spec ? 'Runs from the bus depots and on bus lines.' : 'long' in spec ? 'Available in city traffic.' : 'Available in city traffic and parking lots.'}`] as [string, string, GalleryModel['category'], string]),
+  ...TRIPO_VEHICLES.map(spec => [`tripo-vehicles/${spec.id}`, spec.name, 'aircraft' in spec ? 'Aircraft' : 'Vehicles', `User-supplied Tripo model. ${'aircraft' in spec ? 'Cruises above city airports.' : 'tank' in spec ? 'Stands in the yard of a modern barracks: walk up to it in Explore and drive it away.' : 'bus' in spec ? 'Runs from the bus depots and on bus lines.' : 'long' in spec ? 'Available in city traffic.' : 'Available in city traffic and parking lots.'}`] as [string, string, GalleryModel['category'], string]),
+  ...MODERN_MODELS.map(model => [`tripo-buildings/${model.id}`, model.name, 'Buildings', `${model.description} User-supplied Tripo model that stands here and there in modern towns.`] as [string, string, GalleryModel['category'], string]),
+  ...STREET_MODELS.map(model => [`tripo-street/${model.id}`, model.name, model.id.endsWith('roller') ? 'Vehicles' : 'Props', `${model.description} User-supplied Tripo model.`] as [string, string, GalleryModel['category'], string]),
   ['explorer/explorer', 'Explorer', 'People', 'The character you walk as in Explore, from the Microsoft Rocketbox avatar library.'],
   ['workers/construction', 'Construction worker', 'People', 'Microsoft Rocketbox crew assigned to active construction sites.'],
   ['workers/fire', 'Firefighter', 'People', 'Microsoft Rocketbox crew deployed when a fire engine reaches an incident.'],
@@ -444,6 +448,8 @@ export function createGalleryCatalog(): GalleryModel[] {
         ? { file: 'models/pumping-station/pumping-station.glb' }
         : def.type === BuildingType.TOUR_REICHSTAG
           ? { file: 'models/reichstag/reichstag.glb', credit: 'models/reichstag/ATTRIBUTION.txt' }
+        : def.type === BuildingType.GAS_STATION
+          ? { file: 'models/tripo-buildings/gas-station.glb' }
         : def.type === BuildingType.ENERGY_NUCLEAR_PLANT
           ? { file: 'models/nuclear-plant/nuclear-plant.glb' }
           : def.type === BuildingType.UTILITY_WATER_PIPE

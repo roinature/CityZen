@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { DX, DZ, isXAxis, rightOf, type Junction } from './RoadNetwork.js';
-import { groundAt } from '../ground.js';
+import { getGround, groundAt, withGround } from '../ground.js';
+import { InstanceDetail } from '../DetailLevels.js';
+import { loadStreetModel, streetModel } from '../StreetModels.js';
+import { SIGNALS, farSignal, figureGeometry, lampGeometry, type SignalId } from './signalModels.js';
 import { METRES_TO_WORLD } from '../PipeLayout.js';
-import { hasTrafficSignals, type CultureEraRules } from '@cityzen/shared';
+import { eraConstructionLook, hasTrafficSignals, type CultureEraRules } from '@cityzen/shared';
 import { getActiveCulture, onActiveCultureChanged } from '../../cart/cultureRegistry.js';
 
 export type Light = 'green' | 'yellow' | 'red';
@@ -64,10 +67,41 @@ function stepSignal(j: Junction, dt: number): boolean {
   return j.phase !== phase;
 }
 
+/** Seconds into a green that people still step out onto a signalled crossing. */
+const PEDESTRIAN_START_WINDOW = 3;
+
+/** What a signalled junction shows people crossing along the x axis, or along z. */
+export function walkSignal(j: Junction, walkAlongX: boolean): 'walk' | 'wait' {
+  return j.phase === (walkAlongX ? 0 : 3) && j.timer < PEDESTRIAN_START_WINDOW ? 'walk' : 'wait';
+}
+
+/** An approach to a signalled junction. */
 interface Head {
   junction: Junction;
   heading: number;
-  lampIndex: number;
+}
+
+/** One lamp of a drawn mesh, and when it is lit. */
+interface Lamp {
+  mesh: THREE.InstancedMesh;
+  index: number;
+  color: Light;
+  lit(): boolean;
+}
+
+/** Share of the view's height a signal spans when it changes to its plain copy. */
+const PLAIN_AT = [0.07];
+/** A mast arm is larger than life, to hang over its lane. */
+const SIGNAL_SCALE: Record<SignalId, number> = { 'signal-arm': 1.25, 'signal-post': 1, 'signal-walk': 1 };
+const SIGNAL_IDS = Object.keys(SIGNAL_SCALE) as SignalId[];
+
+/** The corner where the road of an approach meets the junction, on its right or its left. The junction may be wider than the road. */
+function cornerOf({ junction: j, heading: d }: Head, side: 'right' | 'left'): [x: number, z: number] {
+  const r = (rightOf(d) + (side === 'left' ? 2 : 0)) % 4;
+  const entry = d === 0 ? j.minX : d === 2 ? j.maxX + 1 : d === 1 ? j.minZ : j.maxZ + 1;
+  const [first, last] = j.mouths?.[d] ?? (isXAxis(d) ? [j.minZ, j.maxZ] : [j.minX, j.maxX]);
+  const edge = r < 2 ? last + 1 : first;
+  return isXAxis(d) ? [entry, edge] : [edge, entry];
 }
 
 /** Signal timing plus the poles and lamps drawn at signalled junctions. */
@@ -80,29 +114,122 @@ export class TrafficLights {
     this.group.visible = hasTrafficSignals(rules);
   }
   private heads: Head[] = [];
-  private lamps: THREE.InstancedMesh | null = null;
+  private lamps: Lamp[] = [];
   private signals: Junction[] = [];
+  private detail = new InstanceDetail(4.4 * M);
+  private poles: THREE.InstancedMesh[] = [];
+  /** The ground of this town, kept for models that load while another is on screen. */
+  private ground = getGround();
+  private loading = false;
+  private modern = false;
+  private disposed = false;
+  private stopListening: () => void;
 
   constructor(private scene: THREE.Object3D) {
     this.group.name = 'traffic-lights';
     this.group.visible = hasTrafficSignals(getActiveCulture().rules);
-    onActiveCultureChanged(active => {
+    this.stopListening = onActiveCultureChanged(active => {
       this.group.visible = hasTrafficSignals(active.rules);
+      if (this.heads.length && this.isModern() !== this.modern) withGround(this.ground, () => this.draw());
     });
     scene.add(this.group);
   }
 
+  private isModern(): boolean {
+    return eraConstructionLook(getActiveCulture()).site === 'modern';
+  }
+
   rebuild(junctions: readonly Junction[]): void {
     this.clear();
+    this.ground = getGround();
     this.group.visible = hasTrafficSignals(this.eraRules ?? getActiveCulture().rules);
     this.signals = junctions.filter(j => j.control === 'signal');
     for (const j of this.signals) {
       for (let d = 0; d < 4; d++) {
-        if (j.approaches & (1 << d)) this.heads.push({ junction: j, heading: d, lampIndex: this.heads.length * 3 });
+        if (j.approaches & (1 << d)) this.heads.push({ junction: j, heading: d });
       }
     }
-    if (!this.heads.length) return;
+    if (this.heads.length) this.draw();
+  }
 
+  private draw(): void {
+    this.erase();
+    this.modern = this.isModern();
+    if (this.modern && SIGNAL_IDS.every(streetModel)) this.drawModels();
+    else {
+      this.drawPlain();
+      if (this.modern && !this.loading) {
+        this.loading = true;
+        Promise.all(SIGNAL_IDS.map(loadStreetModel)).then(() => {
+          // Draws the latest junctions, even if the roads changed while loading.
+          if (!this.disposed && this.heads.length) withGround(this.ground, () => this.draw());
+        }).catch(error => console.warn('Traffic light models unavailable; keeping the plain ones.', error))
+          .finally(() => { this.loading = false; });
+      }
+    }
+    this.paint();
+  }
+
+  /** The user's signal models, with working lamps over the painted ones. */
+  private drawModels(): void {
+    const placed: Record<SignalId, Array<Head & { x: number; z: number; to: number }>> = { 'signal-arm': [], 'signal-post': [], 'signal-walk': [] };
+    for (const head of this.heads) {
+      const { junction: j, heading: d } = head, r = rightOf(d);
+      const large = j.maxX > j.minX || j.maxZ > j.minZ;
+      const [x, z] = cornerOf(head, 'right'), [lx, lz] = cornerOf(head, 'left');
+      // Back from the corner itself, where the post with the street names stands.
+      placed[large ? 'signal-arm' : 'signal-post'].push({ ...head, to: d, x: x - DX[d] * 0.24 + DX[r] * 0.12, z: z - DZ[d] * 0.24 + DZ[r] * 0.12 });
+      // On the far side for people crossing from the right, and facing them.
+      placed['signal-walk'].push({ ...head, to: (r + 2) % 4, x: lx - DX[d] * 0.24 - DX[r] * 0.1, z: lz - DZ[d] * 0.24 - DZ[r] * 0.1 });
+    }
+    const root = new THREE.Object3D(), local = new THREE.Object3D(), matrix = new THREE.Matrix4();
+    const meshFor = (geometry: THREE.BufferGeometry, count: number, vertexColors = false) => {
+      const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ vertexColors }), count);
+      this.group.add(mesh);
+      return mesh;
+    };
+    for (const id of SIGNAL_IDS) {
+      const at = placed[id];
+      if (!at.length) continue;
+      const spec = SIGNALS[id], { geometry, material } = streetModel(id)!;
+      const poles = new THREE.InstancedMesh(geometry, material, at.length);
+      poles.name = id;
+      poles.castShadow = true;
+      poles.userData.shared = true;
+      const lenses = spec.lenses.length ? meshFor(lampGeometry(), at.length * spec.lenses.length) : null;
+      const figures = spec.figures.map(figure => meshFor(figureGeometry(figure.walking), at.length, true));
+      at.forEach(({ junction, x, z, to }, i) => {
+        // Turned to face whoever it is for, with its pole, not its middle, on the spot.
+        root.position.set(x * CELL_SIZE, groundAt(x, z), z * CELL_SIZE);
+        root.rotation.y = Math.atan2(-DX[to], -DZ[to]);
+        root.scale.setScalar(SIGNAL_SCALE[id] * M);
+        root.updateMatrix();
+        root.matrix.multiply(matrix.makeTranslation(-spec.pole[0], 0, -spec.pole[1]));
+        poles.setMatrixAt(i, root.matrix);
+        spec.lenses.forEach(({ x: lx, y, z: lz, radius, color }, k) => {
+          local.position.set(lx, y, lz);
+          local.scale.set(radius, radius, 0.03);
+          local.updateMatrix();
+          const index = i * spec.lenses.length + k;
+          lenses!.setMatrixAt(index, matrix.multiplyMatrices(root.matrix, local.matrix));
+          this.lamps.push({ mesh: lenses!, index, color, lit: () => signalFor(junction, to) === color });
+        });
+        spec.figures.forEach(({ x: lx, y, z: lz, w, h, walking }, k) => {
+          local.position.set(lx, y, lz);
+          local.scale.set(w, h, 1);
+          local.updateMatrix();
+          figures[k].setMatrixAt(i, matrix.multiplyMatrices(root.matrix, local.matrix));
+          this.lamps.push({ mesh: figures[k], index: i, color: walking ? 'green' : 'red',
+            lit: () => (walkSignal(junction, isXAxis(to)) === 'walk') === walking });
+        });
+      });
+      this.group.add(poles);
+      this.poles.push(poles);
+      this.detail.add(poles, [farSignal(id, geometry)], spec.height * SIGNAL_SCALE[id] * M, PLAIN_AT);
+    }
+  }
+
+  private drawPlain(): void {
     const count = this.heads.length;
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x3d4247 });
     const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(POLE_RADIUS_TOP, POLE_RADIUS_BASE, POLE_HEIGHT, 6), poleMat, count);
@@ -112,13 +239,10 @@ export class TrafficLights {
     housings.castShadow = true;
 
     const m = new THREE.Object3D();
-    this.heads.forEach(({ junction: j, heading: d }, i) => {
+    this.heads.forEach((head, i) => {
       // The near-right corner of the junction as seen by approaching traffic.
-      const r = rightOf(d);
-      const entry = d === 0 ? j.minX : d === 2 ? j.maxX + 1 : d === 1 ? j.minZ : j.maxZ + 1;
-      const side = r === 0 ? j.maxX + 1 : r === 2 ? j.minX : r === 1 ? j.maxZ + 1 : j.minZ;
-      const cx = isXAxis(d) ? entry : side;
-      const cz = isXAxis(d) ? side : entry;
+      const { junction, heading: d } = head, r = rightOf(d);
+      const [cx, cz] = cornerOf(head, 'right');
       const px = (cx - DX[d] * 0.12 + DX[r] * 0.16) * CELL_SIZE;
       const pz = (cz - DZ[d] * 0.12 + DZ[r] * 0.16) * CELL_SIZE;
 
@@ -141,47 +265,61 @@ export class TrafficLights {
         m.position.set(px - DX[d] * face, headY + (1 - k) * LAMP_SPACING, pz - DZ[d] * face);
         m.updateMatrix();
         lamps.setMatrixAt(i * 3 + k, m.matrix);
+        const color = LAMP_ORDER[k];
+        this.lamps.push({ mesh: lamps, index: i * 3 + k, color, lit: () => signalFor(junction, d) === color });
       }
     });
 
     this.group.add(poles, housings, lamps);
-    this.lamps = lamps;
-    this.paint();
   }
 
   update(dt: number): void {
     let changed = false;
-    for (const j of this.signals) if (stepSignal(j, dt)) changed = true;
+    for (const j of this.signals) {
+      const walking = j.timer < PEDESTRIAN_START_WINDOW;
+      if (stepSignal(j, dt) || walking !== j.timer < PEDESTRIAN_START_WINDOW) changed = true;
+    }
     if (changed) this.paint();
   }
 
+  /** Call before drawing each frame. */
+  prepareDraw(camera: THREE.Camera): void {
+    if (this.group.visible) this.detail.update(camera);
+  }
+
   private paint(): void {
-    const lamps = this.lamps;
-    if (!lamps) return;
-    for (const head of this.heads) {
-      const light = signalFor(head.junction, head.heading);
-      LAMP_ORDER.forEach((color, k) => {
-        lamps.setColorAt(head.lampIndex + k, color === light ? LAMP_COLORS[color] : LAMP_OFF);
-      });
+    for (const { mesh, index, color, lit } of this.lamps) {
+      mesh.setColorAt(index, lit() ? LAMP_COLORS[color] : LAMP_OFF);
+      mesh.instanceColor!.needsUpdate = true;
     }
-    if (lamps.instanceColor) lamps.instanceColor.needsUpdate = true;
+  }
+
+  /** Take the drawn signals away, keeping the junctions. */
+  private erase(): void {
+    for (const poles of this.poles) this.detail.forget(poles);
+    this.poles = [];
+    for (const child of [...this.group.children]) {
+      this.group.remove(child);
+      if (!(child instanceof THREE.InstancedMesh)) continue;
+      // The imported models belong to their loader.
+      if (!child.userData.shared) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+      child.dispose();
+    }
+    this.lamps = [];
   }
 
   clear(): void {
-    for (const child of [...this.group.children]) {
-      this.group.remove(child);
-      if (child instanceof THREE.InstancedMesh) {
-        child.geometry.dispose();
-        (child.material as THREE.Material).dispose();
-        child.dispose();
-      }
-    }
+    this.erase();
     this.heads = [];
     this.signals = [];
-    this.lamps = null;
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.stopListening();
     this.clear();
     this.scene.remove(this.group);
   }

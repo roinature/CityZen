@@ -1,0 +1,18 @@
+Tripo street equipment collection
+
+Source: local GLB files supplied by the user in Downloads/buildings.
+Creator and license information were not included with the supplied files.
+No third-party license or public-domain status is asserted here.
+
+Original files:
+  cab-roller               road roller 3d model (1).glb
+  open-roller              road roller 3d model (2).glb
+  canopy-roller            road roller 3d model.glb
+  signal-arm               traffic light 3d model.glb
+  signal-post              traffic light 3d model (1).glb
+  signal-walk              pedestrian traffic light 3d model.glb
+
+Game preparation: CityZen scripts/import-tripo-cars.mjs, as listed in
+scripts/lib/tripoCars.mjs. Each was simplified and given WebP textures, and the
+slab under the orange roller was cut away. The lamps painted on the signals are
+covered in the game by working ones.

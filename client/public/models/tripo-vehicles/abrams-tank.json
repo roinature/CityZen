@@ -1,0 +1,16 @@
+{
+  "source": "m1 abrams tank 3d model.glb",
+  "sourceBytes": 65583096,
+  "sourceTriangles": 1910787,
+  "sourceParts": 35,
+  "triangles": 60000,
+  "fileBytes": 1314352,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.5533943467505436,
+    0.5994638668636
+  ]
+}

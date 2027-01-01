@@ -1374,7 +1374,7 @@ export class LocalCityHost {
 
 function isValidStroke({ positions, type, density, orientation, farmUse, elevation, freeformPath, parcelStroke, replaceFreeformIds }: PlaceBuildingsPayload): boolean {
   return (replaceFreeformIds === undefined || (supportsFreeformTransport(type) && freeformPath !== undefined && Array.isArray(replaceFreeformIds) && replaceFreeformIds.length > 0 && replaceFreeformIds.length <= DEFAULT_GRID_SIZE ** 2 && replaceFreeformIds.every(id => typeof id === 'string' && id.length > 0 && id.length <= 128)))
-    && (isRoad(type) || isRailTrack(type) || isZone(type) || isCityWall(type) || isUtilityConduit(type))
+    && (isRoad(type) || isRailTrack(type) || isZone(type) || isCityWall(type) || isUtilityConduit(type) || type === BuildingType.PARKING)
     && (parcelStroke === undefined || (isParcelZone(type) && freeformPath === undefined && !elevation && validParcelStroke(parcelStroke, DEFAULT_GRID_SIZE)))
     && (freeformPath === undefined || (supportsFreeformTransport(type) && !elevation && isValidFreeformPath(freeformPath, DEFAULT_GRID_SIZE)))
     && (farmUse === undefined || (type === BuildingType.ZONE_AGRICULTURE && isFarmUse(farmUse)))

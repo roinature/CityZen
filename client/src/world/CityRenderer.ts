@@ -21,7 +21,7 @@ import { indexRoads, RoadSurface, type RoadMap } from './RoadSurface.js';
 import { RailSurface } from './RailSurface.js';
 import { BridgeStructures } from './BridgeStructures.js';
 import { freightPortOperations } from './FreightPortOperations.js';
-import { createServiceModel, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
+import { createServiceModel, facesDriveway, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
 import type { StreetBikes } from './BikeRacks.js';
@@ -1078,7 +1078,7 @@ export class CityRenderer {
       if (!custom && !civicBay) continue;
       current.add(building.id);
 
-      const drivewayFacing = roads && isFleetBuilding(building.type)
+      const drivewayFacing = roads && facesDriveway(building.type)
         ? findDepotDriveway(building, roads).facing
         : 'S';
       const foundationInset = civicBay ? this.buildings.getFoundationInset(buildingFootprint(building)) : undefined;

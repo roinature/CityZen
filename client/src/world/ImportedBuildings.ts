@@ -3,6 +3,7 @@ import { hasFreightPortAssets, loadFreightPortAssets } from './FreightPortAssets
 import { hasAirport, loadAirport } from './Airport.js';
 import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
 import { hasReichstag, loadReichstag } from './Reichstag.js';
+import { hasGasStation, loadGasStation } from './GasStation.js';
 import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
 import { getActiveDLCBuildingModel, hasLoadedDLCBuildingModel, loadDLCBuildingModel } from './DLCBuildingModels.js';
@@ -14,6 +15,7 @@ const IMPORTED: Partial<Record<BuildingType, { ready: () => boolean; load: () =>
   [BuildingType.ENERGY_NUCLEAR_PLANT]: { ready: hasNuclearPlant, load: loadNuclearPlant },
   [BuildingType.WATER_PUMP_STATION]: { ready: hasPumpingStation, load: loadPumpingStation },
   [BuildingType.TOUR_REICHSTAG]: { ready: hasReichstag, load: loadReichstag },
+  [BuildingType.GAS_STATION]: { ready: hasGasStation, load: loadGasStation },
   [BuildingType.FIRE_HELICOPTER]: { ready: hasPubgHelipad, load: loadPubgHelipad },
 };
 const FIRST_RETRY_MS = 2_000;

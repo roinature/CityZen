@@ -20,7 +20,7 @@ import { FLORA, METRE } from './Flora.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
 import { parkingEntrances } from './ParkingLayout.js';
-import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
+import { computeDepotDriveway, findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
 import { groundAt, isTunnelAt, kerbsideGroundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 import { KnockedProps, type PropHit, type PropKind } from './KnockableProps.js';
@@ -621,6 +621,8 @@ export class StreetFurniture {
           const dw = findDepotDriveway(b, roads);
           if (dw.hasRoad) driveways.push(dw);
         }
+        // A barracks opens to the south, whatever its roads: nothing stands in the way of what drives out.
+        if (b.type === BuildingType.MIL_BARRACKS) driveways.push({ ...computeDepotDriveway(b), hasRoad: true });
       }
     }
 

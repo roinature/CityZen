@@ -6,7 +6,12 @@ import { CAR_SCALE } from './CarScale.js';
 export const BODY_HALF_LEN = 0.26 * CAR_SCALE;
 export const BODY_HALF_WIDTH = 0.1 * CAR_SCALE;
 
-export interface Extents { halfLength: number; halfWidth: number }
+export interface Extents {
+  halfLength: number;
+  halfWidth: number;
+  /** Weight for its size, a car's being 1; from the model's `userData.density`. */
+  density?: number;
+}
 const extentsCache = new WeakMap<THREE.Object3D, Extents>();
 const heightCache = new WeakMap<THREE.Object3D, number>();
 /** Roof height assumed until a model is measured, in world units (approx. a passenger car). */
@@ -47,12 +52,13 @@ export function bodyExtents(mesh: THREE.Object3D): Extents {
     o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
     box.union(part.copy(o.geometry.boundingBox!).applyMatrix4(relative.multiplyMatrices(inverse, o.matrixWorld)));
   });
-  const extents = box.isEmpty()
+  const extents: Extents = box.isEmpty()
     ? { halfLength: BODY_HALF_LEN, halfWidth: BODY_HALF_WIDTH }
     : {
       halfLength: Math.max(-box.min.x, box.max.x) * mesh.scale.x / CELL_SIZE,
       halfWidth: Math.max(-box.min.z, box.max.z) * mesh.scale.z / CELL_SIZE,
     };
+  if (mesh.userData.density) extents.density = mesh.userData.density;
   extentsCache.set(mesh, extents);
   return extents;
 }

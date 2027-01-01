@@ -95,6 +95,8 @@ export interface Junction {
   maxZ: number;
   /** Bitmask of headings on which cars enter the junction. */
   approaches: number;
+  /** By the heading of cars entering on it: the first and last cell across each road that meets the junction. */
+  mouths?: Array<[first: number, last: number] | undefined>;
   /** Signals: 0 x-green, 1 x-yellow, 2 all-red, 3 z-green, 4 z-yellow, 5 all-red. */
   phase: number;
   timer: number;
@@ -149,6 +151,8 @@ export interface Path {
   stepS: number[];
   length: number;
   events: PathEvent[];
+  /** Where it turns off the road into a driveway at its end. */
+  turnS?: number;
 }
 
 export interface EdgeGate {
@@ -454,6 +458,10 @@ export class RoadNetwork {
         for (let d = 0; d < 4; d++) {
           const n = this.neighbor(t, d);
           if (!n || n.junction === j) continue;
+          if (n.links & (1 << opposite(d)) || t.links & (1 << d)) {
+            const at = isXAxis(d) ? t.z : t.x, mouths = j.mouths ??= [], mouth = mouths[opposite(d)];
+            mouths[opposite(d)] = mouth ? [Math.min(mouth[0], at), Math.max(mouth[1], at)] : [at, at];
+          }
           if (!(n.links & (1 << opposite(d)))) continue;
           j.approaches |= 1 << opposite(d);
           if (n.wide) major = true;

@@ -57,7 +57,7 @@ const DRIVER_DAMAGE_SHARE = 0.6;
  * `now` is in seconds.
  */
 export function absorbBump(model: THREE.Object3D, deltaV: number, now = performance.now() / 1000): number {
-  if (deltaV < SCRAPE_DELTA_V) return 0;
+  if (deltaV < SCRAPE_DELTA_V || model.userData.armoured) return 0;
   const bumps: { left: number; at: number } = model.userData.bumps ??= { left: BUMP_RESERVE, at: now };
   bumps.left = Math.min(BUMP_RESERVE, bumps.left + Math.max(0, now - bumps.at) * BUMP_RESERVE_REFILL);
   bumps.at = now;

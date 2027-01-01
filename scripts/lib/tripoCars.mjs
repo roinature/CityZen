@@ -29,6 +29,9 @@ export const TRIPO_CARS = [
   { id: 'brass-era-tourer', file: 'vintage car 3d model (3).glb', angle: FROM_Z },
   { id: 'seventies-station-wagon', file: 'vintage car 3d model.glb', angle: FROM_Z },
   { id: 'white-pickup', file: 'white pickup truck 3d model.glb', angle: FROM_Z },
+  // From Downloads/buildings, as are the tank, the rollers and the signals.
+  { id: 'off-road-pickup', file: 'off-road pickup 3d model.glb', angle: FROM_Z },
+  { id: 'abrams-tank', file: 'm1 abrams tank 3d model.glb', angle: FROM_Z },
 ];
 
 /**
@@ -64,8 +67,8 @@ export const TRIPO_BUS_STOPS = [
  */
 // Exported in some 30 to 120 parts, whose small pictures and many edges blur at the usual size when walked past.
 const IN_PARTS = { triangles: 32000, sizes: { base: 2048, normal: 1024, orm: 512 } };
-const COBBLES = [145, 138, 125], GRASS = [102, 128, 76], GRAVEL = [176, 168, 150], PAVING = [168, 162, 150];
-const MING = 'dlc/ming-china/models';
+const COBBLES = [145, 138, 125], GRASS = [102, 128, 76], GRAVEL = [176, 168, 150], PAVING = [168, 162, 150], WEEDS = [96, 104, 70];
+const MING = 'dlc/ming-china/models', MODERN = 'client/public/models/tripo-buildings';
 export const TRIPO_BUILDINGS = [
   { id: 'gabled-stone-house', file: 'medieval house 3d model.glb', angle: 0, height: 11, plot: { side: 12, color: GRASS }, ...IN_PARTS },
   { id: 'slate-half-timbered-house', file: 'medieval half-timbered house 3d model.glb', angle: 0, height: 11.5, plot: { side: 13, color: COBBLES } },
@@ -90,4 +93,33 @@ export const TRIPO_BUILDINGS = [
   { id: 'lantern-inn-quarter', file: 'pagoda temple 3d model (1).glb', angle: FROM_Z, height: 12.5, plot: { side: 18.5, color: PAVING }, out: MING, ...IN_PARTS },
   { id: 'five-story-pagoda', file: 'five-story pagoda 3d model.glb', angle: 0, height: 24, plot: { side: 16, color: GRAVEL }, triangles: 20000, out: 'dlc/edo-japan/models' },
   { id: 'blue-dome-gate', file: 'ornate arch gateway 3d model.glb', angle: 0, height: 24, out: 'dlc/islamic-golden-age/models', ...IN_PARTS },
+  // The modern city's. client/src/world/modernSites.ts says where each may stand.
+  { id: 'aurelis-tower', file: 'aurelis tower 3d model.glb', angle: 0, height: 40, out: MODERN, ...IN_PARTS },
+  { id: 'banded-skyscraper', file: 'skyscraper 3d model.glb', angle: 0, height: 50, out: MODERN, ...IN_PARTS },
+  { id: 'courtyard-offices', file: 'architectural building 3d model.glb', angle: 0, height: 11, out: MODERN, ...IN_PARTS },
+  // Its long side has the most shops.
+  { id: 'fire-escape-shops', file: 'brick building 3d model.glb', angle: -FROM_Z, height: 9.5, plot: { side: 15.5, color: PAVING }, out: MODERN, ...IN_PARTS },
+  { id: 'mansard-brick-block', file: 'historic brick building 3d model.glb', angle: 0, height: 18, out: MODERN, ...IN_PARTS },
+  { id: 'red-roof-corner', file: 'building 3d model (1).glb', angle: 0, height: 10, out: MODERN, ...IN_PARTS },
+  // Flat walls with their windows painted on, which only keep their shape if the patches of the picture do.
+  { id: 'white-department-store', file: 'building 3d model (2).glb', angle: 0, height: 15, out: MODERN, ...IN_PARTS, seams: 30 },
+  { id: 'solar-warehouse', file: 'solar warehouse 3d model.glb', angle: 0, height: 5, out: MODERN, ...IN_PARTS },
+  { id: 'aggregate-plant', file: 'industrial conveyor system 3d model.glb', angle: 0, height: 9.5, out: MODERN, ...IN_PARTS },
+  { id: 'light-industry-hall', file: 'school building 3d model.glb', angle: 0, height: 7, out: MODERN },
+  { id: 'haunted-mansion', file: 'haunted mansion 3d model.glb', angle: 0, height: 14, plot: { side: 13.5, color: WEEDS }, out: MODERN },
+  // Its side with the price sign goes to the street, so that cars drive in between shop and pumps.
+  { id: 'gas-station', file: 'gas station 3d model.glb', angle: FROM_Z, height: 5.5, out: MODERN },
 ].map(building => ({ triangles: 15000, seams: 8, sizes: { base: 1024, normal: 512, orm: 256 }, out: 'dlc/medieval-europe/models', ...building }));
+
+const STREET = 'client/public/models/tripo-street';
+/** Machines for roadworks, a unit long with their nose to +X, and signals in metres with their lamps to +Z. */
+export const TRIPO_STREET = [
+  { id: 'cab-roller', file: 'road roller 3d model (1).glb', angle: FROM_Z, triangles: 12000 },
+  { id: 'open-roller', file: 'road roller 3d model (2).glb', angle: FROM_Z, triangles: 12000 },
+  // Exported standing on a slab of asphalt, which `above` cuts off.
+  { id: 'canopy-roller', file: 'road roller 3d model.glb', angle: FROM_Z, triangles: 12000, above: .006 },
+  // Four to a junction, so these are light.
+  { id: 'signal-arm', file: 'traffic light 3d model.glb', angle: 0, triangles: 2500, height: 5.6 },
+  { id: 'signal-post', file: 'traffic light 3d model (1).glb', angle: 0, triangles: 1800, height: 4.4 },
+  { id: 'signal-walk', file: 'pedestrian traffic light 3d model.glb', angle: 0, triangles: 1400, height: 3.4 },
+].map(item => ({ seams: 8, sizes: { base: 1024, normal: 512, orm: 256 }, out: STREET, ...item }));

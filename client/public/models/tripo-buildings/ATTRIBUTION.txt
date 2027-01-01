@@ -1,0 +1,24 @@
+Tripo building collection
+
+Source: local GLB files supplied by the user in Downloads/buildings.
+Creator and license information were not included with the supplied files.
+No third-party license or public-domain status is asserted here.
+
+Original files:
+  aurelis-tower            aurelis tower 3d model.glb
+  banded-skyscraper        skyscraper 3d model.glb
+  courtyard-offices        architectural building 3d model.glb
+  fire-escape-shops        brick building 3d model.glb
+  mansard-brick-block      historic brick building 3d model.glb
+  red-roof-corner          building 3d model (1).glb
+  white-department-store   building 3d model (2).glb
+  solar-warehouse          solar warehouse 3d model.glb
+  aggregate-plant          industrial conveyor system 3d model.glb
+  light-industry-hall      school building 3d model.glb
+  haunted-mansion          haunted mansion 3d model.glb
+  gas-station              gas station 3d model.glb
+
+Game preparation: CityZen scripts/import-tripo-cars.mjs, as listed in
+scripts/lib/tripoCars.mjs. Each was joined into one mesh, simplified, turned to
+face +Z and given WebP textures. The fire escape shops and the haunted mansion
+also gained a plain plot of ground.

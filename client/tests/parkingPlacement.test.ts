@@ -8,6 +8,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 } });
 const { BuildMode } = await import('../src/input/BuildMode.ts');
+const { LocalCityHost } = await import('../src/network/p2p/LocalCityHost.ts');
 const { registerDLCBuildingModel, unregisterDLCBuildingModel } = await import('../src/world/DLCBuildingModels.ts');
 
 const VIEW = 40 * CELL_SIZE;
@@ -77,4 +78,19 @@ test('an era that parks in a building still places it on one tile', () => {
   try { assert.equal(build.canDraw(), false); } finally { unregisterDLCBuildingModel('qa:parking-tower'); }
   registerDLCBuildingModel('ww2-times:ww2-motor-pool', BT.PARKING, 'qa.glb');
   try { assert.equal(build.canDraw(), true, 'an open motor pool is drawn like any lot'); } finally { unregisterDLCBuildingModel('ww2-times:ww2-motor-pool'); }
+});
+
+test('the host takes a drawn lot as it takes any other stroke', () => {
+  const { room, painted, drag } = setup();
+  drag(10, 16, 13, 19);
+  const record = { version: 2 as const, worldId: 'w', clock: room.state.clock, population: [], cities: [{ city: room.state, createdAt: 1, savedAt: 1 }], savedAt: 1 };
+  const host = new LocalCityHost('w', 'me', record as never, { onCityEvent() {}, onOwnedSummariesChanged() {}, onRemoteMigration() {}, persist: async () => {} } as never);
+  try {
+    const result = host.handleCommand(room.id, 'placeBatch', { ...painted[0] }, 'me', 'local') as { success: boolean; error?: string; placement?: { buildings: unknown[] } };
+    assert.equal(result.error, undefined);
+    assert.ok(result.success);
+    assert.equal(result.placement!.buildings.length, 16);
+    // Other single buildings are still not painted in strokes.
+    assert.equal((host.handleCommand(room.id, 'placeBatch', { type: BT.POLICE_STATION, positions: [{ x: 20, z: 10 }] }, 'me', 'local') as { success: boolean }).success, false);
+  } finally { host.stop(); }
 });

@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer-1';
 import { chromium } from 'playwright-core';
-import { TRIPO_BUILDINGS, TRIPO_BUSES, TRIPO_BUS_STOPS, TRIPO_CARS } from './lib/tripoCars.mjs';
+import { TRIPO_BUILDINGS, TRIPO_BUSES, TRIPO_BUS_STOPS, TRIPO_CARS, TRIPO_STREET } from './lib/tripoCars.mjs';
 
 const [source, ...only] = process.argv.slice(2);
 if (!source) throw new Error('Provide the directory containing the source GLBs');
@@ -334,13 +334,17 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  for (const { id, file, angle, move, below, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS]) {
+  for (const { id, file, angle, move, below, above, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS, ...TRIPO_STREET]) {
     if (only.length ? !only.includes(id) : !existsSync(join(source, file))) continue;
     SIZE = sizes;
     const out = outDir ? resolve(process.env.OUT_DIR || outDir) : join(models, folder);
     mkdirSync(out, { recursive: true });
     const glb = readGlb(join(source, file)), parts = readParts(glb, move, below), sourceParts = parts.length;
     const sourceTriangles = parts.reduce((n, part) => n + part.index.length / 3, 0);
+    if (above) for (const part of parts) part.index = part.index.filter((_, i) => {
+      const first = i - i % 3;
+      return [0, 1, 2].some(k => part.position[part.index[first + k] * 3 + 1] > above);
+    });
     let metre;
     if (height) {
       const { min, max } = turnedBounds(parts, angle);

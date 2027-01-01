@@ -198,8 +198,8 @@ function penetration(px: number, pz: number, x: number, z: number, yaw: number, 
     : { depth: db, nx: -Math.sign(across) * az, nz: Math.sign(across) * ax, px, pz };
 }
 
-/** Relative mass of a car from its footprint: a lorry outweighs a hatchback. */
-const massOf = (e: Extents) => e.halfLength * e.halfWidth;
+/** Relative mass of a car from its footprint: a lorry outweighs a hatchback, and a tank everything. */
+const massOf = (e: Extents) => e.halfLength * e.halfWidth * (e.density ?? 1);
 /** Moment of inertia about the vertical axis of a uniform box. */
 const inertiaOf = (e: Extents) => massOf(e) * (e.halfLength ** 2 + e.halfWidth ** 2) / 3;
 /** Bounciness of a crash: mostly crumple, a little rebound. */
@@ -280,6 +280,8 @@ const SUSPENSION_FEEL: Record<DriveModel, { pitch: number; roll: number; rate: n
   'brass-era-tourer': { pitch: 1.3, roll: 1.3, rate: 6.5 },
   'seventies-station-wagon': { pitch: 1.25, roll: 1.3, rate: 6.2 },
   'white-pickup': { pitch: 1.25, roll: 1.28, rate: 6.5 },
+  'off-road-pickup': { pitch: 1.35, roll: 1.35, rate: 6 },
+  'abrams-tank': { pitch: .8, roll: .3, rate: 5 },
   mini:     { pitch: 0.92, roll: 0.85, rate: 10 },
   fiesta:   { pitch: 0.92, roll: 0.85, rate: 10 },
   cheetah:  { pitch: 0.82, roll: 0.72, rate: 11.5 },

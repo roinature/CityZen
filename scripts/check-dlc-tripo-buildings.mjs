@@ -1,5 +1,5 @@
 // Builds a quarter of each pack from its own models in an isolated page: no player saves or running game are touched.
-// node scripts/check-dlc-tripo-buildings.mjs [pack ...]   Needs the Vite development server. Writes /tmp/cityzen-<pack>-*.png.
+// node scripts/check-dlc-tripo-buildings.mjs [pack ...]   Needs a Vite development server started since the last edit to client/src (or QA_URL). Writes /tmp/cityzen-<pack>-*.png.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';

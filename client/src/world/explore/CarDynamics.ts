@@ -36,6 +36,8 @@ const HANDLING: Record<DriveModel, Handling> = {
   'brass-era-tourer': { topSpeed: 75, acceleration: .3, brake: .8, handbrake: .8, grip: .82, steering: .92 },
   'seventies-station-wagon': { topSpeed: 175, acceleration: .55, brake: 1.05, handbrake: .9, grip: .86, steering: .86 },
   'white-pickup': { topSpeed: 155, acceleration: .52, brake: 1.1, handbrake: .9, grip: .9, steering: .92 },
+  'off-road-pickup': { topSpeed: 150, acceleration: .55, brake: 1.1, handbrake: .9, grip: 1.05, steering: .95 },
+  'abrams-tank': { topSpeed: 67, acceleration: .3, brake: 1, handbrake: 1, grip: 1.1, steering: .8 },
   pickup:   { topSpeed: 145, acceleration: 0.48, brake: 1.1, handbrake: 0.9, grip: 0.88, steering: 0.88 },
   cheetah:  { topSpeed: 280, acceleration: 0.88, brake: 1.45, handbrake: 1.15, grip: 1.12, steering: 1.08 },
   mini:     { topSpeed: 190, acceleration: 0.64, brake: 1.25, handbrake: 1.0, grip: 1.08, steering: 1.12 },
@@ -58,6 +60,10 @@ const HANDLING: Record<DriveModel, Handling> = {
   bus:      { topSpeed: 95, acceleration: 0.3, brake: 0.95, handbrake: 0.75, grip: 0.82, steering: 0.72 },
   default:  { topSpeed: 175, acceleration: 0.6, brake: 1.2, handbrake: 0.95, grip: 1.0, steering: 1.0 },
 };
+/** Steered by its tracks: how fast it turns on the spot (rad/s), and how much slower per cell/s of speed. */
+const TRACK_TURN = 1.1;
+const TRACK_TURN_FADE = 0.7;
+const TRACK_RESPONSE = 7;
 const GEAR_SPEED = [0.17, 0.3, 0.44, 0.61, 0.8, 1];
 const GEAR_FORCE = [1.65, 1.4, 1.2, 1.04, 0.9, 0.78];
 /** Reverse gear: about 40 km/h. */
@@ -330,6 +336,16 @@ export class CarDynamics {
     const unwinding = Math.abs(target) < Math.abs(this.steer) || target * this.steer < 0;
     const time = unwinding ? STEER_OUT_TIME + STEER_OUT_PER_SPEED * v : STEER_IN_TIME + STEER_IN_PER_SPEED * v;
     this.steer = approach(this.steer, target, Math.max(lock, Math.abs(this.steer)) / (time / this.handling.steering) * dt);
+    if (this.model === 'abrams-tank') {
+      // One track runs faster than the other, or against it when stopped: it turns left or right whichever way it rolls.
+      if (v < 0.002 && (braking || (!input.forward && !input.back))) speed = 0;
+      const turn = this.fuelled ? steerInput * Math.min(TRACK_TURN / (1 + TRACK_TURN_FADE * v), grip / Math.max(v, 0.12)) : 0;
+      this.yawRate += (turn - this.yawRate) * (1 - Math.exp(-dt * TRACK_RESPONSE));
+      if (!turn && Math.abs(this.yawRate) < 0.01) this.yawRate = 0;
+      this.slip = 0;
+      this.updateRpm(v * 36);
+      return speed;
+    }
     const beta = Math.atan(0.5 * Math.tan(this.steer));
     const yawLimit = grip / Math.max(Math.abs(speed), 0.12);
     const roadYaw = clamp(speed * Math.cos(beta) * Math.tan(this.steer) / wheelbase, -yawLimit, yawLimit);

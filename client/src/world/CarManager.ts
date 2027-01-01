@@ -35,6 +35,7 @@ import {
   CELL_SIZE,
   SERVICE_BUILDING_FLEETS,
   getEffectiveFleetSize, operatingCity,
+  eraConstructionLook,
   getEffectiveSize,
   isRailTrack,
   isRoad,
@@ -57,7 +58,7 @@ import {
   type PathEvent,
   type Tile,
 } from './traffic/RoadNetwork.js';
-import { TrafficLights, signalFor } from './traffic/TrafficLights.js';
+import { TrafficLights, signalFor, walkSignal } from './traffic/TrafficLights.js';
 import {
   EMERGENCY_SERVICE_KIND,
   SERVICE_FLEETS,
@@ -67,11 +68,12 @@ import {
   setBusLineSign,
   type ServiceKind,
 } from './ServiceVehicles.js';
-import { computeDepotDriveway, findDepotDriveway } from './DepotDriveway.js';
+import { computeDepotDriveway, findDepotDriveway, type DepotDriveway } from './DepotDriveway.js';
 import { policeParkingSpot } from './PoliceForecourt.js';
 import { indexRoads, type RoadMap } from './RoadSurface.js';
 import { commuterFlow, enteringChance, leavingChance, pickWeighted, type CommuterFlow } from './commuterFlow.js';
-import { hasParkingStructure, layoutParkingLots, type ParkingLot } from './ParkingLayout.js';
+import { hasParkingStructure, layoutParkingLots, type ParkingBay, type ParkingLot } from './ParkingLayout.js';
+import { GATE_DEPTH, gatePoint, routeIn, routeOut, type LotRoute } from './ParkingRoutes.js';
 import { CarBatches } from './CarBatches.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 import { detachCarOccupants, syncCarOccupants } from './CarOccupants.js';
@@ -86,6 +88,7 @@ import {
   getActiveDLCVehicleSpecs,
   isExclusiveCultureVehicleMode,
 } from './DLCVehicleModels.js';
+import { getActiveCulture } from '../cart/cultureRegistry.js';
 
 const CAR_COLORS = [
   0xf2f4f8, // pearl white
@@ -152,8 +155,6 @@ const DRAFT_FOLLOW_GAP = 0.22;
 const FOLLOW_DRAFT_GAP = 0.12;
 const BRAKE_MAX = 10;
 const APPROACH = 3;
-/** Seconds into a green that people still step out onto a signalled crossing. */
-const PEDESTRIAN_START_WINDOW = 3;
 /** Seconds a cab waits at the kerb for its passenger, and at the far end for them to get out. */
 const CAB_PICKUP_WAIT = 25;
 const CAB_DROP_WAIT = 10;
@@ -175,6 +176,20 @@ const LOT_CAR_Y = CAR_Y + 0.01;
 /** Half a car's wheelbase, in cells: where the slope under it is measured. */
 const CAR_REACH = 0.16;
 const PARKING_REFRESH_SECONDS = 1;
+/** Driving on a parking lot, in cells a second: 18 km/h, 8 backing out, and a crawl between the gears. */
+const LOT_SPEED = 0.5;
+const LOT_REVERSE_SPEED = 0.22;
+const GEAR_CHANGE_SPEED = 0.06;
+/** How far along the road from an entrance a car has finished turning out of it. */
+const LOT_MERGE = 0.34;
+/** Seconds before a car waiting at a lot's edge settles for a smaller gap. */
+const LOT_PATIENCE = 8;
+/** Share of finished trips that end in a parking bay, while the lots are empty. */
+const PARK_SHARE = 0.6;
+/** A car that has just parked stays at least this long. */
+const PARKED_SECONDS = 30;
+/** Half the length of the longest car that fits a bay, in cells. */
+const MAX_BAY_CAR = 0.255;
 /** A hit that changes a traffic car's velocity by more than this (cells/s) wrecks it. */
 const WRECK_DELTA_V = 0.25;
 /** Wrecks are towed away after this long, once no driver is near. */
@@ -195,7 +210,11 @@ function lotRoll(x: number, z: number, salt: number): number {
 }
 
 /** A place a boardable vehicle is left standing: a parking-lot stall, or the yard of a farm with a tractor. */
-interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean; police?: boolean; vehicleId?: string }
+interface ParkingSlot { key: string; lotId: string; x: number; z: number; yaw: number; roll: number; tractor?: boolean; police?: boolean; tank?: boolean; vehicleId?: string;
+  /** A parking bay, which traffic comes and goes from. */
+  bay?: ParkingBay;
+  /** No car stands here to begin with; one may come. */
+  empty?: boolean }
 /** A farm's yard is packed earth laid just above the terrain. */
 const FARM_YARD_Y = 0.014;
 
@@ -210,19 +229,32 @@ function policeSlots(b: PlacedBuilding, roads: RoadMap): ParkingSlot[] {
   return [{ key: `${b.id}#unit`, lotId: b.id, ...policeParkingSpot(b, findDepotDriveway(b, roads).facing), roll: 0, police: true }];
 }
 
-/** The occupied bays of a lot, noses to the aisle: drive straight out. */
+/** Above a barracks' paved yard. */
+const BARRACKS_YARD_Y = 0.065;
+/** From the middle of a barracks to the middle of its tank, clear of the hall and the training dummies. */
+const TANK_OUT = 0.58;
+
+/** The tank standing in the yard of a modern town's barracks, its gun to the street. */
+function tankSlots(b: PlacedBuilding): ParkingSlot[] {
+  if (isExclusiveCultureVehicleMode() || eraConstructionLook(getActiveCulture()).site !== 'modern') return [];
+  const { w, d } = getEffectiveSize(b.type, b.orientation);
+  return [{ key: `${b.id}#tank`, lotId: b.id, x: b.position.x + w / 2, z: b.position.z + d / 2 + TANK_OUT, yaw: -Math.PI / 2, roll: 0, tank: true }];
+}
+
+/** The bays of a lot, and the cars first standing in them, noses to the aisle: drive straight out. */
 function parkingSlots(lot: ParkingLot): ParkingSlot[] {
   // One tracked vehicle of the era stands in each lot.
   let military = getActiveDLCVehicleSpecs().find(spec => spec.id.split(':').pop() === 'military-vehicle');
   const slots: ParkingSlot[] = [];
-  for (const { x0, x1, z0, z1, out: [dx, dz], lotId } of lot.bays) {
+  for (const bay of lot.bays) {
+    const { x0, x1, z0, z1, out: [dx, dz], lotId } = bay;
     const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
     // Named by its place, so a lot laid out anew never leaves a car where a bay used to be.
-    const slot = { key: `${lotId}#${x.toFixed(2)},${z.toFixed(2)},${dx},${dz}`, lotId, x, z, yaw: Math.atan2(-dz, dx) };
+    const slot = { key: `${lotId}#${x.toFixed(2)},${z.toFixed(2)},${dx},${dz}`, lotId, x, z, yaw: Math.atan2(-dz, dx), roll: lotRoll(x, z, 8), bay };
     if (military) {
       slots.push({ ...slot, roll: 0, vehicleId: military.id });
       military = undefined;
-    } else if (lotRoll(x, z, 2) < 0.6) slots.push({ ...slot, roll: lotRoll(x, z, 8) });
+    } else slots.push({ ...slot, empty: lotRoll(x, z, 2) >= 0.6 });
   }
   return slots;
 }
@@ -330,6 +362,10 @@ interface Car extends AmbientModel {
   lotSlot?: string;
   /** Building id of that stall's lot. */
   lotId?: string;
+  /** When it parked there, for cars that came by road. */
+  parkedAt?: number;
+  /** On its way into a bay or out of one. */
+  parking?: ParkingTrip;
   /** On a ferry crossing, moved by FerryCars: waiting or stowed, or being driven on or off. */
   ferry?: 'parked' | 'driving';
   /** Velocity (cells/s) and spin (rad/s) after being hit, until the tyres scrub it off. */
@@ -366,6 +402,23 @@ interface RoadFreightTrip {
   topology: RoadNetwork;
   stage: 'pickup' | 'delivery' | 'warehouse' | 'return' | 'unloading' | 'parked';
   exchange?: ReturnType<typeof warehouseExchange>;
+}
+
+interface ParkingTrip {
+  way: 'in' | 'out';
+  /** The bay it holds: reserved on the way in. */
+  slot: string;
+  lotId: string;
+  lot: ParkingLot;
+  gate: DepotDriveway;
+  /** Path distance at which it crosses the lot's edge. */
+  edgeS: number;
+  /** Path distance at which it gives way: before crossing the road on the way in, at the kerb on the way out. */
+  holdS: number;
+  /** Driven backwards up to here. */
+  reverseS: number;
+  /** When it began to wait for a gap. */
+  waiting?: number;
 }
 
 interface ServiceTrip {
@@ -687,6 +740,8 @@ export class CarManager {
   private crossingClosed: ((x: number, z: number) => boolean) | null = null;
   /** Stalls whose car the player drove away; they stay empty while the lot stands. */
   private takenStalls = new Map<string, string>();
+  /** Open lots as laid out, with every bay of each. */
+  private parkingSites: Array<{ lot: ParkingLot; bays: ParkingSlot[] }> = [];
   private parkingAge = Infinity;
   private parkingBuildings: readonly PlacedBuilding[] | null = null;
 
@@ -870,6 +925,7 @@ export class CarManager {
       e.junction?.waiting.delete(car);
       if (e.junction) e.junction.occupants = e.junction.occupants.filter(m => m.car !== car);
     }
+    car.parking = undefined;
     if (car.lotSlot) {
       this.takenStalls.set(car.lotSlot, car.lotId!);
       car.lotSlot = car.lotId = undefined;
@@ -1207,7 +1263,7 @@ export class CarManager {
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const j = this.signalAt.get(`${x + dx},${z + dz}`);
       if (!j) continue;
-      return j.phase === (walkAlongX ? 0 : 3) && j.timer < PEDESTRIAN_START_WINDOW ? 'walk' : 'wait';
+      return walkSignal(j, walkAlongX);
     }
     return null;
   }
@@ -1537,6 +1593,7 @@ export class CarManager {
    * so is a motorbike with its rider (one standing empty is batched).
    */
   prepareDraw(camera: THREE.Camera): void {
+    this.lights.prepareDraw(camera);
     this.batches.begin(camera);
     for (const car of this.cars) {
       // Everyone on the road has a driver; parked and player-driven cars stand empty, and so does
@@ -1632,7 +1689,8 @@ export class CarManager {
 
     // Keep cars whose remaining route still exists; the rest pull away.
     for (const car of this.cars) {
-      if (car.manual) continue;
+      // On a parking lot with its road behind it, a car just goes on to its bay.
+      if (car.manual || (car.parking?.way === 'in' && this.onLot(car))) continue;
       const current = this.currentStep(car);
       const tiles = car.tiles.map(t => {
         if (!t) return null;
@@ -1729,6 +1787,8 @@ export class CarManager {
     while (this.expected.length && this.expected[0] <= this.time) this.expected.shift();
     if (present + this.expected.length >= desired || this.spawnCooldown > 0) return;
     this.spawnCooldown = 0.1;
+    // Much of the traffic sets out from parking lots, the more the fuller they are.
+    if (Math.random() < this.parkedShare() && this.leaveParking(net)) return;
     const car = this.spawnCar(net);
     if (car) this.cars.push(car);
   }
@@ -1966,12 +2026,18 @@ export class CarManager {
     let roads: RoadMap | undefined;
     for (const b of buildings) {
       const own = b.type === BuildingType.ZONE_AGRICULTURE ? tractorSlots(b)
-        : b.type === BuildingType.POLICE_STATION ? policeSlots(b, roads ??= indexRoads(buildings)) : [];
+        : b.type === BuildingType.POLICE_STATION ? policeSlots(b, roads ??= indexRoads(buildings))
+        : b.type === BuildingType.MIL_BARRACKS ? tankSlots(b) : [];
       for (const slot of own) slots.set(slot.key, slot);
     }
     const parking = buildings.filter(b => b.type === BuildingType.PARKING);
+    this.parkingSites = [];
     if (parking.length && !hasParkingStructure()) {
-      for (const lot of layoutParkingLots(parking, roads ??= indexRoads(buildings))) for (const slot of parkingSlots(lot)) slots.set(slot.key, slot);
+      for (const lot of layoutParkingLots(parking, roads ??= indexRoads(buildings))) {
+        const bays = parkingSlots(lot);
+        for (const slot of bays) slots.set(slot.key, slot);
+        this.parkingSites.push({ lot, bays });
+      }
     }
     const lotIds = new Set([...slots.values()].map(slot => slot.lotId));
     for (const b of parking) lotIds.add(b.id);
@@ -1983,6 +2049,17 @@ export class CarManager {
     const filled = new Set<string>();
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const car = this.cars[i];
+      if (car.parking && !slots.has(car.parking.slot)) {
+        // Its lot was laid out anew or removed: on the road it goes elsewhere, on the lot it goes with it.
+        if (this.onLot(car)) {
+          if (car === this.riding) this.riding = null;
+          this.removeMesh(car);
+          this.cars.splice(i, 1);
+          continue;
+        }
+        car.parking = undefined;
+        if (!this.extendRide(car, true)) { car.routeInvalid = true; this.requestRetirement(car); }
+      }
       if (!car.lotSlot) continue;
       if (slots.has(car.lotSlot)) {
         filled.add(car.lotSlot);
@@ -1994,12 +2071,262 @@ export class CarManager {
     }
 
     for (const slot of slots.values()) {
-      if (filled.has(slot.key) || this.takenStalls.has(slot.key)) continue;
+      if (slot.empty || filled.has(slot.key) || this.takenStalls.has(slot.key)) continue;
       // Something (the player's own car, say) already stands in the bay.
       if (this.isOccupied(slot.x, slot.z, 0.12)) continue;
       const car = this.createParkedCar(slot);
       if (car) this.cars.push(car);
     }
+  }
+
+  // ── Parking trips ─────────────────────────────────────────
+
+  /** Whether a car driving to or from a bay is off the road, on the lot. */
+  private onLot(car: Car): boolean {
+    const p = car.parking;
+    return !!p && (p.way === 'in' ? car.s >= p.edgeS : car.s < p.edgeS);
+  }
+
+  /** Lots stand a little above the road: cars climb on over their own length. */
+  private lotRise(car: Car): number {
+    const p = car.parking;
+    if (!p) return 0;
+    const inside = p.way === 'in' ? car.s - p.edgeS : p.edgeS - car.s;
+    return (LOT_CAR_Y - CAR_Y) * THREE.MathUtils.clamp(inside / 0.2, 0, 1);
+  }
+
+  /** How full the town's lots are, 0 to 1. */
+  private parkedShare(): number {
+    let bays = 0;
+    for (const site of this.parkingSites) bays += site.bays.length;
+    if (!bays) return 0;
+    let parked = 0;
+    for (const car of this.cars) if (car.lotSlot && car.manual === 'parked') parked++;
+    return Math.min(1, parked / bays);
+  }
+
+  /** Whether traffic drives this car into and out of bays: passenger cars that fit one. */
+  private usesBays(car: Car): boolean {
+    return !car.service && !car.freight && !car.constructionTrip && !car.ferry && !car.dafTruck && !car.kawasaki
+      && !car.mesh.userData.hasRider && !draftOfMesh(car.mesh) && !articulatedRigOf(car.mesh)
+      && bodyExtents(car.mesh).halfLength <= MAX_BAY_CAR;
+  }
+
+  /** The road an entrance opens onto, when cars can turn in and out there. */
+  private gateTile(net: RoadNetwork, gate: DepotDriveway): Tile | null {
+    const tile = net.tileAt(gate.roadX, gate.roadZ);
+    return tile?.connected && !tile.roundabout && !tile.junction && !tile.railCrossing && !tile.freeformSegments && tile.links ? tile : null;
+  }
+
+  /** At the end of a trip: on to a free bay somewhere, when there is one to drive to. */
+  private headForParking(car: Car): boolean {
+    const net = this.network, last = car.tiles[car.tiles.length - 1];
+    const from = last && net?.tileAt(last.x, last.z);
+    if (!net || !from || car.retiring || car === this.riding || !this.parkingSites.length || !this.usesBays(car)) return false;
+    if (Math.random() > PARK_SHARE * (1 - this.parkedShare() * 0.7)) return false;
+    const held = new Set<string>();
+    for (const other of this.cars) {
+      if (other.lotSlot) held.add(other.lotSlot);
+      if (other.parking) held.add(other.parking.slot);
+    }
+    const dir = car.dirs[car.dirs.length - 1] ?? car.finalDir;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const site = pick(this.parkingSites);
+      if (!site.lot.entrances.length) continue;
+      const slot = pick(site.bays), gate = pick(site.lot.entrances), tile = this.gateTile(net, gate);
+      if (!tile || held.has(slot.key) || this.isOccupied(slot.x, slot.z, 0.14)) continue;
+      const route = routeIn(site.lot, gate, slot.bay!);
+      // Only where it can also get out again.
+      if (!route || !routeOut(site.lot, gate, slot.bay!, false)) continue;
+      const trip = this.planTrip(net, from, [dir], tile, car);
+      if (!trip || !this.appendLotRoute(trip.path, route, tile, gate, trip.steps[trip.steps.length - 1].dir)) continue;
+      const { path, steps } = trip;
+      this.continueFromHere(car, path, steps.map(st => st.tile), steps.map(st => st.dir));
+      car.exiting = car.entering = false;
+      car.garage = undefined; car.departurePlanned = false;
+      car.parking = {
+        way: 'in', slot: slot.key, lotId: slot.lotId, lot: site.lot, gate,
+        edgeS: this.edgeOf(path, gate, 'in'), holdS: path.turnS!, reverseS: 0,
+      };
+      return true;
+    }
+    return false;
+  }
+
+  /** Turns a road path in at an entrance and on along `route`. */
+  private appendLotRoute(path: Path, route: LotRoute, tile: Tile, gate: DepotDriveway, dir: number): boolean {
+    const [mouthX, mouthZ] = gatePoint(gate, true, 0), [portalX, portalZ] = gatePoint(gate, true, GATE_DEPTH - 0.04);
+    const [bayX, bayZ] = gatePoint(gate, true, GATE_DEPTH);
+    const depot: Depot = {
+      id: gate.buildingId, kind: 'taxi', fleet: 0, standby: false, tile, side: gate.side,
+      mouthX, mouthZ, portalX, portalZ, bayX, bayZ, next: 0,
+    };
+    if (!this.appendDriveway(path, depot, dir, DRIVEWAY_SPEED)) return false;
+    appendPoints(path, route.points, LOT_SPEED);
+    return true;
+  }
+
+  /** Path distance at which a path crosses the lot's edge at an entrance. */
+  private edgeOf(path: Path, gate: DepotDriveway, way: 'in' | 'out'): number {
+    const dx = DX[gate.side], dz = DZ[gate.side];
+    const depth = (k: number) => (path.xs[k] - gate.mouthX) * dx + (path.zs[k] - gate.mouthZ) * dz;
+    if (way === 'in') {
+      for (let k = path.xs.length - 1; k > 0; k--) if (depth(k - 1) <= 0 && depth(k) > 0) return path.ss[k - 1] + (path.ss[k] - path.ss[k - 1]) * (-depth(k - 1) / (depth(k) - depth(k - 1)));
+      return path.length;
+    }
+    for (let k = 1; k < path.xs.length; k++) if (depth(k - 1) > 1e-6 && depth(k) <= 1e-6) return path.ss[k];
+    return 0;
+  }
+
+  /** The end of the way in: the car stands in its bay like any other, free to board. */
+  private parkInBay(car: Car, trip: ParkingTrip): void {
+    car.v = 0;
+    car.parking = undefined;
+    car.retiring = car.exiting = car.entering = car.departurePlanned = false;
+    car.lotSlot = trip.slot;
+    car.lotId = trip.lotId;
+    car.manual = 'parked';
+    car.parkedAt = this.time;
+    car.leader = null;
+    car.tiles = []; car.dirs = [];
+    car.path = { xs: [car.x, car.x], zs: [car.z, car.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
+    car.s = car.seg = car.ev = 0;
+    placeOnGround(car.mesh, car.x, car.z, car.yaw, LOT_CAR_Y, CAR_REACH);
+  }
+
+  /** Sends a parked car out into the traffic; false when none can go right now. */
+  private leaveParking(net: RoadNetwork): boolean {
+    const bays = new Map<string, { lot: ParkingLot; slot: ParkingSlot }>();
+    for (const { lot, bays: slots } of this.parkingSites) if (lot.entrances.length) for (const slot of slots) bays.set(slot.key, { lot, slot });
+    const ready = this.cars.filter(car => car.lotSlot && car.manual === 'parked' && bays.has(car.lotSlot) && car !== this.riding
+      && !car.knock && car.age > 3 && this.time - (car.parkedAt ?? -Infinity) > PARKED_SECONDS
+      && this.pedestrian?.boarding !== car.mesh && !vehicleDoorsInUse(car.mesh) && this.usesBays(car));
+    // Cars that came by road are on errands; the rest mostly stay.
+    const visitors = ready.filter(car => car.parkedAt !== undefined);
+    for (let attempt = 0; attempt < 4 && ready.length; attempt++) {
+      const car = pick(visitors.length && Math.random() < 0.5 ? visitors : ready), { lot, slot } = bays.get(car.lotSlot!)!;
+      // A few cars at a time have room to pass each other.
+      let moving = 0;
+      for (const other of this.cars) if (other.parking && lot.cells.some(cell => cell.id === other.parking!.lotId)
+        && (this.onLot(other) || other.parking.edgeS - other.s < 1.5)) moving++;
+      if (moving >= 1 + Math.floor(lot.bays.length / 40)) continue;
+      const gate = pick(lot.entrances), tile = this.gateTile(net, gate);
+      const noseOut = Math.cos(car.yaw) * slot.bay!.out[0] - Math.sin(car.yaw) * slot.bay!.out[1] > 0;
+      const route = tile && routeOut(lot, gate, slot.bay!, noseOut);
+      if (!route) continue;
+      // It sets off from where it stopped, which is never quite the middle of the bay.
+      route.points[0] = [car.x, car.z];
+      // Nobody in the aisle behind, nor right where it pulls out.
+      const clear = route.points.slice(0, route.reverse + 12).every(([x, z]) => !this.cars.some(other =>
+        other !== car && !other.lotSlot && (other.x - x) ** 2 + (other.z - z) ** 2 < 0.4 ** 2)
+        && !(this.player && (this.player.x - x) ** 2 + (this.player.z - z) ** 2 < 0.4 ** 2));
+      if (!clear) continue;
+
+      const away = net.exits.length > 0 && Math.random() < (this.commuters ? leavingChance(this.commuters) : 0.2);
+      const exit = away ? this.pickGate(net.exits, 'exit') : null;
+      if (!exit && !net.endpoints.length) continue;
+      const goal = exit ? { tile: exit.tile, exitDir: exit.dir } : { tile: pick(net.endpoints), exitDir: -1 };
+      if (goal.tile === tile) continue;
+      const steps = net.findRoute(tile, [0, 1, 2, 3], goal);
+      if (!steps || steps.length < 2) continue;
+      steps[0] = { tile: steps[0].tile, dir: steps[1].dir };
+      const path = net.buildPath({ steps, entering: false, exitDir: goal.exitDir }, Math.random() < 0.5 ? 0 : 1);
+      if (path.xs.length < 2 || !this.prependLotRoute(path, route, gate, steps[0].dir)) continue;
+
+      const { lotId } = car;
+      this.takenStalls.set(slot.key, lotId!);
+      car.lotSlot = car.lotId = car.manual = undefined;
+      car.leaving = -1; car.retiring = false;
+      this.setPath(car, path, steps.map(st => st.tile), steps.map(st => st.dir));
+      car.exiting = goal.exitDir >= 0; car.entering = false;
+      if (car.exiting) car.finalDir = goal.exitDir;
+      car.garage = undefined; car.departurePlanned = false; car.ghost = 0;
+      const edgeS = this.edgeOf(path, gate, 'out');
+      car.parking = {
+        way: 'out', slot: slot.key, lotId: lotId!, lot, gate, edgeS, holdS: edgeS,
+        reverseS: route.reverse ? this.distanceAt(path, route.points[route.reverse], edgeS) : 0,
+      };
+      return true;
+    }
+    return false;
+  }
+
+  /** Distance along a path, before `until`, of the corner nearest a point. */
+  private distanceAt(path: Path, [x, z]: LotRoute['points'][number], until: number): number {
+    let best = 0, nearest = Infinity;
+    for (let k = 0; k < path.xs.length && path.ss[k] <= until; k++) {
+      const d = Math.hypot(path.xs[k] - x, path.zs[k] - z);
+      if (d < nearest) { nearest = d; best = path.ss[k]; }
+    }
+    return best;
+  }
+
+  /** Starts a road path at a bay: out along `route`, and round into the lane it travels in. */
+  private prependLotRoute(path: Path, route: LotRoute, gate: DepotDriveway, dir: number): boolean {
+    const dx = DX[dir], dz = DZ[dir], [edgeX, edgeZ] = route.points[route.points.length - 1];
+    const along = (k: number) => (path.xs[k] - edgeX) * dx + (path.zs[k] - edgeZ) * dz;
+    let k = 0;
+    while (k < path.xs.length - 1 && along(k + 1) < LOT_MERGE) k++;
+    if (k >= path.xs.length - 1) return false;
+    const a = along(k), b = along(k + 1), t = Math.max(0, (LOT_MERGE - a) / (b - a || 1));
+    const cut = path.ss[k] + (path.ss[k + 1] - path.ss[k]) * t;
+    if (path.events.length && path.events[0].sEntry < cut) return false;
+    const join: [number, number] = [path.xs[k] + (path.xs[k + 1] - path.xs[k]) * t, path.zs[k] + (path.zs[k + 1] - path.zs[k]) * t];
+    // Round the corner where the way out meets the lane.
+    const ox = -DX[gate.side], oz = -DZ[gate.side], across = (join[0] - edgeX) * ox + (join[1] - edgeZ) * oz;
+    if (across < 0.1) return false;
+    path.xs = [join[0], ...path.xs.slice(k + 1)];
+    path.zs = [join[1], ...path.zs.slice(k + 1)];
+    path.ss = [0, ...path.ss.slice(k + 1).map(s => s - cut)];
+    path.speed = path.speed.slice(k);
+    path.stepS = path.stepS.map(s => Math.max(0, s - cut));
+    path.length -= cut;
+    for (const e of path.events) { e.sEntry -= cut; e.sExit -= cut; }
+    const corner: [number, number] = [edgeX + ox * across, edgeZ + oz * across], r = Math.min(across, LOT_MERGE) * 0.95;
+    const turn: [number, number][] = [];
+    for (let i = 0; i < 10; i++) {
+      const s = i / 10, u = (1 - s) ** 2 * r, v = s * s * r;
+      turn.push([corner[0] - ox * u + dx * v, corner[1] - oz * u + dz * v]);
+    }
+    prependPoints(path, turn, DRIVEWAY_SPEED * 0.65);
+    const out = route.points.slice(0, route.points.length), reverse = route.reverse;
+    prependPoints(path, out.slice(reverse), LOT_SPEED);
+    if (reverse) {
+      // Nearly stopped where it changes gear.
+      const end = out[reverse], before = out[reverse - 1], length = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
+      const slow: [number, number] = [end[0] + (before[0] - end[0]) * Math.min(0.5, 0.02 / length), end[1] + (before[1] - end[1]) * Math.min(0.5, 0.02 / length)];
+      prependPoints(path, [slow], GEAR_CHANGE_SPEED);
+      prependPoints(path, out.slice(0, reverse), LOT_REVERSE_SPEED);
+    }
+    return true;
+  }
+
+  /** Waits for a gap: at the kerb on the way out, and for oncoming cars before turning in across their lane. */
+  private giveWayAtLot(car: Car, trip: ParkingTrip): void {
+    const dist = trip.holdS - car.s - this.trafficHalfLength(car) * (trip.way === 'out' ? 1 : 0);
+    if (dist < -0.05 || dist > 1) return;
+    const dx = DX[trip.gate.side], dz = DZ[trip.gate.side];
+    const travel = car.dirs[trip.way === 'in' ? car.dirs.length - 1 : 0];
+    // On the near side of the road already: turning in crosses nobody.
+    if (trip.way === 'in') {
+      const [x, z] = positionAt(car.path, trip.holdS, car.seg);
+      if ((trip.gate.mouthX - x) * dx + (trip.gate.mouthZ - z) * dz < 0.5) return;
+    }
+    const roadX = trip.gate.mouthX - dx * 0.5, roadZ = trip.gate.mouthZ - dz * 0.5;
+    const patient = trip.waiting !== undefined && this.time - trip.waiting > LOT_PATIENCE;
+    const inTheWay = (other: Car): boolean => {
+      if (other === car || other.lotSlot || (other.parking && this.onLot(other))) return false;
+      const rx = roadX - other.x, rz = roadZ - other.z;
+      // Off this road, such as on the lot or the far sidewalk.
+      if (Math.abs(rx * dx + rz * dz) > 0.55) return false;
+      const hx = Math.cos(other.yaw), hz = -Math.sin(other.yaw), ahead = rx * hx + rz * hz;
+      const near = Math.hypot(rx, rz) < 0.5;
+      if (trip.way === 'in') return hx * DX[travel] + hz * DZ[travel] < -0.5 && ahead > -0.3 && (near || (!patient && other.v > 0.05 && ahead < Math.max(0.7, other.v * 1.2)));
+      return near || (!patient && ahead > 0 && other.v > 0.05 && ahead < Math.max(0.8, other.v * 1.3));
+    };
+    if (!this.query(roadX, roadZ, 2.6).some(inTheWay) && !(this.player && inTheWay(this.player))) return;
+    trip.waiting ??= this.time;
+    this.stopAt(car, Math.max(0, dist));
   }
 
   private createParkedCar(slot: ParkingSlot): Car | null {
@@ -2018,8 +2345,11 @@ export class CarManager {
     } else if (slot.police) {
       // The same cruiser the station sends out, which swaps in its detailed body once loaded.
       mesh = createServiceVehicleMesh('police').group;
+    } else if (slot.tank) {
+      this.ensureTripoModel('abrams-tank');
+      mesh = createTripoVehicle('abrams-tank', createContactShadow);
     }
-    for (let i = 0; i < parkedModels.length && !mesh && !slot.tractor && !slot.vehicleId; i++) {
+    for (let i = 0; i < parkedModels.length && !mesh && !slot.tractor && !slot.tank && !slot.vehicleId; i++) {
       model = parkedModels[(first + i) % parkedModels.length];
       mesh = this.createAmbientMesh(model, color, true);
     }
@@ -2029,7 +2359,7 @@ export class CarManager {
     if (mesh.userData.isDlcVehicle) model = -1;
     // A tractor and a cruiser come at their own scale.
     if (!slot.tractor && !slot.police) mesh.scale.setScalar(mesh.userData.trafficScale ?? CAR_SCALE);
-    placeOnGround(mesh, slot.x, slot.z, slot.yaw, slot.tractor ? FARM_YARD_Y : LOT_CAR_Y, CAR_REACH);
+    placeOnGround(mesh, slot.x, slot.z, slot.yaw, slot.tractor ? FARM_YARD_Y : slot.tank ? BARRACKS_YARD_Y : LOT_CAR_Y, CAR_REACH);
     this.scene.add(mesh);
     const path: Path = { xs: [slot.x, slot.x], zs: [slot.z, slot.z], ss: [0, 0], speed: [0, 0], stepS: [0], length: 0, events: [] };
     return {
@@ -2075,6 +2405,17 @@ export class CarManager {
     };
   }
 
+  private ensureTripoModel(id: TripoVehicleId): void {
+    if (this.tripoStatus.has(id)) return;
+    this.tripoStatus.set(id, 'loading');
+    void (isTripoBike(id) ? loadTripoBike(id) : loadTripoVehicle(id)).then(() => {
+      this.tripoStatus.set(id, 'ready');
+    }).catch(error => {
+      this.tripoStatus.set(id, 'failed');
+      console.warn(`Could not load ${id}`, error);
+    });
+  }
+
   private createAmbientMesh(slot: number, color: number, parked = false): THREE.Group | null {
     if (isExclusiveCultureVehicleMode()) {
       const dlcSpecs = getActiveDLCVehicleSpecs();
@@ -2087,15 +2428,7 @@ export class CarManager {
     const tripo = TRIPO_ROAD_VEHICLES[slot - 10];
     if (tripo) {
       const bike = isTripoBike(tripo.id) ? tripo.id : null;
-      if (!this.tripoStatus.has(tripo.id)) {
-        this.tripoStatus.set(tripo.id, 'loading');
-        void (bike ? loadTripoBike(bike) : loadTripoVehicle(tripo.id)).then(() => {
-          this.tripoStatus.set(tripo.id, 'ready');
-        }).catch(error => {
-          this.tripoStatus.set(tripo.id, 'failed');
-          console.warn(`Could not load ${tripo.name}`, error);
-        });
-      }
+      this.ensureTripoModel(tripo.id);
       return bike ? createTripoBike(bike, createContactShadow, { riderless: parked, onStand: parked })
         : createTripoVehicle(tripo.id, createContactShadow);
     }
@@ -2638,6 +2971,7 @@ export class CarManager {
       if (!trimmed) return false;
     }
     const last = path.xs.length - 1;
+    path.turnS = path.ss[last];
     const entry = this.garageEntryPath({ x: path.xs[last], z: path.zs[last], yaw: Math.atan2(-dz, dx) }, depot);
     if (!entry) return false;
     appendPoints(path, entry.xs.map((x, i) => [x, entry.zs[i]]), Math.min(speed, entry.speed[0]));
@@ -3575,6 +3909,7 @@ export class CarManager {
     car.routeInvalid = false;
     car.roadEditPending = false;
     car.roadRejoinUntil = undefined;
+    car.parking = undefined;
   }
 
   // ── Perception ────────────────────────────────────────────
@@ -3654,7 +3989,8 @@ export class CarManager {
 
     const carY = car.mesh.position.y;
     for (const other of candidates) {
-      if (other === car || (slowOnly && other.v > 0.6)) continue;
+      // Cars standing in their bays are beside the aisle, never in the way.
+      if (other === car || other.lotSlot || (slowOnly && other.v > 0.6)) continue;
       const otherY = other === p ? this.playerY : other.mesh.position.y;
       if (Math.abs(carY - otherY) >= 0.25) continue;
       const ohx = Math.cos(other.yaw);
@@ -3736,6 +4072,8 @@ export class CarManager {
         }
       }
     }
+
+    if (car.parking) this.giveWayAtLot(car, car.parking);
 
     const e = car.path.events[car.ev];
     if (!e || car.permitted) return;
@@ -4015,10 +4353,12 @@ export class CarManager {
 
     this.place(car, dt);
     if (car.exiting && this.border && this.crossBorder(car)) return false;
-    const travelled = car.s - previousS;
-    const steer = travelled > 1e-6 ? Math.max(-.55, Math.min(.55, Math.atan(.22 * angleDelta(previousYaw, car.yaw) / travelled))) : 0;
+    const travelled = (car.s - previousS) * (car.parking && previousS < car.parking.reverseS ? -1 : 1);
+    const steer = Math.abs(travelled) > 1e-6 ? Math.max(-.55, Math.min(.55, Math.atan(.22 * angleDelta(previousYaw, car.yaw) / travelled))) : 0;
     advanceVehicleWheels(car.mesh, travelled * CELL_SIZE, steer, dt);
+    if (car.parking?.way === 'out' && car.s > car.parking.edgeS + 0.6) car.parking = undefined;
     if (car.s >= path.length - 1e-3) {
+      if (car.parking?.way === 'in') { this.parkInBay(car, car.parking); return true; }
       if (this.arriveFreight(car)) return true;
       if (car.constructionTrip?.phase === 'driving') { this.arriveConstruction(car); return true; }
       if (car === this.riding && !sv && this.extendRide(car)) return true;
@@ -4062,7 +4402,7 @@ export class CarManager {
         }
       } else if (!sv && this.time >= (car.retryAt ?? 0)) {
         car.retryAt = this.time + ROUTE_RETRY_SECONDS;
-        if (this.extendRide(car)) return true;
+        if (this.headForParking(car) || this.extendRide(car)) return true;
       }
       car.v = 0;
     }
@@ -4106,10 +4446,11 @@ export class CarManager {
     const t = len > 0 ? Math.min(1, Math.max(0, (car.s - ss[k]) / len)) : 0;
     car.x = xs[k] + (xs[k + 1] - xs[k]) * t;
     car.z = zs[k] + (zs[k + 1] - zs[k]) * t;
-    const heading = Math.atan2(-(zs[k + 1] - zs[k]), xs[k + 1] - xs[k]);
+    const backing = car.parking && ss[k + 1] <= car.parking.reverseS + 1e-6;
+    const heading = Math.atan2(-(zs[k + 1] - zs[k]), xs[k + 1] - xs[k]) + (backing ? Math.PI : 0);
     car.yaw = dt > 0 ? car.yaw + angleDelta(car.yaw, heading) * (1 - Math.exp(-dt * 14))
       : car.roadRejoinUntil && car.s===0 ? car.yaw : heading;
-    placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y, CAR_REACH);
+    placeOnGround(car.mesh, car.x, car.z, car.yaw, CAR_Y + this.lotRise(car), CAR_REACH);
     const rig = articulatedRigOf(car.mesh);
     if (rig) {
       if (dt <= 0) {

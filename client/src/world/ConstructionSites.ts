@@ -6,7 +6,8 @@ import {
 } from '@cityzen/shared';
 import { groundAt, groundPitch } from './ground.js';
 import { isTransportType } from './transportView.js';
-import { CAR_SCALE } from './CarScale.js';
+import { CAR_SCALE, UNITS_PER_METRE } from './CarScale.js';
+import { ROLLERS, ROLLER_METRES, loadStreetModel, streetModel } from './StreetModels.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
 import { eraConstructionLook } from '@cityzen/shared';
 
@@ -86,6 +87,27 @@ function roller(style: EraSiteStyle = 'modern'): THREE.Group {
   part(group, yellow, 0, 0.19, 0, 0.43, 0.10, 0.26);
   part(group, glass, -0.09, 0.30, 0, 0.15, 0.16, 0.21);
   part(group, yellow, -0.09, 0.39, 0, 0.21, 0.03, 0.27);
+  return group;
+}
+
+/** One of the imported rollers, always the same at a place; the plain one works until it has loaded. */
+function modernRoller(x: number, z: number): THREE.Group {
+  const id = ROLLERS[THREE.MathUtils.euclideanModulo(x * 7 + z * 13, ROLLERS.length)];
+  const group = new THREE.Group();
+  const show = () => {
+    const { geometry, material } = streetModel(id)!;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = id;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.scale.setScalar(ROLLER_METRES * UNITS_PER_METRE);
+    group.clear();
+    group.add(mesh);
+  };
+  if (streetModel(id)) show();
+  else {
+    group.add(roller());
+    loadStreetModel(id).then(show, error => console.warn(`Road roller ${id} unavailable; keeping the plain one.`, error));
+  }
   return group;
 }
 
@@ -343,7 +365,7 @@ export class ConstructionSites {
       const rail = isRailTrack(building.type);
       const segment = rail || isRoad(building.type);
       const site: Site = { building, rect, height, base, standing, dx, dz, start, end,
-        prop: rail ? trackLayer(this.siteStyle) : segment ? roller(this.siteStyle) : new THREE.Group(), frame: new THREE.Group(), floors: [] };
+        prop: rail ? trackLayer(this.siteStyle) : !segment ? new THREE.Group() : this.siteStyle === 'modern' ? modernRoller(rect.x, rect.z) : roller(this.siteStyle), frame: new THREE.Group(), floors: [] };
       if (!segment) scaffold(site, this.siteStyle);
       this.group.add(site.prop);
       this.sites.set(key, site);

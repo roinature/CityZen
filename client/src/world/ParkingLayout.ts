@@ -16,6 +16,8 @@ import type { MeshBuilder } from './MeshBuilder.js';
 import { SIDEWALK, SIDES, isPaved, type RoadMap } from './RoadSurface.js';
 
 export interface Box { x0: number; z0: number; x1: number; z1: number }
+/** A strip cars drive along. */
+export interface DriveStrip extends Box { alongX: boolean }
 export interface ParkingBay extends Box {
   /** The parking building whose cell holds the bay's centre. */
   lotId: string;
@@ -26,9 +28,9 @@ export interface ParkingLot {
   cells: PlacedBuilding[];
   bays: ParkingBay[];
   /** Driving aisles between the rows of bays. */
-  aisles: Box[];
+  aisles: DriveStrip[];
   /** Lanes across the rows: in from the street, and from aisle to aisle. */
-  lanes: Box[];
+  lanes: DriveStrip[];
   /** Ground left over beside the bays, planted. */
   borders: Box[];
   entrances: DepotDriveway[];
@@ -79,8 +81,8 @@ interface Plan {
   /** What is left inside the sidewalks and the edge strip. */
   inner: Box;
   rows: Array<{ box: Box; out: readonly [number, number] }>;
-  aisles: Box[];
-  lanes: Box[];
+  aisles: DriveStrip[];
+  lanes: DriveStrip[];
   borders: Box[];
   mouths: Mouth[];
 }
@@ -150,6 +152,7 @@ function openMouth(plan: Plan, mouth: Mouth): void {
   const [mx, mz] = mouthPoint(plan.rect, mouth), [dx, dz] = SIDES[mouth.side];
   const ex = mx - dx * length, ez = mz - dz * length;
   plan.lanes.push({
+    alongX: dx !== 0,
     x0: Math.min(mx, ex) - (dz ? LANE / 2 : 0), x1: Math.max(mx, ex) + (dz ? LANE / 2 : 0),
     z0: Math.min(mz, ez) - (dx ? LANE / 2 : 0), z1: Math.max(mz, ez) + (dx ? LANE / 2 : 0),
   });
@@ -187,7 +190,7 @@ function planRows(rect: Rect, alongX: boolean, paved: readonly boolean[]): Plan 
   let v = 0;
   for (let i = 0; i < aisleCount; i++) {
     plan.rows.push({ box: at(v, v + bay), out: facing(1) });
-    plan.aisles.push(at(v + bay, v + bay + aisle));
+    plan.aisles.push({ ...at(v + bay, v + bay + aisle), alongX });
     v += bay + aisle;
     if (i * 2 + 1 < rowCount) {
       plan.rows.push({ box: at(v, v + bay), out: facing(-1) });
@@ -301,7 +304,7 @@ function layoutLot(cells: ReadonlySet<string>, byCell: ReadonlyMap<string, Place
         const lows = plan.aisles.map(a => alongX ? a.z0 : a.x0), highs = plan.aisles.map(a => alongX ? a.z1 : a.x1);
         const lane = [Math.max(alongX ? inner.x0 : inner.z0, u - LANE / 2), Math.min(alongX ? inner.x1 : inner.z1, u + LANE / 2)];
         const across = [Math.min(...lows), Math.max(...highs)];
-        plan.lanes.push(alongX ? { x0: lane[0], x1: lane[1], z0: across[0], z1: across[1] } : { x0: across[0], x1: across[1], z0: lane[0], z1: lane[1] });
+        plan.lanes.push(alongX ? { x0: lane[0], x1: lane[1], z0: across[0], z1: across[1], alongX: false } : { x0: across[0], x1: across[1], z0: lane[0], z1: lane[1], alongX: true });
       }
       const ways = streetMouths(plan, paved);
       if (ways[0]) mid.push(ways[0]);

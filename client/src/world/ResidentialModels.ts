@@ -3,6 +3,7 @@ import type { CultureZoneKind } from '@cityzen/shared';
 import { JUNIPER_COURT_BUILDING, JUNIPER_COURT_MODEL } from './JuniperCourt.js';
 import { simplifyGlass } from './Glass.js';
 import { METRES_PER_CELL } from './explore/PascalInterior.js';
+import { MODERN_MODELS, MODERN_MODEL_FOLDER, modernModel } from './modernSites.js';
 
 export const RESIDENTIAL_MODELS = ['canal-ward', 'crimson-relay', 'brick-block'] as const;
 export const PASCAL_COTTAGE_MODEL = 'pascal-cottage';
@@ -106,19 +107,20 @@ export function getAllDLCZoneModelIds(cultureId: string | undefined = activeCult
 }
 
 export function getAllResidentialModelIds(): ResidentialModelId[] {
-  return [...ALL_RESIDENTIAL_MODELS, ...dlcResidentialModels.keys()];
+  return [...ALL_RESIDENTIAL_MODELS, ...MODERN_MODELS.map(model => model.id), ...dlcResidentialModels.keys()];
 }
 
 export function getResidentialModelFootprint(id: ResidentialModelId): { w: number; d: number } | undefined {
   if (id in RESIDENTIAL_MODEL_FOOTPRINTS) {
     return RESIDENTIAL_MODEL_FOOTPRINTS[id as ResidentialComplexId];
   }
-  return dlcResidentialModels.get(id)?.footprint;
+  const modern = modernModel(id);
+  return modern ? { w: modern.w, d: modern.d } : dlcResidentialModels.get(id)?.footprint;
 }
 
-/** Whether a content pack brought this model. Those come with a front door and a yard of their own. */
-export function isDLCResidentialModel(id: ResidentialModelId): boolean {
-  return dlcResidentialModels.has(id);
+/** Whether a model comes with a front door and a yard of its own, as a content pack's and the modern imports do. */
+export function bringsOwnFront(id: ResidentialModelId): boolean {
+  return dlcResidentialModels.has(id) || modernModel(id) !== undefined;
 }
 
 export function onResidentialModelsChanged(fn: (event: { type: 'added' | 'removed'; id: string }) => void): () => void {
@@ -171,7 +173,8 @@ export function loadResidentialModel(id: ResidentialModelId): Promise<Residentia
       import('three/addons/libs/meshopt_decoder.module.js'),
     ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
       const dlcSpec = dlcResidentialModels.get(id);
-      const url = dlcSpec ? dlcSpec.url : `${import.meta.env.BASE_URL}models/${id}/${id}.glb`;
+      const folder = modernModel(id) ? MODERN_MODEL_FOLDER : `models/${id}`;
+      const url = dlcSpec ? dlcSpec.url : `${import.meta.env.BASE_URL}${folder}/${id}.glb`;
       const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
       let entry: THREE.Vector3 | undefined;
       if (id === JUNIPER_COURT_MODEL) {

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { setStreetFrontages, subdivideFrontage } from './StreetFrontage.js';
 import { roadFacingFit, roadFitMatrix, roadFitObstacle, type RoadFit } from './RoadAlignment.js';
 import {
-  BUILDING_DEFS, BuildingType, CELL_SIZE, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
+  BUILDING_DEFS, BuildingType, CELL_SIZE, DEFAULT_CULTURE_ID, ZoneDensity, buildingFootprint, getEffectiveSize, getZoneColor, getZoneLevelDef,
   isRailTrack, isRoad, isStuntPiece, isCityWall, isUtilityConduit, isZone,
   type CropSeason, type Grid, type HeightField, type PlacedBuilding, type RoadOrientation, type ZoneType,
 } from '@cityzen/shared';
@@ -36,6 +36,7 @@ import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhous
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { getBillboardUniforms, MAX_BILLBOARD_SLOTS } from './BillboardAds.js';
 import { planEraSites, type EraModel } from './eraSites.js';
+import { isModernSiteGrown, planModernSites } from './modernSites.js';
 import { SIDES, SIDEWALK, WALK_Y, createRoadSurfaceMaterial, indexRoads, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { isTransportType } from './transportView.js';
@@ -60,7 +61,7 @@ import {
   getAllResidentialModelIds,
   getDLCResidentialModelIds,
   getResidentialModelFootprint,
-  isDLCResidentialModel,
+  bringsOwnFront,
   isExclusiveCultureResidentialMode,
   loadResidentialModel,
   onResidentialModelsChanged,
@@ -960,11 +961,13 @@ export class CityBuildings {
     const ids: readonly ResidentialModelId[] = featuredApartment
       ? [...RESIDENTIAL_MODELS, JUNIPER_COURT_MODEL, ...dlcIds]
       : [...RESIDENTIAL_MODELS, ...dlcIds];
-    for (const id of ids) {
-      if (this.requestedModels.has(id)) continue;
-      this.requestedModels.add(id);
-      this.fetchModel(id, loadResidentialModel(id).then(models => { this.residentialModels.set(id, models); }));
-    }
+    for (const id of ids) this.requestModel(id);
+  }
+
+  private requestModel(id: ResidentialModelId): void {
+    if (typeof window === 'undefined' || this.requestedModels.has(id)) return;
+    this.requestedModels.add(id);
+    this.fetchModel(id, loadResidentialModel(id).then(models => { this.residentialModels.set(id, models); }));
   }
 
   private requestHaussmannKit(): void {
@@ -1218,7 +1221,7 @@ export class CityBuildings {
           x: u.x + fx * entranceDepth + fz * (u.doorOffset ?? 0),
           z: u.z + fz * entranceDepth - fx * (u.doorOffset ?? 0),
           fx, fz, label: u.kind === HOUSE ? 'house' : u.pascalTarget?.office ? 'office building'
-            : u.importedResidential ? isDLCResidentialModel(u.importedResidential) ? 'house' : 'apartment complex' : u.liveDesign ? 'apartment building' : 'apartment',
+            : u.importedResidential ? bringsOwnFront(u.importedResidential) ? 'house' : 'apartment complex' : u.liveDesign ? 'apartment building' : 'apartment',
           name: u.pascalTarget?.name,
           interiorPlanId: u.residential.family === 'cottage' ? 'cottage' : undefined,
           liveBuilding: u.liveDesign?.building,
@@ -1642,7 +1645,7 @@ export class CityBuildings {
   // ── Layout ────────────────────────────────────────────────
 
   /** Neighbouring dense lots of the same kind and level share one building. */
-  private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment, modelFront, cultureId, grid, assumeModels }: CityBuildingsOptions): Unit[] {
+  private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment, modelFront, cultureId, grid, assumeModels, eraRules }: CityBuildingsOptions): Unit[] {
     const lots = new Map<string, PlacedBuilding>();
     for (const b of buildings) {
       if (!b.parcel && isZone(b.type) && b.type !== BuildingType.ZONE_AGRICULTURE && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
@@ -1695,6 +1698,26 @@ export class CityBuildings {
         const unit = this.unit({ ...lot, type: owner.type, position: { x, z } }, w, d, lot.density ?? ZoneDensity.MEDIUM, hash(x, z), roads, style, skyline, model.id);
         // It stays the same building as more of its land develops.
         units.push({ ...unit, key: `era:${x},${z}:${model.id}` });
+      }
+    }
+
+    // A modern town has imported buildings here and there among its own.
+    const rules = eraRules ?? resolveTownCulture(cultureId ?? getActiveCulture().id).rules;
+    if ((cultureId ?? getActiveCulture().id) === DEFAULT_CULTURE_ID && !rules?.maxBuildingHeight) {
+      const zones = buildings.filter(b => !b.parcel && !b.farm && isZone(b.type));
+      for (const site of planModernSites(zones, {
+        taken: lot => taken.has(`${lot.position.x},${lot.position.z}`) || this.liveDesigns.has(lot.id),
+        paved: (x, z) => isPaved(roads.get(`${x},${z}`)?.type),
+        roll: hash,
+      })) {
+        if (!isModernSiteGrown(site)) continue;
+        const { model: { id }, lot, tiles, x, z, w, d, facing } = site;
+        // Only what a town has is fetched. Without its model the site is built up as any other.
+        if (!assumeModels) this.requestModel(id);
+        if (!assumeModels && !this.residentialModels.has(id) && !this.loading.has(id)) continue;
+        for (const tile of tiles) taken.add(`${tile.position.x},${tile.position.z}`);
+        const unit = this.unit(lot, w, d, lot.density ?? ZoneDensity.MEDIUM, hash(x, z), roads, style, skyline, id, false, -1, facing);
+        units.push({ ...unit, key: `modern:${x},${z}:${id}` });
       }
     }
 
@@ -2028,6 +2051,7 @@ export class CityBuildings {
   private unit(
     lot: PlacedBuilding, w: number, d: number, density: ZoneDensity, roll: number,
     roads: RoadMap, style: CityStyle, skyline: number, imported?: ResidentialModelId, juniperCourt = false, rowFacing = -1,
+    importedFront?: number,
   ): Unit {
     const { x, z } = lot.position;
     const level = lot.developmentLevel!;
@@ -2105,7 +2129,7 @@ export class CityBuildings {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
       residential = {
         family: families[Math.floor(hash(x, z, 31) * families.length)],
-        facing: streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1,
+        facing: importedFront ?? (streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1),
       };
     }
 
@@ -2144,12 +2168,12 @@ export class CityBuildings {
     }
     const id = imported;
     const streetsForImported = front.flatMap((onStreet, side) => onStreet ? [side] : []);
-    const facing = residential?.facing ?? (streetsForImported.length ? streetsForImported[Math.floor(hash(x, z, 32) * streetsForImported.length)] : 1);
+    const facing = residential?.facing ?? importedFront ?? (streetsForImported.length ? streetsForImported[Math.floor(hash(x, z, 32) * streetsForImported.length)] : 1);
     const model = liveDesign?.models[facing] ?? (id && this.residentialModels.get(id)?.[facing]);
     const importedResidential = model && !liveDesign ? id : undefined;
     let doorOffset: number | undefined;
     if (model) {
-      const packed = id && !liveDesign && isDLCResidentialModel(id) ? getResidentialModelFootprint(id) : undefined;
+      const packed = id && !liveDesign && bringsOwnFront(id) ? getResidentialModelFootprint(id) : undefined;
       // On a site larger than its own a pack's building keeps its size, and on any it stands at the street.
       const side = SIDES[facing][0] ? [packed?.d, packed?.w] : [packed?.w, packed?.d];
       const scale = Math.min(Math.min(bw, side[0] ?? bw) / model.size.x, Math.min(bd, side[1] ?? bd) / model.size.z);
@@ -2283,7 +2307,7 @@ export class CityBuildings {
         }
         continue;
       }
-      if (u.importedResidential && isDLCResidentialModel(u.importedResidential)) continue; // It has its own door.
+      if (u.importedResidential && bringsOwnFront(u.importedResidential)) continue; // It has its own door.
       if (u.importedResidential) {
         // A small lobby portal on the plot perimeter stays reachable despite the
         // complex's conservative collision envelope and any recessed model doors.

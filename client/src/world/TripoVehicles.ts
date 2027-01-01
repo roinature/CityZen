@@ -6,6 +6,7 @@ import { UNITS_PER_METRE } from './CarScale.js';
  * A `long` car would stick out of a parking bay, so it is only met on the road.
  * A `bus` runs from the bus depots (see ServiceVehicles.ts). It gives where the line signs go at each end, in
  * the model's own units: x, y, width, and the lean of the surface there (radians, negative leaning back).
+ * A `tank` is never in traffic: it stands in the yard of a modern town's barracks.
  */
 export const TRIPO_VEHICLES = [
   { id: 'adventure-motorcycle', name: 'Adventure motorcycle', metres: 2.2, bike: true },
@@ -31,6 +32,7 @@ export const TRIPO_VEHICLES = [
   { id: 'brass-era-tourer', name: 'Brass-era tourer', metres: 3.9 },
   { id: 'seventies-station-wagon', name: 'Seventies station wagon', metres: 5.4 },
   { id: 'white-pickup', name: 'White pickup', metres: 4.7 },
+  { id: 'off-road-pickup', name: 'Off-road pickup', metres: 4.7 },
   { id: 'cafe-racer', name: 'Café racer', metres: 2.1, bike: true },
   { id: 'blue-bus', name: 'Blue city bus', metres: 10.5, bus: { front: [0.497, 0.206, 0.13, -0.093], rear: [-0.5, 0.17, 0.11, 0.01] } },
   { id: 'blue-minibus', name: 'Blue minibus', metres: 8, bus: { front: [0.395, 0.335, 0.15, -0.792], rear: [-0.489, 0.335, 0.13, -0.164] } },
@@ -41,14 +43,17 @@ export const TRIPO_VEHICLES = [
   { id: 'transit-bus', name: 'Transit bus', metres: 10, bus: { front: [0.479, 0.266, 0.15, 0.026], rear: [-0.491, 0.27, 0.13, 0.002] } },
   { id: 'white-bus', name: 'White midibus', metres: 7, bus: { front: [0.45, 0.366, 0.22, -0.172], rear: [-0.49, 0.368, 0.18, -0.068] } },
   { id: 'yellow-city-bus', name: 'Yellow city bus', metres: 10.5, bus: { front: [0.48, 0.25, 0.15, -0.167], rear: [-0.501, 0.25, 0.13, -0.114] } },
+  { id: 'abrams-tank', name: 'M1 Abrams', metres: 7.5, tank: true },
   { id: 'steampunk-airship', name: 'Steampunk airship', metres: 22, aircraft: true },
 ] as const;
 export type TripoVehicleId = typeof TRIPO_VEHICLES[number]['id'];
 export type TripoBikeId = Extract<typeof TRIPO_VEHICLES[number], { bike: true }>['id'];
 export type TripoBusId = Extract<typeof TRIPO_VEHICLES[number], { bus: object }>['id'];
 export type TripoRoadVehicleId = Exclude<TripoVehicleId, 'steampunk-airship' | TripoBusId>;
-export const TRIPO_ROAD_VEHICLES = TRIPO_VEHICLES.filter(spec => !('aircraft' in spec) && !('bus' in spec));
+export const TRIPO_ROAD_VEHICLES = TRIPO_VEHICLES.filter(spec => !('aircraft' in spec) && !('bus' in spec) && !('tank' in spec));
 export const TRIPO_BUSES = TRIPO_VEHICLES.filter(spec => 'bus' in spec);
+/** How much heavier than a car a tank is for its size. */
+const TANK_DENSITY = 12;
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }
 const parts = new Map<TripoVehicleId, Part[]>();
 const pending = new Map<TripoVehicleId, Promise<void>>();
@@ -91,6 +96,7 @@ export function createTripoVehicle(id: TripoVehicleId, createShadow?: () => THRE
   group.scale.setScalar(spec.metres * UNITS_PER_METRE);
   group.userData.trafficScale = group.scale.x;
   group.userData.vehicleModel = id;
+  if ('tank' in spec) Object.assign(group.userData, { density: TANK_DENSITY, armoured: true });
   if (id === 'haunted-carriage') group.userData.draft = { drawnBy: 'horse', build: 'coach' };
   group.userData.disposeVehicle = () => {}; // The loader owns cached geometry and materials.
   if (createShadow) {

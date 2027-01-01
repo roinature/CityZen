@@ -6,7 +6,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 1960 } });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 2240 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `
@@ -24,7 +24,7 @@ try {
     scene.add(new THREE.HemisphereLight(0xffffff, 0x647080, 3));
     const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(3, 6, 4); scene.add(sun);
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(1400, 1960); renderer.setPixelRatio(1); document.body.replaceChildren(renderer.domElement);
+    renderer.setSize(1400, 2240); renderer.setPixelRatio(1); document.body.replaceChildren(renderer.domElement);
     document.body.style.margin = '0';
     const camera = new THREE.PerspectiveCamera(35, 1, .01, 100);
     camera.position.set(1.6, 1, 1.8); camera.lookAt(0, .25, 0);
@@ -37,7 +37,7 @@ try {
     for (let i = 0; i < TRIPO_VEHICLES.length; i++) {
       const spec = TRIPO_VEHICLES[i];
       const mesh = createTripoVehicle(spec.id); mesh.scale.setScalar(1); scene.add(mesh);
-      const x = (i % 5) * 280, row = Math.floor(i / 5), y = 1960 - (row + 1) * 280;
+      const x = (i % 5) * 280, row = Math.floor(i / 5), y = 2240 - (row + 1) * 280;
       renderer.setViewport(x, y, 280, 280); renderer.setScissor(x, y, 280, 280);
       renderer.render(scene, camera); scene.remove(mesh);
       const label = document.createElement('div'); label.textContent = spec.name;
@@ -109,7 +109,7 @@ try {
     return { stats, roadModels, buses, airship: 'moving, clears terrain, removed with airports' };
   });
   assert.deepEqual(errors, []);
-  assert.equal(result.roadModels.length, 24);
+  assert.equal(result.roadModels.length, 25);
   assert.equal(result.buses.length, 9);
   console.log(JSON.stringify(result, null, 2));
 } finally {
