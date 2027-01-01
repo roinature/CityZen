@@ -1,0 +1,16 @@
+{
+  "source": "jitney bus 3d model.glb",
+  "sourceBytes": 161586112,
+  "sourceTriangles": 4940412,
+  "sourceParts": 1,
+  "triangles": 39886,
+  "fileBytes": 1487276,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.3736371416225646,
+    0.33049575725730057
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "source": "vintage car 3d model.glb",
+  "sourceBytes": 152582796,
+  "sourceTriangles": 4911074,
+  "sourceParts": 32,
+  "triangles": 59983,
+  "fileBytes": 1512032,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.3211567692335371,
+    0.3896961431543774
+  ]
+}

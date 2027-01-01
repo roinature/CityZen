@@ -61,7 +61,7 @@ export interface GalleryModel {
 }
 
 const imported: Array<[string, string, GalleryModel['category'], string]> = [
-  ...TRIPO_VEHICLES.map(spec => [`tripo-vehicles/${spec.id}`, spec.name, 'aircraft' in spec ? 'Aircraft' : 'Vehicles', `User-supplied Tripo model. ${'aircraft' in spec ? 'Cruises above city airports.' : 'Available in city traffic and parking lots.'}`] as [string, string, GalleryModel['category'], string]),
+  ...TRIPO_VEHICLES.map(spec => [`tripo-vehicles/${spec.id}`, spec.name, 'aircraft' in spec ? 'Aircraft' : 'Vehicles', `User-supplied Tripo model. ${'aircraft' in spec ? 'Cruises above city airports.' : 'bus' in spec ? 'Runs from the bus depots and on bus lines.' : 'long' in spec ? 'Available in city traffic.' : 'Available in city traffic and parking lots.'}`] as [string, string, GalleryModel['category'], string]),
   ['explorer/explorer', 'Explorer', 'People', 'The character you walk as in Explore, from the Microsoft Rocketbox avatar library.'],
   ['workers/construction', 'Construction worker', 'People', 'Microsoft Rocketbox crew assigned to active construction sites.'],
   ['workers/fire', 'Firefighter', 'People', 'Microsoft Rocketbox crew deployed when a fire engine reaches an incident.'],
@@ -113,6 +113,7 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['class47/locomotive', 'Class 47 locomotive', 'Rail', 'A British diesel locomotive from the passenger train fleet. Inspect the long body, cab ends and bogies.'],
   ['class47/coach', 'Class 47 passenger coach', 'Rail', 'The passenger carriage coupled behind the Class 47 locomotive.'],
   ['glink/glink-tram', 'G:link tram', 'Rail', 'An articulated light rail vehicle from the city passenger fleet. Its joined sections carry passengers through the rail network.'],
+  ['tripo-vehicles/vintage-tram', 'Vintage tram', 'Rail', 'A two-car tram in period advertising livery with a trolley pole, supplied by the user. Runs on electrified track and bends at its joint.'],
   ['old-tram/old-tram', 'Old tram', 'Rail', 'A vintage tram from the passenger fleet, with traditional bodywork and rooftop electrical equipment.'],
   ['pubg-helicopter/helicopter', 'PUBG helicopter', 'Aircraft', 'A flyable helicopter with a detailed cabin and independent main and tail rotors. Select it in Explore mode.'],
   ['pubg-helicopter/helipad', 'PUBG helipad', 'Infrastructure', 'The standalone raised landing platform used at the city Helicopter Pad facility.'],
@@ -126,6 +127,9 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['streetlight/streetlight', 'Streetlight', 'Props', 'A stylized charcoal streetlight with a honey-wood collar and warm lamp panel, matching the city park benches. Lights the streets after dark.'],
   ['trash-bin/trash-bin', 'Trash bin', 'Props', 'A stylized open-top street bin with honey-wood slats, a charcoal metal frame and a recessed liner, matching the city benches and streetlights.'],
   ['bus-stop/bus-stop', 'Bus stop', 'Props', 'A single-bay street shelter with a teal roof, frosted frit-pattern glass, an aluminium slat bench, a stop pole and a litter bin, reconstructed from a reference photo with img2threejs. Appears beside shop fronts.'],
+  ['tripo-bus-stops/glass-shelter', 'Glass bus shelter', 'Props', 'A dark-framed shelter with glazed sides and a wooden bench, supplied by the user. Stands at some of the city bus stops.'],
+  ['tripo-bus-stops/japanese-shelter', 'Japanese bus shelter', 'Props', 'A flat-roofed shelter with a timetable board and slatted bench, supplied by the user. Stands at some of the city bus stops.'],
+  ['tripo-bus-stops/retro-shelter', 'Retro bus shelter', 'Props', 'A rounded olive and cream shelter with orange trim, supplied by the user. Stands at some of the city bus stops.'],
   ['fire-hydrant/fire-hydrant', 'Fire hydrant', 'Props', 'A stylized red fire hydrant with charcoal outlet caps and warm brass fittings, matching the city street furniture. Its main outlet faces the road.'],
   ['polypixel-street/newspaper-box', 'Newspaper box', 'Props', 'A weathered blue coin-operated newspaper box from the PolyPixel street kit. Stands at the kerb outside shops.'],
   ['polypixel-street/sandwich-board', 'Sandwich board', 'Props', 'A folding wooden chalkboard from the PolyPixel street kit, set out on the sidewalk by shop fronts.'],
@@ -351,11 +355,11 @@ export function createGalleryCatalog(): GalleryModel[] {
     ['fire', 'Fire engine', `${MODELS}/fire-truck/fire-truck.glb`, 'Travels from a fire station to emergencies around the city.'],
     ['ambulance', 'Ambulance', `${MODELS}/ambulance/ambulance.glb`, 'Emergency medical vehicle with hollow patient bay, swinging rear double doors, and wheeled gurney.'],
     ['garbage', 'Garbage truck', `${MODELS}/garbage-truck/garbage-truck.glb`, 'Cab-over sanitation truck with hollow rear compactor hopper, cycling packer blade, and side sewage vacuum ports.'],
-    ['bus', 'City bus', `${WORLD}/ServiceVehicles.ts`, 'Carries passengers along the city road network.'],
+    ['bus', 'City bus', `${WORLD}/ServiceVehicles.ts`, 'Carries passengers along the city road network. Each bus is one of nine models.'],
   ] as const) {
     models.push({ id: kind, name, category: 'Vehicles', description, source, create: () => {
       const object = withoutContactShadows(createServiceVehicleMesh(kind as ServiceKind).group);
-      return { object, dispose: kind === 'police' || kind === 'fire' || kind === 'ambulance' || kind === 'garbage' ? () => object.userData.disposeVehicle() : undefined };
+      return { object, dispose: kind === 'police' || kind === 'fire' || kind === 'ambulance' || kind === 'garbage' || kind === 'bus' ? () => object.userData.disposeVehicle() : undefined };
     } });
   }
   models.push({ id: 'ambulance-gurney', name: 'Ambulance gurney', category: 'Vehicles', source: `${MODELS}/ambulance/gurney.glb`, description: 'Articulated wheeled ambulance stretcher with folding undercarriage legs and restraint straps.', create: async () => {

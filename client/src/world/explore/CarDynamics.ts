@@ -1,4 +1,5 @@
 import { CAR_SCALE } from '../CarScale.js';
+import type { TripoRoadVehicleId } from '../TripoVehicles.js';
 import { approach, type ExploreInput } from './types.js';
 
 /** A passenger car is about 4 m long; a two-lane street spans about 10 m. */
@@ -8,7 +9,7 @@ export const CAR_WHEELBASE = 0.34 * CAR_SCALE;
 export const MOTORCYCLE_WHEELBASE = CAR_WHEELBASE * 0.62;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'adventure-motorcycle' | 'ducati-motorcycle' | 'race-car' | 'sports-car' | 'police-station-wagon' | 'haunted-carriage' | 'default';
+export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'bus' | TripoRoadVehicleId | 'default';
 interface Handling { topSpeed: number; acceleration: number; brake: number; handbrake: number; grip: number; steering: number }
 const HANDLING: Record<DriveModel, Handling> = {
   'adventure-motorcycle': { topSpeed: 210, acceleration: .85, brake: 1.4, handbrake: 1.1, grip: 1.15, steering: 1.1 },
@@ -17,6 +18,24 @@ const HANDLING: Record<DriveModel, Handling> = {
   'sports-car': { topSpeed: 280, acceleration: .88, brake: 1.45, handbrake: 1.15, grip: 1.12, steering: 1.08 },
   'police-station-wagon': { topSpeed: 220, acceleration: .78, brake: 1.4, handbrake: 1.1, grip: 1.02, steering: 1 },
   'haunted-carriage': { topSpeed: 45, acceleration: .25, brake: .8, handbrake: .85, grip: .85, steering: .8 },
+  'cafe-racer': { topSpeed: 200, acceleration: .85, brake: 1.4, handbrake: 1.1, grip: 1.12, steering: 1.12 },
+  'fifties-coupe': { topSpeed: 150, acceleration: .5, brake: 1.05, handbrake: .9, grip: .88, steering: .9 },
+  'drag-muscle-car': { topSpeed: 265, acceleration: .95, brake: 1.3, handbrake: 1.1, grip: .98, steering: .94 },
+  'tailfin-coupe': { topSpeed: 185, acceleration: .55, brake: 1.05, handbrake: .9, grip: .84, steering: .84 },
+  'lead-sled': { topSpeed: 165, acceleration: .55, brake: 1.1, handbrake: .9, grip: .88, steering: .88 },
+  'hot-rod-coupe': { topSpeed: 230, acceleration: .86, brake: 1.3, handbrake: 1.1, grip: 1, steering: .98 },
+  'six-wheel-camper': { topSpeed: 140, acceleration: .42, brake: .95, handbrake: .8, grip: .82, steering: .8 },
+  'bubble-car': { topSpeed: 85, acceleration: .34, brake: 1, handbrake: .9, grip: .95, steering: 1.2 },
+  'eighties-hatchback': { topSpeed: 170, acceleration: .6, brake: 1.2, handbrake: 1, grip: 1.03, steering: 1.08 },
+  'ecto-1': { topSpeed: 170, acceleration: .52, brake: 1.05, handbrake: .85, grip: .84, steering: .82 },
+  'military-jeep': { topSpeed: 110, acceleration: .48, brake: 1.1, handbrake: .95, grip: 1.02, steering: 1 },
+  'wasteland-racer': { topSpeed: 250, acceleration: .9, brake: 1.3, handbrake: 1.1, grip: 1.02, steering: .98 },
+  'rusty-muscle-car': { topSpeed: 215, acceleration: .8, brake: 1.15, handbrake: 1, grip: .92, steering: .92 },
+  'vintage-saloon': { topSpeed: 142, acceleration: .48, brake: 1.05, handbrake: .95, grip: .92, steering: 1 },
+  'tin-snail': { topSpeed: 115, acceleration: .38, brake: 1.05, handbrake: .95, grip: .92, steering: 1.04 },
+  'brass-era-tourer': { topSpeed: 75, acceleration: .3, brake: .8, handbrake: .8, grip: .82, steering: .92 },
+  'seventies-station-wagon': { topSpeed: 175, acceleration: .55, brake: 1.05, handbrake: .9, grip: .86, steering: .86 },
+  'white-pickup': { topSpeed: 155, acceleration: .52, brake: 1.1, handbrake: .9, grip: .9, steering: .92 },
   pickup:   { topSpeed: 145, acceleration: 0.48, brake: 1.1, handbrake: 0.9, grip: 0.88, steering: 0.88 },
   cheetah:  { topSpeed: 280, acceleration: 0.88, brake: 1.45, handbrake: 1.15, grip: 1.12, steering: 1.08 },
   mini:     { topSpeed: 190, acceleration: 0.64, brake: 1.25, handbrake: 1.0, grip: 1.08, steering: 1.12 },
@@ -36,6 +55,7 @@ const HANDLING: Record<DriveModel, Handling> = {
   tractor:  { topSpeed: 62, acceleration: 0.34, brake: 1.0, handbrake: 0.9, grip: 1.15, steering: 0.92 },
   // Articulated DAF XF tractor-trailer: strong diesel pull, nimble short-wheelbase cab steering lock.
   daf:      { topSpeed: 120, acceleration: 0.38, brake: 0.95, handbrake: 0.85, grip: 0.92, steering: 1.05 },
+  bus:      { topSpeed: 95, acceleration: 0.3, brake: 0.95, handbrake: 0.75, grip: 0.82, steering: 0.72 },
   default:  { topSpeed: 175, acceleration: 0.6, brake: 1.2, handbrake: 0.95, grip: 1.0, steering: 1.0 },
 };
 const GEAR_SPEED = [0.17, 0.3, 0.44, 0.61, 0.8, 1];
@@ -100,6 +120,7 @@ const MOTO_REVS: Partial<Record<DriveModel, { idle: number; redline: number }>> 
   kawasaki: { idle: 1250, redline: 13500 },
   'adventure-motorcycle': { idle: 1100, redline: 10000 },
   'ducati-motorcycle': { idle: 1250, redline: 14000 },
+  'cafe-racer': { idle: 1150, redline: 10500 },
   // A big V-twin: a slow idle and an early redline.
   ridgeback: { idle: 900, redline: 5800 },
   longhaul: { idle: 850, redline: 5600 },

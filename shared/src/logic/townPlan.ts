@@ -55,11 +55,11 @@ export interface TownSettings {
 type CharacterKnobs = Pick<TownSettings, 'irregular' | 'curvy' | 'culdesacs' | 'density' | 'core' | 'crossStreet' | 'downtown'>;
 
 export const TOWN_CHARACTER_KNOBS: Record<TownCharacter, CharacterKnobs> = {
-  city: { irregular: 0.35, curvy: 0.3, culdesacs: 0.2, density: 0.8, core: 0.6, crossStreet: true, downtown: 0.42 },
-  crossroads: { irregular: 0.2, curvy: 0.15, culdesacs: 0.25, density: 0.55, core: 0.35, crossStreet: true, downtown: 0.3 },
-  hill: { irregular: 0.6, curvy: 0.9, culdesacs: 0.75, density: 0.6, core: 0.2, crossStreet: false, downtown: 0.2 },
-  river: { irregular: 0.5, curvy: 0.55, culdesacs: 0.35, density: 0.55, core: 0.4, crossStreet: false, downtown: 0.3 },
-  village: { irregular: 0.7, curvy: 0.7, culdesacs: 0.55, density: 0.35, core: 0.12, crossStreet: false, downtown: 0.16 },
+  city: { irregular: 0.2, curvy: 0.1, culdesacs: 0.05, density: 0.85, core: 0.65, crossStreet: true, downtown: 0.42 },
+  crossroads: { irregular: 0.15, curvy: 0.1, culdesacs: 0.15, density: 0.65, core: 0.4, crossStreet: true, downtown: 0.3 },
+  hill: { irregular: 0.45, curvy: 0.65, culdesacs: 0.45, density: 0.65, core: 0.2, crossStreet: false, downtown: 0.2 },
+  river: { irregular: 0.3, curvy: 0.25, culdesacs: 0.2, density: 0.6, core: 0.4, crossStreet: false, downtown: 0.3 },
+  village: { irregular: 0.4, curvy: 0.35, culdesacs: 0.35, density: 0.45, core: 0.15, crossStreet: false, downtown: 0.16 },
 };
 
 export const DEFAULT_TOWN: TownSettings = {
@@ -67,7 +67,7 @@ export const DEFAULT_TOWN: TownSettings = {
   character: 'city',
   mainStreet: 'EW',
   extent: 0.85,
-  block: 4,
+  block: 5,
   ...TOWN_CHARACTER_KNOBS.city,
   exits: ['south'],
   lots: 1,
@@ -159,6 +159,7 @@ class TownPlanner {
   private n = DEFAULT_GRID_SIZE;
   private rand: () => number;
   private road: Uint8Array;
+  private protectedRoad: Uint8Array;
   private rail: Uint8Array;
   private used: Uint8Array;
   private plan: Plan = [];
@@ -166,11 +167,14 @@ class TownPlanner {
   private cz = 0;
   private ru = 0;
   private rv = 0;
+  private coreU: number[] = [];
+  private coreV: number[] = [];
 
   constructor(private grid: Grid, private s: TownSettings, private neighbors: readonly EdgeConnection[], private era: CityEra) {
     this.n = grid.length;
     this.rand = mulberry32(s.seed * 7919 + TOWN_CHARACTERS.indexOf(s.character) * 101);
     this.road = new Uint8Array(this.n * this.n);
+    this.protectedRoad = new Uint8Array(this.n * this.n);
     this.rail = new Uint8Array(this.n * this.n);
     this.used = new Uint8Array(this.n * this.n);
   }
@@ -182,17 +186,18 @@ class TownPlanner {
     this.findCentre();
     this.layMainStreets();
     this.layCore();
+    this.growStreets();
+    this.pruneStranded();
     for (const edge of s.exits) {
       if (!this.neighbors.some(n => n.direction === edge)) this.layExit(edge);
     }
-    this.growStreets();
-    this.pruneStranded();
     // Route to the surviving street network before lots can occupy the corridors.
     for (const neighbor of this.neighbors) this.layNeighborRoads(neighbor);
     this.layNeighborRails();
     // Big service plots are claimed first; the streets that fill the town go round them.
     const utilityAnchors = s.services ? this.placeServices() : [];
     this.fillStreets();
+    this.pruneUselessStreets();
     this.emitStreets();
     this.emitRails();
     if (s.services) {
@@ -226,8 +231,19 @@ class TownPlanner {
     return this.inside(x, z) ? this.road[x * this.n + z] : NONE;
   }
 
-  private setRoad(x: number, z: number, kind: number): void {
+  private setRoad(x: number, z: number, kind: number, keep = false): void {
     this.road[x * this.n + z] = kind;
+    if (keep || kind === AVENUE || kind === HIGHWAY) this.protectedRoad[x * this.n + z] = 1;
+  }
+
+  /** Minimum buildable cells kept between parallel streets. */
+  private minParallelGap(): number {
+    return Math.max(3, Math.min(this.s.block - 1, 4));
+  }
+
+  /** Street-to-street period for a clean block of `s.block` interior cells. */
+  private blockStride(): number {
+    return Math.max(4, this.s.block + 1);
   }
 
   /** Distance from the town centre, 1 at the edge of town. */
@@ -278,19 +294,20 @@ class TownPlanner {
       if (s.crossStreet) this.layAvenue(false);
       return;
     }
-    // Small towns grew along one street that follows the land.
+    // Small towns grow along a clean primary spine (only shifting in long deliberate legs).
     this.meander(0, 0);
     if (s.character === 'river') {
-      // A second street on the far bank, with bridges across at intervals.
-      const bank = s.block + 4;
+      // A parallel boulevard on the far bank, joined by straight bridges at regular intervals.
+      const bank = Math.max(5, Math.min(7, s.block + 2));
       this.meander(0, bank);
-      for (let u = 0; u <= this.ru * 0.8; u += s.block * 2 + 2) {
+      const bridgeStride = Math.max(6, this.blockStride() * 2);
+      for (let u = 0; u <= this.ru * 0.85; u += bridgeStride) {
         for (const at of u ? [u, -u] : [u]) this.bridge(at, bank);
       }
     }
     if (s.crossStreet) {
       for (const v of [-1, 1]) {
-        for (let k = v; Math.abs(k) < this.rv * 0.8; k += v) {
+        for (let k = v; Math.abs(k) < this.rv * 0.85; k += v) {
           const [x, z] = this.cell(0, k);
           if (!this.open(x, z)) break;
           if (!this.roadAt(x, z)) this.setRoad(x, z, MAIN_STREET);
@@ -308,30 +325,39 @@ class TownPlanner {
         if (pair.some(([x, z]) => this.roadAt(x, z))) continue;
         const [x, z] = pair[0];
         const orientation: RoadOrientation = along === (this.s.mainStreet === 'EW') ? 'EW' : 'NS';
-        for (const [px, pz] of pair) this.setRoad(px, pz, AVENUE);
+        for (const [px, pz] of pair) this.setRoad(px, pz, AVENUE, true);
         this.plan.push({ type: BuildingType.ROAD_AVENUE, position: { x, z }, orientation });
       }
     }
   }
 
+  /**
+   * Primary spine for non-avenue towns: long straight runs with at most gentle, deliberate
+   * shifts (never 1-cell staircase zig-zags).
+   */
   private meander(u0: number, v0: number): void {
-    const bend = this.s.curvy * 0.28;
+    const minRun = Math.max(9, this.blockStride() + 4);
+    const bendChance = this.s.curvy > 0.25 ? (this.s.curvy - 0.25) * 0.14 : 0;
+    const shift = 3;
+    const maxOffset = this.s.character === 'hill' ? 3 : 3;
+    const maxRun = this.ru * 0.92;
     for (const step of [1, -1]) {
       let v = v0;
       let straight = 0;
-      // Both halves share the first cells so they meet without a kink.
-      for (let u = u0; Math.abs(u - u0) <= this.ru * 0.95; u += step) {
+      for (let u = u0; Math.abs(u - u0) <= maxRun; u += step) {
         const [x, z] = this.cell(u, v);
         if (!this.open(x, z)) break;
         this.setRoad(x, z, MAIN_STREET);
         straight++;
-        if (straight > 3 && this.rand() < bend) {
+        if (straight >= minRun && Math.abs(u - u0) + minRun <= maxRun && this.rand() < bendChance) {
           const dv = this.rand() < 0.5 ? 1 : -1;
-          const [bx, bz] = this.cell(u, v + dv);
-          if (this.open(bx, bz) && Math.abs(v + dv - v0) < 3) {
-            v += dv;
-            this.setRoad(bx, bz, MAIN_STREET);
-            straight = 0;
+          if (Math.abs(v + dv * shift - v0) <= maxOffset) {
+            const leg = Array.from({ length: shift }, (_, i) => this.cell(u, v + dv * (i + 1)));
+            if (leg.every(c => this.open(...c) && !this.roadAt(...c))) {
+              for (const [lx, lz] of leg) this.setRoad(lx, lz, MAIN_STREET);
+              v += dv * shift;
+              straight = 0;
+            }
           }
         }
       }
@@ -385,60 +411,104 @@ class TownPlanner {
     this.plan = this.plan.filter(({ position }) => reached[position.x * this.n + position.z]);
   }
 
+  /** Build clean axis coordinates stepping outward from the main/cross street. */
+  private axisLines(halfSpan: number, hasDoubleSpine: boolean, stride: number, allowJitter: boolean): number[] {
+    const lines: number[] = hasDoubleSpine ? [0, 1] : [0];
+    const jitter = () => allowJitter && this.rand() < this.s.irregular * 0.35
+      ? (this.rand() < 0.5 ? 1 : -1) : 0;
+    for (const side of [1, -1]) {
+      let p = side > 0 && hasDoubleSpine ? 1 : 0;
+      for (;;) {
+        const step = Math.max(4, Math.min(7, stride + jitter()));
+        p += side * step;
+        if (Math.abs(p) > halfSpan) break;
+        lines.push(p);
+      }
+    }
+    return lines.sort((a, b) => a - b);
+  }
+
+  /**
+   * Lay a straight street segment along `u` (when `along` is true) or `v`, from `start` to `end`
+   * (exclusive of endpoints that already have a road), respecting parallel clearance and map margin.
+   * Returns true if any cells were laid.
+   */
+  private laySegment(fixed: number, start: number, end: number, along: boolean, gap: number, requireConnect = true): boolean {
+    if (start === end) return false;
+    const step = end > start ? 1 : -1;
+    const dir = along ? (step > 0 ? this.dirAlong() : (this.dirAlong() + 2) & 3) : this.dirAcross(step);
+    const cells: Array<[number, number]> = [];
+    let touchesStart = false;
+    let touchesEnd = false;
+    for (let k = start; k !== end + step; k += step) {
+      const [x, z] = along ? this.cell(k, fixed) : this.cell(fixed, k);
+      if (this.roadAt(x, z)) {
+        if (k === start) touchesStart = true;
+        else { touchesEnd = true; break; }
+        continue;
+      }
+      if (x < 2 || z < 2 || x >= this.n - 2 || z >= this.n - 2) break;
+      if (!this.clear(x, z, dir, gap, cells, true)) break;
+      cells.push([x, z]);
+    }
+    if (cells.length < 2) return false;
+    if (requireConnect && !touchesStart && !touchesEnd) return false;
+    // Check that at least one end attaches to the road network.
+    if (!touchesStart && !touchesEnd) {
+      const first = cells[0], last = cells[cells.length - 1];
+      const attached = [first, last].some(([x, z]) => DIRS.some(([dx, dz]) => this.roadAt(x + dx, z + dz) !== NONE));
+      if (!attached) return false;
+    }
+    for (const [x, z] of cells) this.setRoad(x, z, STREET);
+    return true;
+  }
+
   private layCore(): void {
     const { s } = this;
-    const cu = Math.round(s.core * this.ru * 0.8);
-    const cv = Math.round(s.core * this.rv * 0.65);
-    if (cu < s.block || cv < 3) return;
+    const cu = Math.round(s.core * this.ru * 0.82);
+    const cv = Math.round(s.core * this.rv * 0.72);
+    const stride = this.blockStride();
+    if (cu < stride - 1 || cv < 4) return;
 
-    const jitter = () => this.rand() < s.irregular ? Math.floor(this.rand() * 3) - 1 : 0;
-    const positions: number[] = s.crossStreet ? [] : [0];
-    for (const side of [1, -1]) {
-      // The cross street takes u = 0 and 1.
-      let u = side > 0 && s.crossStreet ? 1 : 0;
-      for (;;) {
-        u += side * Math.max(3, s.block + jitter());
-        if (Math.abs(u) > cu) break;
-        positions.push(u);
-      }
-    }
-    positions.sort((a, b) => a - b);
+    const hasAvenue = s.character === 'city' || s.character === 'crossroads';
+    const uLines = this.axisLines(cu, hasAvenue && s.crossStreet, stride, s.irregular > 0.25);
+    const vLines = this.axisLines(cv, hasAvenue, stride, false);
+    this.coreU = uLines;
+    this.coreV = vLines;
+    const gap = this.minParallelGap();
 
-    for (const u of positions) {
+    const maxPosV = vLines[vLines.length - 1];
+    const minNegV = vLines[0];
+
+    // Lay full-length core columns from the main street out to the core perimeter row,
+    // so downtown streets always terminate cleanly on a cross street instead of dangling.
+    for (const u of uLines) {
+      if (hasAvenue && s.crossStreet && (u === 0 || u === 1)) continue;
       for (const side of [1, -1]) {
-        if (this.rand() < s.irregular * 0.22) continue;
-        // Start from the outermost main street cell in this column.
-        let v = 0;
-        for (let k = 0; Math.abs(k) < cv; k += side) if (this.roadAt(...this.cell(u, k))) v = k;
-        if (!this.roadAt(...this.cell(u, v))) continue;
-        const length = Math.max(3, cv - Math.abs(v) - Math.floor(this.rand() * s.irregular * s.block));
-        const path: Array<[number, number]> = [];
-        for (let k = 1; k <= length; k++) {
-          const at = this.cell(u, v + side * k);
-          if (!this.clear(at[0], at[1], this.dirAcross(side), 2, path)) break;
-          path.push(at);
+        const targetV = side > 0 ? maxPosV : minNegV;
+        if (Math.abs(targetV) < 3) continue;
+        // Find the main street anchor in this column.
+        let v0 = 0;
+        for (let k = 0; Math.abs(k) <= Math.abs(targetV); k += side) {
+          if (this.roadAt(...this.cell(u, k))) v0 = k;
         }
-        if (path.length >= 3) for (const [x, z] of path) this.setRoad(x, z, STREET);
+        if (!this.roadAt(...this.cell(u, v0))) continue;
+        this.laySegment(u, v0, targetV, false, gap, true);
       }
     }
 
-    // Back streets join neighbouring side streets wherever both reach that far.
-    const columns = s.crossStreet ? [...positions, 0, 1].sort((a, b) => a - b) : positions;
-    for (const side of [1, -1]) {
-      for (let row = s.block + (side > 0 ? 1 : 0); row <= cv; row += Math.max(3, s.block + jitter())) {
-        for (let i = 0; i + 1 < columns.length; i++) {
-          const from = columns[i], to = columns[i + 1];
-          if (to - from < 3 || this.rand() < s.irregular * 0.25) continue;
-          const v = side * row;
-          if (!this.roadAt(...this.cell(from, v)) || !this.roadAt(...this.cell(to, v))) continue;
-          const path: Array<[number, number]> = [];
-          for (let u = from + 1; u < to; u++) {
-            const at = this.cell(u, v);
-            if (!this.clear(at[0], at[1], this.dirAlong(), 2, path, true)) break;
-            path.push(at);
-          }
-          if (path.length === to - from - 1) for (const [x, z] of path) this.setRoad(x, z, STREET);
-        }
+    // Connect core columns with clean cross streets; `irregular` occasionally merges two
+    // adjacent interior blocks into a double-wide plaza block instead of breaking streets.
+    for (const v of vLines) {
+      if (v === 0 || (hasAvenue && v === 1)) continue;
+      const isPerimeter = v === maxPosV || v === minNegV;
+      for (let i = 0; i + 1 < uLines.length; i++) {
+        const from = uLines[i], to = uLines[i + 1];
+        if (to - from < 3) continue;
+        // Only merge interior blocks when the block depth stays within buildable range.
+        if (!isPerimeter && to - from <= 6 && this.rand() < s.irregular * 0.18) continue;
+        if (!this.roadAt(...this.cell(from, v)) || !this.roadAt(...this.cell(to, v))) continue;
+        this.laySegment(v, from, to, true, gap, true);
       }
     }
   }
@@ -471,73 +541,140 @@ class TownPlanner {
     return between || this.reach(x, z) <= 1.02;
   }
 
-  /** Try to grow one street from a road cell; returns the cells it would take. */
-  private walk(x: number, z: number, heading: number): Array<[number, number]> | null {
-    const { s } = this;
-    const culdesac = this.rand() < s.culdesacs;
-    const length = s.block + 2 + Math.floor(this.rand() * s.block * 3.5);
-    const path: Array<[number, number]> = [];
-    let dir = heading;
-    let sinceTurn = 0;
-    let sidestep = 0;
-    for (let step = 0; step < length; step++) {
-      const [dx, dz] = DIRS[dir];
-      const nx = x + dx, nz = z + dz;
-      if (nx < 2 || nz < 2 || nx >= this.n - 2 || nz >= this.n - 2) break;
-      if (!this.clear(nx, nz, dir, step < 2 ? s.block - 1 : 2, path)) break;
-      const ahead1 = this.roadAt(nx + dx, nz + dz);
-      const ahead2 = this.roadAt(nx + dx * 2, nz + dz * 2);
-      if (step > 0 && (ahead1 || ahead2)) {
-        // Reached another street: join it, or stop short as a cul-de-sac.
-        if (culdesac || sinceTurn === 0) break;
-        path.push([nx, nz]);
-        if (!ahead1) {
-          if (!this.clear(nx + dx, nz + dz, dir, 2, path)) { path.pop(); break; }
-          path.push([nx + dx, nz + dz]);
-        }
-        return path.length >= 3 ? path : null;
-      }
-      path.push([nx, nz]);
-      x = nx;
-      z = nz;
-      sinceTurn++;
-      if (sidestep > 0) {
-        if (--sidestep === 0) { dir = heading; sinceTurn = 0; }
-      } else if (sinceTurn >= 3 && this.rand() < s.curvy * 0.35) {
-        dir = (heading + (this.rand() < 0.5 ? 1 : 3)) & 3;
-        sinceTurn = 0;
-        // Either shift over a cell or two (an S-bend) or turn for good.
-        if (this.rand() < 0.65) sidestep = 1 + Math.floor(this.rand() * 2);
-        else heading = dir;
-      }
-    }
-    return path.length >= Math.max(3, s.block - 1) ? path : null;
-  }
-
+  /**
+   * Calculated outer-town street network: structured collector avenues and clean rectangular
+   * or brick-bond staggered neighborhood blocks, with purposeful straight cul-de-sacs where
+   * requested — zero random walks or 1-cell S-bends.
+   */
   private growStreets(): void {
     const { s } = this;
-    let area = 0;
-    let laid = 0;
-    const starts: Array<[number, number]> = [];
-    for (let x = 0; x < this.n; x++) {
-      for (let z = 0; z < this.n; z++) {
-        if (this.open(x, z) && this.reach(x, z) <= 1) area++;
-        if (this.roadAt(x, z)) {
-          laid += this.roadAt(x, z) === AVENUE ? 0.5 : 1;
-          if (this.reach(x, z) <= 1) starts.push([x, z]);
+    if (s.density <= 0.02) return;
+
+    const hasAvenue = s.character === 'city' || s.character === 'crossroads';
+    const stride = this.blockStride();
+    const gap = this.minParallelGap();
+    const limit = Math.min(1.0, 0.35 + s.density * 0.65);
+    const maxU = Math.floor(this.ru * limit);
+    const maxV = Math.floor(this.rv * limit);
+
+    // Start from the exact core/main axis lines, then extend them cleanly to the town boundary.
+    const uSet = new Set<number>(this.coreU.length ? this.coreU : (hasAvenue && s.crossStreet ? [0, 1] : [0]));
+    const vSet = new Set<number>(this.coreV.length ? this.coreV : (hasAvenue ? [0, 1] : [0]));
+    if (s.character === 'river') {
+      vSet.add(Math.max(5, Math.min(7, s.block + 2)));
+    }
+
+    const extendAxis = (existing: Set<number>, maxSpan: number): number[] => {
+      const sorted = [...existing].sort((a, b) => a - b);
+      // Fill outward from the outermost existing lines on each side with clean `stride` spacing.
+      let pos = sorted[sorted.length - 1] ?? 0;
+      while (pos + stride <= maxSpan) {
+        pos += stride;
+        existing.add(pos);
+      }
+      let neg = sorted[0] ?? 0;
+      while (neg - stride >= -maxSpan) {
+        neg -= stride;
+        existing.add(neg);
+      }
+      // Also fill any overly wide internal gap (> stride + 2) cleanly.
+      const all = [...existing].sort((a, b) => a - b);
+      for (let i = 0; i + 1 < all.length; i++) {
+        const span = all[i + 1] - all[i];
+        if (span > stride + 2) {
+          const steps = Math.round(span / stride);
+          for (let k = 1; k < steps; k++) existing.add(all[i] + Math.round((span * k) / steps));
         }
       }
-    }
-    const target = area * s.density * (1.65 / (s.block + 1));
-    for (let attempt = 0; attempt < 5000 && laid < target && starts.length; attempt++) {
-      const [x, z] = starts[Math.floor(this.rand() * starts.length)];
-      const path = this.walk(x, z, Math.floor(this.rand() * 4));
-      if (!path) continue;
-      for (const [px, pz] of path) {
-        this.setRoad(px, pz, STREET);
-        starts.push([px, pz]);
+      return [...existing].sort((a, b) => a - b);
+    };
+
+    const uLines = extendAxis(uSet, maxU);
+    const vLines = extendAxis(vSet, maxV);
+    const staggered = s.character === 'hill' || s.character === 'village' || s.curvy >= 0.4;
+
+    // 1. Lay primary collectors along `v` bands (parallel to main street) within the town ellipse.
+    for (let vi = 0; vi < vLines.length; vi++) {
+      const v = vLines[vi];
+      if (v === 0 || (hasAvenue && v === 1)) continue;
+      // Compute the horizontal span inside the town boundary at this `v`.
+      const ratio = v / this.rv;
+      if (Math.abs(ratio) >= limit) continue;
+      const halfU = Math.floor(this.ru * Math.sqrt(Math.max(0, limit * limit - ratio * ratio)));
+      const bandUs = uLines.filter(u => Math.abs(u) <= halfU);
+      if (bandUs.length < 2) continue;
+
+      const leftU = bandUs[0];
+      const rightU = bandUs[bandUs.length - 1];
+      // Connect this collector back to the spine via a clean cross-connector first so it attaches.
+      const anchorU = bandUs.reduce((best, u) => Math.abs(u) < Math.abs(best) ? u : best, bandUs[0]);
+      const towardSpine = v > 0 ? vLines[vi - 1] : vLines[vi + 1];
+      if (towardSpine !== undefined) {
+        this.laySegment(anchorU, towardSpine, v, false, gap, true);
       }
-      laid += path.length;
+      // Lay the collector cleanly across the band from leftU to rightU, segment by segment.
+      const centerIdx = bandUs.indexOf(anchorU);
+      for (let i = centerIdx; i + 1 < bandUs.length; i++) {
+        this.laySegment(v, bandUs[i], bandUs[i + 1], true, gap, true);
+      }
+      for (let i = centerIdx; i > 0; i--) {
+        this.laySegment(v, bandUs[i], bandUs[i - 1], true, gap, true);
+      }
+      // Ensure left and right ends close cleanly to the neighbouring inner band.
+      if (towardSpine !== undefined && !staggered) {
+        if (leftU !== anchorU) this.laySegment(leftU, towardSpine, v, false, gap, true);
+        if (rightU !== anchorU) this.laySegment(rightU, towardSpine, v, false, gap, true);
+      }
+    }
+
+    // 2. Lay cross streets between consecutive `v` bands, forming closed blocks or clean cul-de-sacs.
+    for (let vi = 0; vi + 1 < vLines.length; vi++) {
+      const v0 = vLines[vi], v1 = vLines[vi + 1];
+      if (v1 - v0 < 3) continue;
+      const midV = (v0 + v1) / 2;
+      const ratio = midV / this.rv;
+      if (Math.abs(ratio) >= limit) continue;
+      const halfU = Math.floor(this.ru * Math.sqrt(Math.max(0, limit * limit - ratio * ratio)));
+
+      // In terraced/organic towns (`hill`, `village`, high `curvy`), stagger cross-streets
+      // by half a block in alternating bands for clean brick-bond T-junctions without zig-zags.
+      const offset = staggered && (vi & 1) === 1 ? Math.floor(stride / 2) : 0;
+      const crossUs = uLines
+        .map(u => u + offset)
+        .filter(u => Math.abs(u) <= halfU);
+
+      for (let ui = 0; ui < crossUs.length; ui++) {
+        const u = crossUs[ui];
+        if (hasAvenue && s.crossStreet && (u === 0 || u === 1)) continue;
+        const [x0, z0] = this.cell(u, v0);
+        const [x1, z1] = this.cell(u, v1);
+        const r0 = this.roadAt(x0, z0) !== NONE;
+        const r1 = this.roadAt(x1, z1) !== NONE;
+        if (!r0 && !r1) continue;
+
+        const d = this.reach(...this.cell(u, Math.round(midV)));
+        const isEdge = ui === 0 || ui === crossUs.length - 1;
+        // Occasionally merge two residential blocks along `u` when `irregular` is set,
+        // while keeping the block narrow enough along `v` (<= 6) to remain 100% buildable.
+        if (!isEdge && v1 - v0 <= 7 && d > s.core * 0.7 && this.noise(u, v0, 17) < s.irregular * 0.28) continue;
+
+        // Clean, purposeful straight cul-de-sac in outer residential bands when `culdesacs` is set.
+        const wantCuldesac = !isEdge && d > Math.max(0.35, s.core * 0.75) && v1 - v0 >= 5
+          && this.noise(u, v0, 29) < s.culdesacs * 0.5;
+        if (wantCuldesac) {
+          const from = r0 ? v0 : v1;
+          const dirSign = from === v0 ? 1 : -1;
+          const stopAt = (from === v0 ? v1 : v0) - dirSign * 2;
+          if (Math.abs(stopAt - from) >= 3) {
+            this.laySegment(u, from, stopAt, false, gap, true);
+          }
+          continue;
+        }
+
+        const startV = r0 ? v0 : v1;
+        const endV = r0 ? v1 : v0;
+        this.laySegment(u, startV, endV, false, gap, true);
+      }
     }
   }
 
@@ -564,18 +701,18 @@ class TownPlanner {
   }
 
   /**
-   * Run side streets into every pocket of land too far from a street to build on,
-   * so neighbourhoods fill in between the streets that grew at random. Each round
-   * lays the streets that open up the most land first.
+   * Run straight side streets into any pocket of land still too far from a street to build on
+   * (beyond `LOT_DEPTH`), preferring through-streets that join cleanly at both ends.
    */
   private fillStreets(): void {
     const { s } = this;
-    const depth = Math.max(2, Math.ceil((s.block - 1) / 2));
+    const depth = LOT_DEPTH;
+    const gap = this.minParallelGap();
     const limit = Math.min(1, 0.45 + s.density);
-    const maxLength = s.block * 4 + 4;
+    const maxLength = s.block * 4 + 6;
     const unserved = new Uint8Array(this.n * this.n);
 
-    /** Straight street from a road cell, cut off where it stops opening up land. */
+    /** Straight street from a road cell, cut off where it stops opening up unserved land. */
     const survey = (x: number, z: number, dir: number): { cells: Array<[number, number]>; served: number[]; score: number } | null => {
       const [dx, dz] = DIRS[dir];
       const [lx, lz] = DIRS[(dir + 1) & 3];
@@ -585,9 +722,9 @@ class TownPlanner {
       let joins = false;
       for (let step = 1; step <= maxLength; step++) {
         const px = x + dx * step, pz = z + dz * step;
-        if (this.roadAt(px, pz)) { joins = step > 1; break; }
+        if (this.roadAt(px, pz)) { joins = step > 2; break; }
         if (px < 2 || pz < 2 || px >= this.n - 2 || pz >= this.n - 2) break;
-        if (!this.free(px, pz) || !this.clear(px, pz, dir, 2, [])) break;
+        if (!this.free(px, pz) || !this.clear(px, pz, dir, gap, [])) break;
         cells.push([px, pz]);
         const before = served.length;
         if (unserved[px * this.n + pz]) served.push(px * this.n + pz);
@@ -600,14 +737,19 @@ class TownPlanner {
         }
         if (served.length > before) useful = step;
       }
-      // Through streets are worth more than dead ends, unless the town likes cul-de-sacs.
+      // Prefer through-streets; only leave a dead end if it genuinely opens up unserved lots.
       if (!joins) cells.length = useful;
-      else if (cells.length >= 6 && this.noise(x, z, 41 + dir) < s.culdesacs) cells.length -= 2;
-      if (cells.length < 3 || served.length < 4 || served.length < cells.length * 0.8) return null;
-      return { cells, served, score: served.length / (cells.length + 2) * (joins ? 1.3 : 1) + this.noise(x, z, 43 + dir) * 0.2 };
+      else if (cells.length >= 6 && this.noise(x, z, 41 + dir) < s.culdesacs * 0.45) cells.length -= 2;
+      if (cells.length < 3 || served.length < 4 || served.length < cells.length * 0.9) return null;
+      const continues = this.roadAt(x - dx, z - dz) !== NONE;
+      return {
+        cells,
+        served,
+        score: served.length / (cells.length + 2) * (joins ? 1.5 : 1) * (continues ? 1.35 : 1) + this.noise(x, z, 43 + dir) * 0.08,
+      };
     };
 
-    for (let round = 0; round < 16; round++) {
+    for (let round = 0; round < 12; round++) {
       const distance = this.streetDistance((x, z) => this.free(x, z));
       for (let i = 0; i < unserved.length; i++) {
         unserved[i] = distance[i] > depth && this.reach(Math.floor(i / this.n), i % this.n) <= limit ? 1 : 0;
@@ -634,21 +776,141 @@ class TownPlanner {
     }
   }
 
-  /** Straightest route from the map edge to the streets, over open land. */
+  /**
+   * Trim short dead-end stubs (<= 2 cells off a junction) and trailing dead-end cells whose
+   * adjacent buildable land is already served by another street, so no street leads to nothing.
+   */
+  private pruneUselessStreets(): void {
+    const degree = (x: number, z: number): number => {
+      let deg = 0;
+      for (const [dx, dz] of DIRS) if (this.roadAt(x + dx, z + dz)) deg++;
+      return deg;
+    };
+
+    const isProtected = (x: number, z: number): boolean =>
+      this.protectedRoad[x * this.n + z] !== 0
+      || x === 0 || z === 0 || x === this.n - 1 || z === this.n - 1;
+
+    const pruneShortStubs = () => {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (let x = 1; x < this.n - 1; x++) {
+          for (let z = 1; z < this.n - 1; z++) {
+            if (!this.roadAt(x, z) || isProtected(x, z) || degree(x, z) !== 1) continue;
+            // Walk along the stub to see how far the nearest junction (degree >= 3) is.
+            const chain: Array<[number, number]> = [[x, z]];
+            let cx = x, cz = z;
+            let prevX = -1, prevZ = -1;
+            let hitJunction = false;
+            while (chain.length <= 2) {
+              const next = DIRS.map(([dx, dz]) => [cx + dx, cz + dz] as [number, number])
+                .find(([nx, nz]) => (nx !== prevX || nz !== prevZ) && this.roadAt(nx, nz) !== NONE);
+              if (!next) break;
+              if (degree(next[0], next[1]) >= 3) { hitJunction = true; break; }
+              if (isProtected(next[0], next[1])) break;
+              prevX = cx; prevZ = cz;
+              cx = next[0]; cz = next[1];
+              chain.push([cx, cz]);
+            }
+            if (hitJunction && chain.length <= 2) {
+              for (const [rx, rz] of chain) this.road[rx * this.n + rz] = NONE;
+              changed = true;
+            }
+          }
+        }
+      }
+    };
+
+    // 1. Remove short 1-2 cell dead-end stubs branching off an intersection.
+    pruneShortStubs();
+
+    // 2. Trim dead-end tips that don't bring any buildable cell into LOT_DEPTH reach.
+    const hasOtherStreetWithin = (sx: number, sz: number, ignoreX: number, ignoreZ: number): boolean => {
+      for (let dx = -LOT_DEPTH; dx <= LOT_DEPTH; dx++) {
+        const rem = LOT_DEPTH - Math.abs(dx);
+        for (let dz = -rem; dz <= rem; dz++) {
+          const nx = sx + dx, nz = sz + dz;
+          if ((nx === ignoreX && nz === ignoreZ) || !this.roadAt(nx, nz)) continue;
+          return true;
+        }
+      }
+      return false;
+    };
+
+    for (let pass = 0; pass < 8; pass++) {
+      let trimmed = false;
+      for (let x = 1; x < this.n - 1; x++) {
+        for (let z = 1; z < this.n - 1; z++) {
+          if (!this.roadAt(x, z) || isProtected(x, z) || degree(x, z) !== 1) continue;
+          let needed = false;
+          for (let dx = -LOT_DEPTH; dx <= LOT_DEPTH && !needed; dx++) {
+            const rem = LOT_DEPTH - Math.abs(dx);
+            for (let dz = -rem; dz <= rem; dz++) {
+              const bx = x + dx, bz = z + dz;
+              if (!this.free(bx, bz) || this.reach(bx, bz) > 1.02) continue;
+              if (!hasOtherStreetWithin(bx, bz, x, z)) { needed = true; break; }
+            }
+          }
+          if (!needed) {
+            this.road[x * this.n + z] = NONE;
+            trimmed = true;
+          }
+        }
+      }
+      if (!trimmed) break;
+    }
+
+    // 3. Clean up any 1-2 cell stubs left after trimming redundant tips.
+    pruneShortStubs();
+  }
+
+  /** Straightest route from the map edge to the streets, aligned to an existing arterial when nearby. */
   private layExit(edge: EdgeDirection): void {
     const last = this.n - 1;
     const vertical = edge === 'north' || edge === 'south';
     const preferred = edge === 'south' ? getStarterEntranceX(this.n) : vertical ? this.cx : this.cz;
     const at = (k: number): [number, number] => edge === 'north' ? [k, 0] : edge === 'south' ? [k, last] : edge === 'west' ? [0, k] : [last, k];
     const inward = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
+    const [dx, dz] = DIRS[inward];
+
+    // If an existing street or avenue already runs toward this edge near `preferred`, extend it straight out.
+    const candidates: number[] = [];
+    for (let delta = 0; delta <= 6; delta++) {
+      for (const k of delta === 0 ? [preferred] : [preferred - delta, preferred + delta]) {
+        if (k <= 2 || k >= last - 2 || !this.open(...at(k))) continue;
+        // Scan inward to see if we hit a road cleanly along a straight line.
+        const [sx, sz] = at(k);
+        let clear = true;
+        let hit = false;
+        const straight: Array<[number, number]> = [];
+        for (let step = 0; step < last; step++) {
+          const px = sx + dx * step, pz = sz + dz * step;
+          if (this.roadAt(px, pz)) { hit = true; break; }
+          if (!this.open(px, pz)) { clear = false; break; }
+          straight.push([px, pz]);
+        }
+        if (clear && hit && straight.length) {
+          // Prefer aligning with an avenue or a street heading in the same axis.
+          const hx = sx + dx * straight.length, hz = sz + dz * straight.length;
+          const sameAxis = this.roadAt(hx + dx, hz + dz) !== NONE;
+          if (sameAxis) {
+            for (const [x, z] of straight) this.setRoad(x, z, STREET, true);
+            return;
+          }
+          candidates.push(k);
+        }
+      }
+    }
+
     const gates = Array.from({ length: this.n }, (_, k) => k)
       .filter(k => k > 2 && k < last - 2 && this.open(...at(k)))
       .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
 
-    for (const gate of gates.filter((_, i) => i % 4 === 0)) {
+    for (const gate of [...candidates, ...gates.filter((_, i) => i % 4 === 0)]) {
       const path = this.route(at(gate), inward);
       if (!path) continue;
-      for (const [x, z] of path) this.setRoad(x, z, STREET);
+      for (const [x, z] of path) this.setRoad(x, z, STREET, true);
       return;
     }
   }
@@ -687,7 +949,7 @@ class TownPlanner {
           if (!this.open(nx, nz) || (!cornerStep && (nx < 1 || nz < 1 || nx >= this.n - 1 || nz >= this.n - 1))) continue;
           if (skip?.has(nx * this.n + nz)) continue;
           const next = key(nx, nz, nd);
-          const nextCost = c + (turn ? 4 : 1);
+          const nextCost = c + (turn ? 6 : 1);
           if (nextCost >= cost[next]) continue;
           cost[next] = nextCost;
           previous[next] = state;
@@ -741,7 +1003,7 @@ class TownPlanner {
     if (!this.open(...start)) return;
     const heading = edge === 'north' ? 1 : edge === 'south' ? 3 : edge === 'west' ? 0 : 2;
     const path = this.route(start, heading);
-    if (path) for (const [x, z] of path) this.setRoad(x, z, kind);
+    if (path) for (const [x, z] of path) this.setRoad(x, z, kind, true);
   }
 
   /**
@@ -796,11 +1058,11 @@ class TownPlanner {
 
     const orientation: RoadOrientation = across ? 'NS' : 'EW';
     for (const cells of rows) {
-      for (const [x, z] of cells) this.setRoad(x, z, kind);
+      for (const [x, z] of cells) this.setRoad(x, z, kind, true);
       const x = Math.min(...cells.map(c => c[0])), z = Math.min(...cells.map(c => c[1]));
       this.plan.push({ type, position: { x, z }, orientation });
     }
-    for (const [x, z] of path) if (!this.roadAt(x, z)) this.setRoad(x, z, STREET);
+    for (const [x, z] of path) if (!this.roadAt(x, z)) this.setRoad(x, z, STREET, true);
     return true;
   }
 
@@ -1287,7 +1549,7 @@ class TownPlanner {
           this.plan.push({ type: BuildingType.PARK, position: { x, z } });
           continue;
         }
-        if (!central && this.rand() >= s.lots) continue;
+        if (!central && this.noise(Math.floor(x / 3), Math.floor(z / 3), 31) >= s.lots) continue;
 
         const onMain = this.fronts(x, z, [MAIN_STREET, AVENUE]);
         let type = BuildingType.ZONE_RESIDENTIAL;

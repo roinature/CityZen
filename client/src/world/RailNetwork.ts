@@ -1,5 +1,5 @@
 import { FreeformNetwork, freeformTouches, curveHeading, type CurveSlice } from './FreeformNetwork.js';
-import { freeformTransportKey, type FreeformSegment } from '@cityzen/shared';
+import { transportTopology, freeformTransportKey, type FreeformSegment } from '@cityzen/shared';
 import {
   BuildingType,
   getEffectiveSize,
@@ -133,6 +133,9 @@ export class RailNetwork {
     this.freeform = new FreeformNetwork(buildings.filter(b => isRailTrack(b.type)));
     this.electricFreeform = new FreeformNetwork(buildings.filter(b => b.type === BuildingType.RAIL_ELECTRIFIED));
     this.size = size;
+    const topology=transportTopology(buildings);
+    const nativeCrossings=new Set(topology.crossings.filter(c=>c.native).flatMap(c=>c.cells));
+    const nativeRoadCells=new Set<string>();
     const roadCells = new Set<string>();
     for (const b of buildings) {
       if (!isRoad(b.type)) continue;
@@ -140,6 +143,7 @@ export class RailNetwork {
       for (let dx = 0; dx < w; dx++) {
         for (let dz = 0; dz < d; dz++) {
           roadCells.add(`${b.position.x + dx},${b.position.z + dz}`);
+          if(b.freeformSegments)nativeRoadCells.add(`${b.position.x + dx},${b.position.z + dz}`);
         }
       }
     }
@@ -156,7 +160,7 @@ export class RailNetwork {
           geometryKey: freeformTransportKey(b), buildingId: b.id, freeformSegments: b.freeformSegments,
           isStation: false,
           isElectrified: b.type === BuildingType.RAIL_ELECTRIFIED,
-          isCrossing: b.type === BuildingType.RAIL_CROSSING || roadCells.has(key),
+          isCrossing: b.type === BuildingType.RAIL_CROSSING || nativeCrossings.has(key) || (!b.freeformSegments && !nativeRoadCells.has(key) && roadCells.has(key)),
           links: 0,
         };
         this.tiles.set(key, tile);

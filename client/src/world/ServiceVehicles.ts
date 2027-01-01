@@ -13,6 +13,8 @@ import { createFireTruck, loadFireTruck } from './FireTruck.js';
 import { createAmbulance, loadAmbulance } from './Ambulance.js';
 import { createGarbageTruck, loadGarbageTruck } from './GarbageTruck.js';
 import { createTaxiBody, loadTaxi } from './Taxi.js';
+import { TRIPO_BUSES, createTripoBus, loadTripoVehicle, type TripoBusId } from './TripoVehicles.js';
+import { forgetExtents } from './VehicleExtents.js';
 import {
   createDLCServiceVehicleBody,
   createDLCVehicleMesh,
@@ -280,9 +282,11 @@ function signTexture(text: string, color: string): THREE.CanvasTexture {
 
 /** Shows a bus line's number on the bus's front and rear destination signs. */
 export function setBusLineSign(group: THREE.Group, line: { name: string; color: string }): void {
+  group.userData.busLine = line; // For the detailed body, if it is still loading.
   const map = signTexture(signText(line.name), line.color);
   group.traverse(sign => {
     if (sign.name !== 'bus-line-sign' || !(sign instanceof THREE.Mesh)) return;
+    sign.visible = true;
     const material = sign.material as THREE.MeshStandardMaterial;
     material.color.set(0xffffff);
     material.map = map;
@@ -481,6 +485,8 @@ export function resolveServiceVehicleForTown(kind: ServiceVehicleRole, townCultu
 export interface CreateServiceVehicleOptions {
   /** Culture to match; defaults to the active town culture. */
   culture?: CultureConfig;
+  /** Which of the modern city's buses; any of them by default. */
+  busModel?: TripoBusId;
 }
 
 export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServiceVehicleOptions = {}): ServiceVehicleMesh {
@@ -561,7 +567,7 @@ export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServi
   }
   const flashers = BUILDERS[kind](group);
   group.scale.setScalar(0.9);
-  if (kind === 'police' || kind === 'fire' || kind === 'taxi' || kind === 'ambulance' || kind === 'garbage') {
+  {
     let disposed = false;
     let imported: THREE.Group | undefined;
     const disposeBody = () => {
@@ -588,18 +594,31 @@ export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServi
       else disposeBody();
       shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
     };
+    const busModel = TRIPO_BUSES.find(spec => spec.id === options.busModel) ?? TRIPO_BUSES[Math.floor(Math.random() * TRIPO_BUSES.length)];
+    if (kind === 'bus') group.userData.busModel = busModel.id;
     const load = () => kind === 'police' ? loadPoliceCar().then(createPoliceCar)
       : kind === 'fire' ? loadFireTruck().then(createFireTruck)
       : kind === 'ambulance' ? loadAmbulance().then(createAmbulance)
       : kind === 'garbage' ? loadGarbageTruck().then(createGarbageTruck)
+      : kind === 'bus' ? loadTripoVehicle(busModel.id).then(() => ({ group: createTripoBus(busModel.id)!, flashers: [] as THREE.MeshStandardMaterial[] }))
       : loadTaxi().then(() => ({ group: createTaxiBody()!, flashers: [] as THREE.MeshStandardMaterial[] }));
-    if (typeof window !== 'undefined') void load().then(replacement => {
+    if (typeof window !== 'undefined') group.userData.bodyReady = load().then(replacement => {
       if (disposed) { replacement.group.userData.disposeVehicle(); return; }
       disposeBody();
       group.userData.vehicleWheels = [];
       imported = replacement.group;
       group.add(imported);
-      group.name = kind === 'police' ? 'police-car' : kind === 'fire' ? 'fire-truck' : kind === 'ambulance' ? 'ambulance' : kind === 'garbage' ? 'garbage-truck' : 'yellow-cab';
+      group.name = kind === 'police' ? 'police-car' : kind === 'fire' ? 'fire-truck' : kind === 'ambulance' ? 'ambulance' : kind === 'garbage' ? 'garbage-truck' : kind === 'bus' ? busModel.id : 'yellow-cab';
+      if (kind === 'bus') {
+        // Its windows are painted on, so the stand-in's driver would sit unseen behind them.
+        detachCarOccupants(group);
+        group.userData.vehicleModel = 'bus';
+        // Longer than an ordinary car: traffic keeps its distance by this body's own size.
+        group.userData.trafficScale = 1;
+        forgetExtents(group);
+        shadow.scale.x = 1.86 * imported.scale.x;
+        if (group.userData.busLine) setBusLineSign(group, group.userData.busLine);
+      }
       // The traffic system retains this array while the GLB is loading.
       flashers.splice(0, flashers.length, ...replacement.flashers);
     }).catch(error => console.warn(`${kind} model unavailable; keeping procedural service vehicle.`, error));

@@ -5,6 +5,7 @@ import { operatingCity } from '@cityzen/shared';
 import * as THREE from 'three';
 import { createClass47Car, loadClass47 } from './Class47Train.js';
 import { createOldTram, loadOldTram } from './OldTram.js';
+import { createVintageTramCar, loadVintageTram, VINTAGE_TRAM_OFFSETS } from './VintageTram.js';
 import { createGlinkSection, GLINK_SECTION_OFFSETS, loadGlinkTram } from './GlinkTram.js';
 import { coupledOffsets, createDLCTrainCar, dlcTrainFor, getDLCTrain, loadDLCTrain } from './DLCTrainModels.js';
 import { createTransperthCar, loadTransperthModels } from './TransperthTrain.js';
@@ -40,11 +41,12 @@ const RIDERS_PER_TRAIN = 100;
 const MAX_LINE_WEIGHT = 4;
 
 export type TrainKind = 'commuter' | 'express' | 'freight';
-export type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'class47' | `dlc:${string}`;
+export type CommuterModel = 'transperth' | 'glink' | 'old-tram' | 'vintage-tram' | 'class47' | `dlc:${string}`;
 /** The pack train a model names, unless its pack has gone. */
 const dlcTrain = (model?: CommuterModel) => model?.startsWith('dlc:') ? getDLCTrain(model.slice(4)) : undefined;
-const electricTram = (model?: CommuterModel): boolean => model === 'glink' || model === 'old-tram';
+const electricTram = (model?: CommuterModel): boolean => model === 'glink' || model === 'old-tram' || model === 'vintage-tram';
 const commuterModelFor = (kind: TrainKind, id: number): CommuterModel => kind !== 'commuter' || id % 4 === 0 ? 'class47'
+  : kind === 'commuter' && id % 6 === 0 ? 'vintage-tram'
   : kind === 'commuter' && id % 3 === 0 ? 'old-tram'
   : kind === 'commuter' && id % 2 === 0 ? 'glink' : 'transperth';
 export type TrainPhase = 'running' | 'boarding' | 'departing';
@@ -307,6 +309,7 @@ function trainCarCount(model: CommuterModel): number {
 /** Offsets of the cars behind the first, for trains whose cars are not all the same length. */
 function modelCarOffsets(model: CommuterModel): number[] | undefined {
   if (model === 'glink') return [...GLINK_SECTION_OFFSETS];
+  if (model === 'vintage-tram') return [...VINTAGE_TRAM_OFFSETS];
   const dlc = dlcTrain(model);
   return dlc && coupledOffsets(dlc.cars.map(car => car.length));
 }
@@ -402,6 +405,7 @@ function createTrainCarMesh(carIdx: number, totalCars: number, isNight: boolean,
   const car = model.startsWith('dlc:') ? dlc && createDLCTrainCar(dlc, carIdx, isNight)
     : model === 'class47' ? createClass47Car(carIdx, totalCars, isNight)
     : model === 'old-tram' ? createOldTram(isNight)
+    : model === 'vintage-tram' ? createVintageTramCar(carIdx)
     : model === 'glink' ? createGlinkSection(carIdx, isNight)
     : createTransperthCar(carIdx === 0, carIdx === totalCars - 1, isNight);
   if (car) return car;
@@ -446,6 +450,7 @@ export class TrainManager {
   private glinkStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private class47Status: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private oldTramStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private vintageTramStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   /** Pack trains being fetched or that could not be, by model. */
   private readonly dlcStatus = new Map<CommuterModel, 'loading' | 'ready' | 'failed'>();
   /** The culture of the town, whose pack may bring its own trains. */
@@ -491,6 +496,7 @@ export class TrainManager {
     if (this.glinkStatus === 'failed') this.glinkStatus = 'idle';
     if (this.class47Status === 'failed') this.class47Status = 'idle';
     if (this.oldTramStatus === 'failed') this.oldTramStatus = 'idle';
+    if (this.vintageTramStatus === 'failed') this.vintageTramStatus = 'idle';
     this.dlcStatus.clear();
     this.clearTrains();
     this.network = null;
@@ -569,6 +575,27 @@ export class TrainManager {
     });
   }
 
+  private ensureVintageTramModel(): void {
+    if (this.vintageTramStatus !== 'idle') return;
+    this.vintageTramStatus = 'loading';
+    void loadVintageTram().then(() => {
+      this.vintageTramStatus = 'ready';
+      for (const train of this.trains) {
+        if (train.commuterModel !== 'vintage-tram') continue;
+        train.cars = train.cars.map((old, i) => {
+          const car = createVintageTramCar(i)!;
+          car.mesh.position.copy(old.mesh.position); car.mesh.quaternion.copy(old.mesh.quaternion); car.mesh.scale.copy(old.mesh.scale);
+          this.scene.remove(old.mesh); disposeTrainCar(old); this.scene.add(car.mesh); return car;
+        });
+        this.setCabLamps(train);
+      }
+    }).catch(error => {
+      this.vintageTramStatus = 'failed';
+      this.retireUnloadedTrains('vintage-tram');
+      console.warn('Vintage tram unavailable; service suspended until retry.', error);
+    });
+  }
+
   private ensureClass47Model(): void {
     if (this.class47Status !== 'idle') return;
     this.class47Status = 'loading';
@@ -631,6 +658,7 @@ export class TrainManager {
     switch (model) {
       case 'class47': this.ensureClass47Model(); return this.class47Status !== 'failed';
       case 'glink': this.ensureGlinkModel(); return this.glinkStatus !== 'failed';
+      case 'vintage-tram': this.ensureVintageTramModel(); return this.vintageTramStatus !== 'failed';
       case 'old-tram': this.ensureOldTramModel(); return this.oldTramStatus !== 'failed';
       case 'transperth': this.ensureCommuterModels(); return this.modelStatus !== 'failed';
       default: return this.ensureDLCTrain(model);

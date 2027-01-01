@@ -1,8 +1,10 @@
 Tripo vehicle collection
 
-Source: seven local GLB files supplied by the user in Downloads/icons-tripo.
+Source: local GLB files supplied by the user, seven in Downloads/icons-tripo,
+eighteen in Downloads/cars and ten in Downloads/bus.
 Original filenames are recorded in the adjacent per-model JSON files.
 Creator and license information were not included with the supplied files.
 No third-party license or public-domain status is asserted here.
 
-Game preparation: CityZen scripts/import-tripo-vehicles.mjs.
+Game preparation: CityZen scripts/import-tripo-vehicles.mjs and
+scripts/import-tripo-cars.mjs.

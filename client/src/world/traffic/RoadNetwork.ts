@@ -1,6 +1,6 @@
 import { planRoadTransitions, type RoadTransition } from '../RoadTransitions.js';
 import { FreeformNetwork, freeformTouches, offsetCurve, projectOnFreeform, type CurveSlice } from '../FreeformNetwork.js';
-import { freeformTransportKey, freeformHalfWidth, type FreeformSegment } from '@cityzen/shared';
+import { transportTopology, freeformTransportKey, freeformHalfWidth, type FreeformSegment } from '@cityzen/shared';
 import {
   isRoundabout, getRoundaboutGeometry,
   BUILDING_DEFS,
@@ -233,10 +233,13 @@ export class RoadNetwork {
     this.transitions = planRoadTransitions(buildings);
     const unconnected = findUnconnectedRoadCells(buildings, size);
     const byBuilding = new Map<string, Tile[]>();
+    const nativeCrossings=new Set(transportTopology(buildings).crossings.filter(c=>c.native).flatMap(c=>c.cells));
+    const nativeRailCells=new Set<string>();
     const railCells = new Set<string>();
     for (const b of buildings) {
       if (isRailTrack(b.type)) {
         railCells.add(`${b.position.x},${b.position.z}`);
+        if(b.freeformSegments)nativeRailCells.add(`${b.position.x},${b.position.z}`);
       }
     }
 
@@ -267,7 +270,7 @@ export class RoadNetwork {
             width: axisX ? d : w,
             row: axisX ? dz : dx,
             roundabout,
-            railCrossing: b.type === BuildingType.RAIL_CROSSING || railCells.has(`${x},${z}`),
+            railCrossing: b.type === BuildingType.RAIL_CROSSING || nativeCrossings.has(`${x},${z}`) || (!b.freeformSegments && !nativeRailCells.has(`${x},${z}`) && railCells.has(`${x},${z}`)),
             connected: !unconnected.has(roadCellKey(x, z, size)),
             links: 0, adj: 0, junction: null,
           };
@@ -398,11 +401,12 @@ export class RoadNetwork {
     const isJunctionCell = new Uint8Array(this.tiles.length);
     const wideJunction = new Set<string>();
     for (const t of this.tiles) {
+      const curvedJunction=!!t.freeformSegments&&(this.freeform.hasJunction(t.x,t.z)||this.transitions.some(p=>p.curveId===t.building&&!p.endpoint));
       if (t.roundabout || this.transitions.some(p => p.tileId === t.building && p.endpoint)
-        || (t.freeformSegments && !this.freeform.hasJunction(t.x, t.z))) continue;
+        || (t.freeformSegments && !curvedJunction)) continue;
       let count = 0;
       for (let d = 0; d < 4; d++) if (t.adj & (1 << d)) count++;
-      if (count >= 3) {
+      if (count >= 3 || curvedJunction) {
         isJunctionCell[t.idx] = 1;
         if (t.wide) wideJunction.add(t.building);
       }

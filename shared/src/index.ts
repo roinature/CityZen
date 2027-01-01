@@ -546,3 +546,4 @@ export * from './logic/roadParcels.js';
 export * from './logic/transportEdit.js';
 
 export {applyBuildingChanges} from './logic/placement.js';
+export * from './logic/transportTopology.js';

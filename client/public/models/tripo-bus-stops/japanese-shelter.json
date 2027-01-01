@@ -1,0 +1,16 @@
+{
+  "source": "bus stop 3d model.glb",
+  "sourceBytes": 11082960,
+  "sourceTriangles": 271530,
+  "sourceParts": 1,
+  "triangles": 19972,
+  "fileBytes": 953980,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.6274930006800294,
+    0.4968574162406101
+  ]
+}

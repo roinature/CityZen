@@ -6,12 +6,13 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1960 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `
     import * as THREE from '/node_modules/.vite/deps/three.js';
-    import { TRIPO_VEHICLES, TRIPO_ROAD_VEHICLES, loadTripoVehicle, createTripoVehicle } from '/src/world/TripoVehicles.ts';
+    import { createServiceVehicleMesh, setBusLineSign } from '/src/world/ServiceVehicles.ts';
+    import { TRIPO_VEHICLES, TRIPO_ROAD_VEHICLES, TRIPO_BUSES, loadTripoVehicle, createTripoVehicle } from '/src/world/TripoVehicles.ts';
     import { loadTripoBike, createTripoBike } from '/src/world/KawasakiNinja.ts';
     import { CarManager, createContactShadow, disposeCarMesh } from '/src/world/CarManager.ts';
     import { createGalleryCatalog } from '/src/ui/ModelGalleryCatalog.ts';
@@ -23,24 +24,24 @@ try {
     scene.add(new THREE.HemisphereLight(0xffffff, 0x647080, 3));
     const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(3, 6, 4); scene.add(sun);
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(1400, 800); renderer.setPixelRatio(1); document.body.replaceChildren(renderer.domElement);
+    renderer.setSize(1400, 1960); renderer.setPixelRatio(1); document.body.replaceChildren(renderer.domElement);
     document.body.style.margin = '0';
     const camera = new THREE.PerspectiveCamera(35, 1, .01, 100);
     camera.position.set(1.6, 1, 1.8); camera.lookAt(0, .25, 0);
     window.qa = { scene, TRIPO_VEHICLES, TRIPO_ROAD_VEHICLES, loadTripoVehicle, createTripoVehicle,
       loadTripoBike, createTripoBike, createContactShadow, disposeCarMesh, createGalleryCatalog,
-      CarManager, CarTraveller, AirTraffic, advanceVehicleWheels, THREE, UNITS_PER_METRE };
+      createServiceVehicleMesh, setBusLineSign, TRIPO_BUSES, CarManager, CarTraveller, AirTraffic, advanceVehicleWheels, THREE, UNITS_PER_METRE };
     await Promise.all(TRIPO_VEHICLES.map(spec => loadTripoVehicle(spec.id)));
-    await Promise.all(['adventure-motorcycle', 'ducati-motorcycle'].map(loadTripoBike));
+    await Promise.all(TRIPO_VEHICLES.filter(spec => 'bike' in spec).map(spec => loadTripoBike(spec.id)));
     renderer.setScissorTest(true);
     for (let i = 0; i < TRIPO_VEHICLES.length; i++) {
       const spec = TRIPO_VEHICLES[i];
       const mesh = createTripoVehicle(spec.id); mesh.scale.setScalar(1); scene.add(mesh);
-      const x = (i % 4) * 350, y = i < 4 ? 400 : 0;
-      renderer.setViewport(x, y, 350, 400); renderer.setScissor(x, y, 350, 400);
+      const x = (i % 5) * 280, row = Math.floor(i / 5), y = 1960 - (row + 1) * 280;
+      renderer.setViewport(x, y, 280, 280); renderer.setScissor(x, y, 280, 280);
       renderer.render(scene, camera); scene.remove(mesh);
       const label = document.createElement('div'); label.textContent = spec.name;
-      Object.assign(label.style, { position: 'absolute', left: (x + 18) + 'px', top: (i < 4 ? 365 : 765) + 'px', font: '16px system-ui', color: '#182838' });
+      Object.assign(label.style, { position: 'absolute', left: (x + 18) + 'px', top: (row * 280 + 250) + 'px', font: '16px system-ui', color: '#182838' });
       document.body.appendChild(label);
     }
     window.qa.ready = true;
@@ -77,6 +78,24 @@ try {
       driver.dispose();
       return mesh.name;
     });
+    const buses = [];
+    for (let i = 0; i < q.TRIPO_BUSES.length; i++) {
+      const random = Math.random;
+      Math.random = () => (i + .5) / q.TRIPO_BUSES.length;
+      const { group } = q.createServiceVehicleMesh('bus');
+      Math.random = random;
+      q.setBusLineSign(group, { name: 'Line 7', color: '#ff0000' }); // Before its model is in, as a depot does.
+      await group.userData.bodyReady;
+      if (group.name !== q.TRIPO_BUSES[i].id) throw new Error('Wrong bus ' + group.name);
+      const signs = [];
+      group.traverse(o => { if (o.name === 'bus-line-sign' && o.visible && o.material.map) signs.push(o); });
+      if (signs.length !== 2) throw new Error(group.name + ' shows ' + signs.length + ' line signs');
+      const driver = new q.CarTraveller();
+      const traffic = { takeControl: () => true, hasDriver: () => false, setPlayer: () => {}, parkControlled: () => {} };
+      if (!driver.board({ traffic, groundY: () => .02, surfaceAt: () => 'road' }, { mesh: group, id: 100 + i, x: 0, z: 0, yaw: 0, v: 0 })) throw new Error('Could not board ' + group.name);
+      driver.dispose();
+      buses.push(group.name);
+    }
     const air = new q.AirTraffic(() => 2);
     air.airports.set('fixture', { model: new THREE.Group() });
     air.airship = q.createTripoVehicle('steampunk-airship'); air.group.add(air.airship);
@@ -87,10 +106,11 @@ try {
     if (air.airship.position.equals(from) || air.airship.position.y < 6) throw new Error('Airship did not fly above terrain');
     air.airports.clear(); air.sync([]);
     if (air.airship !== null) throw new Error('Airship leaked after removing airports');
-    return { stats, roadModels, airship: 'moving, clears terrain, removed with airports' };
+    return { stats, roadModels, buses, airship: 'moving, clears terrain, removed with airports' };
   });
   assert.deepEqual(errors, []);
-  assert.equal(result.roadModels.length, 6);
+  assert.equal(result.roadModels.length, 24);
+  assert.equal(result.buses.length, 9);
   console.log(JSON.stringify(result, null, 2));
 } finally {
   await browser.close();

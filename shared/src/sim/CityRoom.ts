@@ -847,7 +847,8 @@ export class CityRoom {
     }
     const placed: PlacedBuilding[] = [], updated: PlacedBuilding[] = [...reshape.retained];
     for (const piece of pieces) {
-      const old = existing.get(`${piece.position.x},${piece.position.z}`);
+      const quoted = existing.get(`${piece.position.x},${piece.position.z}`);
+      const old = quoted && this.state.buildings.find(b => b.id === quoted.id);
       if (old) {
         // A tile road remains a tile at a mixed-mode junction. Freeform strokes merge.
         if (old.freeformSegments) {

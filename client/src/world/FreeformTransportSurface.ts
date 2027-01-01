@@ -1,6 +1,7 @@
+import {clipLine} from './FreeformNetwork.js';
 import * as THREE from 'three';
 import {
-  BuildingType, CELL_SIZE, clipTransportPolygon, freeformHalfWidth, getEffectiveSize,
+  BuildingType, CELL_SIZE, transportTopology, clipTransportPolygon, freeformHalfWidth, getEffectiveSize,
   isRailTrack, transportBand, type FreeformSegment, type PlacedBuilding, type Position,
 } from '@cityzen/shared';
 import { MeshBuilder } from './MeshBuilder.js';
@@ -31,6 +32,9 @@ export function buildFreeformTransport(buildings: readonly PlacedBuilding[], pre
   const group = new THREE.Group(); group.name = 'freeform-transport';
   const mesh = new MeshBuilder(), detail = new MeshBuilder();
   const transitions = planRoadTransitions(buildings);
+  const topology=transportTopology(buildings);
+  const junctions=topology.junctions.filter(j=>!j.rails);
+  const crossings=topology.crossings.filter(c=>c.native);
   for (const b of buildings) {
     if (!b.freeformSegments) continue;
     const { w, d } = getEffectiveSize(b.type, b.orientation), { x, z } = b.position;
@@ -47,7 +51,9 @@ export function buildFreeformTransport(buildings: readonly PlacedBuilding[], pre
           const t = Math.max(0, Math.min(1, ((p.x - s.a.x) * dx + (p.z - s.a.z) * dz) / (dx * dx + dz * dz || 1)));
           const nx = s.n0.x * (1 - t) + s.n1.x * t, nz = s.n0.z * (1 - t) + s.n1.z * t;
           const across = (p.x - s.a.x - dx * t) * nx + (p.z - s.a.z - dz * t) * nz;
-          const crown = .003 * Math.max(0, 1 - Math.abs(across) / bodyHalf);
+          const flat=junctions.some(j=>Math.hypot(p.x-j.point.x,p.z-j.point.z)<Math.max(...j.arms.map(a=>a.half))+.18)
+            || crossings.some(c=>Math.hypot(p.x-c.point.x,p.z-c.point.z)<c.road.half+c.rail.half+.2);
+          const crown = flat?0:.003 * Math.max(0, 1 - Math.abs(across) / bodyHalf);
           return [p.x, y + crown, p.z] as const;
         }), color);
       } else target.polygon(clipped.map(p => [p.x, p.z] as const), y, color);
@@ -64,7 +70,14 @@ export function buildFreeformTransport(buildings: readonly PlacedBuilding[], pre
       if (hi > lo) mesh.wall([a.x + (c.x - a.x) * lo, a.z + (c.z - a.z) * lo],
         [a.x + (c.x - a.x) * hi, a.z + (c.z - a.z) * hi], y0, y1, color);
     };
-    for (const s of b.freeformSegments) {
+    const local=b.freeformSegments.flatMap(source=>{
+      const c=clipLine(source.a,source.b,x-half,z-half,w+2*half,d+2*half);if(!c)return [];
+      const dx=source.b.x-source.a.x,dz=source.b.z-source.a.z,ll=dx*dx+dz*dz;
+      const a=((c[0].x-source.a.x)*dx+(c[0].z-source.a.z)*dz)/ll,end=((c[1].x-source.a.x)*dx+(c[1].z-source.a.z)*dz)/ll;
+      const n=Math.max(1,Math.ceil((end-a)*Math.sqrt(ll)/.15));
+      return Array.from({length:n},(_,i)=>slice(source,a+(end-a)*i/n,a+(end-a)*(i+1)/n));
+    });
+    for (const s of local) {
       active = s;
       const length = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z);
       const band = (low: number, high: number, y: number, color: number) => polygon(transportBand(s, low, high), y, color);
@@ -93,7 +106,14 @@ export function buildFreeformTransport(buildings: readonly PlacedBuilding[], pre
           if (paved) {
             const edgePoint = { x: (s.a.x + s.b.x) / 2 + (s.n0.x + s.n1.x) / 2 * carriage * side,
               z: (s.a.z + s.b.z) / 2 + (s.n0.z + s.n1.z) / 2 * carriage * side };
-            const open = transitions.some(t => !t.endpoint && Math.hypot(edgePoint.x - t.end.x, edgePoint.z - t.end.z) < t.endHalf + .13);
+            const tx=(s.b.x-s.a.x)/(length||1),tz=(s.b.z-s.a.z)/(length||1);
+            const open = transitions.some(t => !t.endpoint && Math.hypot(edgePoint.x - t.end.x, edgePoint.z - t.end.z) < t.endHalf + .13)
+              || junctions.some(j=>j.arms.some(a=>{
+                if(Math.abs(a.x*tx+a.z*tz)>.95)return false;
+                const dx=edgePoint.x-j.point.x,dz=edgePoint.z-j.point.z;
+                return Math.hypot(dx,dz)<a.half+half+.2&&dx*a.x+dz*a.z>-.05&&Math.abs(dx*a.z-dz*a.x)<a.half+.06;
+              }))
+              || crossings.some(c=>{const dx=edgePoint.x-c.point.x,dz=edgePoint.z-c.point.z;return Math.hypot(dx,dz)<c.road.half+c.rail.half+.4&&Math.abs(dx*c.rail.z-dz*c.rail.x)<c.rail.half+.05;});
             if (!open) {
               band(side * carriage, side * (carriage + .018), ROAD_Y + .001, 0x51565d);
               band(side * (carriage + .018), side * half, WALK_Y, style.walk);
@@ -107,7 +127,9 @@ export function buildFreeformTransport(buildings: readonly PlacedBuilding[], pre
         if (!dirt) {
           // Leave the actual junction mouth clear of markings and ironwork.
           const midpoint = { x: (s.a.x + s.b.x) / 2, z: (s.a.z + s.b.z) / 2 };
-          const junction = transitions.some(t => !t.endpoint && Math.hypot(midpoint.x - t.end.x, midpoint.z - t.end.z) < t.startHalf + .15);
+          const junction = transitions.some(t => !t.endpoint && Math.hypot(midpoint.x - t.end.x, midpoint.z - t.end.z) < t.startHalf + .15)
+            || junctions.some(j=>Math.hypot(midpoint.x-j.point.x,midpoint.z-j.point.z)<Math.max(...j.arms.map(a=>a.half))+.15)
+            || crossings.some(c=>{const dx=midpoint.x-c.point.x,dz=midpoint.z-c.point.z;return Math.hypot(dx,dz)<c.road.half+c.rail.half+.3&&Math.abs(dx*c.rail.z-dz*c.rail.x)<c.rail.half+.08;});
           if (!junction) {
             repeat(s, .56, .24, part => polygon(transportBand(part, -.009, .009), ROAD_Y + .0008, style.centreLine, detail));
             if (b.type === BuildingType.ROAD_AVENUE || highway) for (const side of [-1, 1]) {

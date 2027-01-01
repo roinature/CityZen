@@ -1,0 +1,16 @@
+{
+  "source": "ecto-1 ghost car 3d model.glb",
+  "sourceBytes": 149208916,
+  "sourceTriangles": 4973768,
+  "sourceParts": 216,
+  "triangles": 59999,
+  "fileBytes": 1780324,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.3828021702528512,
+    0.37497942884691204
+  ]
+}

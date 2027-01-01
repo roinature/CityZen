@@ -25,6 +25,7 @@ export type EngineModelId =
   | 'tractor'
   | 'ambulance'
   | 'garbage'
+  | 'bus'
   | 'boat'
   | 'default';
 
@@ -556,6 +557,36 @@ export const ENGINE_PROFILES: Record<EngineModelId, EngineProfile> = {
     bassFreq: 72,
     bassGainDb: 7.0,
     drive: 0.5,
+    firingHzPer1k: 50.0,
+    oscType: 'sawtooth',
+    overtoneRatio: 0.5,
+    overtoneType: 'square',
+    synthMix: 0.34,
+    overtoneMix: 0.7,
+    pulseDepth: 0.3,
+    pulseRateMult: 0.25,
+    turboLevel: 0.09,
+    turboBaseHz: 1400,
+    turboSpanHz: 1900,
+  },
+
+  // City bus: the garbage truck's big diesel, smoother and better muffled.
+  bus: {
+    pitchScale: 0.6,
+    rpmExponent: 0.48,
+    idleRpm: 850,
+    redlineRpm: 6500,
+    gain: 1.02,
+    sampleMix: 0.84,
+    cutoffIdle: 440,
+    cutoffLoad: 900,
+    cutoffRevSpan: 2100,
+    exhaustFreq: 130,
+    exhaustQ: 2.2,
+    exhaustGainDb: 7.5,
+    bassFreq: 72,
+    bassGainDb: 7.0,
+    drive: 0.36,
     firingHzPer1k: 50.0,
     oscType: 'sawtooth',
     overtoneRatio: 0.5,

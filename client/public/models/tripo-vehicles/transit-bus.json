@@ -1,0 +1,16 @@
+{
+  "source": "transit bus 3d model.glb",
+  "sourceBytes": 164933688,
+  "sourceTriangles": 4907038,
+  "sourceParts": 1,
+  "triangles": 39981,
+  "fileBytes": 1220376,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.306539981394525,
+    0.28473995217368614
+  ]
+}

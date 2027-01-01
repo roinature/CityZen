@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {
   BuildingType,
   CELL_SIZE,
+  transportTopology,
+  type TransportCrossing,
   getEffectiveSize,
   getRailStationTrackCells,
   isRailStation,
@@ -103,8 +105,10 @@ export class RailSurface {
   rebuild(buildings: readonly PlacedBuilding[], gridSize: number, _style: CityStyle): void {
     this.clear();
 
+    const nativeCrossings = transportTopology(buildings).crossings.filter(c => c.native);
+    const nativeCrossingCells = new Set(nativeCrossings.flatMap(c => c.cells));
     const cells = new Map<string, RailCell>();
-    const roadTileMap = new Map<string, { type: BuildingType; orientation?: RoadOrientation }>();
+    const roadTileMap = new Map<string, { type: BuildingType; orientation?: RoadOrientation; native: boolean }>();
 
     for (const b of buildings) {
       if (isRoad(b.type)) {
@@ -112,6 +116,7 @@ export class RailSurface {
         for (let dx = 0; dx < w; dx++) {
           for (let dz = 0; dz < d; dz++) {
             roadTileMap.set(`${b.position.x + dx},${b.position.z + dz}`, {
+              native: !!b.freeformSegments,
               type: b.type,
               orientation: b.orientation,
             });
@@ -188,7 +193,7 @@ export class RailSurface {
       const isElec = type === BuildingType.RAIL_ELECTRIFIED || electrifiedStations.has(cell.building.id);
       // Under a platform canopy, depot shed or yard crane: contact wires only, no portal masts.
       const masts = !cell.stationAxis;
-      const isCrossing = type === BuildingType.RAIL_CROSSING || Boolean(roadInfo);
+      const isCrossing = !nativeCrossingCells.has(key) && (type === BuildingType.RAIL_CROSSING || (!!roadInfo && !roadInfo.native));
       const ballastColor = isElec ? BALLAST_ELEC_COLOR : BALLAST_COLOR;
       const tieColor = isElec ? TIE_CONCRETE_COLOR : TIE_WOOD_COLOR;
 
@@ -348,6 +353,8 @@ export class RailSurface {
       this.buildAllCrossingClusters(propsGroup, crossingCells);
     }
 
+    for (const crossing of nativeCrossings) this.buildNativeCrossing(mesh, propsGroup, crossing);
+
     const flat = mesh.build();
     flat.scale(CELL_SIZE, CELL_SIZE, CELL_SIZE);
     const geometry = drapeGeometry(flat, getGround());
@@ -369,6 +376,22 @@ export class RailSurface {
       propsGroup.scale.setScalar(CELL_SIZE);
       this.group.add(propsGroup);
     }
+  }
+
+  private buildNativeCrossing(mesh: MeshBuilder, parent: THREE.Group, c: TransportCrossing): void {
+    const sine = Math.max(.12, Math.abs(c.road.x * c.rail.z - c.road.z * c.rail.x));
+    const extent = Math.min(8, c.road.half / sine);
+    const point = (a: number, n: number): Point => [c.point.x + c.rail.x * a - c.rail.z * n, c.point.z + c.rail.z * a + c.rail.x * n];
+    const quad = (a: number, b: number, n: number, m: number, y: number, color: number) =>
+      mesh.polygon([point(a,n),point(b,n),point(b,m),point(a,m)], y, color);
+    quad(-extent, extent, -.43, .43, .041, 0x585e66);
+    for (const track of TRACKS) for (const side of [-1, 1]) {
+      const n = track + side * RAIL_GAUGE;
+      quad(-extent, extent, n-.028, n+.028, .046, 0x1b1f24);
+      quad(-extent, extent, n-RAIL_HALF, n+RAIL_HALF, .048, RAIL_STEEL_COLOR);
+    }
+    this.buildCrossingClusterProps(parent, [{ x: Math.floor(c.point.x), z: Math.floor(c.point.z), ew: true }], c.cells,
+      { point: c.point, rail: c.rail, halfRoad: extent, halfTrack: .53 });
   }
 
   private addStraightSegment(
@@ -549,6 +572,7 @@ export class RailSurface {
     parent: THREE.Group,
     cluster: ReadonlyArray<{ x: number; z: number; ew: boolean }>,
     keys: string[],
+    frame?: { point: { x: number; z: number }; rail: { x: number; z: number }; halfRoad: number; halfTrack: number },
   ): void {
     const railEW = cluster[0].ew;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -561,12 +585,16 @@ export class RailSurface {
 
     const midX = (minX + maxX + 1) * 0.5;
     const midZ = (minZ + maxZ + 1) * 0.5;
-    const halfRoad = (railEW ? maxX - minX + 1 : maxZ - minZ + 1) * 0.5;
-    const halfTrack = (railEW ? maxZ - minZ + 1 : maxX - minX + 1) * 0.5;
+    const halfRoad = frame?.halfRoad ?? (railEW ? maxX - minX + 1 : maxZ - minZ + 1) * 0.5;
+    const halfTrack = frame?.halfTrack ?? (railEW ? maxZ - minZ + 1 : maxX - minX + 1) * 0.5;
 
     const root = new THREE.Group();
     root.position.set(midX, 0, midZ);
-    if (!railEW) root.rotation.y = Math.PI / 2;
+    if (frame) {
+      root.name = 'freeform-level-crossing';
+      root.position.set(frame.point.x, 0, frame.point.z);
+      root.rotation.y = -Math.atan2(frame.rail.z, frame.rail.x);
+    } else if (!railEW) root.rotation.y = Math.PI / 2;
 
     const postMat = new THREE.MeshStandardMaterial({ color: 0x455a64, roughness: 0.5, metalness: 0.4 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.5 });

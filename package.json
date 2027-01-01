@@ -97,6 +97,7 @@
     "esbuild": "^0.27.7",
     "forma-3d": "0.4.4",
     "meshoptimizer": "^0.18.1",
+    "meshoptimizer-1": "npm:meshoptimizer@^1.3.0",
     "playwright-core": "^1.66.0",
     "tsx": "^4.23.15",
     "typescript": "^5.7.0"

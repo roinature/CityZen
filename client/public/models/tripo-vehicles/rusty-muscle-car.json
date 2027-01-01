@@ -1,0 +1,16 @@
+{
+  "source": "rusty muscle car 3d model.glb",
+  "sourceBytes": 9116632,
+  "sourceTriangles": 25154,
+  "sourceParts": 15,
+  "triangles": 25154,
+  "fileBytes": 1478464,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.28787162805546357,
+    0.40153742027874273
+  ]
+}

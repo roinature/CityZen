@@ -12,6 +12,12 @@ const heightCache = new WeakMap<THREE.Object3D, number>();
 /** Roof height assumed until a model is measured, in world units (approx. a passenger car). */
 export const BODY_HEIGHT = 0.16;
 
+/** Measures a vehicle again after its body was swapped for another. */
+export function forgetExtents(mesh: THREE.Object3D): void {
+  extentsCache.delete(mesh);
+  heightCache.delete(mesh);
+}
+
 /** Half length and width of a vehicle's body in cells, ignoring its contact shadow. */
 export function bodyExtents(mesh: THREE.Object3D): Extents {
   const cached = extentsCache.get(mesh);

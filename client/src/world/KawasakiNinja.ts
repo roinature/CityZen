@@ -3,12 +3,13 @@ import { rigVehicleWheels, type WheelModel } from './VehicleWheels.js';
 import { PlayerFigure } from './explore/PlayerFigure.js';
 import { bikePlant, sampleBikeEntry, BIKE_ENTRY_DURATION } from './explore/BikeEntryMotion.js';
 import { CAR_SCALE, UNITS_PER_METRE } from './CarScale.js';
+import type { TripoBikeId } from './TripoVehicles.js';
 import type { BikeRig } from './explore/CharacterCarPose.js';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }
 
 interface BikeModel {
-  id: WheelModel | 'adventure-motorcycle' | 'ducati-motorcycle';
+  id: WheelModel | TripoBikeId;
   /** Root name; CarLights looks its lamp layout up by this name. */
   name: string;
   file: string;
@@ -57,6 +58,13 @@ const DUCATI: BikeModel = {
   scale: 2.1 * UNITS_PER_METRE / .28, seat: [-.025, .068],
   pegs: { grips: [.2, .39, .15], feet: [-.13, .16, .12] },
 };
+const CAFE_RACER: BikeModel = {
+  id: 'cafe-racer', name: 'cafe-racer', file: 'models/tripo-vehicles/cafe-racer.glb',
+  scale: 2.1 * UNITS_PER_METRE / .28, seat: [-.03, .071],
+  pegs: { grips: [.17, .47, .15], feet: [-.08, .165, .11] },
+};
+const TRIPO_BIKES: Record<TripoBikeId, BikeModel> = { 'adventure-motorcycle': ADVENTURE, 'ducati-motorcycle': DUCATI, 'cafe-racer': CAFE_RACER };
+export const isTripoBike = (id: unknown): id is TripoBikeId => typeof id === 'string' && Object.hasOwn(TRIPO_BIKES, id);
 
 /**
  * Sized to its rider rather than to the cars: at this scale an explorer seated on the saddle (whose top
@@ -89,7 +97,7 @@ const STAND_LEAN = .13;
 
 /** Two-wheelers: the models whose rider sits astride rather than behind a door. */
 export function isMotorcycleModel(model: unknown): boolean {
-  return model === 'kawasaki' || model === 'ridgeback' || model === 'longhaul' || model === 'gigant' || model === 'adventure-motorcycle' || model === 'ducati-motorcycle';
+  return model === 'kawasaki' || model === 'ridgeback' || model === 'longhaul' || model === 'gigant' || isTripoBike(model);
 }
 
 /** Share each bike's geometry; riders have independent skinned skeletons. */
@@ -227,7 +235,7 @@ function createBike(bike: BikeModel, createShadow: () => THREE.Mesh, options: Bi
     shadow.geometry.dispose();
     (shadow.material as THREE.Material).dispose();
   };
-  if (bike.id !== 'adventure-motorcycle' && bike.id !== 'ducati-motorcycle') rigVehicleWheels(visual, bike.id);
+  if (!isTripoBike(bike.id)) rigVehicleWheels(visual, bike.id);
   group.userData.vehicleModel = bike.id;
   group.userData.updateVehicleMotion(0, 0, 0);
   return group;
@@ -264,11 +272,11 @@ export function riderRig(rig: BikeRig, at: THREE.Vector3, yaw = 0): BikeRig {
   return { feet: [into(rig.feet[0]), into(rig.feet[1])], hands: [into(rig.hands[0]), into(rig.hands[1])], pegs: rig.pegs, cruiser: rig.cruiser };
 }
 
-export function loadTripoBike(id: 'adventure-motorcycle' | 'ducati-motorcycle'): Promise<void> {
-  return loadBike(id === 'adventure-motorcycle' ? ADVENTURE : DUCATI);
+export function loadTripoBike(id: TripoBikeId): Promise<void> {
+  return loadBike(TRIPO_BIKES[id]);
 }
-export function createTripoBike(id: 'adventure-motorcycle' | 'ducati-motorcycle', shadow: () => THREE.Mesh, options?: BikeOptions): THREE.Group | null {
-  const group = createBike(id === 'adventure-motorcycle' ? ADVENTURE : DUCATI, shadow, options);
+export function createTripoBike(id: TripoBikeId, shadow: () => THREE.Mesh, options?: BikeOptions): THREE.Group | null {
+  const group = createBike(TRIPO_BIKES[id], shadow, options);
   if (group) group.userData.trafficScale = group.scale.x;
   return group;
 }

@@ -223,3 +223,54 @@ test('town planner carries neighbouring roads and track over as the same type', 
   }
   for (const k of ['40,0', '63,30', '8,63']) assert.ok(seen.has(k), `${k} joined`);
 });
+
+test('planned streets stay calculated: no 1-cell S-bends, tight parallel roads, or short stubs', () => {
+  for (const character of TOWN_CHARACTERS) {
+    for (let seed = 1; seed <= 5; seed++) {
+      const town = { ...DEFAULT_TOWN, character, ...TOWN_CHARACTER_KNOBS[character], seed };
+      const { buildings } = planTown(createEmptyGrid(), town, 'test', 'owner');
+      const n = createEmptyGrid().length;
+      const road = Array.from({ length: n }, () => new Uint8Array(n));
+      const wide = Array.from({ length: n }, () => new Uint8Array(n));
+      let roadCells = 0, lotCells = 0;
+      for (const b of buildings) {
+        if (isUtilityConduit(b.type)) continue;
+        const { w, d } = getEffectiveSize(b.type, b.orientation);
+        for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
+          if (isRoad(b.type)) {
+            road[b.position.x + dx][b.position.z + dz] = 1;
+            if (w > 1 || d > 1) wide[b.position.x + dx][b.position.z + dz] = 1;
+            roadCells++;
+          } else if (isZone(b.type)) lotCells++;
+        }
+      }
+      const degree = (x: number, z: number) =>
+        (road[x]?.[z - 1] || 0) + (road[x]?.[z + 1] || 0) + (road[x - 1]?.[z] || 0) + (road[x + 1]?.[z] || 0);
+      const isStreetTurn = (x: number, z: number) =>
+        !!road[x]?.[z] && !wide[x]?.[z] && degree(x, z) === 2
+        && ((road[x]?.[z - 1] || 0) + (road[x]?.[z + 1] || 0) === 1);
+
+      let adjacentTurns = 0;
+      let tightParallel = 0;
+      let shortStubs = 0;
+      for (let x = 1; x < n - 1; x++) {
+        for (let z = 1; z < n - 1; z++) {
+          if (!road[x][z]) continue;
+          if (isStreetTurn(x, z)) {
+            if (isStreetTurn(x + 1, z) || isStreetTurn(x, z + 1)) adjacentTurns++;
+          }
+          if (road[x + 2]?.[z] && !road[x + 1]?.[z] && road[x][z + 1] && road[x + 2][z + 1]) tightParallel++;
+          if (road[x][z + 2] && !road[x][z + 1] && road[x + 1]?.[z] && road[x + 1]?.[z + 2]) tightParallel++;
+          if (degree(x, z) === 1) {
+            const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) => road[x + dx]?.[z + dz]);
+            if (adj && degree(x + adj[0], z + adj[1]) >= 3) shortStubs++;
+          }
+        }
+      }
+      assert.equal(adjacentTurns, 0, `${character}/${seed}: ${adjacentTurns} 1-cell S-bends`);
+      assert.equal(tightParallel, 0, `${character}/${seed}: ${tightParallel} tight parallel road pairs`);
+      assert.equal(shortStubs, 0, `${character}/${seed}: ${shortStubs} 1-cell dead-end stubs`);
+      assert.ok(roadCells / (roadCells + lotCells) < 0.34, `${character}/${seed}: road ratio too high`);
+    }
+  }
+});

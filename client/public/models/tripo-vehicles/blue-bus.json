@@ -1,0 +1,16 @@
+{
+  "source": "blue bus 3d model.glb",
+  "sourceBytes": 68015584,
+  "sourceTriangles": 1965824,
+  "sourceParts": 1,
+  "triangles": 39966,
+  "fileBytes": 1229644,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.24771181845388549,
+    0.26388456340711736
+  ]
+}

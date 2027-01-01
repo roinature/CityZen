@@ -25,7 +25,7 @@ import { createMiniCountryman, loadMiniCountryman } from './MiniCountryman.js';
 import { createCivic, loadCivic } from './Civic.js';
 import { createFiesta, loadFiesta } from './Fiesta.js';
 import { createKansaiSpirit, loadKansaiSpirit } from './KansaiSpirit.js';
-import { createTripoBike, loadTripoBike, isMotorcycleModel, createKawasakiNinja, createLonghaul, createRidgeback, loadKawasakiNinja, loadLonghaul, loadRidgeback } from './KawasakiNinja.js';
+import { createTripoBike, isTripoBike, loadTripoBike, isMotorcycleModel, createKawasakiNinja, createLonghaul, createRidgeback, loadKawasakiNinja, loadLonghaul, loadRidgeback } from './KawasakiNinja.js';
 import {
   BuildingType,
   type CityState,
@@ -75,6 +75,7 @@ import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
 import { CarBatches } from './CarBatches.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 import { detachCarOccupants, syncCarOccupants } from './CarOccupants.js';
+import { StandbyBuses } from './StandbyBuses.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './VehicleExtents.js';
 import type { CrowdStriker } from './people/Crowd.js';
 import { alignTrailerToRoad, groundAt, pitchOf, placeOnGround } from './ground.js';
@@ -436,6 +437,8 @@ interface Depot {
   id: string;
   kind: ServiceKind;
   fleet: number;
+  /** A bus waits on the forecourt between departures (see StandbyBuses). */
+  standby: boolean;
   tile: Tile;
   /** Heading from the road cell into the building. */
   side: number;
@@ -650,6 +653,7 @@ export class CarManager {
   private depots = new Map<string, Depot>();
   /** The city's bus lines, and when each may send out its next bus. */
   private busLines: readonly BusLine[] = [];
+  private readonly standbyBuses: StandbyBuses;
   private busLinesRef: readonly BusLine[] | undefined;
   private busLineNext = new Map<string, number>();
   /** Share of car trips still made by car once riders take the bus (1 = no buses). */
@@ -705,6 +709,7 @@ export class CarManager {
     this.scene = this.layer;
     this.batches = new CarBatches(this.layer);
     this.lamps = new CarLights(this.layer);
+    this.standbyBuses = new StandbyBuses(this.layer, (mesh, x, z, yaw) => placeOnGround(mesh, x, z, yaw, CAR_Y, CAR_REACH));
     // The signals belong to the roads: they stay on the Transport layer.
     this.lights = new TrafficLights(scene);
   }
@@ -782,6 +787,7 @@ export class CarManager {
   setEnabled(enabled: boolean): void {
     const resuming = enabled && !this.enabled;
     this.enabled = enabled;
+    if (!enabled) this.standbyBuses.clear();
     if (resuming) this.resumeWaitingCars();
     if (!enabled) {
       for (let i = this.cars.length - 1; i >= 0; i--) {
@@ -1393,6 +1399,7 @@ export class CarManager {
     this.parkingAge = Infinity;
     this.parkingBuildings = null;
     this.depots.clear();
+    this.standbyBuses.clear();
     this.reportedResponding.clear();
     this.reportedResolved.clear();
     this.accidentCalls.clear();
@@ -1446,6 +1453,7 @@ export class CarManager {
     }
     if (this.enabled) this.dispatchServices(net);
     if (this.enabled) this.dispatchLineBuses(net);
+    if (this.enabled) this.updateStandbyBuses(dt);
     this.buildHash();
 
     // Perception must be current before validating last frame's reservations.
@@ -1995,9 +2003,9 @@ export class CarManager {
   }
 
   private createParkedCar(slot: ParkingSlot): Car | null {
-    // Passenger cars and motorcycles, including the imported Tripo fleet; no lorries.
+    // Passenger cars and motorcycles, including the imported Tripo fleet; no lorries, nor cars too long for a bay.
     const color = CAR_COLORS[Math.floor(slot.roll * CAR_COLORS.length)];
-    const parkedModels = [0, 1, 2, 3, 4, 5, RIDGEBACK_SLOT, LONGHAUL_SLOT, ...TRIPO_ROAD_VEHICLES.map((_, i) => 10 + i)];
+    const parkedModels = [0, 1, 2, 3, 4, 5, RIDGEBACK_SLOT, LONGHAUL_SLOT, ...TRIPO_ROAD_VEHICLES.flatMap((spec, i) => 'long' in spec ? [] : [10 + i])];
     const first = Math.floor(slot.roll * parkedModels.length);
     let model = -1;
     let mesh: THREE.Group | null = null;
@@ -2078,7 +2086,7 @@ export class CarManager {
     }
     const tripo = TRIPO_ROAD_VEHICLES[slot - 10];
     if (tripo) {
-      const bike = tripo.id === 'adventure-motorcycle' || tripo.id === 'ducati-motorcycle' ? tripo.id : null;
+      const bike = isTripoBike(tripo.id) ? tripo.id : null;
       if (!this.tripoStatus.has(tripo.id)) {
         this.tripoStatus.set(tripo.id, 'loading');
         void (bike ? loadTripoBike(bike) : loadTripoVehicle(tripo.id)).then(() => {
@@ -2357,7 +2365,7 @@ export class CarManager {
       const old = this.depots.get(b.id);
       const fleet = getEffectiveFleetSize(b);
       next.set(b.id, {
-        id: b.id, kind: cfg.kind, fleet,
+        id: b.id, kind: cfg.kind, fleet, standby: b.type === BuildingType.TRANS_BUS_DEPOT,
         tile, side: dw.side,
         ...(fit ? { inX: (dw.bayX - dw.portalX) / (Math.hypot(dw.bayX - dw.portalX, dw.bayZ - dw.portalZ) || 1),
           inZ: (dw.bayZ - dw.portalZ) / (Math.hypot(dw.bayX - dw.portalX, dw.bayZ - dw.portalZ) || 1) } : {}),
@@ -3244,6 +3252,12 @@ export class CarManager {
     }
   }
 
+  private updateStandbyBuses(dt: number): void {
+    const passing = this.cars.filter(car => car.service?.kind === 'bus' && car.leaving < 0)
+      .map(car => ({ x: car.x, z: car.z, returningTo: car.garage ?? (car.service!.returning ? car.service!.home : null) }));
+    this.standbyBuses.update(dt, this.depots, passing);
+  }
+
   private spawnLineBus(net: RoadNetwork, depot: Depot, line: BusLine): Car | null {
     const leg = this.chooseLineLeg(net, depot.tile, [0, 1, 2, 3], this.lineStopTiles(net, line.stops, 0), this.lineTargets(net, line.stops, 1, line.endDepotId));
     if (!leg) return null;
@@ -3437,7 +3451,9 @@ export class CarManager {
     for (let k = 0; k < path.speed.length; k++) path.speed[k] *= profile.speed;
     this.prependDriveway(path, depot, steps[0].dir, DRIVEWAY_SPEED);
 
-    const { group, flashers } = createServiceVehicleMesh(depot.kind);
+    // The bus waiting on the forecourt is the one that goes, from where it stands.
+    const waiting = depot.standby ? this.standbyBuses.take(depot) : null;
+    const { group, flashers } = createServiceVehicleMesh(depot.kind, { busModel: waiting?.model });
     this.scene.add(group);
     const car: Car = {
       id: this.nextId++,
@@ -3449,7 +3465,7 @@ export class CarManager {
       // Emerges from the building at full size rather than popping in.
       entering: true,
       path,
-      s: 0,
+      s: waiting?.from ?? 0,
       v: 0,
       seg: 0,
       x: path.xs[0],

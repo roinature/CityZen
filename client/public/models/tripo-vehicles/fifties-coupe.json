@@ -1,0 +1,16 @@
+{
+  "source": "Car (1).glb",
+  "sourceBytes": 47404044,
+  "sourceTriangles": 1405564,
+  "sourceParts": 1,
+  "triangles": 60000,
+  "fileBytes": 1086736,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.34695804648173423,
+    0.4144510007685149
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "source": "vintage bus 3d model.glb",
+  "sourceBytes": 164213860,
+  "sourceTriangles": 4996002,
+  "sourceParts": 1,
+  "triangles": 39932,
+  "fileBytes": 1643712,
+  "forward": "+X",
+  "up": "+Y",
+  "length": 1,
+  "size": [
+    1,
+    0.36264894604931236,
+    0.1589487477524143
+  ]
+}

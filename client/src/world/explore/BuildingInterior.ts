@@ -254,6 +254,7 @@ async function loadProp(name: string): Promise<THREE.Group> {
   if (name === 'garbage-truck') return loadFleetProp(name, 'garbage', async () => createGarbageTruck(await loadGarbageTruck()).group);
   if (name === 'bus') {
     const { group } = createServiceVehicleMesh(name);
+    await group.userData.bodyReady; // Fitted to its bay by the body it ends up with.
     // The street shadow is wider than the body and would shrink the fit.
     group.children[0].removeFromParent();
     group.scale.setScalar(1);

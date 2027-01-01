@@ -13,7 +13,8 @@ await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/
     import('/src/world/StreetFurniture.ts'), import('/src/world/BusStops.ts'),
     import('/src/world/CityStyle.ts'), import('/src/world/RoadSurface.ts'), import('/src/ui/ModelGallery.ts')
   ]);
-  window.qa = { StreetFurniture, BusStops, CITY_STYLES, ...roads, ModelGallery };
+  const { SHELTERS, shelterAt } = await import('/src/world/BusStops.ts');
+  window.qa = { StreetFurniture, BusStops, CITY_STYLES, ...roads, ModelGallery, SHELTERS, shelterAt };
 ` }));
 const GLB = '**/models/bus-stop/bus-stop.glb';
 const SCALE = 0.12 / 1.8; // cells per metre, shared with the park bench
@@ -24,16 +25,18 @@ try {
   const initial = await page.evaluate(() => {
     const q = window.qa;
     const lot = (type, x, z) => ({ id: `${type}-${x}-${z}`, type, position: { x, z }, placedBy: 'qa', placedAt: 0 });
-    // Two long shop-front streets, so the one-in-five rule has plenty of slots to pick from.
+    // Two long shop-front streets.
     q.lots = Array.from({ length: 38 }, (_, x) => [lot('road_street', x + 1, 5), lot('zone_commercial', x + 1, 4), lot('zone_commercial', x + 1, 6), lot('road_street', x + 1, 10), lot('zone_commercial', x + 1, 9), lot('zone_commercial', x + 1, 11)]).flat();
     q.roads = q.indexRoads(q.lots);
     q.furniture = new q.StreetFurniture(false);
-    q.rebuild = () => q.furniture.rebuild(q.lots, q.roads, 40, q.CITY_STYLES.classic, false);
+    // A bus line calls at every third cell of both streets, on whichever side has room.
+    const stops = new Map(Array.from({ length: 12 }, (_, i) => [5, 10].map(z => [`${3 + i * 3},${z}`, -1])).flat());
+    q.rebuild = () => q.furniture.rebuild(q.lots, q.roads, 40, q.CITY_STYLES.classic, false, undefined, undefined, stops);
     q.rebuild();
     const slots = q.furniture.stopSlots;
     return { stopBenches: slots.benches.length, stopBins: slots.bins.length, keptBenches: slots.keptBenches.length, keptBins: slots.keptBins.length };
   });
-  assert.ok(initial.stopBenches > 0, 'Some shop-front bench slots are reserved for bus stops');
+  assert.ok(initial.stopBenches > 0, 'The line\'s stops are given shelter slots');
   await page.waitForFunction(() => !window.qa.furniture.busStops.loading);
   const failed = await page.evaluate(() => {
     const q = window.qa;
@@ -56,23 +59,27 @@ try {
   await page.waitForFunction(() => !window.qa.furniture.busStops.loading);
   assert.equal(await page.evaluate(() => window.qa.furniture.busStops.group.children.length), 0, 'Clearing during load creates no stale instances');
   await page.evaluate(() => window.qa.rebuild());
-  await page.waitForFunction(() => window.qa.furniture.busStops.group.children.length > 0);
+  await page.waitForFunction(() => window.qa.furniture.busStops.group.children.length > 0 && !window.qa.furniture.busStops.loadingOthers.size);
   const loaded = await page.evaluate(() => {
     const q = window.qa;
     const meshes = q.furniture.busStops.group.children;
+    const wanted = q.SHELTERS.map((_, i) => q.furniture.busStops.placements.filter(p => q.shelterAt(p.x, p.z) === i).length);
     const slots = q.furniture.stopSlots;
     return {
-      batches: meshes.length, counts: [...new Set(meshes.map(m => m.count))],
+      batches: meshes.length, wanted, tripo: meshes.filter(m => /-shelter$/.test(m.name)).map(m => m.count),
+      counts: [...new Set(meshes.filter(m => !/-shelter$/.test(m.name)).map(m => m.count))],
       transparentBatches: meshes.filter(m => m.material.transparent).length,
       benchesNow: q.furniture.benches.placements.length, binsNow: q.furniture.bins.placements.length,
       keptBenches: slots.keptBenches.length, keptBins: slots.keptBins.length,
       matricesFinite: meshes.every(m => Array.from(m.instanceMatrix.array).every(Number.isFinite)),
     };
   });
-  assert.equal(loaded.batches, 10, 'One instanced draw per material');
-  assert.equal(loaded.counts.length, 1, 'Every batch places the same shelters');
+  assert.ok(loaded.wanted.every(count => count > 0), 'The fixture uses every shelter');
+  assert.equal(loaded.batches, 13, 'One instanced draw per material');
+  assert.deepEqual(loaded.counts, [loaded.wanted[0]], 'Every batch of the first shelter places the same stops');
+  assert.deepEqual([...loaded.tripo].sort(), loaded.wanted.slice(1).sort(), 'The other shelters stand at their own stops');
   const stopCount = await page.evaluate(() => window.qa.furniture.busStops.placements.length);
-  assert.ok(stopCount > 0 && loaded.counts[0] === stopCount, 'One shelter per placement');
+  assert.ok(stopCount > 0 && loaded.counts[0] + loaded.tripo.reduce((a, b) => a + b, 0) === stopCount, 'One shelter per placement');
   assert.equal(loaded.transparentBatches, 4, 'Four glass materials are transparent');
   assert.equal(loaded.benchesNow, loaded.keptBenches, 'Once loaded, the replaced benches are gone');
   assert.equal(loaded.binsNow, loaded.keptBins, 'Once loaded, the replaced bins are gone');
@@ -82,13 +89,17 @@ try {
     q.stops = new q.BusStops(() => {});
     q.stops.rebuild([{ x: 2, z: 3, fx: 0, fz: 1 }]);
     q.stops.rebuild([{ x: 4, z: 5, fx: 1, fz: 0 }, { x: 6, z: 7, fx: 0, fz: -1 }, { x: 8, z: 9, fx: -1, fz: 0 }, { x: 10, z: 11, fx: 0, fz: 1 }]);
-    while (q.stops.loading) await new Promise(resolve => setTimeout(resolve, 10));
+    while (q.stops.loading || q.stops.loadingOthers.size) await new Promise(resolve => setTimeout(resolve, 10));
     return q.stops.group.children.map(m => ({ count: m.count, matrix: Array.from(m.instanceMatrix.array) }));
   });
-  assert.ok(placements.every(p => p.count === 4 && p.matrix[12] === 4 && p.matrix[14] === 5), 'Latest placements survive async load');
-  for (const p of placements) for (const [i, fx, fz] of [[0, 1, 0], [1, 0, -1], [2, -1, 0], [3, 0, 1]]) {
-    assert.ok(Math.abs(p.matrix[i * 16 + 8] - fx * SCALE) < 1e-6 && Math.abs(p.matrix[i * 16 + 10] - fz * SCALE) < 1e-6, 'All four street directions orient the open side toward the road');
+  const placed = new Map();
+  for (const p of placements) for (let i = 0; i < p.count; i++) placed.set(p.matrix[i * 16 + 12] + ',' + p.matrix[i * 16 + 14], p.matrix.slice(i * 16, i * 16 + 16));
+  for (const [at, fx, fz] of [['4,5', 1, 0], ['6,7', 0, -1], ['8,9', -1, 0], ['10,11', 0, 1]]) {
+    const m = placed.get(at);
+    assert.ok(m, 'Latest placements survive async load');
+    assert.ok(Math.abs(m[8] - fx * SCALE) < 1e-6 && Math.abs(m[10] - fz * SCALE) < 1e-6, 'All four street directions orient the open side toward the road');
   }
+  assert.equal(placed.size, 4, 'Earlier placements are gone');
   await page.evaluate(() => {
     const q = window.qa;
     q.furniture.clear(); q.stops.clear();
