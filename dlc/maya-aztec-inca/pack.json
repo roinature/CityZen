@@ -149,6 +149,7 @@
         "maxBuildingHeight": 3,
         "pitchedRoofs": false
       },
+      "wallModel": "models/city-wall.glb",
       "waterworksModels": {
         "pump": "models/inca-fountain.glb",
         "tower": "models/chultun-cistern.glb"

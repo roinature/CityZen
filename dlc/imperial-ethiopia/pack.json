@@ -148,6 +148,7 @@
         "maxBuildingHeight": 3,
         "pitchedRoofs": true
       },
+      "wallModel": "models/city-wall.glb",
       "waterworksModels": {
         "pump": "models/spring-channel.glb",
         "tower": "models/stone-cistern.glb"

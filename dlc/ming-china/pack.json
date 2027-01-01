@@ -150,6 +150,7 @@
         "maxBuildingHeight": 3,
         "pitchedRoofs": true
       },
+      "wallModel": "models/city-wall.glb",
       "waterworksModels": {
         "pump": "models/dragon-bone-pump.glb",
         "tower": "models/well-pavilion.glb"

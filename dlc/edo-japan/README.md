@@ -43,3 +43,11 @@ npm run dlc:pack -- dlc/edo-japan
 | `festival-float` | Festival Float (street traffic) | japanese temple carriage 3d model.glb |
 
 These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. `shoheizaka-academy` was supplied as a roof only; the importer builds its walls and terrace. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, the deck over roads, and the towers, made from the wall's end | stone wall 3d model.glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

@@ -30,3 +30,11 @@ npm run dlc:pack -- dlc/imperial-ethiopia
 ```
 
 The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/imperial-ethiopia.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, the deck over roads, and the towers, made from the wall's end | sandstone wall 3d model.glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

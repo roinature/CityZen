@@ -17,8 +17,8 @@ export interface WallKit {
   /** The tops of the same, to carry the wall over a road too wide for the gate. */
   deck: readonly WallPiece[];
   tower: WallPiece;
-  /** Over one cell of road, along x, facing +z. When it ends short of the middle of the cells beside it, towers stand there. */
-  gate: WallPiece;
+  /** Over one cell of road, along x, facing +z. When it ends short of the middle of the cells beside it, towers stand there. Without one the deck goes over every road. */
+  gate: WallPiece | null;
 }
 
 const HALVES = 8;
@@ -39,7 +39,7 @@ export function wallKitFrom(scene: THREE.Object3D): WallKit {
     return found;
   };
   const row = (name: string) => Array.from({ length: HALVES }, (_, i) => piece(`${name}-${i}`));
-  return { wall: row('wall'), deck: row('deck'), tower: piece('tower'), gate: piece('gate') };
+  return { wall: row('wall'), deck: row('deck'), tower: piece('tower'), gate: pieces.get('gate') ?? null };
 }
 
 const kits = new Map<string, WallKit>();
@@ -87,7 +87,7 @@ export function forgetWallKit(url: string): void {
   const kit = kits.get(url);
   kits.delete(url);
   if (!kit) return;
-  for (const { geometry, material } of [...kit.wall, ...kit.deck, kit.tower, kit.gate]) {
+  for (const { geometry, material } of [...kit.wall, ...kit.deck, kit.tower, ...(kit.gate ? [kit.gate] : [])]) {
     geometry.dispose();
     for (const map of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap]) map?.dispose();
     material.dispose();

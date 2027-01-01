@@ -207,14 +207,14 @@ class KitMesh {
   }
 }
 
-/** Whether the era's own gate goes here: it is made for one cell of road. */
-const isModelledGate = (gate: CityWallGate) => gate.span === 1;
+/** The era's own gate, where it goes: it is made for one cell of road, and some eras have none. */
+const modelledGate = (kit: WallKit, gate: CityWallGate): WallPiece | null => gate.span === 1 ? kit.gate : null;
 
 /** The cells beside modelled gates, when those reach over their middles; the value is the axis the gate lies along. */
 function gateSides(kit: WallKit, gates: readonly CityWallGate[]): Map<string, 'x' | 'z'> {
   const sides = new Map<string, 'x' | 'z'>();
-  if (kit.gate.box.max.x < 1) return sides;
-  for (const { x, z, axis } of gates.filter(isModelledGate)) {
+  if (!kit.gate || kit.gate.box.max.x < 1) return sides;
+  for (const { x, z, axis } of gates.filter(gate => modelledGate(kit, gate))) {
     const [dx, dz] = axis === 'x' ? [1, 0] : [0, 1];
     sides.set(`${x - dx},${z - dz}`, axis).set(`${x + dx},${z + dz}`, axis);
   }
@@ -246,7 +246,8 @@ function gateFacesBack({ x, z, axis }: CityWallGate, cells: readonly CityWallCel
 
 function addKitGate(mesh: KitMesh, kit: WallKit, gate: CityWallGate, back: boolean): void {
   const [x, z] = gateCenter(gate);
-  if (isModelledGate(gate)) return mesh.add(kit.gate, gate.axis, x, z, back);
+  const model = modelledGate(kit, gate);
+  if (model) return mesh.add(model, gate.axis, x, z, back);
   for (let i = 0; i < gate.span * 2; i++) {
     const a = (i - gate.span) / 2;
     mesh.half(kit.deck, gate.axis, x + (gate.axis === 'x' ? a : 0), z + (gate.axis === 'z' ? a : 0));
@@ -405,7 +406,7 @@ const GATE_OPENING = 0.42;
 
 function kitGateObstacles(kit: WallKit, gate: CityWallGate, back: boolean): Obstacle[] {
   const [x, z] = gateCenter(gate), base = groundAt(x, z) / CELL_SIZE;
-  const piece = isModelledGate(gate) ? kit.gate : kit.deck[0], top = piece.box.max.y;
+  const model = modelledGate(kit, gate), piece = model ?? kit.deck[0], top = piece.box.max.y;
   // Across the wall, from behind the piece to before it; before is +z, or -x when it lies along z.
   const front = (gate.axis === 'x') !== back, { min, max } = piece.box;
   const [c0, c1] = front ? [min.z, max.z] : [-max.z, -min.z];
@@ -414,6 +415,6 @@ function kitGateObstacles(kit: WallKit, gate: CityWallGate, back: boolean): Obst
     top, base, ...more,
   });
   const over = { bottom: base + GATE_CLEARANCE };
-  if (!isModelledGate(gate)) return [box(-gate.span / 2, gate.span / 2, over)];
+  if (!model) return [box(-gate.span / 2, gate.span / 2, over)];
   return [box(min.x, -GATE_OPENING), box(-GATE_OPENING, GATE_OPENING, over), box(GATE_OPENING, max.x)];
 }

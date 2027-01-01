@@ -3,7 +3,7 @@
 // Each cart has to stand alone, so eras that share a kit each get a copy.
 //
 // A kit is a GLB in cells with the meshes client/src/world/WallKit.ts reads: wall-0 to wall-7, each half a cell along
-// +x; deck-0 to deck-7, their tops alone, for over wide roads; a tower; and a gate over one cell of road.
+// +x; deck-0 to deck-7, their tops alone, for over wide roads; a tower; and, for most, a gate over one cell of road.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -108,8 +108,20 @@ function underside(vertices) {
   return [...vertices, a, b, c, a, c, e];
 }
 
-function wallMeshes({ run: [from, to], height, depth, middle = 0 }, source) {
-  const vertices = mapped(source, ([x, y, z, ...normal]) => [x, y, z - middle, ...normal]);
+/** The front of a mesh, and the same again in place of its back. */
+function frontTwice(vertices) {
+  const front = clip(vertices, 2, 0, 1), back = mapped(front, ([x, y, z, a, b, c]) => [x, y, -z, a, b, -c]);
+  for (let i = 0; i < back.length; i += 3) [back[i + 1], back[i + 2]] = [back[i + 2], back[i + 1]];
+  return [...front, ...back];
+}
+
+function wallMeshes({ run: [from, to], height, depth, middle = 0, twoFaced, lens: [thick, fall] = [1, 0] }, source) {
+  const straight = mapped(source, ([x, y, z, a, b, c]) => {
+    // The faces turn as the bulge goes, so that they meet their reflections without a crease.
+    const left = thick - fall * x * x, even = thick / left;
+    return [x, y, (z - middle) * even, a - c * (z - middle) * 2 * fall * x / left, b, c / even];
+  });
+  const vertices = twoFaced ? frontTwice(straight) : straight;
   const meshes = {}, half = (to - from) / 4;
   for (let i = 0; i < 4; i++) {
     const at = from + i * half;
@@ -123,10 +135,10 @@ function wallMeshes({ run: [from, to], height, depth, middle = 0 }, source) {
   return meshes;
 }
 
-function towerMesh({ width, scale, height = scale, right = false }, source) {
-  const vertices = right ? mirrored(source) : source;
+function towerMesh({ width, scale, height = scale, across = scale, right = false, twoFaced }, source) {
+  const sided = twoFaced ? frontTwice(source) : source, vertices = right ? mirrored(sided) : sided;
   const end = Math.min(...vertices.map(v => v[0]));
-  const left = scaled(moved(clip(vertices, 0, end + width, -1), -(end + width)), scale, height, scale);
+  const left = scaled(moved(clip(vertices, 0, end + width, -1), -(end + width)), across, height, scale);
   return footed([...left, ...mirrored(left)]);
 }
 
@@ -229,10 +241,10 @@ try {
   execFileSync(process.execPath, ['--max-old-space-size=8192', 'scripts/import-tripo-cars.mjs', resolve(source), ...TRIPO_WALLS.map(part => part.id)],
     { stdio: 'inherit', env: { ...process.env, OUT_DIR: work } });
   for (const { out, wall, tower, gate } of WALL_KITS) {
-    const ids = [...new Set([wall.part, tower.part, gate.part])], parts = ids.map(id => ({ ...kitPart(id), open: id === gate.part && gate.core }));
+    const ids = [...new Set([wall.part, tower.part, ...(gate ? [gate.part] : [])])], parts = ids.map(id => ({ ...kitPart(id), open: id === gate?.part && gate.core }));
     const of = ({ part }) => parts[ids.indexOf(part)].vertices;
     const built = (spec, meshes) => Object.entries(meshes).map(([name, vertices]) => ({ name, vertices, part: ids.indexOf(spec.part) }));
-    const kit = [...built(wall, wallMeshes(wall, of(wall))), ...built(tower, { tower: towerMesh(tower, of(tower)) }), ...built(gate, { gate: gateMesh(gate, of(gate)) })];
+    const kit = [...built(wall, wallMeshes(wall, of(wall))), ...built(tower, { tower: towerMesh(tower, of(tower)) }), ...(gate ? built(gate, { gate: gateMesh(gate, of(gate)) }) : [])];
     for (const pack of out) writeKit(`dlc/${pack}/models/city-wall.glb`, parts, kit);
   }
 } finally {

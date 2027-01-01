@@ -355,7 +355,7 @@ const wall = name => { const g = named(name); for (const s of [-1, 1]) { frustum
 
 const W = 'https://en.wikipedia.org/wiki/';
 export default {
-  id: 'ming-china', prefix: 'ming', walls: 'stone', maxBuildingHeight: 3, pitchedRoofs: true,
+  id: 'ming-china', prefix: 'ming', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 3, pitchedRoofs: true,
   civic, homes, shops, workshops, vehicles, boats, lamp, wall,
   identity: {
     name: 'Ming China (1405)', eraLabel: 'Ming Dynasty', allowedLocations: { siteIds: ['yangtze-delta'], label: 'Yangtze Delta' },

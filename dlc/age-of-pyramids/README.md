@@ -48,3 +48,11 @@ npm run dev                # Auto-mounts dlc/age-of-pyramids in the New City Era
 | `offering-chapel` | Offering Chapel (`art_gallery`) | ancient temple 3d model.glb |
 
 These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. Both are in the later style of the New Kingdom. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, the deck over roads, and the towers, made from the wall's end | sandstone wall 3d model.glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

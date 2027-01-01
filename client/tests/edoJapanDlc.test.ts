@@ -61,6 +61,7 @@ describe('Edo Japan (1603) DLC Pack', () => {
     const sf = resolveStreetFurniture(EDO.rules);
     checkExists(sf.lampModel);
     checkExists(sf.benchModel);
+    checkExists(EDO.wallModel);
     checkExists(EDO.waterworksModels?.pump);
     checkExists(EDO.waterworksModels?.tower);
     checkExists(EDO.waterworksModels?.treatment);

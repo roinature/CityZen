@@ -62,7 +62,8 @@ test('the wall follows sloping ground, and its faces look outwards', () => {
 
 const packFile = (pack: string, file: string) => new URL(`../../dlc/${pack}/${file}`, import.meta.url).pathname;
 /** Packs with modelled walls, by the ones that share theirs. */
-const WALLED = [['roman-times', 'ancient-greece', 'hasmonean-crossroads', 'second-temple-days', 'kingdom-of-israel'], ['medieval-europe'], ['islamic-golden-age', 'ancient-india']];
+const WALLED = [['roman-times', 'ancient-greece', 'hasmonean-crossroads', 'second-temple-days', 'kingdom-of-israel'], ['medieval-europe'], ['islamic-golden-age', 'ancient-india'],
+  ['age-of-pyramids', 'imperial-ethiopia'], ['ming-china', 'edo-japan', 'tibetan-plateau'], ['maya-aztec-inca']];
 const KITS = WALLED.map(([pack]) => pack);
 
 test('packs with modelled walls name them, and allow walls to be built', () => {
@@ -94,7 +95,7 @@ for (const pack of KITS) test(`the pieces of the walls of ${pack} join up`, asyn
     assert.ok(shared / edge.length > 0.9, `piece ${i} meets the next: ${shared} of ${edge.length}`);
   });
   for (const { box } of kit.deck) assert.ok(box.min.y >= GATE_CLEARANCE - 1e-4, 'the deck clears the road');
-  assert.ok(kit.tower.box.max.y > kit.wall[0].box.max.y && kit.gate.box.max.y > kit.tower.box.max.y);
+  assert.ok(kit.tower.box.max.y > kit.wall[0].box.max.y && (!kit.gate || kit.gate.box.max.y > kit.tower.box.max.y));
   assert.throws(() => wallKitFrom(new THREE.Group()), /wall-0/);
 });
 
@@ -124,7 +125,7 @@ for (const pack of KITS) test(`modelled walls of ${pack} block the way both ways
 
 test('a gate with a front shows it to those outside, on every side of the town', async () => {
   const kit = wallKitFrom((await loadGltf(packFile('medieval-europe', 'models/city-wall.glb'))).scene);
-  const { min, max } = kit.gate.box;
+  const { min, max } = kit.gate!.box;
   assert.ok(max.z > -min.z + 0.1, 'the gatehouse stands out in front');
   const cells: PlacedBuilding[] = [];
   for (let i = 2; i <= 12; i++) for (const side of [2, 12]) for (const [x, z] of [[i, side], [side, i]]) {

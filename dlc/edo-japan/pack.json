@@ -154,6 +154,7 @@
         "maxBuildingHeight": 3,
         "pitchedRoofs": true
       },
+      "wallModel": "models/city-wall.glb",
       "waterworksModels": {
         "pump": "models/edo-well-cistern.glb",
         "tower": "models/edo-well-cistern.glb"

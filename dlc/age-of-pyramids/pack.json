@@ -121,6 +121,7 @@
         "roadMarkings": false,
         "trafficSignals": false
       },
+      "wallModel": "models/city-wall.glb",
       "disabledBuildings": [
         "road_highway",
         "road_roundabout_highway",
