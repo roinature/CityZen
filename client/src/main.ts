@@ -7,6 +7,9 @@ import {
   formatMoney,
   getCropSeason,
   collectStreets,
+  generatedStreetName,
+  resolveCultureStreetNaming,
+  applyCultureStreetNaming,
   type CityState,
   BuildingType,
   type ZoneDensity,
@@ -2043,14 +2046,8 @@ connect({
     if (getActiveCulture().id !== townCulture.id) {
       setActiveCulture(townCulture.id);
     }
-    if ((townCulture.streetNames || townCulture.streetTheme) && !city.streetNaming) {
-      city.streetNaming = {
-        theme: townCulture.streetTheme ?? 'heritage',
-        seed: 1,
-        names: {},
-        ...(townCulture.streetNames ? { custom: townCulture.streetNames } : {}),
-      };
-    }
+    const nextNaming = applyCultureStreetNaming(city.streetNaming, townCulture);
+    if (nextNaming !== city.streetNaming) city.streetNaming = nextNaming;
     resourceBar.setCulture(townCulture);
     syncBuildMenus(townCulture);
     if (sameCity && cityState?.warfare) {
@@ -3653,8 +3650,12 @@ const streetAtelier = new StreetAtelier(uiRoot, async (naming, cityId) => {
   return result;
 });
 const modelGallery = new ModelGallery(uiRoot, () => gameMenu.show(), () => {
-  const streets = cityState ? collectStreets(cityState.buildings, cityState.streetNaming) : [];
-  return [streets.find(s => s.axis === 'x')?.name ?? 'Your street', streets.find(s => s.axis === 'z')?.name ?? 'Your avenue'];
+  const activeCulture = resolveTownCulture(cityState?.cultureId);
+  const effectiveNaming = resolveCultureStreetNaming(cityState?.streetNaming, activeCulture);
+  const streets = cityState ? collectStreets(cityState.buildings, effectiveNaming) : [];
+  const fallbackX = effectiveNaming ? generatedStreetName('x:0:0', effectiveNaming.theme, effectiveNaming.seed, effectiveNaming.custom) : 'Your street';
+  const fallbackZ = effectiveNaming ? generatedStreetName('z:0:0', effectiveNaming.theme, effectiveNaming.seed, effectiveNaming.custom) : 'Your avenue';
+  return [streets.find(s => s.axis === 'x')?.name ?? fallbackX, streets.find(s => s.axis === 'z')?.name ?? fallbackZ];
 });
 
 const dlcManager = new DLCManager({
@@ -3699,9 +3700,7 @@ onActiveCultureChanged(active => {
   boatManager.clear();
   if (cityState) {
     applyCultureToCity(cityState, active);
-    if (active.streetTheme && (!cityState.streetNaming || Object.keys(cityState.streetNaming.names).length === 0)) {
-      cityState.streetNaming = { theme: active.streetTheme, seed: cityState.streetNaming?.seed ?? 1, names: {} };
-    }
+    cityState.streetNaming = applyCultureStreetNaming(cityState.streetNaming, active);
     cityRenderer.syncState(cityState);
     resourceBar.update(cityState.resources, cityState);
     refreshCityHistory(cityState);

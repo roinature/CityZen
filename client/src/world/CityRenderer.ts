@@ -13,7 +13,7 @@ import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js'
 import { AirTraffic } from './AirTraffic.js';
 import {
   getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, hasMarinaSuperyachtAccess, isRailStation,
-  BuildingType, isCityWall, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
+  BuildingType, isCityWall, resolveCultureStreetNaming, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
 import { connectWaterfrontToShore } from './MaritimeModels.js';
@@ -932,8 +932,9 @@ export class CityRenderer {
     this.construction.setCulture(townCulture.id);
     this.townEraRules = activeRules;
     this.furniture.setCulture(townCulture);
+    const effectiveStreetNaming = resolveCultureStreetNaming(state.streetNaming, townCulture);
     const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');
-    const commonPrefix = `${state.grid.length}:${Number(hasParkingStructure())}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
+    const commonPrefix = `${state.grid.length}:${Number(hasParkingStructure())}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(effectiveStreetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     let layoutKey = `${state.grid.length}:${landClimateKey()}:${wallStyle ?? ''}`;
     let furnitureKey = `${commonPrefix}:${townCulture.lampModelUrl ?? ''}:${townCulture.signModelUrl ?? ''}`;
     let key = commonPrefix;
@@ -985,7 +986,7 @@ export class CityRenderer {
         if (wallsChanged) this.walls.rebuild(state.buildings, wallStyle, wallKit);
         if (furnitureChanged) {
           this.furnitureKey = furnitureKey;
-          this.furniture.rebuild(state.buildings.filter(b => !b.freeformSegments), indexRoads(state.buildings.filter(b => !b.freeformSegments)), state.grid.length, style, look.trees, isWater, state.streetNaming, busStops, activeRules, townCulture.lampModelUrl, townCulture.signModelUrl);
+          this.furniture.rebuild(state.buildings.filter(b => !b.freeformSegments), indexRoads(state.buildings.filter(b => !b.freeformSegments)), state.grid.length, style, look.trees, isWater, effectiveStreetNaming, busStops, activeRules, townCulture.lampModelUrl, townCulture.signModelUrl);
           this.obstacles = null;
         }
         if ((surfaceChanged || furnitureChanged) && this.surface) {

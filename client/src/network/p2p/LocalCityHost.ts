@@ -25,6 +25,7 @@ import {
   EARTH_SITES,
   applySiteTerrain,
   applyCultureToCity,
+  applyCultureStreetNaming,
   climateAt,
   createInitialHistoryProgress,
   formatLocationRestriction,
@@ -340,14 +341,7 @@ export class LocalCityHost {
         // The town that founded the region brings its climate; one founded later keeps the region's.
         if (this.regionFounder(room) === room) room.state.climate = climateAt(culture, room.state.siteId);
         this.settleRegionClimate(room);
-        if ((culture.streetNames || culture.streetTheme) && !room.state.streetNaming) {
-          room.state.streetNaming = {
-            theme: culture.streetTheme ?? 'heritage',
-            seed: 1,
-            names: {},
-            ...(culture.streetNames ? { custom: culture.streetNames } : {}),
-          };
-        }
+        room.state.streetNaming = applyCultureStreetNaming(room.state.streetNaming, culture);
         this.markDirty();
         void this.flushSave();
         // The world summary carries the town's era, so refresh it for the map and neighbours.
@@ -1341,14 +1335,7 @@ export class LocalCityHost {
       room.state.climate = climateAt(era, siteId);
       if (era) {
         applyCultureToCity(room.state, era);
-        if ((era.streetNames || era.streetTheme) && !room.state.streetNaming) {
-          room.state.streetNaming = {
-            theme: era.streetTheme ?? 'heritage',
-            seed: 1,
-            names: {},
-            ...(era.streetNames ? { custom: era.streetNames } : {}),
-          };
-        }
+        room.state.streetNaming = applyCultureStreetNaming(room.state.streetNaming, era);
         if (era.facts?.length || era.missions?.length || era.scenarios?.length || era.storyEvents?.length) {
           const sc = getActiveScenario(era, scenarioId);
           room.state.historyProgress = createInitialHistoryProgress(era, sc?.id);

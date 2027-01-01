@@ -43,6 +43,7 @@ This is a Tripo GLB supplied by the user in `Downloads/temples` and prepared by 
 
 | Pieces of `city-wall.glb` | Supplied file |
 | --- | --- |
-| Wall, the deck over roads, and the towers, which are its pillar | stone wall 3d model (1).glb |
+| Wall, the deck over wide roads, and the towers, which are its pillar | stone wall 3d model (1).glb |
+| Gate over a one-cell road | plain stone gate 3d model.glb |
 
-This is a Tripo GLB supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+These are Tripo GLBs in `Downloads/walls`, the wall supplied by the user and the gate generated with Tripo Studio from the prompt in `WALL_GATES_TRIPO_HANDOFF.md`, prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

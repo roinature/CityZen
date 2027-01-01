@@ -1,4 +1,16 @@
-import { collectStreets, generatedStreetName, STREET_THEMES, streetHash, type CityState, type NamedStreet, type StreetNaming, type StreetTheme } from '@cityzen/shared';
+import {
+  collectStreets,
+  generatedStreetName,
+  STREET_THEMES,
+  streetHash,
+  type CityState,
+  type CultureConfig,
+  type CultureStreetNamesConfig,
+  type NamedStreet,
+  type StreetNaming,
+  type StreetTheme,
+} from '@cityzen/shared';
+import { resolveTownCulture } from '../cart/cultureRegistry.js';
 import { MODERN_CATEGORY_ICONS, MODERN_SERVICE_ICONS } from './modernToolbarIcons';
 import { SECONDARY_ART_ICONS } from './secondaryToolbarIcons';
 import './styles/street-atelier.css';
@@ -11,6 +23,8 @@ export class StreetAtelier {
   private city: CityState | null = null;
   private streets: NamedStreet[] = [];
   private theme: StreetTheme = 'garden';
+  private cultureCustom: CultureStreetNamesConfig | undefined;
+  private useCustom = false;
   private seed = 1;
   private locked = new Set<string>();
   private selected = '';
@@ -33,7 +47,8 @@ export class StreetAtelier {
     this.dialog.addEventListener('click', e => {
       const button = (e.target as Element).closest<HTMLButtonElement>('button');
       if (!button || this.busy) return;
-      if (button.dataset.theme) { this.theme = button.dataset.theme as StreetTheme; this.generate(); }
+      if (button.dataset.theme === 'dlc') { this.useCustom = true; this.generate(); }
+      else if (button.dataset.theme) { this.useCustom = false; this.theme = button.dataset.theme as StreetTheme; this.generate(); }
       if (button.dataset.action === 'shuffle') { this.seed++; this.generate(); }
       if (button.dataset.action === 'close') this.hide();
       if (button.dataset.action === 'apply') void this.apply();
@@ -59,11 +74,21 @@ export class StreetAtelier {
     this.dialog.addEventListener('keydown', e => e.stopPropagation());
   }
 
-  show(city: CityState): void {
+  show(city: CityState, culture?: CultureConfig): void {
     if (this.busy) return;
-    this.city = city; this.theme = city.streetNaming?.theme ?? 'garden';
+    const activeCulture = culture ?? resolveTownCulture(city.cultureId);
+    this.city = city;
+    this.cultureCustom = activeCulture.streetNames ?? city.streetNaming?.custom;
+    this.useCustom = Boolean(city.streetNaming?.custom || (!city.streetNaming && this.cultureCustom));
+    this.theme = city.streetNaming?.theme ?? activeCulture.streetTheme ?? (this.useCustom ? 'heritage' : 'garden');
     this.seed = city.streetNaming?.seed ?? streetHash(city.id);
-    this.streets = collectStreets(city.buildings, { theme: this.theme, seed: this.seed, names: city.streetNaming?.names ?? {} });
+    this.syncCultureThemeButton(activeCulture.name);
+    this.streets = collectStreets(city.buildings, {
+      theme: this.theme,
+      seed: this.seed,
+      names: city.streetNaming?.names ?? {},
+      ...(this.useCustom && this.cultureCustom ? { custom: this.cultureCustom } : {}),
+    });
     this.streetIndex = new Map(this.streets.map(street => [street.id, street]));
     this.rows.clear();
     this.dialog.querySelector('.atelier-streets')!.replaceChildren();
@@ -73,6 +98,31 @@ export class StreetAtelier {
     if (!city.streetNaming) this.generate(); else this.render(); if (!this.dialog.open) this.dialog.showModal();
     this.scheduleMap();
   }
+
+  private syncCultureThemeButton(cultureName: string): void {
+    const container = this.dialog.querySelector('.atelier-themes')!;
+    const existing = container.querySelector<HTMLButtonElement>('[data-theme="dlc"]');
+    if (!this.cultureCustom) {
+      existing?.remove();
+      return;
+    }
+    const button = existing ?? document.createElement('button');
+    button.type = 'button';
+    button.dataset.theme = 'dlc';
+    button.setAttribute('aria-pressed', String(this.useCustom));
+    button.replaceChildren();
+    const img = document.createElement('img');
+    img.src = SECONDARY_ART_ICONS.history;
+    img.alt = '';
+    const span = document.createElement('span');
+    const strong = document.createElement('strong');
+    strong.textContent = cultureName;
+    const small = document.createElement('small');
+    small.textContent = 'DLC era street names';
+    span.append(strong, small);
+    button.append(img, span);
+    if (!existing) container.prepend(button);
+  }
   hide(): void { if (this.busy) return; cancelAnimationFrame(this.mapFrame); this.mapFrame = 0; this.dialog.close(); this.returnFocus?.focus({ preventScroll: true }); }
   isVisible(): boolean { return this.dialog.open; }
 
@@ -80,7 +130,7 @@ export class StreetAtelier {
     const used = new Set(this.streets.filter(s => this.locked.has(s.id)).map(s => s.name.toLocaleLowerCase()));
     for (const street of this.streets) {
       if (this.locked.has(street.id)) continue;
-      const base = generatedStreetName(street.id, this.theme, this.seed);
+      const base = generatedStreetName(street.id, this.theme, this.seed, this.useCustom ? this.cultureCustom : undefined);
       let name = base, index = 2;
       while (used.has(name.toLocaleLowerCase())) name = `${base} ${index++}`;
       street.name = name; used.add(name.toLocaleLowerCase());
@@ -89,7 +139,10 @@ export class StreetAtelier {
   }
 
   private render(): void {
-    for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('[data-theme]')) button.setAttribute('aria-pressed', String(button.dataset.theme === this.theme));
+    for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('[data-theme]')) {
+      const pressed = button.dataset.theme === 'dlc' ? this.useCustom : (!this.useCustom && button.dataset.theme === this.theme);
+      button.setAttribute('aria-pressed', String(pressed));
+    }
     const list = this.dialog.querySelector('.atelier-streets')!;
     for (const [index, street] of this.streets.entries()) {
       const existing = this.rows.get(street.id);
@@ -161,7 +214,12 @@ export class StreetAtelier {
       await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
       const names: Record<string, string> = {};
       for (const street of this.streets) for (const key of street.cells) names[key] = street.name.trim();
-      result = await this.onApply({ theme: this.theme, seed: this.seed, names }, cityId); }
+      result = await this.onApply({
+        theme: this.theme,
+        seed: this.seed,
+        names,
+        ...(this.useCustom && this.cultureCustom ? { custom: this.cultureCustom } : {}),
+      }, cityId); }
     catch { result = { success: false, error: 'Could not save names. Your draft is still here; try again.' }; }
     this.busy = false; this.dialog.removeAttribute('aria-busy');
     for (const el of this.dialog.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input')) el.disabled = false;

@@ -1221,6 +1221,21 @@ export function validateCultureConfig(
   checkFile(sf.lampModel, 'rules.streetFurniture.lampModel');
   checkFile(sf.benchModel, 'rules.streetFurniture.benchModel');
   checkFile(sf.signModel, 'rules.streetFurniture.signModel');
+  if (culture.streetNames !== undefined) {
+    const sn = culture.streetNames;
+    if (!sn || typeof sn !== 'object' || !Array.isArray(sn.roots) || sn.roots.length === 0 || !sn.roots.every(r => typeof r === 'string' && r.trim().length > 0)) {
+      errors.push(`Culture "${tag}": streetNames.roots must be a non-empty array of strings`);
+    }
+    for (const field of ['prefixes', 'xPrefixes', 'zPrefixes', 'suffixes', 'xSuffixes', 'zSuffixes'] as const) {
+      const list = sn?.[field];
+      if (list !== undefined && (!Array.isArray(list) || !list.every(s => typeof s === 'string' && s.trim().length > 0))) {
+        errors.push(`Culture "${tag}": streetNames.${field} must be an array of non-empty strings`);
+      }
+    }
+    if (sn?.separator !== undefined && typeof sn.separator !== 'string') {
+      errors.push(`Culture "${tag}": streetNames.separator must be a string`);
+    }
+  }
   checkFile(culture.waterworksModels?.pump, 'waterworksModels.pump');
   checkFile(culture.waterworksModels?.tower, 'waterworksModels.tower');
   checkFile(culture.waterworksModels?.treatment, 'waterworksModels.treatment');

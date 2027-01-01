@@ -14,6 +14,76 @@ export const STREET_THEMES = {
 export type StreetTheme = keyof typeof STREET_THEMES;
 export interface StreetNaming { theme: StreetTheme; seed: number; names: Record<string, string>; custom?: CultureStreetNamesConfig }
 export interface NamedStreet { id: string; axis: 'x' | 'z'; fixed: number; start: number; end: number; cells: string[]; name: string }
+
+/** Validates and clones a pack-defined CultureStreetNamesConfig, or returns undefined if malformed. */
+export function sanitizeCustomStreetNames(raw: unknown): CultureStreetNamesConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const cleanList = (val: unknown): string[] | undefined => {
+    if (val === undefined) return undefined;
+    if (!Array.isArray(val)) return null as unknown as undefined;
+    const out: string[] = [];
+    for (const item of val) {
+      if (typeof item !== 'string') return null as unknown as undefined;
+      const trimmed = item.trim();
+      if (!trimmed || trimmed.length > 32 || /[\x00-\x1f\x7f]/.test(trimmed)) return null as unknown as undefined;
+      out.push(trimmed);
+    }
+    return out;
+  };
+  const roots = cleanList(obj.roots);
+  if (!roots || roots.length === 0) return undefined;
+  const prefixes = cleanList(obj.prefixes);
+  const xPrefixes = cleanList(obj.xPrefixes);
+  const zPrefixes = cleanList(obj.zPrefixes);
+  const suffixes = cleanList(obj.suffixes);
+  const xSuffixes = cleanList(obj.xSuffixes);
+  const zSuffixes = cleanList(obj.zSuffixes);
+  if ([prefixes, xPrefixes, zPrefixes, suffixes, xSuffixes, zSuffixes].some(v => v === null)) return undefined;
+  if (obj.separator !== undefined && (typeof obj.separator !== 'string' || obj.separator.length > 8 || /[\x00-\x1f\x7f]/.test(obj.separator))) {
+    return undefined;
+  }
+  return {
+    roots,
+    ...(prefixes?.length ? { prefixes } : {}),
+    ...(xPrefixes?.length ? { xPrefixes } : {}),
+    ...(zPrefixes?.length ? { zPrefixes } : {}),
+    ...(suffixes?.length ? { suffixes } : {}),
+    ...(xSuffixes?.length ? { xSuffixes } : {}),
+    ...(zSuffixes?.length ? { zSuffixes } : {}),
+    ...(obj.separator !== undefined ? { separator: obj.separator } : {}),
+  };
+}
+
+/** Resolves effective street naming for rendering/collection, falling back to the town culture's streetNames/streetTheme. */
+export function resolveCultureStreetNaming(
+  naming: StreetNaming | undefined,
+  culture?: { streetTheme?: StreetTheme; streetNames?: CultureStreetNamesConfig } | null,
+): StreetNaming | undefined {
+  if (naming) return naming;
+  if (!culture?.streetNames && !culture?.streetTheme) return undefined;
+  return {
+    theme: culture.streetTheme ?? 'heritage',
+    seed: 1,
+    names: {},
+    ...(culture.streetNames ? { custom: culture.streetNames } : {}),
+  };
+}
+
+/** Updates a town's streetNaming when its culture changes, unless the player has already saved custom street names. */
+export function applyCultureStreetNaming(
+  current: StreetNaming | undefined,
+  culture?: { streetTheme?: StreetTheme; streetNames?: CultureStreetNamesConfig } | null,
+): StreetNaming | undefined {
+  if (current && Object.keys(current.names).length > 0) return current;
+  if (!culture?.streetNames && !culture?.streetTheme) return undefined;
+  return {
+    theme: culture.streetTheme ?? 'heritage',
+    seed: current?.seed ?? 1,
+    names: {},
+    ...(culture.streetNames ? { custom: culture.streetNames } : {}),
+  };
+}
 export function streetHash(value: string): number {
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);

@@ -14,9 +14,12 @@ export const TRIPO_WALLS = [
   // Without its floor slab and the two leaves of its door, which would stand in the road.
   { id: 'desert-gate', file: 'desert fortress gate 3d model.glb', drop: ['tripo_part_13', 'tripo_part_14', 'tripo_part_17'], triangles: 40000, seams: 40 },
   { id: 'sandstone-wall', file: 'sandstone wall 3d model.glb', triangles: 6000, reshade: true, seams: 40 },
+  { id: 'sandstone-gate', file: 'sandstone gate 3d model.glb', angle: Math.PI / 2, triangles: 8000, seams: 40, tone: [.96, .97, 1.38] },
   // It runs along z in the file.
   { id: 'tiled-wall', file: 'stone wall 3d model.glb', angle: Math.PI / 2, triangles: 7000, seams: 40 },
+  { id: 'tiled-gate', file: 'tiled gate 3d model.glb', angle: Math.PI / 2, triangles: 12000, seams: 40, tone: [1.08, 1.06, 1.19] },
   { id: 'pillar-wall', file: 'stone wall 3d model (1).glb', triangles: 7000, seams: 40 },
+  { id: 'plain-stone-gate', file: 'plain stone gate 3d model.glb', angle: Math.PI / 2, triangles: 8000, seams: 40, tone: [1.02, .95, .9] },
 ].map(part => ({ angle: 0, seams: 2, sizes, out: 'build/wall-parts', ...part }));
 
 /**
@@ -52,20 +55,23 @@ export const WALL_KITS = [
       // Nothing was modelled behind the door leaves, and its parts do not quite meet.
       core: { half: .1, jamb: .084, top: .33, depth: [-.082, .052], jambFront: .07, colour: [-.19, .2] } },
   },
-  // These came without a gate: the wall's own top goes over every road.
+  // These came without a gate, so theirs were made to order: see WALL_GATES_TRIPO_HANDOFF.md.
   {
     out: ['age-of-pyramids', 'imperial-ethiopia'],
     wall: { part: 'sandstone-wall', run: [-.4, .4], height: 1.5, depth: 1.25, twoFaced: true, lens: [.134, .24] },
     tower: { part: 'sandstone-wall', width: .14, scale: 1.8, height: 1.85, twoFaced: true },
+    gate: { part: 'sandstone-gate', opening: .24, across: 1.95, along: 2.1, height: 1.65, depth: 1.2 },
   },
   {
     out: ['ming-china', 'edo-japan', 'tibetan-plateau'],
     wall: { part: 'tiled-wall', run: [-.46, .46], height: 2, depth: 1.7 },
     tower: { part: 'tiled-wall', width: .1, scale: 2.4, height: 2.5 },
+    gate: { part: 'tiled-gate', opening: .215, across: 2.2, along: 2.1, height: 1.85, depth: .92 },
   },
   {
     out: ['maya-aztec-inca'],
     wall: { part: 'pillar-wall', run: [-.32, .47], height: 2.15, depth: 1.9 },
     tower: { part: 'pillar-wall', width: .08, scale: 2.4, across: 2.9, height: 2.3 },
+    gate: { part: 'plain-stone-gate', opening: .22, across: 2.2, along: 2.1, height: 1.72, depth: 1.25 },
   },
 ];

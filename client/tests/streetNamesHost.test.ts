@@ -12,7 +12,12 @@ test('authoritative P2P commands broadcast names and preserve them in save/backu
   const room = new CityRoom('naming-host', 'Test', 'owner', 'Mayor');
   room.state.buildings = Array.from({length:5},(_,x)=>({id:`road-${x}`,type:BuildingType.ROAD_STREET,position:{x:x+2,z:4},placedBy:'owner',placedAt:0}));
   const street = collectStreets(room.state.buildings)[0];
-  const naming: StreetNaming = {theme:'heritage',seed:12,names:Object.fromEntries(street.cells.map(key=>[key,'Lantern Street']))};
+  const naming: StreetNaming = {
+    theme: 'heritage',
+    seed: 12,
+    names: Object.fromEntries(street.cells.map(key => [key, 'Lantern Street'])),
+    custom: { roots: ['Sakura', 'Nihon'], xSuffixes: ['-dōri'], zSuffixes: ['-chō'], separator: '' },
+  };
   const record = {version:2 as const,worldId:'names-world',clock:room.state.clock,population:[],cities:[{city:room.state,createdAt:1,savedAt:1}],savedAt:1};
   const events: Array<{event:string;data:any}> = [];
   let saved: any;

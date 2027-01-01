@@ -6,7 +6,7 @@ import { isStuntPiece } from '../logic/stuntTrack.js';
 import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { BUILDING_COLLAPSE_SECONDS, BUILDING_BURN_SECONDS, BUILDING_FIRE_RESPONSE_SECONDS, GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
-import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
+import { STREET_THEMES, collectStreets, sanitizeCustomStreetNames, type StreetNaming } from '../logic/streetNames.js';
 import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
 import { sanitizeTerrainEdits, type TerrainEdits } from '../terrain/sculpt.js';
 import { syncCityTerrainWater } from '../terrain/waterFlooding.js';
@@ -1501,7 +1501,12 @@ export class CityRoom {
       if (!allowed.has(key) || typeof name !== 'string' || !name.trim() || name.trim().length > 32 || /[\x00-\x1f\x7f]/.test(name)) return { success: false, error: 'Street names must be 1–32 characters' };
       names[key] = name.trim();
     }
-    this.state.streetNaming = { theme: value.theme, seed: value.seed, names };
+    let custom: StreetNaming['custom'];
+    if (value.custom !== undefined) {
+      custom = sanitizeCustomStreetNames(value.custom);
+      if (!custom) return { success: false, error: 'Invalid custom street naming' };
+    }
+    this.state.streetNaming = { theme: value.theme, seed: value.seed, names, ...(custom ? { custom } : {}) };
     this.state.updatedAt = Date.now();
     this.broadcast(S2C.CITY_STATE, { city: this.state, players: this.getPlayerList() });
     this.onMutated();
