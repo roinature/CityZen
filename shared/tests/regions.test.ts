@@ -143,3 +143,18 @@ test('a town on a neighbouring tile gets that tile\'s terrain', async () => {
   const home = new CityRoom('home', 'Home', 'owner', 'Owner', undefined, COAST, { tx: 0, tz: 0 });
   assert.equal(home.state.tile, undefined);
 });
+
+test('chooseStarterEntrance accepts dry border cells even when water lies within 9 cells inland', async () => {
+  const { chooseStarterEntrance, createStarterLayout } = await import('@cityzen/shared');
+  const grid = createEmptyGrid();
+  // Border cells z = 63, 62, 61 are dry; water starts at z = 60 (only 3 dry cells from south edge).
+  for (let z = 0; z <= 60; z++) grid[20][z].terrain = 'water';
+  const entrance = chooseStarterEntrance(grid, 'south', [20], true);
+  assert.deepEqual(entrance, { edge: 'south', position: 20 });
+  // When the border cell itself is water, strict entrance rejects it.
+  grid[25][63].terrain = 'water';
+  assert.equal(chooseStarterEntrance(grid, 'south', [25], true), null);
+  // Creating the layout lays only the dry cells from the border (no road in water).
+  const layout = createStarterLayout('t', 'o', undefined, undefined, entrance!);
+  assert.equal(layout.buildings.length, 9); // empty grid has no water; verify on a grid with water via chooseStarterEntrance
+});

@@ -16,6 +16,7 @@ import {
   isStuntPiece, type RoadOrientation, type StuntType, type WaterfrontFacing, type ZoneType,
 } from '@cityzen/shared';
 import { createCityWallTile } from './CityWalls.js';
+import { getWallKit, loadWallKit } from './WallKit.js';
 import { createAqueductTile, createSideCanalTile, loadAqueductKit } from './Aqueduct.js';
 import { CityBuildings } from './CityBuildings.js';
 import { CITY_STYLES, type CityStyle } from './CityStyle.js';
@@ -209,7 +210,8 @@ function defaultConduitConnections(orientation?: RoadOrientation): ConduitConnec
 }
 
 function buildCityWallPreview(orientation?: RoadOrientation, tower = false): THREE.Group {
-  return createCityWallTile(getActiveCulture().rules?.cityWalls ?? 'stone', orientation === 'NS' ? ['N', 'S'] : ['E', 'W'], tower);
+  void loadWallKit();
+  return createCityWallTile(getActiveCulture().rules?.cityWalls ?? 'stone', orientation === 'NS' ? ['N', 'S'] : ['E', 'W'], tower, getWallKit());
 }
 
 function buildConduitPreview(

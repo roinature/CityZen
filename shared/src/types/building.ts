@@ -615,6 +615,10 @@ export interface PlacedBuilding {
   placedAt: number;
   /** Game time at which this building comes down, when what replaces it is running. */
   retireAt?: number;
+  /** Accumulated cannon blast damage, 0..1. Critical structures burn and collapse without a refund. */
+  blastDamage?: number;
+  /** Combat seconds remaining in the burning or collapsing phase; persisted by the host. */
+  blastFire?: { remaining: number; collapsing?: boolean; responseRemaining?: number };
   developmentLevel?: number;
   developedAt?: number;
   farm?: import('../constants/agriculture.js').FarmParcel;

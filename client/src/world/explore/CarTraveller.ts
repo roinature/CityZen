@@ -968,7 +968,7 @@ export class CarTraveller implements Traveller {
     this.services.update(world, this.x, this.z, this.v, model, dt);
     this.dynamics.damage = vehicleDamage(model);
     // A boarded car's smoke is animated by traffic, which still owns it.
-    if (model && !this.target) updateVehicleDamage(model, dt);
+    if (model && !this.target) updateVehicleDamage(model, dt, false);
     const accel = (this.v - oldSpeed) / Math.max(dt, 1e-4);
     this.lastAccel = accel;
     const yawRate = this.dynamics.yawRate;

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { VehicleFire } from './VehicleFire.js';
 
 /**
  * Crash damage for vehicle models: dents pressed into the bodywork where it
- * was hit, scuffed paint, and engine smoke once a car is badly damaged.
+ * was hit, scuffed paint, engine smoke, and fire/detonation at critical damage.
  *
  * Imported models share geometry and most materials between every car of a
  * kind, so a car's parts are copied the first time it is damaged and the
@@ -20,6 +21,9 @@ interface DamageState {
   paints: Array<{ material: THREE.MeshStandardMaterial; color: THREE.Color; roughness: number }>;
   smoke: THREE.Group | null;
   smokeTime: number;
+  fire: VehicleFire | null;
+  burnTime: number;
+  exploded: boolean;
 }
 
 /** Deepest single dent, and the radius it spreads over, in world units. */
@@ -29,6 +33,12 @@ const DENT_RADIUS = 0.09;
 const DAMAGE_PER_DELTA_V = 0.3;
 /** Smoke starts rising from the engine bay above this much damage. */
 export const SMOKE_DAMAGE = 0.6;
+/** Critical damage ignites an unoccupied/traffic vehicle; it then burns toward a single detonation. */
+export const FIRE_DAMAGE = .75;
+export const VEHICLE_BURN_SECONDS = 3.5;
+export function vehicleBurning(model: THREE.Object3D): boolean { return !!model.userData.damage?.fire && !model.userData.damage.exploded; }
+export function vehicleDestroyed(model: THREE.Object3D): boolean { return model.userData.damage?.exploded === true; }
+export function vehicleUnsafe(model: THREE.Object3D): boolean { return vehicleDestroyed(model) || vehicleDamage(model) >= FIRE_DAMAGE; }
 const SCUFF = new THREE.Color(0x2b2b2b);
 const PUFFS = 8;
 
@@ -36,7 +46,7 @@ const isBodywork = (o: THREE.Object3D): o is THREE.Mesh =>
   o instanceof THREE.Mesh && o.name !== 'contact-shadow' && !o.name.startsWith('wheel-surface') && !o.userData.damageSmoke && !o.userData.occupant;
 
 function stateOf(model: THREE.Object3D): DamageState {
-  return model.userData.damage ??= { total: 0, owned: [], originals: [], paints: [], smoke: null, smokeTime: 0 } satisfies DamageState;
+  return model.userData.damage ??= { total: 0, owned: [], originals: [], paints: [], smoke: null, smokeTime: 0, fire: null, burnTime: 0, exploded: false } satisfies DamageState;
 }
 
 /** A single knock slower than this (cells/s of velocity change, about 13 km/h) is only a scrape: no damage at all. */
@@ -120,7 +130,7 @@ const inverse = new THREE.Matrix4();
  */
 export function damageVehicle(model: THREE.Object3D, x: number, z: number, dirX: number, dirZ: number, deltaV: number, cellSize = 1): number {
   const state = stateOf(model);
-  if (deltaV <= 0) return state.total;
+  if (deltaV <= 0 || state.exploded) return state.total;
   ownParts(model, state);
   state.total = Math.min(1, state.total + deltaV * DAMAGE_PER_DELTA_V);
   const depth = Math.min(MAX_DENT, deltaV * 0.025);
@@ -162,7 +172,7 @@ export function damageVehicle(model: THREE.Object3D, x: number, z: number, dirX:
 /** Scratched, dulled paint in proportion to the damage. */
 function scuff(state: DamageState): void {
   for (const { material, color, roughness } of state.paints) {
-    material.color.copy(color).lerp(SCUFF, state.total * 0.35);
+    material.color.copy(color).lerp(SCUFF, state.exploded ? .92 : state.total * 0.35);
     material.roughness = Math.min(1, roughness + state.total * 0.4);
   }
 }
@@ -175,6 +185,7 @@ function scuff(state: DamageState): void {
 export function repairVehicle(model: THREE.Object3D, amount: number): number {
   const state = model.userData.damage as DamageState | undefined;
   if (!state || state.total <= 0) return 0;
+  if (state.exploded || amount <= 0) return state.total;
   if (amount >= state.total - 1e-3) {
     restore(model, state);
     return 0;
@@ -192,6 +203,7 @@ export function repairVehicle(model: THREE.Object3D, amount: number): number {
     mesh.geometry.computeVertexNormals();
   }
   scuff(state);
+  if (state.total < FIRE_DAMAGE) { state.fire?.dispose(); state.fire = null; state.burnTime = 0; }
   if (state.total < SMOKE_DAMAGE) clearSmoke(state);
   return state.total;
 }
@@ -204,6 +216,7 @@ function restore(model: THREE.Object3D, state: DamageState): void {
   }
   for (const item of state.owned) item.dispose();
   clearSmoke(state);
+  state.fire?.dispose();
   model.userData.damage = undefined;
   model.userData.damageOwned = false;
 }
@@ -242,10 +255,24 @@ function createSmoke(model: THREE.Object3D): THREE.Group {
   return group;
 }
 
-/** Animates engine smoke on a badly damaged car. Call every frame. */
-export function updateVehicleDamage(model: THREE.Object3D, dt: number): void {
+/** Advances damage effects. Returns true only on the frame of detonation. Driving controllers can suppress ignition. */
+export function updateVehicleDamage(model: THREE.Object3D, dt: number, allowFire = true): boolean {
   const state = model.userData.damage as DamageState | undefined;
-  if (!state || state.total < SMOKE_DAMAGE) return;
+  if (!state || dt <= 0 || !Number.isFinite(dt)) return false;
+  let detonated = false;
+  if (allowFire && !state.exploded && state.total >= FIRE_DAMAGE) {
+    state.fire ??= new VehicleFire(model);
+    state.burnTime += dt;
+    if (state.burnTime >= VEHICLE_BURN_SECONDS || (state.total >= 1 && state.burnTime >= .65)) {
+      state.exploded = true; state.total = 1; state.fire.detonate(); scuff(state); detonated = true;
+    }
+  }
+  if (state.fire) {
+    clearSmoke(state);
+    if (state.fire.update(dt)) { state.fire.dispose(); state.fire = null; }
+    return detonated;
+  }
+  if (state.exploded || state.total < SMOKE_DAMAGE) return false;
   state.smoke ??= createSmoke(model);
   state.smokeTime += dt;
   const heavy = (state.total - SMOKE_DAMAGE) / (1 - SMOKE_DAMAGE);
@@ -259,6 +286,7 @@ export function updateVehicleDamage(model: THREE.Object3D, dt: number): void {
     (sprite.material as THREE.SpriteMaterial).opacity = (1 - life) * (0.25 + 0.45 * heavy);
     (sprite.material as THREE.SpriteMaterial).color.setScalar(0.25 - heavy * 0.15);
   });
+  return false;
 }
 
 /** Frees everything damage copied or created for this car. */
@@ -267,5 +295,6 @@ export function disposeVehicleDamage(model: THREE.Object3D): void {
   if (!state) return;
   for (const item of state.owned) item.dispose();
   clearSmoke(state);
+  state.fire?.dispose();
   model.userData.damage = undefined;
 }

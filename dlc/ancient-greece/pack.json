@@ -154,6 +154,7 @@
           "hideModernProps": true
         }
       },
+      "wallModel": "models/city-wall.glb",
       "waterworksModels": {
         "pump": "models/marble-fountain-house.glb",
         "tower": "models/marble-fountain-house.glb"

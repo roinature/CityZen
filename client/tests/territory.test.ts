@@ -264,3 +264,57 @@ test('a town from before Earth sites cannot expand', async () => {
     host.stop();
   }
 });
+
+test('expanding north continues past the 5x5 region edge', async () => {
+  const host = hostWithHomeTown();
+  const roadNorth = (room: CityRoom) => {
+    for (let z = 0; z < 12; z++) {
+      if (room.state.grid[20][z].buildingId) continue;
+      const id = `north-road-${z}`;
+      room.state.buildings.push({ id, type: BuildingType.ROAD_STREET, position: { x: 20, z }, placedBy: 'owner', placedAt: 0, orientation: 'NS' });
+      room.state.grid[20][z].buildingId = id;
+    }
+  };
+  try {
+    roadNorth(roomOf(host, 'home'));
+    let currentId = 'home';
+    for (const tz of [-1, -2, -3]) {
+      const res = await host.expandTerritory(currentId, 'north', `North ${Math.abs(tz)}`, 'Mayor');
+      assert.ok(res.success, res.error);
+      currentId = res.cityId as string;
+      assert.deepEqual(cityOf(host, currentId).tile, { tx: 0, tz });
+      roadNorth(roomOf(host, currentId));
+    }
+  } finally {
+    host.stop();
+  }
+});
+
+test('with an airport, a border road running into water falls back to air expansion', async () => {
+  // Tel Aviv Coast has open sea along its west edge, and land + coastline to the north.
+  // Place a road at the north edge where x = 0 is water across the border, plus an airport.
+  const home = new CityRoom('home', 'Home', 'owner', 'Mayor', undefined, 'tel-aviv-coast');
+  for (let z = 0; z < 5; z++) {
+    const id = `north-wet-${z}`;
+    home.state.buildings.push({ id, type: BuildingType.ROAD_STREET, position: { x: 0, z }, placedBy: 'owner', placedAt: 0, orientation: 'NS' });
+    home.state.grid[0][z].buildingId = id;
+  }
+  home.state.buildings.push({
+    id: 'home-airport',
+    type: BuildingType.TRANS_AIRPORT,
+    position: { x: 40, z: 40 },
+    placedBy: 'owner',
+    placedAt: 0,
+  });
+  const record = { version: 2 as const, worldId: 'region', clock: home.state.clock, population: [], cities: [{ city: home.state, createdAt: 1, savedAt: 1 }], savedAt: 1 };
+  const host = new LocalCityHost('region', 'owner', record, sink);
+  try {
+    const res = await host.expandTerritory('home', 'north', 'Coast North', 'Mayor');
+    assert.ok(res.success, res.error);
+    const town = cityOf(host, res.cityId as string);
+    assert.deepEqual(town.tile, { tx: 0, tz: -1 });
+    assert.ok(town.buildings.some(b => b.type === BuildingType.WATERFRONT_FERRY || b.type === BuildingType.TRANS_SMALL_AIRPORT));
+  } finally {
+    host.stop();
+  }
+});

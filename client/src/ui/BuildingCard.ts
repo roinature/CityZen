@@ -725,7 +725,7 @@ export class BuildingCard {
         : building.construction?.previousZone ? 'Expansion underway' : 'Under construction';
       badgeTone = 'muted';
     } else if (activeEm) {
-      badgeText = activeEm.respondingAtTick ? 'Responding' : 'Emergency!';
+      badgeText = building.blastFire?.collapsing ? 'Collapsing' : activeEm.respondingAtTick !== undefined ? 'Responding' : 'Emergency!';
       badgeTone = 'alert';
     } else if (isZone(building.type) && (building.developmentLevel ?? 0) === 0) {
       badgeText = roadConnected ? 'Developing' : 'Needs Road';
@@ -771,9 +771,12 @@ export class BuildingCard {
     this.alertEl.hidden = false;
     const icon = { robbery: '🚨', fire: '🔥', medical: '🚑', sewage_overflow: '☣️' }[em.kind];
     const ticksLeft = Math.max(0, em.deadlineTick - state.tick);
-    const statusLine = em.respondingAtTick
-      ? 'Emergency crew is on scene resolving the incident.'
-      : `Unit needed within ~${Math.round(ticksLeft * TICK_INTERVAL_MS / 1000)}s before severe damage!`;
+    const statusLine = em.source === 'blast'
+      ? building.blastFire?.collapsing ? 'The structure is collapsing. Crews can no longer save it.'
+        : em.respondingAtTick !== undefined ? 'Firefighters are on scene. Extinguishing the fire saves the building but leaves structural damage.'
+          : 'An available fire engine needs road access to reach this building before it collapses.'
+      : em.respondingAtTick !== undefined ? 'Emergency crew is on scene resolving the incident.'
+        : `Unit needed within ~${Math.round(ticksLeft * TICK_INTERVAL_MS / 1000)}s before severe damage!`;
     this.alertEl.innerHTML = `
       <strong>${icon} ${EMERGENCY_LABELS[em.kind]}</strong>
       <span>${statusLine}</span>

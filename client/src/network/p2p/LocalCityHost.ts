@@ -233,6 +233,9 @@ export class LocalCityHost {
   /** Whether the world is meant to be ticking, and whether it is held still for now (see `setSuspended`). */
   private running = false;
   private suspended = false;
+  private buildingFireTimer: ReturnType<typeof setTimeout> | null = null;
+  private burningCities = new Set<string>();
+  private fireStepAt = 0;
   private dirty = false;
   private ticksSinceSave = 0;
   private autoMaintenance: AutoMaintenanceSchedule | null = null;
@@ -367,6 +370,8 @@ export class LocalCityHost {
 
   start(): void {
     this.running = true;
+    for (const [id, room] of this.rooms) if (room.state.buildings.some(b => b.blastFire)) this.burningCities.add(id);
+    this.scheduleBuildingFires();
     if (!this.suspended) this.engine.start();
   }
 
@@ -392,6 +397,7 @@ export class LocalCityHost {
   }
 
   stop(): void {
+    this.stopBuildingFires();
     this.running = false;
     this.engine.stop();
     this.ordering?.finish(); // Saved with the rest of the plan in.
@@ -410,6 +416,7 @@ export class LocalCityHost {
 
   /** Stop for good without saving, because what is in storage is about to be replaced. */
   discard(): void {
+    this.stopBuildingFires();
     this.discarded = true;
     this.running = false;
     this.engine.stop();
@@ -822,11 +829,17 @@ export class LocalCityHost {
     }
     // The new town meets its founder on the edge facing back.
     const edge = getOppositeDirection(direction);
-    // A road the era no longer builds carries on as a street.
-    const roadTypes = border.roadTypes?.map(type => isBuildingAllowedInEra(type, from.state) ? type : BuildingType.ROAD_STREET);
+    // A road the era no longer builds carries on as a street (or dirt road if streets are disabled in the era).
+    const fallbackRoad = isBuildingAllowedInEra(BuildingType.ROAD_STREET, from.state)
+      ? BuildingType.ROAD_STREET
+      : BuildingType.ROAD_DIRT;
+    const roadTypes = border.roadTypes?.map(type => isBuildingAllowedInEra(type, from.state) ? type : fallbackRoad);
     const entrance = chooseStarterEntrance(terrain, edge, starterEntrancesFor(edge, border.positions, roadTypes), true) ?? undefined;
     const tracks = starterTracksFor(edge, border.rails, border.railTypes).filter(t => isBuildingAllowedInEra(t.type!, from.state));
     if (!entrance && !chooseStarterEntrance(terrain, edge, tracks, true)) {
+      if (this.hasRegionAirport(site.id)) {
+        return this.expandToTile(fromCityId, tile, cityName, playerName);
+      }
       return { success: false, error: `Every road and track to the ${direction} runs into water across the border` };
     }
 
@@ -889,7 +902,8 @@ export class LocalCityHost {
     const name = String(cityName || 'New Town').slice(0, 40);
     const ownerName = String(playerName || from.ownerName || 'Player').slice(0, 40);
     const cityId = newId();
-    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, remoteHub });
+    const parentEra: CultureConfig | undefined = from.state.cultureId ? { id: from.state.cultureId, name: from.state.cultureId, startYear: from.state.startYear, rules: from.state.eraRules, disabledBuildings: from.state.disabledBuildings } : undefined;
+    const room = this.createOwnedRoom(cityId, name, from.state.ownerId || this.ownerId, ownerName, undefined, site.id, { tile, remoteHub }, parentEra);
     room.state.climate = structuredClone(from.state.climate);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
@@ -1132,6 +1146,15 @@ export class LocalCityHost {
         }
         return result.success ? { success: true } : { ...result, code: 'DEMOLISH_FAILED' };
       }
+      case 'shellBlast': {
+        if (typeof args.x !== 'number' || typeof args.z !== 'number' || typeof args.elevation !== 'number') return { success: false, error: 'Invalid shell impact' };
+        const res = room.applyShellBlast(args.x, args.z, args.elevation, typeof args.struckId === 'string' ? args.struckId : undefined);
+        if (res.damaged) {
+          this.markDirty();
+          if (room.state.buildings.some(b => b.blastFire)) { this.burningCities.add(cityId); this.scheduleBuildingFires(); }
+        }
+        return res;
+      }
       case 'buildingFleet': {
         const res = room.setBuildingFleetSize(String(args.buildingId || ''), Number(args.fleetSize));
         if (res.success) this.markDirty();
@@ -1339,6 +1362,27 @@ export class LocalCityHost {
       }
     }
     return room;
+  }
+
+  private stopBuildingFires(): void {
+    if (this.buildingFireTimer) clearTimeout(this.buildingFireTimer);
+    this.buildingFireTimer = null;
+  }
+
+  private scheduleBuildingFires(): void {
+    if (!this.running || this.buildingFireTimer || !this.burningCities.size) return;
+    this.fireStepAt = performance.now();
+    this.buildingFireTimer = setTimeout(() => {
+      this.buildingFireTimer = null;
+      if (!this.running || this.discarded) return;
+      const seconds = Math.min(.25, Math.max(0, (performance.now() - this.fireStepAt) / 1000));
+      for (const id of this.burningCities) {
+        const room = this.rooms.get(id);
+        room?.advanceBuildingFires(seconds);
+        if (!room?.state.buildings.some(b => b.blastFire)) this.burningCities.delete(id);
+      }
+      this.scheduleBuildingFires();
+    }, 100);
   }
 
   private markDirty(): void {

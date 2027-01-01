@@ -5,6 +5,7 @@ import {
 } from '@cityzen/shared';
 import { groundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
+import type { WallKit, WallPiece } from './WallKit.js';
 
 /** Sizes are in cells. */
 interface WallLook {
@@ -166,14 +167,111 @@ function addGate(mesh: WallMesh, gate: CityWallGate, style: CityWallStyle): void
   }
 }
 
+/** Collects an era's modelled pieces as one mesh for each of their materials. */
+class KitMesh {
+  private readonly parts = new Map<THREE.Material, { positions: number[]; normals: number[]; uvs: number[]; index: number[] }>();
+
+  /** Sets a piece down at (x, z), in cells, its +x turned to +z for a wall along z; or the other way round, if `back`. */
+  add({ geometry, material }: WallPiece, axis: 'x' | 'z', x: number, z: number, back = false): void {
+    let part = this.parts.get(material);
+    if (!part) this.parts.set(material, part = { positions: [], normals: [], uvs: [], index: [] });
+    const { position, normal, uv } = geometry.attributes, first = part.positions.length / 3;
+    const turned = axis === 'z', way = back ? -1 : 1;
+    for (let i = 0; i < position.count; i++) {
+      const px = way * position.getX(i), pz = way * position.getZ(i), nx = way * normal.getX(i), nz = way * normal.getZ(i);
+      const wx = x + (turned ? -pz : px), wz = z + (turned ? px : pz);
+      part.positions.push(wx * CELL_SIZE, groundAt(wx, wz) + position.getY(i) * CELL_SIZE, wz * CELL_SIZE);
+      part.normals.push(turned ? -nz : nx, normal.getY(i), turned ? nx : nz);
+      part.uvs.push(uv.getX(i), uv.getY(i));
+    }
+    const index = geometry.index!;
+    for (let i = 0; i < index.count; i++) part.index.push(first + index.getX(i));
+  }
+
+  /** The half cell of wall, or of its top alone, that start at (x, z). */
+  half(row: readonly WallPiece[], axis: 'x' | 'z', x: number, z: number): void {
+    const n = row.length, at = Math.round((axis === 'x' ? x : z) * 2);
+    this.add(row[(at % n + n) % n], axis, x, z);
+  }
+
+  /** Each mesh has a material of its own, which shares the kit's pictures. */
+  meshes(): THREE.Mesh[] {
+    return [...this.parts].map(([material, { positions, normals, uvs, index }]) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setIndex(index);
+      return new THREE.Mesh(geometry, material.clone());
+    });
+  }
+}
+
+/** Whether the era's own gate goes here: it is made for one cell of road. */
+const isModelledGate = (gate: CityWallGate) => gate.span === 1;
+
+/** The cells beside modelled gates, when those reach over their middles; the value is the axis the gate lies along. */
+function gateSides(kit: WallKit, gates: readonly CityWallGate[]): Map<string, 'x' | 'z'> {
+  const sides = new Map<string, 'x' | 'z'>();
+  if (kit.gate.box.max.x < 1) return sides;
+  for (const { x, z, axis } of gates.filter(isModelledGate)) {
+    const [dx, dz] = axis === 'x' ? [1, 0] : [0, 1];
+    sides.set(`${x - dx},${z - dz}`, axis).set(`${x + dx},${z + dz}`, axis);
+  }
+  return sides;
+}
+
+/** Whether the gate's own end stands in for the tower here, as it does unless the wall turns. */
+function gateIsTower(cell: CityWallCell, sides: ReadonlyMap<string, 'x' | 'z'>): boolean {
+  const axis = sides.get(`${cell.x},${cell.z}`);
+  return axis !== undefined && cell.arms.every(arm => (ARMS[arm][0] ? 'x' : 'z') === axis);
+}
+
+function addKitCell(mesh: KitMesh, kit: WallKit, cell: CityWallCell, tower: boolean): void {
+  const x = cell.x + 0.5, z = cell.z + 0.5;
+  for (const arm of cell.arms) {
+    const [dx, dz] = ARMS[arm];
+    mesh.half(kit.wall, dx ? 'x' : 'z', x + Math.min(0, dx / 2), z + Math.min(0, dz / 2));
+  }
+  if (tower) mesh.add(kit.tower, 'x', x, z);
+}
+
+/** Whether a gate has to be turned round to face out of town, which is away from the middle of the walls. */
+function gateFacesBack({ x, z, axis }: CityWallGate, cells: readonly CityWallCell[]): boolean {
+  const across = axis === 'x' ? 'z' : 'x', sum = cells.reduce((n, cell) => n + cell[across], 0);
+  // A gate along x faces +z as it is made, and one along z then faces -x.
+  const beyond = (axis === 'x' ? z : x) - sum / cells.length;
+  return axis === 'x' ? beyond < 0 : beyond > 0;
+}
+
+function addKitGate(mesh: KitMesh, kit: WallKit, gate: CityWallGate, back: boolean): void {
+  const [x, z] = gateCenter(gate);
+  if (isModelledGate(gate)) return mesh.add(kit.gate, gate.axis, x, z, back);
+  for (let i = 0; i < gate.span * 2; i++) {
+    const a = (i - gate.span) / 2;
+    mesh.half(kit.deck, gate.axis, x + (gate.axis === 'x' ? a : 0), z + (gate.axis === 'z' ? a : 0));
+  }
+}
+
 function wallMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
 }
 
 /** One cell of wall about the origin, for the ghost under the pointer and the gallery. */
-export function createCityWallTile(style: CityWallStyle, arms: readonly Heading[] = ['E', 'W'], tower = false): THREE.Group {
+export function createCityWallTile(style: CityWallStyle, arms: readonly Heading[] = ['E', 'W'], tower = false,
+  kit: WallKit | null = null): THREE.Group {
+  const cell: CityWallCell = { x: 0, z: 0, arms: [...arms], tower };
+  if (kit) {
+    const mesh = new KitMesh(), group = new THREE.Group();
+    addKitCell(mesh, kit, cell, tower);
+    for (const part of mesh.meshes()) {
+      part.geometry.translate(-0.5 * CELL_SIZE, -groundAt(0.5, 0.5), -0.5 * CELL_SIZE);
+      group.add(part);
+    }
+    return group;
+  }
   const mesh = new WallMesh();
-  addCell(mesh, { x: 0, z: 0, arms: [...arms], tower }, style);
+  addCell(mesh, cell, style);
   const geometry = mesh.geometry();
   geometry.translate(-0.5 * CELL_SIZE, -groundAt(0.5, 0.5), -0.5 * CELL_SIZE);
   const group = new THREE.Group();
@@ -181,28 +279,45 @@ export function createCityWallTile(style: CityWallStyle, arms: readonly Heading[
   return group;
 }
 
-/** A town's walls, towers and gates, drawn as one mesh that follows the ground. */
+/** A town's walls, towers and gates, drawn as one mesh for each material that follows the ground. */
 export class CityWalls {
   readonly group = new THREE.Group();
-  private readonly material = wallMaterial();
-  private mesh: THREE.Mesh | null = null;
+  /** The era's models that the walls are drawn with, if any. */
+  kit: WallKit | null = null;
+  private opacity = 1;
   private obstacles: Obstacle[] = [];
 
   constructor() {
     this.group.name = 'city-walls';
   }
 
-  rebuild(buildings: readonly PlacedBuilding[], style: CityWallStyle = 'stone'): void {
+  rebuild(buildings: readonly PlacedBuilding[], style: CityWallStyle = 'stone', kit: WallKit | null = null): void {
     this.clear();
+    this.kit = kit;
     const { cells, gates } = layoutCityWalls(buildings);
     if (!cells.length) return;
+    if (kit) {
+      const mesh = new KitMesh(), sides = gateSides(kit, gates);
+      const towers = cells.map(cell => cell.tower && !gateIsTower(cell, sides));
+      cells.forEach((cell, i) => addKitCell(mesh, kit, cell, towers[i]));
+      for (const gate of gates) addKitGate(mesh, kit, gate, gateFacesBack(gate, cells));
+      this.show(mesh.meshes());
+      this.obstacles = [...cells.flatMap((cell, i) => kitCellObstacles(kit, cell, towers[i])), ...gates.flatMap(gate => kitGateObstacles(kit, gate, gateFacesBack(gate, cells)))];
+      return;
+    }
     const mesh = new WallMesh();
     for (const cell of cells) addCell(mesh, cell, style);
     for (const gate of gates) addGate(mesh, gate, style);
-    this.mesh = new THREE.Mesh(mesh.geometry(), this.material);
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.group.add(this.mesh);
+    this.show([new THREE.Mesh(mesh.geometry(), wallMaterial())]);
     this.obstacles = [...cells.flatMap(cell => cellObstacles(cell, style)), ...gates.map(gate => gateObstacle(gate, style))];
+  }
+
+  private show(meshes: THREE.Mesh[]): void {
+    for (const mesh of meshes) {
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    this.setOpacity(this.opacity);
   }
 
   /** What stops people and vehicles. The way through a gate is open. */
@@ -212,17 +327,22 @@ export class CityWalls {
 
   /** Fades the walls while an underground layer is open. */
   setOpacity(opacity: number): void {
+    this.opacity = opacity;
     const translucent = opacity < 0.99;
-    if (this.material.transparent !== translucent) this.material.needsUpdate = true;
-    this.material.transparent = translucent;
-    this.material.opacity = opacity;
-    this.material.depthWrite = !translucent;
+    for (const { material } of this.group.children as Array<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>) {
+      if (material.transparent !== translucent) material.needsUpdate = true;
+      material.transparent = translucent;
+      material.opacity = opacity;
+      material.depthWrite = !translucent;
+    }
   }
 
   clear(): void {
-    this.mesh?.geometry.dispose();
-    this.mesh?.removeFromParent();
-    this.mesh = null;
+    for (const mesh of [...this.group.children] as Array<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      mesh.removeFromParent();
+    }
     this.obstacles = [];
   }
 }
@@ -257,4 +377,43 @@ function gateObstacle(gate: CityWallGate, style: CityWallStyle): Obstacle {
     x0: x - w, x1: x + w, z0: z - d, z1: z + d, base, bottom: base + GATE_CLEARANCE,
     top: Math.max(look.height, GATE_CLEARANCE + 0.14) + PARAPET,
   };
+}
+
+/** How far a piece reaches from the middle of the wall. */
+const halfDepth = ({ box }: WallPiece) => Math.max(box.max.z, -box.min.z);
+
+function kitCellObstacles(kit: WallKit, cell: CityWallCell, tower: boolean): Obstacle[] {
+  const x = cell.x + 0.5, z = cell.z + 0.5, base = groundAt(x, z) / CELL_SIZE;
+  const [wall] = kit.wall, half = halfDepth(wall);
+  const boxes: Obstacle[] = cell.arms.map(arm => {
+    const [dx, dz] = ARMS[arm];
+    return {
+      x0: x + (dx ? Math.min(0, dx / 2) : -half), x1: x + (dx ? Math.max(0, dx / 2) : half),
+      z0: z + (dz ? Math.min(0, dz / 2) : -half), z1: z + (dz ? Math.max(0, dz / 2) : half),
+      top: wall.box.max.y, base,
+    };
+  });
+  if (tower) {
+    const { box } = kit.tower;
+    boxes.push({ x0: x + box.min.x, x1: x + box.max.x, z0: z + box.min.z, z1: z + box.max.z, top: box.max.y, base });
+  }
+  return boxes;
+}
+
+/** Half the width of a modelled gate's way through, which takes in the pavements. */
+const GATE_OPENING = 0.42;
+
+function kitGateObstacles(kit: WallKit, gate: CityWallGate, back: boolean): Obstacle[] {
+  const [x, z] = gateCenter(gate), base = groundAt(x, z) / CELL_SIZE;
+  const piece = isModelledGate(gate) ? kit.gate : kit.deck[0], top = piece.box.max.y;
+  // Across the wall, from behind the piece to before it; before is +z, or -x when it lies along z.
+  const front = (gate.axis === 'x') !== back, { min, max } = piece.box;
+  const [c0, c1] = front ? [min.z, max.z] : [-max.z, -min.z];
+  const box = (a0: number, a1: number, more: Pick<Obstacle, 'bottom'> = {}): Obstacle => ({
+    ...(gate.axis === 'x' ? { x0: x + a0, x1: x + a1, z0: z + c0, z1: z + c1 } : { x0: x + c0, x1: x + c1, z0: z + a0, z1: z + a1 }),
+    top, base, ...more,
+  });
+  const over = { bottom: base + GATE_CLEARANCE };
+  if (!isModelledGate(gate)) return [box(-gate.span / 2, gate.span / 2, over)];
+  return [box(min.x, -GATE_OPENING), box(-GATE_OPENING, GATE_OPENING, over), box(GATE_OPENING, max.x)];
 }

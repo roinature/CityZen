@@ -105,20 +105,26 @@ export function chooseStarterEntrance(
 ): StarterEntrance | null {
   const size = grid.length;
   const usual = getStarterEntranceX(size);
-  const dry = (entrance: StarterEntrance) => fits(grid, entrance);
+  const fullDry = (entrance: StarterEntrance) => dryStarterRows(grid, entrance).length === STARTER_STREET_LENGTH;
+  const anyDry = (entrance: StarterEntrance) => dryStarterRows(grid, entrance).length > 0;
   const wanted = preferred.map(p => typeof p === 'number' ? { edge, position: p } : { ...p, edge });
   const byDistance = strict ? [] : Array.from({ length: size }, (_, i) => i)
     .sort((a, b) => Math.abs(a - usual) - Math.abs(b - usual))
     .map(position => ({ edge, position }));
-  return [...wanted, ...byDistance].find(dry) ?? null;
+  const candidates = [...wanted, ...byDistance];
+  return candidates.find(fullDry) ?? candidates.find(anyDry) ?? null;
 }
 
-/** Whether a starter road or track would be on the grid, on dry land, and off `taken` cells. */
-function fits(grid: Grid, entrance: StarterEntrance, taken?: ReadonlySet<string>): boolean {
+/** Consecutive dry, untaken rows of a starter road or track from the border edge inwards. */
+function dryStarterRows(grid: Grid, entrance: StarterEntrance, taken?: ReadonlySet<string>): Array<Array<{ x: number; z: number }>> {
   const size = grid.length;
-  return entrance.position >= 0
-    && entrance.position + starterWidth(entrance) <= size
-    && starterCells(entrance, size).flat().every(({ x, z }) => grid[x][z].terrain !== 'water' && !taken?.has(`${x},${z}`));
+  if (entrance.position < 0 || entrance.position + starterWidth(entrance) > size) return [];
+  const rows: Array<Array<{ x: number; z: number }>> = [];
+  for (const row of starterCells(entrance, size)) {
+    if (!row.every(({ x, z }) => grid[x][z].terrain !== 'water' && !taken?.has(`${x},${z}`))) break;
+    rows.push(row);
+  }
+  return rows;
 }
 
 function starterWidth(entrance: StarterEntrance): number {
@@ -321,24 +327,30 @@ export function createStarterLayout(
     return { grid, buildings };
   }
   const start = entrance ?? null;
-  if (start) layStarterRoad(grid, buildings, cityId, ownerId, start);
+  const startRows = start ? dryStarterRows(grid, start) : [];
+  if (start && startRows.length > 0) layStarterRoad(grid, buildings, cityId, ownerId, start, startRows);
   // Track goes only where the road is not.
-  const taken = new Set(start ? starterCells(start, grid.length).flat().map(({ x, z }) => `${x},${z}`) : []);
+  const taken = new Set(startRows.flat().map(({ x, z }) => `${x},${z}`));
   for (const track of tracks) {
-    if (fits(grid, track, taken)) layStarterRoad(grid, buildings, cityId, ownerId, track, 'starter-track');
+    const trackRows = dryStarterRows(grid, track, taken);
+    if (trackRows.length > 0) {
+      layStarterRoad(grid, buildings, cityId, ownerId, track, trackRows, 'starter-track');
+      for (const cell of trackRows.flat()) taken.add(`${cell.x},${cell.z}`);
+    }
   }
   return { grid, buildings };
 }
 
 /** Lay a starter road or track from `start`, from its inner end out. */
 function layStarterRoad(
-  grid: Grid, buildings: PlacedBuilding[], cityId: string, ownerId: string, start: StarterEntrance, name = 'starter-street',
+  grid: Grid, buildings: PlacedBuilding[], cityId: string, ownerId: string, start: StarterEntrance,
+  rows: Array<Array<{ x: number; z: number }>>, name = 'starter-street',
 ): void {
   // Give the player a short road to extend into the open plot, the same road as any it carries on.
   const type = start.type ?? BuildingType.ROAD_STREET;
   const orientation = start.edge === 'north' || start.edge === 'south' ? 'NS' : 'EW';
   // Lay it from the inner end out, the order the home town's street has always had.
-  for (const row of starterCells(start, DEFAULT_GRID_SIZE).reverse()) {
+  for (const row of [...rows].reverse()) {
     const { x, z } = row[0];
     const id = start.edge === 'south' && !start.type ? `${cityId}:${name}:${z}` : `${cityId}:${name}:${x}:${z}`;
     buildings.push({

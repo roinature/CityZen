@@ -1113,6 +1113,13 @@ export class P2PGameClient implements CityConnection {
     return { success: res.success, cost: typeof res.cost === 'number' ? res.cost : undefined, error: res.error };
   }
 
+  async shellBlast(cityId: string, x: number, z: number, elevation: number, struckId?: string, playerId = this.playerId): Promise<{ success: boolean; error?: string }> {
+    const args = { x, z, elevation, struckId };
+    if (cityId === this.activeVisit?.cityId) return this.sendCityCommand('shellBlast', args, playerId);
+    if (!this.host.ownsCity(cityId)) return { success: false, error: 'Town is not editable' };
+    return clone(this.host.handleCommand(cityId, 'shellBlast', args, playerId, 'local'));
+  }
+
   async payTownCarService(cityId: string, service: import('@cityzen/shared').CarService, buildingId: string, amount: number, playerId = this.playerId): Promise<{ success: boolean; cost?: number; error?: string }> {
     if (!this.host.ownsCity(cityId)) return { success: false, error: 'That town is not yours to charge' };
     const res = clone(this.host.handleCommand(cityId, 'carService', { service, buildingId, amount }, playerId, 'local'));
@@ -1148,6 +1155,12 @@ export class P2PGameClient implements CityConnection {
     if (!result.success && result.error && result.code !== 'NO_ROOM') {
       this.callbacks.onError({ message: result.error, code: result.code || 'SPEED_FAILED' });
     }
+  }
+
+  async reportTownEmergency(cityId: string, emergencyId: string, stage: 'arrived' | 'resolved', playerId = this.playerId): Promise<void> {
+    const op = stage === 'arrived' ? 'emergencyRespond' : 'emergencyResolve';
+    if (cityId === this.activeVisit?.cityId) { await this.sendCityCommand(op, { emergencyId }, playerId); return; }
+    if (this.host.ownsCity(cityId)) this.host.handleCommand(cityId, op, { emergencyId }, playerId, 'local');
   }
 
   async reportEmergencyResponding(emergencyId: string, playerId = this.playerId): Promise<void> {

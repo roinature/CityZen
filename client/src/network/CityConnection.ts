@@ -58,6 +58,7 @@ export interface CityConnection {
   expandToTile?(fromCityId: string, tile: import('@cityzen/shared').TilePosition, cityName: string, playerName: string, playerId?: string): Promise<void>;
   placeBuilding(position: Position, type: BuildingType, playerId?: string, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading, elevation?: number): Promise<void>;
   paintBuildings(stroke: PlaceBuildingsPayload, playerId: string): Promise<void>;
+  shellBlast?(cityId: string, x: number, z: number, elevation: number, struckId?: string, playerId?: string): Promise<{ success: boolean; error?: string }>;
   demolish(position: Position, playerId?: string, layer?: UtilityLayer, parcelId?: string): Promise<void>;
   setBuildingFleet(buildingId: string, fleetSize: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
   setBuildingPumpLevel(buildingId: string, pumpLevel: number, playerId?: string): Promise<{ success: boolean; error?: string }>;
@@ -100,6 +101,7 @@ export interface CityConnection {
   payTownCarService?(cityId: string, service: import('@cityzen/shared').CarService, buildingId: string, amount: number, playerId?: string): Promise<{ success: boolean; cost?: number; error?: string }>;
   setUnlimitedMoney(enabled: boolean, playerId?: string): Promise<void>;
   setGameSpeed(speed: number, playerId?: string): Promise<void>;
+  reportTownEmergency?(cityId: string, emergencyId: string, stage: 'arrived' | 'resolved', playerId?: string): Promise<void>;
   reportEmergencyResponding(emergencyId: string, playerId?: string): Promise<void>;
   reportEmergencyResolved(emergencyId: string, playerId?: string): Promise<void>;
   claimConstructionCrew(buildingId: string, playerId?: string): Promise<boolean>;

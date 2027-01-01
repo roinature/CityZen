@@ -653,6 +653,11 @@ export interface CultureConfig {
    */
   aqueductModel?: string;
   /**
+   * Relative path to a .glb inside the DLC cart with the town walls drawn where `rules.cityWalls` allows them: meshes
+   * wall-0 to wall-7, deck-0 to deck-7, tower and gate, in cells (see scripts/build-wall-kits.mjs).
+   */
+  wallModel?: string;
+  /**
    * When true, building billboards draw exclusively from this culture's ads
    * rather than mixing in the built-in modern ads.
    */
@@ -667,6 +672,8 @@ export interface CultureConfig {
   waterworksModels?: CultureWaterworksModels;
   /** Runtime metadata: where `aqueductModel` is served, while its cart is mounted. */
   aqueductModelUrl?: string;
+  /** Runtime metadata: where `wallModel` is served, while its cart is mounted. */
+  wallModelUrl?: string;
   /** Runtime metadata: where `rules.streetFurniture.lampModel` is served, while its cart is mounted. */
   lampModelUrl?: string;
   /** Runtime metadata: where `rules.streetFurniture.benchModel` is served, while its cart is mounted. */
@@ -1195,6 +1202,7 @@ export function validateCultureConfig(
     }
   }
   checkFile(culture.aqueductModel, 'aqueductModel');
+  checkFile(culture.wallModel, 'wallModel');
   const sf = resolveStreetFurniture(culture.rules);
   checkFile(sf.lampModel, 'rules.streetFurniture.lampModel');
   checkFile(sf.benchModel, 'rules.streetFurniture.benchModel');

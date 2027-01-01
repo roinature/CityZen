@@ -1,3 +1,4 @@
+export { BUILDING_COLLAPSE_SECONDS, BUILDING_BURN_SECONDS, BUILDING_FIRE_RESPONSE_SECONDS } from './constants/simulation.js';
 export { operatingCity, isUnderConstruction, scheduleConstruction, crewClaimCheck, SEGMENT_LEAD_MS } from './logic/construction.js';
 export { STUNT_TRACK_TYPES, STUNT_PIECES, MAX_STUNT_LEVEL, HEADING_STEP, isStuntPiece, layoutStuntTrack, stuntExitHeading, stuntSnapHeading } from './logic/stuntTrack.js';
 export type { StuntType, StuntPieceShape, StuntTrackSlot } from './logic/stuntTrack.js';

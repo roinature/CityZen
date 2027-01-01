@@ -99,3 +99,10 @@ export const EMIGRATION_MAX_RATE = 0.04;          // Share of residents leaving 
 export const WORLD_POOL_RESERVE = 200;            // The pool refills up to this many people...
 export const WORLD_POOL_RESERVE_PER_CITY = 40;    // ...plus this many for each city in the world
 export const WORLD_POOL_GROWTH_PER_CITY = 6;      // People added per tick for each city, while below the reserve
+
+/** Real combat seconds; independent of town growth and game speed. */
+export const BUILDING_COLLAPSE_SECONDS = 1.6;
+/** Gives road responders time to drive to a newly ignited structure. */
+export const BUILDING_BURN_SECONDS = 45;
+/** Bounded grace for firefighters to walk in and work; never freezes a fire indefinitely. */
+export const BUILDING_FIRE_RESPONSE_SECONDS = 24;

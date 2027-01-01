@@ -84,3 +84,12 @@ This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepare
 | `royal-chapel` | Royal Chapel (`art_gallery`) | gothic cathedral 3d model (1).glb |
 
 These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. `cathedral-school`, `pilgrim-cathedral` and `royal-chapel` are three cuts of the same cathedral. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, the deck over wide roads, and the towers | stone wall 3d model (2).glb |
+| Gate over a one-cell road, without its wings | medieval gatehouse 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

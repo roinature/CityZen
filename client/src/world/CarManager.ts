@@ -75,7 +75,7 @@ import { commuterFlow, enteringChance, leavingChance, pickWeighted, type Commute
 import { hasParkingStructure, layoutParkingLots, type ParkingBay, type ParkingLot } from './ParkingLayout.js';
 import { GATE_DEPTH, gatePoint, routeIn, routeOut, type LotRoute } from './ParkingRoutes.js';
 import { CarBatches } from './CarBatches.js';
-import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
+import { disposeVehicleDamage, updateVehicleDamage, vehicleBurning, vehicleDestroyed, vehicleUnsafe } from './CarDamage.js';
 import { detachCarOccupants, syncCarOccupants } from './CarOccupants.js';
 import { StandbyBuses } from './StandbyBuses.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from './VehicleExtents.js';
@@ -658,6 +658,7 @@ function roadSignature(buildings: readonly PlacedBuilding[]): string {
  */
 export class CarManager {
   private scene: THREE.Object3D;
+  onVehicleExplosion?: (model: THREE.Object3D) => void;
   private cars: Car[] = [];
   private network: RoadNetwork | null = null;
   /** Signalled junctions by the road cells they cover. */
@@ -872,7 +873,7 @@ export class CarManager {
     let best: Car | null = null;
     let bestD = radius * radius;
     for (const car of this.cars) {
-      if (car === except || car.leaving >= 0 || car.manual === 'driving' || car.age < BOARDING_AGE) continue;
+      if (car === except || car.leaving >= 0 || car.manual === 'driving' || car.age < BOARDING_AGE || vehicleUnsafe(car.mesh)) continue;
       if (Math.abs(car.v) > maxSpeed) continue;
       const d = (car.x - x) ** 2 + (car.z - z) ** 2;
       if (d < bestD) {
@@ -886,7 +887,7 @@ export class CarManager {
   /** Whether a walker could get into this vehicle now. */
   canBoard(target: Rideable): boolean {
     const car = target as Car;
-    return !car.freight && car.leaving < 0 && car.manual !== 'driving' && car.ferry !== 'driving' && car.age >= BOARDING_AGE;
+    return !vehicleUnsafe(car.mesh) && !car.freight && car.leaving < 0 && car.manual !== 'driving' && car.ferry !== 'driving' && car.age >= BOARDING_AGE;
   }
 
   /** Whether this vehicle currently has a traffic driver inside (not parked or empty). */
@@ -898,7 +899,7 @@ export class CarManager {
   /** Transfer the actual vehicle to the driving controller, retaining its identity. */
   takeControl(target: Rideable): boolean {
     const car = target as Car;
-    if (!this.cars.includes(car) || car.freight || car.leaving >= 0 || car.manual === 'driving') return false;
+    if (!this.cars.includes(car) || car.freight || car.leaving >= 0 || car.manual === 'driving' || vehicleUnsafe(car.mesh)) return false;
     car.ferry = undefined;
     this.release(car);
     // Someone else's car comes with whatever is left in its tank.
@@ -1571,8 +1572,16 @@ export class CarManager {
 
     for (const car of this.cars) this.updateLamps(car, dt);
 
-    // Smoke pouring from badly damaged cars.
-    for (const car of this.cars) if (car.mesh.userData.damage) updateVehicleDamage(car.mesh, dt);
+    // Burning vehicles stop, release their AI/parking reservations, and become towable wrecks.
+    for (const car of this.cars) {
+      if (!car.mesh.userData.damage) continue;
+      const detonated = updateVehicleDamage(car.mesh, dt, car.manual !== 'driving');
+      if ((vehicleBurning(car.mesh) || vehicleDestroyed(car.mesh)) && car.wreckedAt === undefined) {
+        this.release(car); car.manual = 'parked'; car.v = 0; car.wreckedAt = this.time;
+        if (this.riding === car) this.riding = null;
+      }
+      if (detonated) this.onVehicleExplosion?.(car.mesh);
+    }
 
     // Light bars: sirens flash on the way out (or when rushing to an emergency), work beacons whenever out.
     for (const car of this.cars) {
@@ -3103,9 +3112,9 @@ export class CarManager {
 
     const calls: { id: string; kind: ServiceKind; tile: Tile; nearest: boolean }[] = [];
     for (const em of emergencies) {
-      if (assigned.has(em.id)) continue;
+      if (assigned.has(em.id) || this.reportedResolved.has(em.id)) continue;
       const targetBuilding = state.buildings.find(b => b.id === em.buildingId);
-      if (!targetBuilding) continue;
+      if (!targetBuilding || targetBuilding.blastFire?.collapsing) continue;
       const access = this.findAccess(net, targetBuilding);
       if (!access) continue;
       calls.push({ id: em.id, kind: EMERGENCY_SERVICE_KIND[em.kind], tile: access.tile, nearest: false });

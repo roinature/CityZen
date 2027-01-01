@@ -12,6 +12,7 @@ import { chromium } from 'playwright-core';
 import { TRIPO_BUILDINGS, TRIPO_BUSES, TRIPO_BUS_STOPS, TRIPO_CARS, TRIPO_STREET } from './lib/tripoCars.mjs';
 import { TRIPO_MACHINES, TRIPO_VESSELS } from './lib/tripoVessels.mjs';
 import { TRIPO_FLOATS, TRIPO_TEMPLES } from './lib/tripoTemples.mjs';
+import { TRIPO_WALLS } from './lib/tripoWalls.mjs';
 
 const [source, ...only] = process.argv.slice(2);
 if (!source) throw new Error('Provide the directory containing the source GLBs');
@@ -55,14 +56,14 @@ function side(bytes) {
   throw new Error('Unreadable texture');
 }
 
-/** Every mesh in the file with its place in the car. Tripo only ever moves parts. */
-function readParts({ gltf, accessor, image }, move = {}, below = Infinity) {
+/** Every mesh in the file with its place in the car, but for those of the nodes in `drop`. Tripo only ever moves parts. */
+function readParts({ gltf, accessor, image }, move = {}, below = Infinity, drop = []) {
   const parts = [];
   const visit = (index, at) => {
     const node = gltf.nodes[index];
     if (node.matrix || node.rotation || node.scale) throw new Error('Only moved parts are supported');
     const place = at.map((v, k) => v + (node.translation?.[k] ?? 0) + (move[node.name]?.[k] ?? 0));
-    for (const primitive of node.mesh === undefined ? [] : gltf.meshes[node.mesh].primitives) {
+    for (const primitive of node.mesh === undefined || drop.includes(node.name) ? [] : gltf.meshes[node.mesh].primitives) {
       const material = gltf.materials[primitive.material], pbr = material.pbrMetallicRoughness ?? {};
       const position = accessor(primitive.attributes.POSITION);
       let top = -Infinity;
@@ -393,12 +394,12 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  for (const { id, file, angle, move, below, above, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot, box, largest, tone, hall } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS, ...TRIPO_STREET, ...TRIPO_VESSELS, ...TRIPO_MACHINES, ...TRIPO_TEMPLES, ...TRIPO_FLOATS]) {
+  for (const { id, file, angle, move, drop, below, above, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot, box, largest, tone, hall } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS, ...TRIPO_STREET, ...TRIPO_VESSELS, ...TRIPO_MACHINES, ...TRIPO_TEMPLES, ...TRIPO_FLOATS, ...TRIPO_WALLS]) {
     if (only.length ? !only.includes(id) : !existsSync(join(source, file))) continue;
     SIZE = sizes;
     const out = outDir ? resolve(process.env.OUT_DIR || outDir) : join(models, folder);
     mkdirSync(out, { recursive: true });
-    const glb = readGlb(join(source, file)), parts = readParts(glb, move, below), sourceParts = parts.length;
+    const glb = readGlb(join(source, file)), parts = readParts(glb, move, below, drop), sourceParts = parts.length;
     const sourceTriangles = parts.reduce((n, part) => n + part.index.length / 3, 0);
     if (above) for (const part of parts) part.index = part.index.filter((_, i) => {
       const first = i - i % 3;

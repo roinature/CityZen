@@ -26,3 +26,12 @@ This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepare
 | `cone-domed-shrine` | Cone-Domed Shrine (`health_cemetery`) | temple 3d model.glb |
 
 These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. The shrine is modelled on Lalish, whose cones are later than 830. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, the deck over wide roads, and the towers | desert fortress wall 3d model.glb |
+| Gate over a one-cell road, without its floor, doors and side walls | desert fortress gate 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

@@ -82,3 +82,57 @@ test('mounted bullets hit the rifle target path without hitting the owner first'
   ordnance.fire({ kind:'machine-gun', muzzle:new THREE.Vector3(0,.08,0), direction:new THREE.Vector3(1,0,0), owner }, world([{ mesh:owner, x:0, z:0, yaw:0 }]));
   assert.equal(hits, 1);
 });
+
+
+test('cannon muzzle flash fades quickly while detached smoke drifts, rises and dissipates', () => {
+ const effects=new Gunfire(),at=new THREE.Vector3(2,.3,3),direction=new THREE.Vector3(1,0,0);
+ effects.vehicleFlash(at,.1,direction);effects.update(.016);
+ const puffs=(effects as any).puffs as Array<any>,flash=puffs.filter(p=>p.life>0&&p.life<.1),smoke=puffs.filter(p=>p.life>.5);
+ assert.equal(flash.length,3);assert.equal(smoke.length,7);assert.ok(flash.every(p=>p.sprite.visible));
+ const light=effects.group.getObjectByName('cannon-muzzle-light') as THREE.PointLight;assert.ok(light.intensity>0);
+ const old=smoke[0].sprite.position.clone(),opacity=smoke[0].material.opacity;at.set(100,100,100);
+ effects.update(.15);assert.ok(flash.every(p=>!p.sprite.visible));assert.equal(light.intensity,0);
+ assert.ok(smoke.every(p=>p.sprite.visible));assert.ok(smoke[0].sprite.position.x>old.x&&smoke[0].sprite.position.y>old.y);assert.ok(smoke[0].sprite.position.x<3);assert.ok(smoke[0].material.opacity<opacity);
+ effects.update(2);assert.ok(smoke.every(p=>!p.sprite.visible));effects.vehicleFlash(new THREE.Vector3(),.1);effects.clear();assert.equal(light.intensity,0);assert.ok(puffs.every(p=>!p.sprite.visible));
+});
+
+test('a real shell hits another vehicle once, does heavy damage and spares its owner', () => {
+  const owner = model('military-vehicle'), target = model('staff-car'); target.position.set(1, 0, 0);
+  const w = world([{ mesh: owner, x: 0, z: 0, yaw: 0 }, { mesh: target, x: 1, z: 0, yaw: 0 }]);
+  const effects = new Gunfire(), ordnance = new VehicleOrdnance(effects); let impacts = 0;
+  w.blastAt = () => impacts++;
+  ordnance.fire({ kind: 'cannon', muzzle: new THREE.Vector3(.3, .14, 0), direction: new THREE.Vector3(1, 0, 0), owner }, w);
+  ordnance.update(.1); ordnance.update(.1);
+  assert.equal(impacts, 1); assert.equal(ordnance.group.children.length, 0);
+  assert.equal(target.userData.damage.total, .75); assert.equal(owner.userData.damage, undefined);
+  effects.update(3); assert.ok((effects as any).puffs.every((p: any) => !p.sprite.visible));
+});
+
+test('shell impact forwards its surface and inside point once for authoritative building damage', () => {
+  const effects = new Gunfire(), ordnance = new VehicleOrdnance(effects), w = world(); const impacts: number[][] = [];
+  w.obstacles.hits = (x: number) => x >= 1 && x <= 1.3; w.blastAt = (...args: number[]) => impacts.push(args);
+  ordnance.fire({ kind: 'cannon', muzzle: new THREE.Vector3(0, .3, 0), direction: new THREE.Vector3(1, 0, 0), owner: model('military-vehicle') }, w);
+  ordnance.update(.2); ordnance.update(.2); assert.equal(impacts.length, 1);
+  assert.ok(impacts[0][0] < 1.03); assert.ok(impacts[0][3] >= 1); assert.ok(impacts[0][3] > impacts[0][0]);
+});
+
+test('explosions above the blast radius do not damage vehicles underneath', () => {
+  const target = model('staff-car'), w = world([{ mesh: target, x: 0, z: 0, yaw: 0 }]);
+  new Gunfire().vehicleBlast(new THREE.Vector3(0, 3, 0), w, model('military-vehicle'));
+  assert.equal(target.userData.damage, undefined);
+});
+
+test('building impacts resolve home and neighbouring towns into local coordinates', async () => {
+  const { ExploreWorld } = await import('../src/world/explore/ExploreWorld.ts');
+  const { createEmptyGrid } = await import('@cityzen/shared');
+  const w = new ExploreWorld({} as any, {} as any, {} as any, () => null as any);
+  const grid = createEmptyGrid(); w.state = { id: 'home', grid, buildings: [] } as any;
+  const remote = createEmptyGrid(); remote[0][4].buildingId = 'remote-building';
+  w.region = (dx, dz) => dx === 1 && dz === 0 ? { grid: remote, town: { cityId: 'neighbour', name: 'Neighbour' }, typeOf: () => undefined, slabOf: () => undefined, obstacles: null } : null;
+  (w as any).groundY = () => 2;
+  const impacts: any[] = []; w.shellBlast = (...args) => impacts.push(args);
+  w.blastAt(4, 2.3, 4, 4.04, 4); w.blastAt(grid.length + .01, 2.4, 4, grid.length + .05, 4);
+  assert.equal(impacts[0][0], 'home'); assert.equal(impacts[0][1], 4);
+  assert.equal(impacts[1][0], 'neighbour'); assert.ok(Math.abs(impacts[1][1] - .01) < 1e-6); assert.equal(impacts[1][4], 'remote-building');
+  w.blastAt(-100, 2, -100, -100, -100); assert.equal(impacts.length, 2);
+});

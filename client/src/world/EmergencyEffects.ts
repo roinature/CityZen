@@ -135,7 +135,7 @@ export class EmergencyEffects {
 
   update(deltaTime: number, state: CityState | null): void {
     this.time += deltaTime;
-    const emergencies = state?.emergencies ?? [];
+    const emergencies = (state?.emergencies ?? []).filter(e => e.source !== 'blast');
     const activeIds = new Set(emergencies.map(e => e.id));
 
     // Remove finished incidents

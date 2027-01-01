@@ -1049,6 +1049,16 @@ export class CityBuildings {
     this.liveDesigns.clear();
   }
 
+  /** Actual drawn parts of one lot, for temporary collapse poses without touching shared geometry. */
+  getBuildingInstances(building: PlacedBuilding): Array<{ mesh: THREE.InstancedMesh; index: number }> {
+    const f = buildingFootprint(building);
+    return [...this.drawn.values()].flatMap(({ unit, parts }) => {
+      const matches = unit.lotId ? unit.lotId === building.id
+        : unit.x >= f.x && unit.x < f.x + f.w && unit.z >= f.z && unit.z < f.z + f.d;
+      return matches ? parts : [];
+    });
+  }
+
   getPascalBuilding(building: PlacedBuilding): BuildingTarget | undefined {
     if (!isZone(building.type) || building.farm) return undefined;
     if (building.parcel) return this.zoneUnitParts.find(({unit}) => unit.lotId === building.id)?.unit.pascalTarget;

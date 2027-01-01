@@ -27,6 +27,16 @@ A complete Year & Culture DLC cart for CityZen set in **117 AD**.
 ```bash
 npm run dlc:roman-insula   # Build models/insula.glb from its Bob source
 npm run dlc:roman-models   # Regenerate the other procedural Roman .glb assets too
+npm run dlc:wall-kits -- ~/Downloads/walls   # Cut models/city-wall.glb from the supplied wall and arch
 npm run dlc:pack           # Pack dlc/roman-times/cityzen-culture-imperial-rome.cart.png
 npm run dev                # Auto-mounts dlc/roman-times in the New City Era / DLC picker
 ```
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, and the deck over wide roads | stone fortress wall 3d model.glb |
+| Gate over a one-cell road, and the towers (the arch's end, mirrored) | medieval fortress arch 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

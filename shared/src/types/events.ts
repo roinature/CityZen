@@ -176,6 +176,7 @@ export interface BuildingsPlacedPayload {
 }
 
 export interface BuildingDemolishedPayload {
+  reason?: 'collapse';
   position: Position;
   buildingId: string;
   resources: ResourceState;

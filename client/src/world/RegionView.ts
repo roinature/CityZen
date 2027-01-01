@@ -185,6 +185,10 @@ export class RegionView {
   /** Seen from the overview camera rather than exploring: see OVERVIEW_FAR. */
   private overview = true;
 
+  onVehicleExplosion?: (model: THREE.Object3D) => void;
+  onEmergencyArrived?: (cityId: string, emergencyId: string) => void;
+  onEmergencyResolved?: (cityId: string, emergencyId: string) => void;
+
   constructor(parent: THREE.Object3D) {
     this.group.name = 'region-view';
     this.group.add(this.woods.group);
@@ -411,7 +415,7 @@ export class RegionView {
       const types = new Map<string, BuildingType>(state.buildings.map(b => [b.id, b.type]));
       const slabs = new Map(state.buildings.map(b => [b.id, lotSlabY(b)]));
       const town = { cityId: tile.town.entry.cityId, name: tile.town.entry.name };
-      tile.town.explore = { town, grid: state.grid, typeOf: id => types.get(id), slabOf: id => slabs.get(id), obstacles: tile.town.renderer.getObstacles() };
+      tile.town.explore = { town, grid: state.grid, buildings: state.buildings, typeOf: id => types.get(id), slabOf: id => slabs.get(id), obstacles: tile.town.renderer.getObstacles() };
       return tile.town.explore;
     }
     if (!tile.open) {
@@ -482,7 +486,10 @@ export class RegionView {
   setTraffic(enabled: boolean, maxCars: number): void {
     this.trafficEnabled = enabled;
     this.maxCars = maxCars;
-    for (const tile of this.tiles) tile.town?.traffic?.setMaxCars(this.townCars());
+    for (const tile of this.tiles) {
+      tile.town?.traffic?.setMaxCars(this.townCars());
+      tile.town?.traffic?.setEnabled(enabled);
+    }
   }
 
   private townCars(): number {
@@ -559,8 +566,14 @@ export class RegionView {
       const town = tile.town;
       if (!town) continue;
       const away = focus ? this.distanceTo(tile, focus) : Infinity;
-      if (!town.traffic && this.trafficEnabled && away < TRAFFIC_ON) {
+      const combatFires = (this.getTown(town.entry.cityId)?.emergencies ?? []).some(e => e.source === 'blast');
+      if (!town.traffic && (this.trafficEnabled || combatFires) && away < TRAFFIC_ON) {
         town.traffic = new CarManager(tile.group);
+        town.traffic.onVehicleExplosion = model => this.onVehicleExplosion?.(model);
+        town.traffic.onEmergencyArrived = id => this.onEmergencyArrived?.(town.entry.cityId, id);
+        town.traffic.onEmergencyResolved = id => this.onEmergencyResolved?.(town.entry.cityId, id);
+        town.traffic.emergencyCrews = town.renderer.emergencyCrewControl();
+        town.traffic.setEnabled(this.trafficEnabled);
         town.traffic.setMaxCars(this.townCars());
         town.traffic.setHidden(this.transportView);
         town.traffic.border = this.border(tile.dx, tile.dz);
@@ -569,7 +582,7 @@ export class RegionView {
         const trains = town.trains;
         town.traffic.setCrossingClosedChecker((x, z) => trains.isCrossingClosed(x, z));
         town.traffic.setTrainHulls(() => trains.getCarHulls());
-      } else if (town.traffic && (!this.trafficEnabled || away > TRAFFIC_OFF)) {
+      } else if (town.traffic && ((!this.trafficEnabled && !combatFires) || away > TRAFFIC_OFF)) {
         this.stopTraffic(tile);
       }
       if (!town.traffic || paused) continue;
@@ -577,11 +590,11 @@ export class RegionView {
       if (!drawn) continue;
       // The drawn town is only renewed when its buildings change; its commuters change every tick.
       const state = { ...drawn, resources: this.getTown(town.entry.cityId)?.resources ?? drawn.resources };
-      // Emergencies are answered by the town on screen; here the cars only drive.
+      // Combat fires also dispatch local crews in nearby owned towns.
       const traffic = town.traffic, trains = town.trains!, renderer = town.renderer;
       // Cars and trains stand on the roads and track as drawn: up on the bridge decks too.
       withGround(renderer.getDeckGround(), () => {
-        traffic.update(deltaTime, { ...state, emergencies: [] });
+        traffic.update(deltaTime, { ...state, emergencies: (this.getTown(town.entry.cityId)?.emergencies ?? []).filter(e => e.source === 'blast') });
         trains.update(deltaTime, state);
         renderer.updateRailCrossings(trains.getClosedCrossings(), deltaTime);
       });
@@ -1101,9 +1114,11 @@ export class RegionView {
     for (const b of state.buildings) {
       const work = b.construction;
       signature += `${b.developmentLevel ?? 0},${b.density ?? ''},${b.upgradeLevel ?? 0},${b.farm?.use ?? ''}`;
+      signature += `:${b.blastDamage ?? 0},${Boolean(b.blastFire)},${Boolean(b.blastFire?.collapsing)}`;
       if (work) signature += `:${work.start},${work.end},${work.crewPending ?? false}`;
       signature += ';';
     }
+    signature += (state.emergencies ?? []).filter(e => e.source === 'blast').map(e => `${e.id}:${e.respondingAtTick ?? ''}`).join(',');
     if (signature === town.signature) {
       const previous = town.renderer.getOperatingCity()?.buildings;
       town.renderer.updateConstructionClock(state);

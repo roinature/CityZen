@@ -1690,6 +1690,16 @@ export class ExploreMode {
     this.world.onSplash = listener;
   }
 
+  /** A traffic vehicle detonated: apply one secondary blast and its sound/crowd response. */
+  vehicleExplosion(model: THREE.Object3D): void {
+    if (!this.isActive()) return;
+    const at = model.getWorldPosition(new THREE.Vector3());
+    const x = at.x / CELL_SIZE, z = at.z / CELL_SIZE;
+    at.y = this.world.groundY(x, z) + .08;
+    this.gunfire.vehicleBlast(at, this.world, model);
+    this.world.blastAt(x, at.y, z, x, z);
+  }
+
   setCrashListener(listener: (strength: number) => void): void {
     this.world.onCrash = listener;
   }
@@ -1757,6 +1767,8 @@ export class ExploreMode {
     }
     ocean.setVisible(true);
   }
+
+  setShellBlastHandler(handler: ExploreWorld['shellBlast']): void { this.world.shellBlast = handler; }
 
   /** Charges garage repairs and fuel to the city treasury. */
   setServicePayer(payer: ExploreWorld['payService']): void {

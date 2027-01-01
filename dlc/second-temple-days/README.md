@@ -13,3 +13,12 @@ Regenerate: `node scripts/build-six-history-dlcs.mjs`. Pack: `npm run dlc:pack -
 | `galilee-boat` | Galilee Fishing Boat | wooden sailing boat 3d model.glb |
 
 This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, and the deck over wide roads | stone fortress wall 3d model.glb |
+| Gate over a one-cell road, and the towers (the arch's end, mirrored) | medieval fortress arch 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

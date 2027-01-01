@@ -31,8 +31,10 @@ for(const id of ['military-vehicle','sherman-tank','abrams-tank']) {
  });
  test(`${id} keeps the sight and shell origin on the moving muzzle`,async()=>{
   const {root,rig}=await fixture(id);const body=new THREE.Group();body.add(root);body.position.set(3,.1,5);body.rotation.y=.6;
-  const weapon=new VehicleWeapon(root,body,1);const shot=weapon.update(0,{aim:true,fire:true,lookX:-100,lookY:-80});assert.ok(shot);
-  const actual=rig.muzzle.getWorldPosition(new THREE.Vector3()),forward=new THREE.Vector3(1,0,0).transformDirection(rig.muzzle.matrixWorld);
+  const weapon=new VehicleWeapon(root,body,1);weapon.update(0,{aim:true,fire:false,lookX:-100,lookY:-80});
+  const actual=rig.muzzle.getWorldPosition(new THREE.Vector3());
+  const shot=weapon.update(0,{aim:true,fire:true,lookX:0,lookY:0});assert.ok(shot);
+  const forward=new THREE.Vector3(1,0,0).transformDirection(rig.muzzle.matrixWorld);
   assert.ok(shot.muzzle.distanceTo(actual)<1e-6);assert.ok(shot.direction.distanceTo(forward)<1e-6);
   const out={position:new THREE.Vector3(),look:new THREE.Vector3(),rigid:false};weapon.sight(out);assert.ok(out.look.sub(out.position).normalize().distanceTo(forward)<1e-6);
   weapon.dispose();
@@ -45,7 +47,7 @@ test('turreted tanks turn through a full circle; the fixed assault gun retains i
 test('instances share weapon geometry but have independent yaw and elevation',async()=>{
  const first=await fixture('sherman-tank'),second=new THREE.Group();installVehicleGunRig(second,first.parts,first.spec);
  first.rig.aim(1,.2);assert.equal(second.userData.vehicleGunRig.turret.rotation.y,0);assert.equal(second.userData.vehicleGunRig.barrel.rotation.z,0);
- const a=first.rig.barrel.children.find((n:THREE.Object3D)=>n instanceof THREE.Mesh),b=second.userData.vehicleGunRig.barrel.children.find((n:THREE.Object3D)=>n instanceof THREE.Mesh);assert.equal(a.geometry,b.geometry);
+ const a=first.rig.recoil.children.find((n:THREE.Object3D)=>n instanceof THREE.Mesh),b=second.userData.vehicleGunRig.recoil.children.find((n:THREE.Object3D)=>n instanceof THREE.Mesh);assert.equal(a.geometry,b.geometry);
 });
 
 
@@ -55,4 +57,28 @@ test('batched stationary tanks redraw when their turret pose changes',async()=>{
  const batches=new CarBatches(scene),camera=new THREE.PerspectiveCamera(50,1,.01,100);camera.position.set(5,4,5);camera.lookAt(0,0,0);camera.updateMatrixWorld();
  const draw=()=>{batches.begin(camera);batches.add(root);batches.end();return scene.children.filter(n=>n instanceof THREE.InstancedMesh).map(n=>Array.from((n as THREE.InstancedMesh).instanceMatrix.array).join(',')).join('|');};
  const before=draw();rig.aim(.9,.2);const after=draw();assert.notEqual(after,before);assert.deepEqual(root.position.toArray(),[0,0,0]);batches.clear();
+});
+
+
+test('cannon recoil slides backwards on the aimed bore and returns without moving the turret',async()=>{
+ const {root,rig}=await fixture('sherman-tank');root.scale.setScalar(.35);root.rotation.set(.1,.6,-.05);rig.aim(.7,.3);
+ const hinge=rig.barrel.getWorldPosition(new THREE.Vector3()),before=rig.muzzle.getWorldPosition(new THREE.Vector3());
+ const forward=new THREE.Vector3(1,0,0).transformDirection(rig.muzzle.matrixWorld),yaw=rig.turret.rotation.y,pitch=rig.barrel.rotation.z;
+ rig.kickRecoil();const delta=rig.muzzle.getWorldPosition(new THREE.Vector3()).sub(before);
+ assert.ok(delta.dot(forward)<0);assert.ok(delta.clone().cross(forward).length()<1e-6);assert.ok(Math.abs(delta.length()-rig.recoilStroke*.35)<1e-6);
+ assert.ok(rig.barrel.getWorldPosition(new THREE.Vector3()).distanceTo(hinge)<1e-6);
+ let previous=rig.recoil.position.x;
+ for(let i=0;i<20;i++){rig.updateRecoil(.05);assert.ok(rig.recoil.position.x>=previous-1e-10);assert.ok(rig.recoil.position.x<=0);previous=rig.recoil.position.x;}
+ assert.equal(rig.recoil.position.x,0);assert.equal(rig.turret.rotation.y,yaw);assert.equal(rig.barrel.rotation.z,pitch);assert.ok(rig.muzzle.getWorldPosition(new THREE.Vector3()).distanceTo(before)<1e-6);
+});
+test('a shot applies recoil once, cooldown cannot retrigger it, and leaving the gun restores its barrel',async()=>{
+ const {root,rig}=await fixture('military-vehicle'),body=new THREE.Group();body.add(root);const gun=new VehicleWeapon(root,body,1);
+ gun.update(0,{aim:true,fire:true,lookX:0,lookY:0});assert.equal(rig.recoil.position.x,-rig.recoilStroke);
+ assert.equal(gun.update(.2,{aim:true,fire:true,lookX:0,lookY:0}),null);assert.ok(rig.recoil.position.x>-rig.recoilStroke);
+ gun.dispose();assert.equal(rig.recoil.position.x,0);
+});
+test('recoil state belongs to an instance and a stopped clock does not animate it',async()=>{
+ const first=await fixture('abrams-tank'),second=new THREE.Group();installVehicleGunRig(second,first.parts,first.spec);
+ first.rig.kickRecoil();first.rig.updateRecoil(0);assert.equal(first.rig.recoil.position.x,-first.rig.recoilStroke);assert.equal(second.userData.vehicleGunRig.recoil.position.x,0);
+ first.rig.kickRecoil();assert.equal(first.rig.recoil.position.x,-first.rig.recoilStroke,'another impulse never accumulates an excessive stroke');
 });

@@ -136,6 +136,7 @@ import { getActiveDLCVehicleSpecs, getRegisteredDLCVehicleSpecs, loadDLCVehicleM
 import { getActiveDLCBoatSpecs, loadDLCBoatModel } from './world/DLCBoatModels.js';
 import { getDLCTrains, loadDLCTrain } from './world/DLCTrainModels.js';
 import { loadAqueductKit } from './world/Aqueduct.js';
+import { loadWallKit } from './world/WallKit.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -406,6 +407,10 @@ exploreMode.onTownChange = town => {
   carryTripAcrossBorder(town.cityId);
 };
 exploreMode.setCrashListener(strength => soundManager.triggerCrash(strength));
+carManager.onVehicleExplosion = regionView.onVehicleExplosion = model => {
+  if (exploreMode.isActive()) exploreMode.vehicleExplosion(model);
+  else soundManager.triggerCrash(1);
+};
 // The explorer's own money and belongings, kept in this browser for this world.
 exploreMode.setWallet(new PlayerWallet(`cityzen_wallet_p2p_${P2P_WORLD}`, localStorage), uiRoot);
 exploreMode.onNotice = text => footerIndicator.toast(text);
@@ -433,6 +438,11 @@ exploreMode.setServicePayer(async (service, buildingId, amount, cityId) => {
   // A garage in another of the player's towns bills that town.
   if (!gameClient.payTownCarService) return { success: false, error: 'This town\'s treasury can\'t be reached from here' };
   return gameClient.payTownCarService(cityId, service, buildingId, amount, playerId);
+});
+
+exploreMode.setShellBlastHandler((cityId, x, z, elevation, struckId) => {
+  if (isReadOnlyCity) return;
+  void gameClient.shellBlast?.(cityId, x, z, elevation, struckId, playerId).catch(error => console.warn('Shell impact could not be saved', error));
 });
 
 // --- HUD visibility ---
@@ -494,7 +504,7 @@ const MODEL_WAIT_MS = 15_000;
 let cartsReady: Promise<void> = Promise.resolve();
 
 /**
- * Preloads the active DLC culture's extra assets (vehicles, boats, trains, aqueduct kit)
+ * Preloads the active DLC culture's extra assets (vehicles, boats, trains, aqueduct and wall kits)
  * so the city never reveals with missing DLC assets.
  */
 async function preloadActiveDlcAssets(cultureId?: string | null): Promise<void> {
@@ -518,6 +528,7 @@ async function preloadActiveDlcAssets(cultureId?: string | null): Promise<void> 
   if (culture.aqueductModelUrl) {
     jobs.push(loadAqueductKit(culture.id));
   }
+  if (culture.wallModelUrl) jobs.push(loadWallKit(culture.id));
   if (jobs.length) await Promise.allSettled(jobs);
 }
 
@@ -2219,7 +2230,8 @@ connect({
     } else if (buildingCard.isVisible()) {
       buildingCard.refresh(cityState, cityRenderer.getUtilityReport());
     }
-    soundManager.triggerBulldoze();
+    if (payload.reason === 'collapse') soundManager.triggerCrash(1);
+    else soundManager.triggerBulldoze();
   },
 
   onResourcesUpdate: (resources, tick, clock) => {
@@ -2394,9 +2406,9 @@ connect({
   onEmergencyStarted: ({ emergency }) => {
     if (!cityState) return;
     const existing = cityState.emergencies ?? [];
-    if (!existing.some(e => e.id === emergency.id)) {
-      cityState.emergencies = [...existing, emergency];
-    }
+    const previous = existing.find(e => e.id === emergency.id);
+    if (previous) Object.assign(previous, emergency);
+    else cityState.emergencies = [...existing, emergency];
     const responderOk = hasOperationalResponder(cityState, emergency.kind);
     const neededLabel = {
       robbery: 'Police Station',
@@ -2529,6 +2541,13 @@ carManager.onEmergencyArrived = (emergencyId) => {
 carManager.onEmergencyResolved = (emergencyId) => {
   if (isReadOnlyCity || !gameClient) return;
   void gameClient.reportEmergencyResolved(emergencyId, playerId);
+};
+
+regionView.onEmergencyArrived = (cityId, emergencyId) => {
+  if (!isReadOnlyCity) void gameClient?.reportTownEmergency?.(cityId, emergencyId, 'arrived', playerId);
+};
+regionView.onEmergencyResolved = (cityId, emergencyId) => {
+  if (!isReadOnlyCity) void gameClient?.reportTownEmergency?.(cityId, emergencyId, 'resolved', playerId);
 };
 
 // --- Game speed wiring ---
@@ -2729,8 +2748,10 @@ function expandToTile(tile: TilePosition, name: string): void {
     await gameClient.expandToTile!(from.id, tile, name, currentPlayerName, playerId);
   })().catch((err: unknown) => {
     console.error('Expansion failed:', err);
-    footerIndicator.toast(err instanceof Error ? err.message : 'Could not found the town', 5000);
-    gameClient.joinCity(from.id, currentPlayerName, playerId).catch(() => abortCityLoad('Could not reopen the town'));
+    const message = err instanceof Error ? err.message : 'Could not found the town';
+    gameClient.joinCity(from.id, currentPlayerName, playerId)
+      .then(() => footerIndicator.toast(message, 6000))
+      .catch(() => abortCityLoad('Could not reopen the town'));
   });
 }
 
@@ -2757,8 +2778,10 @@ function expandTerritory(direction: EdgeDirection, name: string): void {
     await gameClient.expandTerritory!(from.id, direction, name, currentPlayerName, playerId);
   })().catch((err: unknown) => {
     console.error('Expansion failed:', err);
-    footerIndicator.toast(err instanceof Error ? err.message : 'Could not found the town', 5000);
-    gameClient.joinCity(from.id, currentPlayerName, playerId).catch(() => abortCityLoad('Could not reopen the town'));
+    const message = err instanceof Error ? err.message : 'Could not found the town';
+    gameClient.joinCity(from.id, currentPlayerName, playerId)
+      .then(() => footerIndicator.toast(message, 6000))
+      .catch(() => abortCityLoad('Could not reopen the town'));
   });
 }
 

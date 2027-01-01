@@ -170,6 +170,7 @@
         ]
       },
       "farmBarn": "stone-stable",
+      "wallModel": "models/city-wall.glb",
       "waterworksModels": {
         "pump": "models/well.glb",
         "tower": "models/well.glb"

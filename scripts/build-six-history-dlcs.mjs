@@ -4,6 +4,20 @@ import path from 'node:path';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { THREE, mat, addBox, addCyl, addCone, addGableRoof, addArch, addColonnade, exportGLB } from './lib/dlcModelKit.mjs';
 
+/** For packs with `wallModel`, which scripts/build-wall-kits.mjs makes. */
+const STONE_WALLS = `| Wall, and the deck over wide roads | stone fortress wall 3d model.glb |
+| Gate over a one-cell road, and the towers (the arch's end, mirrored) | medieval fortress arch 3d model.glb |`;
+const DESERT_WALLS = `| Wall, the deck over wide roads, and the towers | desert fortress wall 3d model.glb |
+| Gate over a one-cell road, without its floor, doors and side walls | desert fortress gate 3d model.glb |`;
+const wallCredits = id => `## Supplied city walls
+
+| Pieces of \`city-wall.glb\` | Supplied file |
+| --- | --- |
+${id === 'islamic-golden-age' ? DESERT_WALLS : STONE_WALLS}
+
+These are Tripo GLBs supplied by the user in \`Downloads/walls\` and prepared by \`scripts/build-wall-kits.mjs\`, as listed in \`scripts/lib/tripoWalls.mjs\`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+`;
+
 const ROOT = path.resolve('dlc');
 const SOURCES = {
   iron: 'https://www.metmuseum.org/toah/ht/04/wae.html',
@@ -329,6 +343,6 @@ for(const s of packs) {
   else await writeFile(packPath,JSON.stringify(makePack(s),null,2)+'\n');
   // The hand-finished pack.json is the source of the history content, so count from it.
   const c=JSON.parse(await readFile(packPath,'utf8')).cultures[0];
-  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${c.missions.length} missions, ${c.scenarios.length} scenarios, ${c.facts.length} sourced Chronicle facts and ${c.storyEvents.length} story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n${s.readme?`\n${s.readme}`:''}`);
+  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${c.missions.length} missions, ${c.scenarios.length} scenarios, ${c.facts.length} sourced Chronicle facts and ${c.storyEvents.length} story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n${s.readme?`\n${s.readme}`:''}${c.wallModel?`\n${wallCredits(s.id)}`:''}`);
   console.log(`Built ${s.id}`);
 }

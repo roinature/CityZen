@@ -1,4 +1,4 @@
-import { BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
+import { parcelAt, BUILDING_DEFS, BuildingType, isRoad, type CarService, type CityState, type Grid } from '@cityzen/shared';
 import type { VehicleWeaponShot } from './VehicleWeapon.js';
 import type { StreetBikes } from '../BikeRacks.js';
 import type { HorseKeeper } from './HorseKeeper.js';
@@ -27,6 +27,7 @@ export interface ExploreTile {
   /** The player's town standing on this tile; absent for open land. */
   town?: ExploreTown;
   grid: Grid;
+  buildings?: CityState['buildings'];
   typeOf(id: string): BuildingType | undefined;
   /** Height of the raised slab the building with this id stands on, if it has one (RoadSurface.lotSlabY). */
   slabOf(id: string): number | undefined;
@@ -81,6 +82,18 @@ export class ExploreWorld {
   /** Optional local deformable ground, sampled only for the player's footing. */
   surfaceHeight?: (x: number, z: number, base: number) => number;
   surfaceGrip?: (x: number, z: number) => number;
+  /** An authoritative shell impact in one town's local cells. */
+  shellBlast?: (cityId: string, x: number, z: number, elevation: number, struckId?: string) => void;
+
+  blastAt(x: number, y: number, z: number, insideX: number, insideZ: number): void {
+    const dx = Math.floor(insideX / this.size), dz = Math.floor(insideZ / this.size);
+    const tile = this.locate(insideX, insideZ)?.tile;
+    const cityId = tile?.town?.cityId ?? (!dx && !dz ? this.state.id : undefined);
+    const buildings = !dx && !dz ? this.state.buildings : tile?.buildings ?? [];
+    const struckId = parcelAt(buildings, { x: insideX - dx * this.size, z: insideZ - dz * this.size })?.id ?? this.buildingIdAt(insideX, insideZ);
+    if (cityId) this.shellBlast?.(cityId, x - dx * this.size, z - dz * this.size,
+      Math.max(0, y - this.groundY(x, z)), struckId);
+  }
   /** Charges the treasury of the town `cityId` for `amount` (0..1) of repairs or fuel; absent offline. */
   payService?: (service: CarService, buildingId: string, amount: number, cityId: string) => Promise<{ success: boolean; cost?: number; error?: string }>;
   /** The bikes standing in the town's streets, to ride; absent where there are none. */

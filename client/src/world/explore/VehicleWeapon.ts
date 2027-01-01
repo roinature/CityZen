@@ -67,6 +67,7 @@ export class VehicleWeapon {
 
   update(dt: number, input: Pick<ExploreInput, 'aim' | 'fire' | 'lookX' | 'lookY'>): VehicleWeaponShot | null {
     this.cooldown = Math.max(0, this.cooldown - Math.max(0, dt));
+    this.rig?.updateRecoil(Math.max(0, dt));
     this.kick *= Math.exp(-Math.max(0, dt) * 13);
     this.aiming = !!input.aim;
     if (this.aiming) {
@@ -78,7 +79,9 @@ export class VehicleWeapon {
     if (this.gun) this.gun.rotation.set(0, this.yaw, this.pitch);
     if (!input.fire || this.cooldown > 1e-6) return null;
     this.cooldown = this.profile.interval;
+    // Snapshot the shot at the extended muzzle, before the visible tube kicks backwards.
     const pose = this.pose();
+    if (this.profile.kind === 'cannon') this.rig?.kickRecoil();
     this.kick = this.profile.kind === 'cannon' ? .008 : .0015;
     return { kind: this.profile.kind, owner: this.owner, ...pose };
   }
@@ -104,6 +107,7 @@ export class VehicleWeapon {
     out.rigid = true;
   }
   dispose(): void {
+    this.rig?.resetRecoil();
     this.gun?.traverse(node => { if (node instanceof THREE.Mesh) { node.geometry.dispose(); (node.material as THREE.Material).dispose(); } });
     this.gun?.removeFromParent(); this.gun = null;
   }

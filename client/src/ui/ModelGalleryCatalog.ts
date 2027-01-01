@@ -26,6 +26,7 @@ import { createTrashCart, createVacuumWand, loadTrashCart, loadVacuumWand } from
 import { createLootBag, loadLootBag } from '../world/PoliceCar.js';
 import { FlyTraveller } from '../world/explore/FlyTraveller.js';
 import { loadAqueductKit } from '../world/Aqueduct.js';
+import { loadWallKit } from '../world/WallKit.js';
 import { FLORA, FLORA_SOURCE, type FloraRole } from '../world/Flora.js';
 import { ANIMAL_CATALOG, createAnimalPreview } from '../world/GrazingAnimals.js';
 import { MARINE_LIFE_MODELS } from '../world/explore/MarineLife.js';
@@ -461,6 +462,8 @@ export function createGalleryCatalog(): GalleryModel[] {
           : def.type === BuildingType.UTILITY_WATER_PIPE
           // An aqueduct in some eras, whose DLC may bring its own model.
           ? { create: () => loadAqueductKit().then(() => ({ object: factory.createGalleryModel(def.type) })) }
+          : def.type === BuildingType.CITY_WALL
+          ? { create: () => loadWallKit().then(() => ({ object: factory.createGalleryModel(def.type) })) }
           : { create: () => isBuildingModelReady(def.type)
             ? { object: factory.createGalleryModel(def.type) }
             : loadBuildingModel(def.type).then(() => ({ object: factory.createGalleryModel(def.type) })) }),

@@ -164,6 +164,7 @@
           "rivalPrepTicks": 90
         }
       },
+      "wallModel": "models/city-wall.glb",
       "waterworksModels": {
         "pump": "models/stone-well-tower.glb",
         "tower": "models/stone-well-tower.glb"

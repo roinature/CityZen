@@ -5,6 +5,8 @@ export type CityEmergencyKind = 'robbery' | 'fire' | 'medical' | 'sewage_overflo
 export interface CityEmergency {
   id: string;
   kind: CityEmergencyKind;
+  /** Combat fires use real-time damage/collapse rules, not the economy tick deadline. */
+  source?: 'blast';
   /** Target building where the incident is occurring. */
   buildingId: string;
   position: Position;

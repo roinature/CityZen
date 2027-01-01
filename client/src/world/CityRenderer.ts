@@ -1,3 +1,5 @@
+import { BuildingCollapse } from './BuildingCollapse.js';
+import { BuildingDamageEffects } from './BuildingDamageEffects.js';
 import { parcelOverlay } from './ParcelOverlay.js';
 import type { PascalBuilding } from './explore/PascalInterior.js';
 import type { BusControl, CabControl, CrowdHit, CrowdStriker, Walker } from './people/Crowd.js';
@@ -11,7 +13,7 @@ import { isBuildingModelReady, loadBuildingModel } from './ImportedBuildings.js'
 import { AirTraffic } from './AirTraffic.js';
 import {
   getCropSeason, type CropSeason, operatingCity, isUnderConstruction, GAME_MS_PER_TICK, TICK_INTERVAL_MS, CELL_SIZE, DEFAULT_GRID_SIZE, buildingFootprint, getBuildingUtilityLayer, getEffectiveSize, getServiceSeries, hasMarinaSuperyachtAccess, isRailStation,
-  BuildingType, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
+  BuildingType, isCityWall, routeBusLine, type CityState, type Grid, type PlacedBuilding, type UtilityGridReport, type UtilityLayer,
   type HeightField,
 } from '@cityzen/shared';
 import { connectWaterfrontToShore } from './MaritimeModels.js';
@@ -35,6 +37,7 @@ import { EmergencyEffects } from './EmergencyEffects.js';
 import { WorkerFigures } from './people/WorkerFigures.js';
 import { ServiceReactionEffects } from './ServiceReactionEffects.js';
 import { CityWalls } from './CityWalls.js';
+import { getWallKit, loadWallKit } from './WallKit.js';
 import { GermanyPrologueDressing } from './GermanyPrologueDressing.js';
 import type { HistoricalSymbolsSetting } from './historicalSymbols.js';
 import { ObstacleMap, type Obstacle } from './explore/ObstacleMap.js';
@@ -107,6 +110,8 @@ export class CityRenderer {
   private serviceReactions = new ServiceReactionEffects();
   private surface: THREE.Mesh | null = null;
   private roadSurface = new RoadSurface();
+  private blastDamage = new BuildingDamageEffects();
+  private collapsePoses = new BuildingCollapse();
   /** Building types whose lots are bare while their model is fetched. */
   private modelsLoading = new Set<string>();
   private townCultureId: string | undefined;
@@ -147,6 +152,7 @@ export class CityRenderer {
     this.furniture.crowd.setWaterChecker((x, z) => this.state?.grid[Math.floor(x)]?.[Math.floor(z)]?.terrain === 'water');
     this.furniture.crowd.setGroundLookup((x, z) => groundAt(x, z) / CELL_SIZE);
     scene.add(
+      this.blastDamage.group,
       this.construction.group,
       this.buildings.group,
       this.buildings.transportPlinths,
@@ -496,6 +502,7 @@ export class CityRenderer {
     this.utilities.powerLinesGroup.visible = !transport;
     this.utilities.aqueductsGroup.visible = !transport;
     this.emergencies.group.visible = !transport;
+    this.blastDamage.group.visible = !massing && !transport;
     this.serviceReactions.group.visible = !transport;
     this.airTraffic.group.visible = !transport;
     this.workers.group.visible = !this.distant;
@@ -549,13 +556,16 @@ export class CityRenderer {
     this.needsSync = true;
     // Overlays draped over the old ground are drawn again over the new one.
     this.emergencies.clear();
+    this.blastDamage.clear();
     this.seriesFocus.clear();
     this.refreshSeriesFocus();
     if (this.serviceCoverage.isActive() && this.state) this.serviceCoverage.rebuild(this.operating ?? this.state);
   }
 
   syncState(state: CityState): void {
-    if (this.state && this.state.id !== state.id) this.clearConstruction();
+    if (this.state && this.state.id !== state.id) {
+      this.clearConstruction(); this.collapsePoses.reset(); this.blastDamage.clear();
+    }
     this.construction.reconcile(state.buildings);
     this.state = state;
     this.refreshOperatingCity(state);
@@ -767,12 +777,15 @@ export class CityRenderer {
   /** Apply pending changes and advance animations. Call once per frame. */
   update(deltaTime: number, isNight: boolean): void {
     return this.onGround(() => {
+      this.collapsePoses.reset();
       this.settleSnow(deltaTime);
       // Imported models can finish loading between state updates and regroup their lots.
       const selected = this.selectionId && this.state?.buildings.find(b => b.id === this.selectionId);
       if (selected && this.selectedVariant(selected) !== this.selectionVariant) this.setSelectedBuilding(selected);
       if (this.needsSync && this.state) this.rebuild(this.state);
       this.needsSync = false;
+      if (this.state) this.blastDamage.sync(this.state.buildings, (x, z) => groundAt(x, z), (x, z) => this.topNear(x, z, .04), b => this.buildingDamageBounds(b));
+      this.blastDamage.update(deltaTime);
       const clock = this.state?.clock;
       if (this.state && this.construction.group.children.length && this.boundBuildings !== this.buildings.revision) {
         this.syncConstruction(this.state);
@@ -799,6 +812,10 @@ export class CityRenderer {
         return;
       }
       this.buildings.update(deltaTime);
+      for (const b of this.state?.buildings ?? []) if (b.blastFire?.collapsing) {
+        const y = this.ground?.padY(buildingFootprint(b)) ?? 0;
+        this.collapsePoses.apply(b, this.blastDamage.collapseProgress(b.id), y, this.buildings.getBuildingInstances(b), this.models.get(b.id)?.group);
+      }
       // The Transport layer shows only the roads and railways: the people, the emergencies, the reactions to services and the planes hold still, out of sight.
       if (!this.transportView) {
         this.furniture.update(deltaTime);
@@ -871,7 +888,22 @@ export class CityRenderer {
     });
   }
 
+  private buildingDamageBounds(building: PlacedBuilding): THREE.Box3 | null {
+    this.scene.updateWorldMatrix(true, false);
+    const inverse = this.scene.matrixWorld.clone().invert(), bounds = new THREE.Box3();
+    const model = this.models.get(building.id)?.group;
+    if (model) { model.updateWorldMatrix(true, true); bounds.union(new THREE.Box3().setFromObject(model).applyMatrix4(inverse)); }
+    for (const { mesh, index } of this.buildings.getBuildingInstances(building)) {
+      mesh.updateWorldMatrix(true, false); mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+      const matrix = new THREE.Matrix4(); mesh.getMatrixAt(index, matrix);
+      const transform = inverse.clone().multiply(mesh.matrixWorld).multiply(matrix);
+      if (mesh.geometry.boundingBox) bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(transform));
+    }
+    return bounds.isEmpty() ? null : bounds;
+  }
+
   private rebuild(state: CityState): void {
+    this.collapsePoses.reset();
     this.cropSeason = getCropSeason(state.clock?.gameDay ?? 0);
     this.obstacles = null;
     const { look } = this;
@@ -916,7 +948,13 @@ export class CityRenderer {
     const layoutChanged = layoutKey !== this.layoutKey;
     const furnitureChanged = furnitureKey !== this.furnitureKey;
     const surfaceChanged = key !== this.surfaceKey;
-    if (layoutChanged || furnitureChanged || surfaceChanged) {
+    const wallKit = getWallKit(townCulture.id);
+    if (!wallKit && townCulture.wallModelUrl && state.buildings.some(b => isCityWall(b.type))) {
+      // Only the walls are drawn again when it arrives.
+      void loadWallKit(townCulture.id).then(kit => { if (kit) this.needsSync = true; });
+    }
+    const wallsChanged = layoutChanged || this.walls.kit !== wallKit;
+    if (layoutChanged || furnitureChanged || surfaceChanged || wallsChanged) {
       const isWater = (x: number, z: number) => state.grid[x]?.[z]?.terrain === 'water';
       if (layoutChanged) {
         this.layoutKey = layoutKey;
@@ -942,9 +980,9 @@ export class CityRenderer {
           this.freeformTransport.add(buildFreeformTransport(state.buildings, undefined, style));
           this.bridges.rebuild(state.buildings, state.grid.length, style, isWater);
           this.tunnels.rebuild(isDeckGround(this.deck) && this.deck.tunnelRuns ? this.deck.tunnelRuns : [], this.ground);
-          this.walls.rebuild(state.buildings, wallStyle);
           this.grassSpread = undefined;
         }
+        if (wallsChanged) this.walls.rebuild(state.buildings, wallStyle, wallKit);
         if (furnitureChanged) {
           this.furnitureKey = furnitureKey;
           this.furniture.rebuild(state.buildings.filter(b => !b.freeformSegments), indexRoads(state.buildings.filter(b => !b.freeformSegments)), state.grid.length, style, look.trees, isWater, state.streetNaming, busStops, activeRules, townCulture.lampModelUrl);
@@ -1019,6 +1057,7 @@ export class CityRenderer {
       }),
       this.buildings.whenModelsLoaded(),
       this.furniture.whenModelsReady(),
+      loadWallKit(this.townCultureId),
     ]);
   }
 
@@ -1150,6 +1189,8 @@ export class CityRenderer {
   }
 
   clear(): void {
+    this.collapsePoses.reset();
+    this.blastDamage.clear();
     this.clearConstruction();
     this.state = null;
     this.obstacles = null;

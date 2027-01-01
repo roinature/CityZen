@@ -237,7 +237,7 @@ const wall = name => { const g = named(name); for (const s of [-1, 1]) { frustum
 
 const W = 'https://en.wikipedia.org/wiki/';
 export default {
-  id: 'ancient-india', prefix: 'india', walls: 'stone', maxBuildingHeight: 3, pitchedRoofs: true,
+  id: 'ancient-india', prefix: 'india', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 3, pitchedRoofs: true,
   civic, homes, shops, workshops, vehicles, boats, lamp, wall,
   views: { 'festival-arena': [15, 1.35], 'bullock-cart': [42, 1.1], 'palanquin': [48, 1.1], 'royal-elephant': [50, 1.05], 'river-boat': [40, 1.1], 'temple-lamp': [30, 1.05], 'spice-port': [20, 1.15] },
   town: {

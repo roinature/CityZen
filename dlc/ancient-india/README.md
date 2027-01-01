@@ -40,3 +40,12 @@ The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/anc
 | `temple-quarter` | Temple Quarter (homes) | temple 3d model (2).glb |
 
 These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. `temple-quarter` stood on a souvenir plinth, which is left out. Both gate towers are in the later style of Tamil temples, not that of 415. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied city walls
+
+| Pieces of `city-wall.glb` | Supplied file |
+| --- | --- |
+| Wall, the deck over wide roads, and the towers | desert fortress wall 3d model.glb |
+| Gate over a one-cell road, without its floor, doors and side walls | desert fortress gate 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

@@ -1,9 +1,10 @@
+import { pointInPolygon, pointSegmentDistance } from '../logic/parcelGeometry.js';
 import {planTransportReshape} from '../logic/transportEdit.js';
 import { planLiveRoadLots, proposedFreeformRoads, planExistingRoadLots, quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
 import { isValidFreeformPath, planFreeformTransport, supportsFreeformTransport } from '../logic/freeformTransport.js';
 import { isStuntPiece } from '../logic/stuntTrack.js';
 import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
-import { GAME_MS_PER_TICK } from '../constants/simulation.js';
+import { BUILDING_COLLAPSE_SECONDS, BUILDING_BURN_SECONDS, BUILDING_FIRE_RESPONSE_SECONDS, GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
 import { STREET_THEMES, collectStreets, type StreetNaming } from '../logic/streetNames.js';
 import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
@@ -427,6 +428,9 @@ export class CityRoom {
         continue;
       }
 
+      // Combat fires are owned by the real-time responder/collapse lifecycle even while growth is suspended.
+      if (em.source === 'blast') { remaining.push(em); continue; }
+
       // Headless fallback: if no visual client is connected to drive 3D cars, let an operational
       // responder building resolve the incident before the deadline.
       if (
@@ -579,7 +583,16 @@ export class CityRoom {
     if (!list) return { success: false };
     const em = list.find(e => e.id === emergencyId);
     if (!em) return { success: false };
-    if (!em.respondingAtTick) {
+    if (em.source === 'blast') {
+      const building = this.state.buildings.find(b => b.id === em.buildingId);
+      if (!building?.blastFire || building.blastFire.collapsing) return { success: false };
+      // One grace period per incident; repeated arrival messages cannot reset its countdown.
+      if (em.respondingAtTick === undefined) {
+        building.blastFire.responseRemaining = BUILDING_FIRE_RESPONSE_SECONDS;
+        this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+      }
+    }
+    if (em.respondingAtTick === undefined) {
       em.respondingAtTick = this.state.tick;
       this.state.updatedAt = Date.now();
       this.broadcast(S2C.EMERGENCY_RESPONDING, {
@@ -597,6 +610,14 @@ export class CityRoom {
     if (!list) return { success: false };
     const em = list.find(e => e.id === emergencyId);
     if (!em) return { success: false };
+    if (em.source === 'blast') {
+      const building = this.state.buildings.find(b => b.id === em.buildingId);
+      if (!building?.blastFire || building.blastFire.collapsing || em.respondingAtTick === undefined) return { success: false };
+      delete building.blastFire;
+      // Stabilize the saved structure below ignition threshold, retaining significant damage.
+      building.blastDamage = Math.min(building.blastDamage ?? .6, .6);
+      this.broadcast(S2C.BUILDING_UPDATED, { building, resources: this.state.resources });
+    }
     this.state.emergencies = list.filter(e => e.id !== emergencyId);
     this.state.updatedAt = Date.now();
     const outcome = resolveEmergencyOutcome(em);
@@ -1028,7 +1049,7 @@ export class CityRoom {
   }
 
   protected demolishBuildingByEntity(
-    building: PlacedBuilding, position: Position = building.position, refund = true,
+    building: PlacedBuilding, position: Position = building.position, refund = true, reason?: 'collapse',
   ): { success: boolean; error?: string } {
     const buildingId = building.id;
 
@@ -1045,10 +1066,22 @@ export class CityRoom {
     this.state.updatedAt = Date.now();
 
     this.broadcast(S2C.BUILDING_DEMOLISHED, {
+      ...(reason ? { reason } : {}),
       position,
       buildingId,
       resources: this.state.resources,
     });
+
+    const endedFires = (this.state.emergencies ?? []).filter(e => e.source === 'blast' && e.buildingId === buildingId);
+    if (endedFires.length) {
+      this.state.emergencies = this.state.emergencies!.filter(e => !endedFires.includes(e));
+      for (const emergency of endedFires) this.broadcast(S2C.EMERGENCY_OUTCOME, {
+        outcome: { ...resolveEmergencyOutcome(emergency), resolution: reason === 'collapse' ? 'failed' : 'resolved',
+          ...(reason === 'collapse' ? { destroyedBuildingId: buildingId } : {}),
+          summary: reason === 'collapse' ? 'The burning building collapsed before firefighters could save it.' : 'The fire response ended when the building was removed.' },
+        resources: this.state.resources,
+      });
+    }
 
     // Stations are built over the railway; taking one down leaves the line itself intact.
     if (isRailStation(building.type)) this.restoreStationTrack(building);
@@ -1103,6 +1136,80 @@ export class CityRoom {
     if (laid.length === 0) return;
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
     this.broadcast(S2C.BUILDINGS_PLACED, { buildings: laid, resources: this.state.resources });
+  }
+
+  /** A cannon impact. Damage and radius are fixed by the host, never supplied by the shooter. */
+  applyShellBlast(x: number, z: number, elevation: number, struckId?: string): { success: boolean; damaged?: number; error?: string } {
+    if (![x, z, elevation].every(Number.isFinite) || x < -.75 || z < -.75 || x > this.state.grid.length + .75 || z > this.state.grid.length + .75 || elevation < -.1) {
+      return { success: false, error: 'Invalid shell impact' };
+    }
+    let damaged = 0;
+    for (const b of [...this.state.buildings]) {
+      // Surface infrastructure and empty zoning have no structure to destroy.
+      if (isRoad(b.type) || isRailTrack(b.type) || isUtilityConduit(b.type) || isStuntPiece(b.type)
+        || b.type === BuildingType.ZONE_AGRICULTURE || (isZone(b.type) && !b.developmentLevel)
+        || (!isZone(b.type) && BUILDING_DEFS[b.type].height <= .15)) continue;
+      const polygon = b.parcel?.boundary;
+      const { w, d } = getEffectiveSize(b.type, b.orientation, b.farm);
+      const point = { x, z };
+      const distance = polygon
+        ? pointInPolygon(point, polygon) ? 0 : Math.min(...polygon.map((p, i) => pointSegmentDistance(point, p, polygon[(i + 1) % polygon.length])))
+        : Math.hypot(Math.max(b.position.x - x, 0, x - b.position.x - w), Math.max(b.position.z - z, 0, z - b.position.z - d));
+      const direct = b.id === struckId && distance < .12;
+      if (distance >= .75 || (!direct && elevation > .75)) continue;
+      const damage = direct ? .4 : .28 * (1 - distance / .75);
+      b.blastDamage = Math.min(1, (b.blastDamage ?? 0) + damage);
+      damaged++;
+      if (b.blastDamage >= .65) {
+        b.blastFire ??= { remaining: BUILDING_BURN_SECONDS };
+        if (b.blastDamage >= 1 - 1e-6 && !b.blastFire.collapsing) {
+          b.blastFire.remaining = Math.min(b.blastFire.remaining, 1.2);
+          b.blastFire.responseRemaining = 0;
+        }
+        this.ensureBuildingFireIncident(b);
+      }
+      this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
+    }
+    if (damaged) { this.state.updatedAt = Date.now(); this.onMutated(); }
+    return { success: true, damaged };
+  }
+
+  private ensureBuildingFireIncident(building: PlacedBuilding): void {
+    const active = this.state.emergencies ??= [];
+    const existing = active.find(e => e.kind === 'fire' && e.buildingId === building.id);
+    if (existing?.source === 'blast') return;
+    const emergency: CityEmergency = existing ?? { id: newId(), kind: 'fire', buildingId: building.id,
+      position: { ...building.position }, startedAtTick: this.state.tick, deadlineTick: this.state.tick + EMERGENCY_DEADLINE_TICKS.fire };
+    emergency.source = 'blast';
+    if (!existing) active.push(emergency);
+    else if (emergency.respondingAtTick !== undefined && !building.blastFire!.collapsing) building.blastFire!.responseRemaining = BUILDING_FIRE_RESPONSE_SECONDS;
+    this.broadcast(S2C.EMERGENCY_STARTED, { emergency });
+  }
+
+  /** Combat time is independent of town growth, which rests while the player explores. */
+  advanceBuildingFires(seconds: number): void {
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    let changed = false;
+    for (const b of [...this.state.buildings]) {
+      const fire = b.blastFire; if (!fire) continue;
+      changed = true;
+      this.ensureBuildingFireIncident(b);
+      let elapsed = seconds;
+      if (!fire.collapsing && (fire.responseRemaining ?? 0) > 0) {
+        const held = Math.min(elapsed, fire.responseRemaining!);
+        fire.responseRemaining! -= held; elapsed -= held;
+        if (elapsed <= 0) continue;
+      }
+      const left = Math.max(0, fire.remaining - elapsed);
+      if (fire.remaining > elapsed) { fire.remaining = left; continue; }
+      if (fire.collapsing) { this.demolishBuildingByEntity(b, b.position, false, 'collapse'); continue; }
+      // Keep the footprint while the original model visibly crumples into its foundations.
+      const overflow = Math.max(0, elapsed - fire.remaining);
+      b.blastDamage = 1; fire.collapsing = true; fire.remaining = Math.max(0, BUILDING_COLLAPSE_SECONDS - overflow);
+      this.broadcast(S2C.BUILDING_UPDATED, { building: b, resources: this.state.resources });
+      if (!fire.remaining) this.demolishBuildingByEntity(b, b.position, false, 'collapse');
+    }
+    if (changed) { this.state.updatedAt = Date.now(); this.onMutated(); }
   }
 
   setBuildingFleetSize(buildingId: string, fleetSize: number): { success: boolean; building?: PlacedBuilding; error?: string } {

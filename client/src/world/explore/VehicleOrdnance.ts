@@ -25,7 +25,7 @@ export class VehicleOrdnance {
       if (this.shells.length >= 12) this.remove(0);
       const mesh = new THREE.Mesh(this.geometry, this.material); mesh.position.copy(shot.muzzle); this.group.add(mesh);
       this.shells.push({ mesh, velocity: shot.direction.clone().multiplyScalar(SPEED), owner: shot.owner, age: 0, distance: 0, world });
-      this.gunfire.vehicleFlash(shot.muzzle, .10);
+      this.gunfire.vehicleFlash(shot.muzzle, .10, shot.direction);
       this.gunfire.onShot?.(1);
     }
     world.crowd?.startle(shot.muzzle.x / CELL_SIZE, shot.muzzle.z / CELL_SIZE, shot.kind === 'cannon' ? 5 : 2);
@@ -44,11 +44,13 @@ export class VehicleOrdnance {
         shell.velocity.y -= GRAVITY * step;
         const length = delta.length(), direction = delta.clone().normalize();
         const origin = { x: start.x / CELL_SIZE, y: start.y, z: start.z / CELL_SIZE };
-        const { scene } = this.gunfire.buildScene(origin, 2, shell.world, shell.owner);
+        const { scene, traffic } = this.gunfire.buildScene(origin, 2, shell.world, shell.owner);
         const hit = traceShot(origin, direction, 0, length / CELL_SIZE, scene);
         if (hit.kind !== 'none') {
-          const impact = start.addScaledVector(direction, Math.max(0, hit.distance * CELL_SIZE - .025 * CELL_SIZE));
-          this.gunfire.vehicleBlast(impact, shell.world, shell.owner);
+          const impact = start.clone().addScaledVector(direction, Math.max(0, hit.distance * CELL_SIZE - .025 * CELL_SIZE));
+          this.gunfire.vehicleBlast(impact, shell.world, shell.owner, hit.kind === 'car' ? traffic[hit.index]?.mesh : undefined);
+          const inside = start.clone().addScaledVector(direction, (hit.distance + .04) * CELL_SIZE);
+          shell.world.blastAt?.(impact.x / CELL_SIZE, impact.y, impact.z / CELL_SIZE, inside.x / CELL_SIZE, inside.z / CELL_SIZE);
           this.remove(i); gone = true; break;
         }
         shell.mesh.position.add(delta); shell.age += step; shell.distance += length;

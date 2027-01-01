@@ -40,7 +40,7 @@ const TRACERS = 24;
 const PUFFS = 32;
 
 interface Tracer { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; age: number }
-interface Puff { sprite: THREE.Sprite; material: THREE.SpriteMaterial; age: number; size: number; rise: number }
+interface Puff { sprite: THREE.Sprite; material: THREE.SpriteMaterial; age: number; size: number; rise: number; life?: number; velocity?: THREE.Vector3; opacity?: number }
 interface CashPrize { sprite: THREE.Sprite; age: number; startY: number }
 
 /** A soft round dot, for flashes, sparks and dust. */
@@ -78,10 +78,14 @@ export class Gunfire {
   private nextTracer = 0;
   private nextPuff = 0;
   private flash: Puff;
+  private vehicleLight = new THREE.PointLight(0xffc278, 0, .8, 2);
+  private vehicleLightAge = Infinity;
   private heights = new WeakMap<THREE.Object3D, number>();
 
   constructor() {
     this.group.name = 'gunfire';
+    this.vehicleLight.name = 'cannon-muzzle-light';
+    this.group.add(this.vehicleLight);
     for (let i = 0; i < TRACERS; i++) {
       const material = new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
       const mesh = new THREE.Mesh(this.streak, material);
@@ -180,14 +184,34 @@ export class Gunfire {
     this.onShot?.(gun === 'shotgun' ? 1 : gun === 'sniper' ? 0.9 : gun === 'rifle' || gun === 'hk416' ? 0.7 : gun === 'revolver' ? 0.5 : gun === 'smg' ? 0.2 : 0.1);
   }
 
-  vehicleFlash(at: THREE.Vector3, size: number): void {
-    this.puff(at, 0xffb34e, size, 0, true);
+  vehicleFlash(at: THREE.Vector3, size: number, direction = new THREE.Vector3(1, 0, 0)): void {
+    const forward = direction.clone().normalize();
+    const side = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    // A short bright core followed by orange gas farther along the barrel axis.
+    for (let i = 0; i < 3; i++) {
+      this.puff(at.clone().addScaledVector(forward, i * .028), i === 0 ? 0xfff0bb : 0xffa33d, size * (1 - i * .22), 0, true, { life: .065 + i * .012 });
+    }
+    // Smoke detaches into world space, drifting out of the muzzle and rising after the flash fades.
+    for (let i = 0; i < 7; i++) {
+      const drift = forward.clone().multiplyScalar(.065 + i * .014).addScaledVector(side, (Math.random() - .5) * .035);
+      const atSmoke = at.clone().addScaledVector(forward, .012 + i * .011).addScaledVector(side, (Math.random() - .5) * .02);
+      this.puff(atSmoke, i < 3 ? 0x99998e : 0x777a72, .042 + i * .008, .045 + i * .006, false, { life: .85 + i * .07, velocity: drift, opacity: .48 });
+    }
+    this.vehicleLight.position.copy(at).addScaledVector(forward, .015);
+    this.vehicleLight.intensity = 1;
+    this.vehicleLightAge = 0;
   }
 
   /** Shell impact: a short flash, rising smoke and local blast damage, blocked by solid walls. */
-  vehicleBlast(at: THREE.Vector3, world: ExploreWorld, owner: THREE.Object3D): void {
-    this.puff(at, 0xffad42, .32, 0, true);
-    for (let i = 0; i < 7; i++) this.puff(at.clone().add(new THREE.Vector3((Math.random() - .5) * .16, .03, (Math.random() - .5) * .16)), 0x655f55, .18 + Math.random() * .12, .16, false);
+  vehicleBlast(at: THREE.Vector3, world: ExploreWorld, owner: THREE.Object3D, struck?: THREE.Object3D): void {
+    this.puff(at, 0xfff1ba, .38, 0, true);
+    for (let i = 0; i < 14; i++) {
+      const angle = i * Math.PI * 2 / 14;
+      this.puff(at.clone().add(new THREE.Vector3(Math.cos(angle) * .06, .03, Math.sin(angle) * .06)), i < 5 ? 0xff7b21 : 0x514b43, .18 + Math.random() * .18, .16, i < 5, {
+        life: i < 5 ? .24 : 1.8, opacity: i < 5 ? .9 : .6,
+        velocity: new THREE.Vector3(Math.cos(angle) * .2, .12 + Math.random() * .16, Math.sin(angle) * .2),
+      });
+    }
     const radius = .75;
     const origin = { x: at.x / CELL_SIZE, y: at.y + .025, z: at.z / CELL_SIZE };
     const visible = (x: number, y: number, z: number) => {
@@ -203,9 +227,13 @@ export class Gunfire {
       const dx = car.x - origin.x, dz = car.z - origin.z, length = Math.hypot(dx, dz);
       const extents = bodyExtents(car.mesh);
       const edge = Math.max(0, length - Math.max(extents.halfLength, extents.halfWidth));
-      if (edge > radius || !visible(car.x, world.groundY(car.x, car.z) + this.heightOf(car.mesh) * .5, car.z)) continue;
-      const power = 1 - edge / radius, ux = dx / (length || 1), uz = dz / (length || 1);
-      damageVehicle(car.mesh, origin.x, origin.z, ux, uz, .7 * power, CELL_SIZE);
+      const height = this.heightOf(car.mesh), base = world.groundY(car.x, car.z);
+      const vertical = Math.max(base - at.y, 0, at.y - base - height) / CELL_SIZE;
+      const distance = Math.hypot(edge, vertical);
+      const direct = car.mesh === struck;
+      if (!direct && (distance >= radius || !visible(car.x, base + height * .5, car.z))) continue;
+      const power = direct ? 1 : 1 - distance / radius, ux = dx / (length || 1), uz = dz / (length || 1);
+      damageVehicle(car.mesh, origin.x, origin.z, ux, uz, (direct ? 2.5 : 1.5) * power, CELL_SIZE);
       world.traffic.knock?.(car, ux * .65 * power, uz * .65 * power, .15 * power, 0, 0);
     }
     for (const person of this.targets?.people() ?? []) {
@@ -291,13 +319,17 @@ export class Gunfire {
     t.mesh.scale.set(length, 0.0022, 0.0022);
   }
 
-  private puff(at: THREE.Vector3, color: number, size: number, rise: number, glow: boolean): void {
+  private puff(at: THREE.Vector3, color: number, size: number, rise: number, glow: boolean, options: { life?: number; velocity?: THREE.Vector3; opacity?: number } = {}): void {
     const p = this.puffs[this.nextPuff];
     this.nextPuff = (this.nextPuff + 1) % PUFFS;
     p.age = 0;
     p.size = size;
     p.rise = rise;
+    p.life = options.life;
+    p.velocity = options.velocity?.clone();
+    p.opacity = options.opacity;
     p.sprite.position.copy(at);
+    p.sprite.renderOrder = glow ? 2 : 0;
     p.material.color.set(color);
     p.material.blending = glow ? THREE.AdditiveBlending : THREE.NormalBlending;
     p.material.needsUpdate = true;
@@ -344,6 +376,13 @@ export class Gunfire {
   }
 
   update(dt: number): void {
+    dt = Math.max(0, dt);
+    if (this.vehicleLightAge !== Infinity) {
+      this.vehicleLightAge += dt;
+      const left = Math.max(0, 1 - this.vehicleLightAge / .065);
+      this.vehicleLight.intensity = left * left;
+      if (!left) this.vehicleLightAge = Infinity;
+    }
     for (let i = this.cashPrizes.length - 1; i >= 0; i--) {
       const prize = this.cashPrizes[i];
       prize.age += dt;
@@ -366,11 +405,12 @@ export class Gunfire {
     for (const p of this.puffs) {
       if (p.age === Infinity) continue;
       p.age += dt;
-      const u = p.age / (p.rise ? PUFF_SECONDS : PUFF_SECONDS * 0.4);
+      const u = p.age / (p.life ?? (p.rise ? PUFF_SECONDS : PUFF_SECONDS * 0.4));
       p.sprite.visible = u < 1;
       p.sprite.scale.setScalar(p.size * (0.6 + 1.6 * u));
       p.sprite.position.y += p.rise * dt;
-      p.material.opacity = Math.max(0, 1 - u) * (p.rise ? 0.6 : 1);
+      if (p.velocity) p.sprite.position.addScaledVector(p.velocity, dt);
+      p.material.opacity = Math.max(0, 1 - u) * (p.opacity ?? (p.rise ? 0.6 : 1));
       if (u >= 1) p.age = Infinity;
     }
     const f = this.flash;
@@ -387,6 +427,8 @@ export class Gunfire {
 
   /** Puts out whatever is still in the air, as when the trip ends. */
   clear(): void {
+    this.vehicleLight.intensity = 0;
+    this.vehicleLightAge = Infinity;
     for (let i = this.cashPrizes.length - 1; i >= 0; i--) this.removeCashPrize(i);
     for (const t of this.tracers) { t.age = Infinity; t.mesh.visible = false; }
     for (const p of [...this.puffs, this.flash]) { p.age = Infinity; p.sprite.visible = false; }

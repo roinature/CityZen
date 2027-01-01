@@ -33,6 +33,8 @@ const WATERWORKS = { water_pump_station: 'pump', water_tower: 'tower' };
 export function modelsOf(era) {
   return [
     ...[...Object.values(era.civic), ...era.homes, ...era.shops, ...era.workshops, ...era.vehicles, ...era.boats, era.lamp].map(e => [e.id, e.build]),
+    // Made by scripts/build-wall-kits.mjs.
+    ...(era.wallModel ? [[era.wallModel]] : []),
   ];
 }
 
@@ -55,6 +57,7 @@ export function cultureOf(era, lengths) {
       trafficSignals: false, streetFurniture: { style: 'lantern', lampModel: model(era.lamp.id), hideModernProps: true },
       maxBuildingHeight: era.maxBuildingHeight, pitchedRoofs: era.pitchedRoofs,
     },
+    ...(era.wallModel && { wallModel: model(era.wallModel) }),
     waterworksModels: waterworks,
     disabledBuildings: [...MODERN, ...CIVIC].filter(type => !era.civic[type]),
     buildingOverrides: overrides,
