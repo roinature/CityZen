@@ -13,7 +13,7 @@ export const TRIPO_VEHICLES = [
   { id: 'race-car', name: 'Race car', metres: 4.6 },
   { id: 'sports-car', name: 'Sports car', metres: 4.5 },
   { id: 'police-station-wagon', name: 'Police station wagon', metres: 4.9 },
-  { id: 'haunted-carriage', name: 'Haunted carriage', metres: 7.2 },
+  { id: 'haunted-carriage', name: 'Haunted carriage', metres: 7.2, long: true },
   { id: 'fifties-coupe', name: 'Fifties coupe', metres: 5 },
   { id: 'drag-muscle-car', name: 'Drag-strip muscle car', metres: 4.9 },
   { id: 'tailfin-coupe', name: 'Tailfin coupe', metres: 5.7, long: true },

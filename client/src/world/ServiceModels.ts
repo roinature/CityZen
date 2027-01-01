@@ -15,6 +15,7 @@ import {
 } from '@cityzen/shared';
 import { resolveTownCulture } from '../cart/cultureRegistry.js';
 import { createDLCBuildingModel, getActiveDLCBuildingModel } from './DLCBuildingModels.js';
+import { hasParkingStructure } from './ParkingLayout.js';
 import type { CityStyle } from './CityStyle.js';
 import type { RoadMap } from './RoadSurface.js';
 import { STEP_HEIGHT, type BuildingEntrance, type Obstacle } from './explore/ObstacleMap.js';
@@ -774,6 +775,8 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
 };
 
 export function hasServiceModel(type: BuildingType, cultureId?: string): boolean {
+  // Open lots are laid out across their tiles, never as a model on each.
+  if (type === BuildingType.PARKING && !hasParkingStructure(cultureId)) return false;
   return type === BuildingType.WATERFRONT_MARINA || type in MODELS || Boolean(getActiveDLCBuildingModel(type, cultureId));
 }
 

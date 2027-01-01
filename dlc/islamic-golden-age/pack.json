@@ -224,6 +224,14 @@
           "file": "models/courtyard.glb",
           "kind": "building",
           "buildingType": "gov_city_hall"
+        },
+        {
+          "id": "islamic-golden-age-gate",
+          "name": "Gate of the Blue Domes",
+          "description": "Monumental city gate with four domed towers and a tiled arch.",
+          "file": "models/blue-dome-gate.glb",
+          "kind": "building",
+          "buildingType": "tour_landmark"
         }
       ],
       "buildingOverrides": {
@@ -340,6 +348,8 @@
           "icon": "icons/mosque-minaret.webp"
         },
         "tour_landmark": {
+          "label": "Gate of the Blue Domes",
+          "description": "Monumental city gate with four domed towers and a tiled arch.",
           "icon": "icons/mosque-minaret.webp"
         },
         "art_theater": {

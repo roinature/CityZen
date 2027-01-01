@@ -132,6 +132,7 @@ const packs = [
   {
     id:'islamic-golden-age', name:'Islamic Golden Age', eraLabel:'Abbasid Cities', year:830, money:'د', scheme:'islam',
     description:'Connect markets, workshops, care and scholarship in an Abbasid-inspired river city.',
+    readme:'## Supplied model\n\n`models/blue-dome-gate.glb`, the landmark, is a Tripo GLB supplied by the user as `Downloads/buildings/ornate arch gateway 3d model.glb` and prepared by `scripts/import-tripo-cars.mjs`. It is an imagined gate, not a reconstruction. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.\n',
     towns:['Baghdad','Samarra','Basra','Kufa','Mosul','Rayy'], streets:['River','Market','Paper','Garden','Brass','Caravan'],
     buildings:[
       ['edu_library','House of Books','library','Library and translation workshop supporting scholarship.'],
@@ -326,6 +327,6 @@ for(const s of packs) {
   else await writeFile(packPath,JSON.stringify(makePack(s),null,2)+'\n');
   // The hand-finished pack.json is the source of the history content, so count from it.
   const c=JSON.parse(await readFile(packPath,'utf8')).cultures[0];
-  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${c.missions.length} missions, ${c.scenarios.length} scenarios, ${c.facts.length} sourced Chronicle facts and ${c.storyEvents.length} story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n`);
+  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${c.missions.length} missions, ${c.scenarios.length} scenarios, ${c.facts.length} sourced Chronicle facts and ${c.storyEvents.length} story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n${s.readme?`\n${s.readme}`:''}`);
   console.log(`Built ${s.id}`);
 }

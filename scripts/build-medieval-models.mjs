@@ -430,32 +430,6 @@ function buildMedievalTavern() {
   return g;
 }
 
-/** 10. Guildhall & Magistrate's Court (gov_courthouse). */
-function buildRoyalCourthouse() {
-  const g = new THREE.Group();
-  g.name = 'med-royal-courthouse';
-  addBox(g, 22.0, 0.3, 22.0, MAT.cobble, 0, 0, 0);
-  // Arched stone cloister ground floor
-  addBox(g, 14.0, 4.2, 13.4, MAT.limestone, 0, 0.3, -1.0);
-  for (const ax of [-4.4, 0, 4.4]) {
-    addBox(g, 2.6, 3.3, 0.6, MAT.stoneDark, ax, 0.3, 5.6);
-  }
-  // Grand upper council hall
-  addBox(g, 14.4, 5.4, 13.8, MAT.stoneLight, 0, 4.5, -1.0);
-  addGableRoof(g, 14.0, 5.0, 14.8, MAT.slate, 0, 9.9, -1.0, Math.PI / 2);
-  // Stepped Flemish/Medieval gable facade (+Z)
-  addBox(g, 11.4, 1.6, 0.8, MAT.stoneLight, 0, 9.9, 5.8);
-  addBox(g, 8.2, 1.6, 0.8, MAT.stoneLight, 0, 11.5, 5.8);
-  addBox(g, 4.8, 1.6, 0.8, MAT.stoneLight, 0, 13.1, 5.8);
-  addBox(g, 2.0, 1.4, 0.8, MAT.stoneLight, 0, 14.7, 5.8);
-  addBox(g, 1.6, 1.8, 0.28, MAT.gold, 0, 10.6, 6.22); // guild crest
-  // Tall lancet windows
-  for (const wx of [-4.4, 0, 4.4]) {
-    addBox(g, 1.5, 2.8, 0.24, MAT.warmGlow, wx, 5.8, 5.95);
-  }
-  return g;
-}
-
 /** 11. Cloistered Abbey & Scriptorium (tour_museum). */
 function buildMedievalAbbey() {
   const g = new THREE.Group();
@@ -1037,7 +1011,6 @@ async function main() {
   await exportGlb(buildGuildMarketHall(), 'guild-market-hall.glb');
   await exportGlb(buildWatchGatehouse(), 'watch-gatehouse.glb');
   await exportGlb(buildMedievalTavern(), 'medieval-tavern.glb');
-  await exportGlb(buildRoyalCourthouse(), 'royal-courthouse.glb');
   await exportGlb(buildMedievalAbbey(), 'medieval-abbey.glb');
   await exportGlb(buildInfirmaryHospitium(), 'infirmary-hospitium.glb');
   await exportGlb(buildWatchFirehouse(), 'watch-firehouse.glb');

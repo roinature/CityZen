@@ -1,3 +1,4 @@
+import { hasParkingStructure } from '../world/ParkingLayout.js';
 import {
   formatMoney, FARM_USES, type FarmUse,
   BuildingType, BUILDING_DEFS, INFRA_WATERFRONT_TYPES, RAIL_CATALOG_TYPES, ROAD_TYPES,
@@ -48,6 +49,7 @@ const ZONE_DENSITIES: ReadonlyArray<{ density: ZoneDensity; label: string }> = [
 function formatBuildingTooltipSub(type: BuildingType): string {
   const def = BUILDING_DEFS[type];
   if (type === BuildingType.ZONE_AGRICULTURE) return 'Drag a parcel · roads activate farms';
+  if (type === BuildingType.PARKING && !hasParkingStructure()) return `${formatMoney(def.cost)} per tile · drag a rectangle beside a street`;
   const price = isZone(type)
     ? `${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.LOW])}–${formatMoney(ZONE_DENSITY_COSTS[ZoneDensity.HIGH])}`
     : formatMoney(def.cost);

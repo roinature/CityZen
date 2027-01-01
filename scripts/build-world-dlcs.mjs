@@ -6,6 +6,7 @@
  *        npm run dlc:world-build -- ming-china            (one of them)
  *        npm run dlc:world-build -- ming-china treasure-ship   (one model, leaving the rest alone)
  */
+import { existsSync } from 'node:fs';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { THREE, exportGLB, optimise } from './lib/eraModelKit.mjs';
@@ -20,6 +21,10 @@ for (const id of only ? [only] : ERAS) {
   const out = path.resolve('dlc', id, 'models'), lengths = {}, rows = [], models = modelsOf(era);
   if (new Set(models.map(([name]) => name)).size !== models.length) throw new Error(`${id} uses a model name twice`);
   for (const [name, build] of models) {
+    if (!build) {
+      if (!existsSync(path.join(out, `${name}.glb`))) throw new Error(`${name} is a supplied model: import it with scripts/import-tripo-cars.mjs`);
+      continue;
+    }
     const model = optimise(build(name)), size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
     lengths[name] = Math.round(size.x * 10) / 10;
     if (picked.length && !picked.includes(name)) continue;

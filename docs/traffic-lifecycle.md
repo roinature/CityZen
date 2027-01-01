@@ -32,6 +32,14 @@ do not trigger the stuck watchdog. The watchdog requests a departure instead of
 deleting a car. Failed service continuation uses the same departure path.
 Explicit city clear/reload still tears down the old scene.
 
+## Freeform road and rail edits
+
+The [freeform transport handoff](freeform-transport.md) documents live route
+reshaping, car lane rejoining, full-formation train trail preservation, atomic
+junction changes and moving level crossings. It includes the relevant source
+files, regression commands and remaining limits. Keep those continuity guarantees
+when changing the vehicle lifecycle described here.
+
 ## Validation
 
 ```sh

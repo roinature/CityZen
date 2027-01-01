@@ -9,6 +9,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 (globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
 const { CarManager } = await import('../src/world/CarManager.ts');
+const { SIDEWALK } = await import('../src/world/RoadSurface.ts');
 const { CarTraveller } = await import('../src/world/explore/CarTraveller.ts');
 const { TRIPO_ROAD_VEHICLES } = await import('../src/world/TripoVehicles.ts');
 const idle = { forward: false, back: false, left: false, right: false, action: false, shift: false, use: false, lookX: 0, lookY: 0 };
@@ -19,7 +20,7 @@ function fixture() {
   const state = new CityRoom('parking', 'Parking', 'qa', 'QA').state;
   state.grid = createEmptyGrid(); state.buildings = [];
   for (let x = 4; x <= 20; x++) state.buildings.push({ id: `road-${x}`, type: BT.ROAD_STREET, position: { x, z: 10 }, placedBy: 'qa', placedAt: 0 });
-  const lots = [6, 7, 8, 9, 10, 11].map(x => ({ id: `city-1:plan:lot-${x}`, type: BT.PARKING, position: { x, z: 9 }, placedBy: 'qa', placedAt: 0 }));
+  const lots = [7, 8, 9].flatMap(z => [6, 7, 8, 9, 10, 11].map(x => ({ id: `city-1:plan:lot-${x}-${z}`, type: BT.PARKING, position: { x, z }, placedBy: 'qa', placedAt: 0 })));
   state.buildings.push(...lots);
   m.createAmbientMesh = (slot: number, _color: number, parked: boolean) => {
     const mesh = new THREE.Group(); mesh.scale.setScalar(.65);
@@ -44,7 +45,7 @@ test('parking lots are filled with real, boardable cars in their bays', () => {
   for (const car of parked) {
     assert.equal(car.manual, 'parked');
     assert.equal(car.mesh.parent, f.scene.getObjectByName('cars'));
-    assert.ok(car.x > 6 && car.x < 12 && car.z > 9 && car.z < 10, 'inside a lot');
+    assert.ok(car.x > 6 && car.x < 12 && car.z > 7 && car.z < 10 - SIDEWALK, 'inside the lot, clear of the sidewalk');
     assert.equal(f.manager.nearestRideable(car.x, car.z, .05), car);
   }
   // Parked cars stay put and the same set survives further updates.
@@ -69,17 +70,17 @@ test('some bays hold a cruiser without its rider; none hold a lorry or the ridde
 
 test('the player drives a lot car out of its bay; the bay stays empty', () => {
   const f = fixture();
-  // A front-row car faces -z, out of the lot towards open ground.
-  const car = f.m.cars.find((c: any) => c.lotSlot && c.z < 9.5);
-  assert.ok(car, 'a front-row car');
+  // A back-row car faces +z, out to the aisle.
+  const car = f.m.cars.filter((c: any) => c.lotSlot && Math.sin(c.yaw) < -.9).sort((a: any, b: any) => a.z - b.z)[0];
+  assert.ok(car, 'a back-row car');
   const slot = car.lotSlot, start = { x: car.x, z: car.z };
   const driver = new CarTraveller(false);
   assert.equal(driver.board(f.world, car), true);
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 66; i++) {
     driver.update(1 / 60, { ...idle, forward: true }, f.world);
     f.manager.update(1 / 60, f.state);
   }
-  assert.ok(start.z - driver.z > .4, `drove out of the bay (moved ${start.z - driver.z})`);
+  assert.ok(driver.z - start.z > .4, `drove out to the aisle (moved ${driver.z - start.z})`);
   assert.ok(Math.abs(driver.x - start.x) < .02, 'neighbouring cars do not shove it sideways');
   assert.equal(car.lotSlot, undefined);
   for (let i = 0; i < 120; i++) f.manager.update(1 / 60, f.state);

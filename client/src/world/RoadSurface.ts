@@ -8,7 +8,7 @@ import {
   freeformTransportKey, type CultureEraRules, type HeightField, type PlacedBuilding,
 } from '@cityzen/shared';
 import type { CityStyle } from './CityStyle.js';
-import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
+import { hasParkingStructure, layoutParkingLots, paintParkingLot } from './ParkingLayout.js';
 import { MeshBuilder, arc, type Point } from './MeshBuilder.js';
 import { drapeGeometry } from './drape.js';
 import { getGround , isTunnelAt, isViaductAt } from './ground.js';
@@ -183,7 +183,7 @@ class RoadSurfaceBuilder {
     return x < 0 || z < 0 || x >= this.gridSize || z >= this.gridSize;
   }
 
-  build(buildings: readonly PlacedBuilding[]): void {
+  build(buildings: readonly PlacedBuilding[], entrances: readonly DepotDriveway[] = []): void {
     this.assignStreetTones(buildings);
     const joins = planRoadTransitions(buildings);
     this.transitioned = new Set(joins.map(t => t.tileId));
@@ -195,7 +195,7 @@ class RoadSurfaceBuilder {
       }
     }
 
-    const driveways: DepotDriveway[] = [];
+    const driveways: DepotDriveway[] = [...entrances];
     for (const building of buildings) {
       if (building.freeformSegments || this.transitioned.has(building.id)) continue;
       if (building.type === BuildingType.RAIL_CROSSING) {
@@ -765,7 +765,7 @@ function raisedSlab(mesh: MeshBuilder, x: number, z: number, y: number, paved: (
   }
 }
 
-/** Ground cover of the lots themselves: plazas, lawns, yards, parks and parking bays. */
+/** Ground cover of the lots themselves: plazas, lawns, yards, parks and parking asphalt (its bays span cells: see paintParkingLot). */
 function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads: RoadMap, style: CityStyle): void {
   const frontage = (x: number, z: number, d: number) => isPaved(roads.get(`${x + SIDES[d][0]},${z + SIDES[d][1]}`)?.type);
   for (const b of buildings) {
@@ -793,14 +793,6 @@ function addLots(mesh: MeshBuilder, buildings: readonly PlacedBuilding[], roads:
       }
     } else if (b.type === BuildingType.PARKING) {
       mesh.rect(x, z, x + 1, z + 1, 0.03, style.asphalt);
-      // Bay dividers on either side of each stall the parked cars use.
-      const lines = [PARKING_STALL_XS[0] - PARKING_STALL_HALF_WIDTH, ...PARKING_STALL_XS.map(sx => sx + PARKING_STALL_HALF_WIDTH)];
-      for (const row of PARKING_ROWS) {
-        for (const lx of lines) {
-          const px = x + lx;
-          mesh.rect(px - 0.009, z + row - PARKING_STALL_HALF_DEPTH, px + 0.009, z + row + PARKING_STALL_HALF_DEPTH, 0.034, style.paint);
-        }
-      }
     } else if (isRailStation(b.type)) {
       // Forecourt only: the station's track row is railway, drawn by the rail surface.
       const near = b.flipped ? 0 : 1;
@@ -1048,9 +1040,12 @@ export class RoadSurface {
     for (const b of buildings) {
       if (isRoad(b.type) || isRoadDrivable(b.type) || isRailTrack(b.type) || isFleetBuilding(b.type)) streets += `;${footprintKey(b)}:${freeformTransportKey(b)}`;
     }
+    const parking = hasParkingStructure() ? [] : layoutParkingLots(buildings, roads);
+    const entrances = parking.flatMap(lot => lot.entrances);
+    for (const { mouthX, mouthZ, side } of entrances) streets += `;entrance:${mouthX},${mouthZ},${side}`;
     keep(streets, () => {
       const builder = new RoadSurfaceBuilder(roads, gridSize, options);
-      builder.build(buildings);
+      builder.build(buildings, entrances);
       return [builder.mesh, builder.detail] as const;
     }, streetGround);
     for (const b of buildings) {
@@ -1062,6 +1057,13 @@ export class RoadSurface {
       keep(lot, () => {
         const mesh = new MeshBuilder();
         addLots(mesh, [b], roads, options.style);
+        return mesh;
+      });
+    }
+    for (const { bays, borders, entrances } of parking) {
+      keep(`parking:${JSON.stringify([bays, borders, entrances])}`, () => {
+        const mesh = new MeshBuilder();
+        paintParkingLot(mesh, { bays, borders, entrances }, options.style);
         return mesh;
       });
     }

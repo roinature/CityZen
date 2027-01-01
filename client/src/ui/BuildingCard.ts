@@ -83,6 +83,8 @@ import {
   type ZoneType,
 } from '@cityzen/shared';
 import { BuildingFactory } from '../world/BuildingFactory.js';
+import { hasParkingStructure, layoutParkingLots } from '../world/ParkingLayout.js';
+import { indexRoads } from '../world/RoadSurface.js';
 import { drawsProtests } from '../world/people/Crowd.js';
 import type { DepotFleetStatus, DepotVehicleStatus } from '../world/CarManager.js';
 import type { BoatKind, BoatPhase, BuildingMaritimeStatus } from '../world/BoatManager.js';
@@ -1749,7 +1751,10 @@ export class BuildingCard {
     // 5. Parking Lot & unmanned utility structures
     if (!renderedAny) {
       if (building.type === BuildingType.PARKING) {
-        const capacity = 24;
+        // An open lot is one lot however many tiles it covers.
+        const lot = hasParkingStructure() ? undefined
+          : layoutParkingLots(state.buildings, indexRoads(state.buildings)).find(l => l.cells.includes(building));
+        const capacity = lot?.bays.length ?? 24;
         let nearbyDev = 0;
         for (const other of state.buildings) {
           if (other.id === building.id) continue;

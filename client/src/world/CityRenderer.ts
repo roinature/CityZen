@@ -50,6 +50,7 @@ import { impostorPaletteKey, resolveImpostorPalette } from './eraWorld.js';
 import type { Massing } from './CityBuildings.js';
 import { resolveTownCulture } from '../cart/cultureRegistry.js';
 import { getActiveDLCBuildingModel } from './DLCBuildingModels.js';
+import { hasParkingStructure } from './ParkingLayout.js';
 
 const NIGHT_FADE_SECONDS = 1.2;
 
@@ -900,7 +901,7 @@ export class CityRenderer {
     this.townEraRules = activeRules;
     this.furniture.setCulture(townCulture);
     const sfKey = typeof activeRules?.streetFurniture === 'string' ? activeRules.streetFurniture : JSON.stringify(activeRules?.streetFurniture ?? 'modern');
-    const commonPrefix = `${state.grid.length}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
+    const commonPrefix = `${state.grid.length}:${Number(hasParkingStructure())}:${townCulture.id}:${sfKey}:${String(activeRules?.roadMarkings ?? '')}:${activeRules?.maxBuildingHeight ?? ''}:${Number(Boolean(activeRules?.pitchedRoofs))}:${JSON.stringify(state.streetNaming ?? null)}:${[...busStops].map(([cell, side]) => `${cell}/${side}`).sort().join(';')}`;
     let layoutKey = `${state.grid.length}:${landClimateKey()}:${wallStyle ?? ''}`;
     let furnitureKey = `${commonPrefix}:${townCulture.lampModelUrl ?? ''}`;
     let key = commonPrefix;

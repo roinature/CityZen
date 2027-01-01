@@ -56,3 +56,38 @@ export const TRIPO_BUS_STOPS = [
   { id: 'japanese-shelter', file: 'bus stop 3d model.glb', angle: 0 },
   { id: 'glass-shelter', file: 'modern bus stop 3d model.glb', angle: 0 },
 ].map(stop => ({ ...stop, triangles: 20000, seams: 8, folder: 'tripo-bus-stops' }));
+
+/**
+ * Buildings, from Downloads/buildings. `angle` turns the front to +Z, `height` is in metres, foot to chimney top,
+ * and `plot` is the square of ground round it. Sizes go by the doors, and match the packs' own buildings, which have
+ * some seven metres to a cell: a plot of 11 to 13 metres is for a 2x2 site, and one of 19 for 3x3.
+ */
+// Exported in some 30 to 120 parts, whose small pictures and many edges blur at the usual size when walked past.
+const IN_PARTS = { triangles: 32000, sizes: { base: 2048, normal: 1024, orm: 512 } };
+const COBBLES = [145, 138, 125], GRASS = [102, 128, 76], GRAVEL = [176, 168, 150], PAVING = [168, 162, 150];
+const MING = 'dlc/ming-china/models';
+export const TRIPO_BUILDINGS = [
+  { id: 'gabled-stone-house', file: 'medieval house 3d model.glb', angle: 0, height: 11, plot: { side: 12, color: GRASS }, ...IN_PARTS },
+  { id: 'slate-half-timbered-house', file: 'medieval half-timbered house 3d model.glb', angle: 0, height: 11.5, plot: { side: 13, color: COBBLES } },
+  // Stands askew in its file.
+  { id: 'jettied-townhouse', file: 'timber-framed house 3d model.glb', angle: 19.7 * Math.PI / 180, height: 13.5, plot: { side: 12, color: COBBLES }, ...IN_PARTS },
+  { id: 'yeoman-hall-house', file: 'tudor-style house 3d model.glb', angle: 0, height: 9.5, plot: { side: 18, color: GRASS }, ...IN_PARTS },
+  { id: 'twin-gabled-house', file: 'medieval building 3d model.glb', angle: 0, height: 9, plot: { side: 20, color: GRASS } },
+  { id: 'stepped-gable-house', file: 'old house 3d model.glb', angle: 0, height: 13, plot: { side: 12, color: COBBLES } },
+  { id: 'alpine-stone-house', file: 'rustic stone house 3d model.glb', angle: 0, height: 11.5, plot: { side: 13, color: COBBLES } },
+  { id: 'gothic-merchant-hall', file: 'gothic building 3d model.glb', angle: 0, height: 14.5, plot: { side: 12, color: COBBLES } },
+  { id: 'timber-storehouse', file: 'Harbor Cargo Warehouse – Free 3D Asset.glb', angle: 0, height: 11, plot: { side: 12, color: COBBLES } },
+  // Turned sails to the street; there is a door on this side too.
+  { id: 'tower-windmill', file: 'stone windmill 3d model.glb', angle: 0, height: 15, plot: { side: 18, color: GRASS }, ...IN_PARTS },
+  // These two fill the lot of a public building, so they need no plot.
+  { id: 'aldermens-guildhall', file: 'medieval stone house 3d model.glb', angle: 0, height: 17 },
+  { id: 'royal-hill-castle', file: 'medieval castle 3d model.glb', angle: FROM_BACK, height: 60, ...IN_PARTS },
+  // Ming China. scripts/eras/ming-china.mjs lists them as supplied.
+  { id: 'confucius-temple', file: 'chinese temple 3d model.glb', angle: 0, height: 9, out: MING },
+  { id: 'scroll-pavilion', file: 'chinese wooden temple 3d model.glb', angle: 0, height: 6, out: MING, ...IN_PARTS },
+  { id: 'glazed-tile-shophouse', file: 'traditional chinese architecture 3d model.glb', angle: 0, height: 13, plot: { side: 12, color: PAVING }, out: MING },
+  // Its steps and gate are on the -X side; the other three are mostly blank terrace.
+  { id: 'lantern-inn-quarter', file: 'pagoda temple 3d model (1).glb', angle: FROM_Z, height: 12.5, plot: { side: 18.5, color: PAVING }, out: MING, ...IN_PARTS },
+  { id: 'five-story-pagoda', file: 'five-story pagoda 3d model.glb', angle: 0, height: 24, plot: { side: 16, color: GRAVEL }, triangles: 20000, out: 'dlc/edo-japan/models' },
+  { id: 'blue-dome-gate', file: 'ornate arch gateway 3d model.glb', angle: 0, height: 24, out: 'dlc/islamic-golden-age/models', ...IN_PARTS },
+].map(building => ({ triangles: 15000, seams: 8, sizes: { base: 1024, normal: 512, orm: 256 }, out: 'dlc/medieval-europe/models', ...building }));

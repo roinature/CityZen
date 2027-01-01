@@ -254,7 +254,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     cartFilename: 'cityzen-culture-medieval-europe.cart.png',
     accent: '#6b5e4c',
     swatches: ['#9e9788', '#6b5e4c', '#6e8a52', '#8c3b32'],
-    stats: ['24 3D Models', '5 Carts & Carriages', '2 Medieval Ships', '£ Pounds'],
+    stats: ['57 3D Models', '5 Carts & Carriages', '2 Medieval Ships', '£ Pounds'],
     highlights: [
       'Stone Keep & Curtain Castle, Gothic Cathedral, Cloistered Abbey, Guild Market Cross & Jousting Tilt-Yard',
       'Gilded Noble Carriages, Medieval Ox Carts, Hay Wagons & Town Watch Patrol Carts',
@@ -319,7 +319,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     cartFilename: 'cityzen-culture-ming-china.cart.png',
     accent: '#b3261e',
     swatches: ['#f1ece0', '#b3261e', '#e0ab36', '#2f63a8'],
-    stats: ['49 3D Models', '12 Carts, Sedans & Riders', '3 Boats & Ships', '文 Cash Coins'],
+    stats: ['51 3D Models', '12 Carts, Sedans & Riders', '3 Boats & Ships', '文 Cash Coins'],
     highlights: [
       'Imperial palace, porcelain tower, examination school, opera stage, canal quays and treasure-ship harbor',
       'Mule carts, sedan chairs, porters, river sampans and an ocean-going treasure ship',

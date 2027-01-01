@@ -2633,7 +2633,7 @@ buildMode.onPreviewClearance = (rect) => {
   cityRenderer.setPreviewClearance(rect);
 };
 
-buildMode.onDragCostUpdate = (cost, affordable = true, gradingCost = 0, invalidReason) => {
+buildMode.onDragCostUpdate = (cost, affordable = true, gradingCost = 0, invalidReason, note) => {
   if (cost !== null) {
     const levelingNote = gradingCost > 0 ? ` (includes ${formatMoney(gradingCost)} leveling)` : '';
     if (!affordable) {
@@ -2641,7 +2641,7 @@ buildMode.onDragCostUpdate = (cost, affordable = true, gradingCost = 0, invalidR
     } else if (invalidReason) {
       footerIndicator.show(`Cost: ${formatMoney(cost)}${levelingNote} — ${invalidReason.toLowerCase()}`, 'warn');
     } else {
-      footerIndicator.show(`Cost: ${formatMoney(cost)}${levelingNote}`, 'info');
+      footerIndicator.show(`${note ? `${note} · ` : ''}Cost: ${formatMoney(cost)}${levelingNote}`, 'info');
     }
   } else {
     footerIndicator.hide();

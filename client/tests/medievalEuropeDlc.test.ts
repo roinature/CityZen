@@ -61,9 +61,9 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (47) and custom WebP toolbar icons (33)', async () => {
+  it('ships valid GLB models (57) and custom WebP toolbar icons (33)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
-    assert.equal(models.length, 47, 'expected 47 Medieval Europe GLB models');
+    assert.equal(models.length, 57, 'expected 57 Medieval Europe GLB models');
     for (const file of models) {
       const bytes = await readFile(path.join(PACK_DIR, 'models', file));
       assert.ok(bytes.byteLength > 500, `${file} unexpectedly small`);
@@ -146,6 +146,9 @@ describe('Medieval Europe (1200) DLC Pack', () => {
 
     for (const rel of [
       'models/stone-keep-castle.glb',
+      'models/royal-hill-castle.glb',
+      'models/aldermens-guildhall.glb',
+      'models/jettied-townhouse.glb',
       'models/gothic-cathedral.glb',
       'models/guild-market-hall.glb',
       'models/stone-well-tower.glb',

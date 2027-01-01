@@ -24,7 +24,8 @@ import { loadBuildingModel } from './ImportedBuildings.js';
 import { buildServiceModelMesh, hasServiceModel } from './ServiceModels.js';
 import { getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 import { getActiveCulture } from '../cart/cultureRegistry.js';
-import { PARKING_ROWS, PARKING_STALL_HALF_DEPTH, PARKING_STALL_HALF_WIDTH, PARKING_STALL_XS } from './ParkingLayout.js';
+import { MeshBuilder } from './MeshBuilder.js';
+import { MIN_PARKING_SIDE, hasParkingStructure, layoutParkingLots, paintParkingLot } from './ParkingLayout.js';
 import { planStuntRamp, stuntRampMesh } from './StuntRamps.js';
 import { stuntPiecePreview } from './StuntTrack.js';
 
@@ -85,24 +86,30 @@ function buildParkPreview(style: CityStyle): THREE.Group {
   return group;
 }
 
-function buildParkingPreview(style: CityStyle): THREE.Group {
+/** A lot on its own, drawn by the same layout as one in town, with a few stand-in cars. */
+function buildParkingPreview(style: CityStyle, size = MIN_PARKING_SIDE): THREE.Group {
   const group = new THREE.Group();
-  const add = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => {
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true }));
+  const cells = Array.from({ length: size * size }, (_, i): import('@cityzen/shared').PlacedBuilding => ({
+    id: `preview-${i}`, type: BuildingType.PARKING, position: { x: i % size, z: Math.floor(i / size) }, placedBy: '', placedAt: 0,
+  }));
+  const [lot] = layoutParkingLots(cells, new Map());
+  const surface = new MeshBuilder();
+  surface.rect(0, 0, size, size, 0.03, style.asphalt);
+  paintParkingLot(surface, lot, style);
+  const ground = new THREE.Mesh(surface.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
+  group.add(ground);
+  const add = (w: number, h: number, l: number, color: number, x: number, y: number, z: number, turned: boolean) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(turned ? l : w, h, turned ? w : l), new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true }));
     mesh.position.set(x, y, z);
     group.add(mesh);
   };
-  add(new THREE.BoxGeometry(1, 0.03, 1), style.asphalt, 0, 0.015, 0);
-  for (const row of PARKING_ROWS.map(r => r - 0.5)) {
-    for (let i = 0; i <= 3; i++) {
-      add(new THREE.BoxGeometry(0.018, 0.008, PARKING_STALL_HALF_DEPTH * 2), style.paint, PARKING_STALL_XS[0] - 0.5 + (i * 2 - 1) * PARKING_STALL_HALF_WIDTH, 0.034, row);
-    }
-  }
-  const cars = [[-0.3, -0.25, 0x2f5f9e], [0.3, -0.25, 0xb8352f], [0, 0.25, 0xd8d8d4]] as const;
-  for (const [cx, cz, carColor] of cars) {
-    add(new THREE.BoxGeometry(0.1, 0.05, 0.22), carColor, cx, 0.065, cz);
-    add(new THREE.BoxGeometry(0.085, 0.045, 0.11), 0x20262c, cx, 0.11, cz);
-  }
+  const paints = [0x2f5f9e, 0xb8352f, 0xd8d8d4];
+  lot.bays.filter((_, i) => i % 3 !== 1).forEach(({ x0, x1, z0, z1, out }, i) => {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, turned = out[0] !== 0;
+    add(0.16, 0.06, 0.34, paints[i % paints.length], x, 0.07, z, turned);
+    add(0.14, 0.05, 0.18, 0x20262c, x, 0.125, z, turned);
+  });
+  for (const child of group.children) { child.position.x -= size / 2; child.position.z -= size / 2; }
   group.scale.setScalar(CELL_SIZE);
   return group;
 }
@@ -468,7 +475,7 @@ export class BuildingFactory {
   /** Opaque standalone geometry for the collection viewer, without placement overlays. */
   createGalleryModel(type: BuildingType, style: CityStyle = CITY_STYLES.classic): THREE.Group {
     if (type === BuildingType.PARK && !getActiveDLCBuildingModel(type)) return buildParkPreview(style);
-    if (type === BuildingType.PARKING && !getActiveDLCBuildingModel(type)) return buildParkingPreview(style);
+    if (type === BuildingType.PARKING && !hasParkingStructure()) return buildParkingPreview(style);
     if (type === BuildingType.STUNT_RAMP) return buildStuntRampPreview();
     if (isStuntPiece(type)) return buildStuntPiecePreview(type);
     if (isRoundabout(type)) return buildRoundaboutPreview(style, type);
@@ -604,8 +611,8 @@ export class BuildingFactory {
       return styleAsGhostPreview(buildParkPreview(style), valid, w, d);
     }
 
-    if (type === BuildingType.PARKING && !getActiveDLCBuildingModel(type)) {
-      return styleAsGhostPreview(buildParkingPreview(style), valid, w, d);
+    if (type === BuildingType.PARKING && !hasParkingStructure()) {
+      return styleAsGhostPreview(buildParkingPreview(style, 1), valid, w, d);
     }
 
     // A kicker on its own is the plain ramp; one ending a track is a piece of it, at its height.

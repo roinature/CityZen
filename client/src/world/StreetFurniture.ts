@@ -19,6 +19,7 @@ import { FloraModels, type FloraPlacement } from './FloraModels.js';
 import { FLORA, METRE } from './Flora.js';
 import type { CityStyle } from './CityStyle.js';
 import { SIDES, SIDEWALK, WALK_Y, isPaved, type RoadMap } from './RoadSurface.js';
+import { parkingEntrances } from './ParkingLayout.js';
 import { findDepotDriveway, isFleetBuilding, isPointInDriveway, type DepotDriveway } from './DepotDriveway.js';
 import { groundAt, isTunnelAt, kerbsideGroundAt } from './ground.js';
 import type { Obstacle } from './explore/ObstacleMap.js';
@@ -610,7 +611,7 @@ export class StreetFurniture {
   ): void {
     this.clear(true);
     const lots = new Map<string, PlacedBuilding>();
-    const driveways: DepotDriveway[] = [];
+    const driveways: DepotDriveway[] = parkingEntrances(buildings, roads);
     const rails = new Set<string>();
     for (const b of buildings) {
       if (isRailTrack(b.type)) rails.add(`${b.position.x},${b.position.z}`);

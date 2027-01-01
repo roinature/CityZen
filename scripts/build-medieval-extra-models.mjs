@@ -55,24 +55,6 @@ function buildAbbeyScriptorium() {
   return g;
 }
 
-function buildEstatesHall() {
-  const g = new THREE.Group();
-  g.name = 'estates-hall';
-  addBox(g, 17.5, 0.6, 17.5, M.stoneDark, 0, 0, 0);
-  // Grand Gothic guild/estates parliament hall with central belfry spire
-  addBox(g, 14.8, 6.2, 9.2, M.limestone, 0, 0.6, -1.6);
-  addGableRoof(g, 15.6, 4.0, 10.0, M.slate, 0, 6.8, -1.6);
-  // Central belfry tower
-  addBox(g, 3.8, 12.2, 3.8, M.limestone, 0, 0.6, 2.6);
-  addCone(g, 2.6, 5.0, M.slate, 0, 12.8, 2.6, 4);
-  addCyl(g, 0.12, 0.12, 1.6, M.gold, 0, 17.6, 2.6, 8);
-  // Crimson heraldic banners
-  for (const bx of [-4.6, 4.6]) {
-    addBox(g, 1.1, 3.0, 0.15, M.crimson, bx, 3.0, 3.1);
-  }
-  return g;
-}
-
 function buildMarketCross() {
   const g = new THREE.Group();
   g.name = 'market-cross';
@@ -209,7 +191,6 @@ function buildMedievalWindmill() {
 const MODELS = [
   ['dungeon-keep.glb', buildDungeonKeep],
   ['abbey-scriptorium.glb', buildAbbeyScriptorium],
-  ['estates-hall.glb', buildEstatesHall],
   ['market-cross.glb', buildMarketCross],
   ['hanseatic-harbor.glb', buildHanseaticHarbor],
   ['churchyard-cemetery.glb', buildChurchyardCemetery],

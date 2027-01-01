@@ -1,4 +1,4 @@
-// Import local Tripo car, bus and bus stop exports, whole or split into parts, as one mesh with one material each.
+// Import local Tripo car, bus, bus stop and building exports, whole or split into parts, as one mesh with one material each.
 // node --max-old-space-size=8192 scripts/import-tripo-cars.mjs /path/to/cars [id ...]
 // Without ids, everything whose file is in that directory is imported.
 //
@@ -8,14 +8,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer-1';
 import { chromium } from 'playwright-core';
-import { TRIPO_BUSES, TRIPO_BUS_STOPS, TRIPO_CARS } from './lib/tripoCars.mjs';
+import { TRIPO_BUILDINGS, TRIPO_BUSES, TRIPO_BUS_STOPS, TRIPO_CARS } from './lib/tripoCars.mjs';
 
 const [source, ...only] = process.argv.slice(2);
 if (!source) throw new Error('Provide the directory containing the source GLBs');
 const models = resolve(process.env.OUT_DIR || 'client/public/models');
 const TRIANGLES = 60000;
 /** Atlas sides: paint carries the lettering and trim, so it gets the most. */
-const SIZE = { base: 2048, normal: 1024, orm: 512 };
+const SIZES = { base: 2048, normal: 1024, orm: 512 };
+let SIZE = SIZES;
 /** Clear texels round each tile, so mipmaps do not blend neighbours. */
 const GUTTER = 4;
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
@@ -120,7 +121,7 @@ async function paint(page, parts, tiles, map, size) {
   }, { size });
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i], image = part[map];
-    const fill = map === 'normalMap' ? [128, 128, 255] : map === 'orm' ? [255, part.rough * 255, part.metal * 255] : [255, 255, 255];
+    const fill = map === 'base' && part.tint ? part.tint : map === 'normalMap' ? [128, 128, 255] : map === 'orm' ? [255, part.rough * 255, part.metal * 255] : [255, 255, 255];
     const factor = map === 'orm' && image ? [1, part.rough, part.metal] : null;
     await page.evaluate(async ({ image, type, tile, scale, fill, factor }) => {
       const { ink } = window, x = tile.x * scale, y = tile.y * scale, s = tile.size * scale, g = tile.gutter * scale;
@@ -138,11 +139,11 @@ async function paint(page, parts, tiles, map, size) {
     }, { image: image && Buffer.from(image.bytes).toString('base64'), type: image?.type, tile: tiles[i], scale: size / SIZE.base, fill, factor });
   }
   const encoded = await page.evaluate(async quality => {
-    const bytes = new Uint8Array(await (await window.atlas.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer());
+    const bytes = new Uint8Array(await (await window.atlas.convertToBlob({ type: 'image/webp', quality })).arrayBuffer());
     let text = '';
     for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
     return btoa(text);
-  }, .88);
+  }, map === 'normalMap' ? .88 : .82);
   return Buffer.from(encoded, 'base64');
 }
 
@@ -229,11 +230,50 @@ function compact(mesh) {
   return { index: mesh.index, position: take(mesh.position, 3), normal: take(mesh.normal, 3), uv: take(mesh.uv, 2) };
 }
 
-/** Unit length along X, centred, lowest point on the ground. */
-function settle({ position }) {
+/** Height and plan of the parts once turned. */
+function turnedBounds(parts, angle) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], cos = Math.cos(angle), sin = Math.sin(angle);
+  for (const { position } of parts) for (let i = 0; i < position.length; i += 3) {
+    const at = [cos * position[i] + sin * position[i + 2], position[i + 1], -sin * position[i] + cos * position[i + 2]];
+    for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], at[k]); max[k] = Math.max(max[k], at[k]); }
+  }
+  return { min, max };
+}
+
+/**
+ * The ground a building stands on, as one more part: a square `side` metres across with the building in the middle
+ * of it, drawn up to within a metre of its front (+Z). It gives a building its size on a lot, as the packs' own have.
+ */
+function plotPart(parts, angle, height, { side, color }) {
+  const { min, max } = turnedBounds(parts, angle), metre = (max[1] - min[1]) / height, half = side * metre / 2;
+  const x = (min[0] + max[0]) / 2, z = max[2] + metre - half;
+  if (min[0] < x - half || min[2] < z - half) throw new Error('The building does not fit its plot');
+  // The top is a little above the building's foot, which hides its open underside.
+  const lo = [x - half, min[1] - .3 * metre, z - half], hi = [x + half, min[1] + .04 * metre, z + half];
+  const position = [], normal = [], uv = [], index = [], cos = Math.cos(angle), sin = Math.sin(angle);
+  const unturned = ([a, b, c]) => [cos * a - sin * c, b, sin * a + cos * c];
+  let face = 0;
+  for (let axis = 0; axis < 3; axis++) for (const end of [0, 1]) {
+    const u = (axis + 1) % 3, v = (axis + 2) % 3, first = position.length / 3, n = [0, 0, 0];
+    n[axis] = end ? 1 : -1;
+    for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      const at = [0, 0, 0];
+      at[axis] = (end ? hi : lo)[axis]; at[u] = (s ? hi : lo)[u]; at[v] = (t ? hi : lo)[v];
+      position.push(...unturned(at)); normal.push(...unturned(n));
+      uv.push(.2 + .1 * face, .5); // One colour throughout; a spot for each face keeps its edges sharp.
+    }
+    index.push(...(end ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(i => first + i));
+    face++;
+  }
+  return { position: Float32Array.from(position), normal: Float32Array.from(normal), uv: Float32Array.from(uv), index: Uint32Array.from(index),
+    tint: color, rough: .95, metal: 0 };
+}
+
+/** Unit length along X, or `height` metres tall without its plot; centred, lowest point on the ground. */
+function settle({ position }, metre) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   position.forEach((v, i) => { min[i % 3] = Math.min(min[i % 3], v); max[i % 3] = Math.max(max[i % 3], v); });
-  const length = max[0] - min[0], origin = [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2];
+  const length = metre ?? max[0] - min[0], origin = [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2];
   position.forEach((v, i) => { position[i] = (v - origin[i % 3]) / length; });
   return max.map((v, k) => (v - min[k]) / length);
 }
@@ -263,17 +303,17 @@ function writeGlb(file, id, mesh, maps, constants) {
   packed(new Uint8Array(mesh.index.buffer, mesh.index.byteOffset, mesh.index.byteLength), mesh.index.length, 4, 'TRIANGLES', null, 34963, { componentType: 5125, type: 'SCALAR' });
   const images = Object.values(maps).map(bytes => {
     views.push({ buffer: 0, byteOffset: push(bytes), byteLength: bytes.length });
-    return { bufferView: views.length - 1, mimeType: 'image/jpeg' };
+    return { bufferView: views.length - 1, mimeType: 'image/webp' };
   });
   const texture = name => ({ index: Object.keys(maps).indexOf(name) });
   const gltf = {
     asset: { version: '2.0', generator: 'CityZen import-tripo-cars' },
-    extensionsUsed: ['EXT_meshopt_compression'], extensionsRequired: ['EXT_meshopt_compression'],
+    extensionsUsed: ['EXT_meshopt_compression', 'EXT_texture_webp'], extensionsRequired: ['EXT_meshopt_compression', 'EXT_texture_webp'],
     scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: id, mesh: 0 }],
     meshes: [{ name: id, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, indices: 3, material: 0 }] }],
     materials: [{ name: id, doubleSided: true, ...(maps.normal && { normalTexture: texture('normal') }), pbrMetallicRoughness: {
       baseColorTexture: texture('base'), ...(maps.orm ? { metallicRoughnessTexture: texture('orm') } : constants) } }],
-    textures: images.map((_, source) => ({ source, sampler: 0 })), samplers: [{ magFilter: 9729, minFilter: 9987 }], images,
+    textures: images.map((_, source) => ({ sampler: 0, extensions: { EXT_texture_webp: { source } } })), samplers: [{ magFilter: 9729, minFilter: 9987 }], images,
     accessors, bufferViews: views,
     buffers: [{ byteLength: offset }, { byteLength: plain, extensions: { EXT_meshopt_compression: { fallback: true } } }],
   };
@@ -294,22 +334,31 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  for (const { id, file, angle, move, below, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles' } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS]) {
+  for (const { id, file, angle, move, below, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS]) {
     if (only.length ? !only.includes(id) : !existsSync(join(source, file))) continue;
-    const out = join(models, folder);
+    SIZE = sizes;
+    const out = outDir ? resolve(process.env.OUT_DIR || outDir) : join(models, folder);
     mkdirSync(out, { recursive: true });
-    const glb = readGlb(join(source, file)), parts = readParts(glb, move, below), tiles = layout(parts);
+    const glb = readGlb(join(source, file)), parts = readParts(glb, move, below), sourceParts = parts.length;
+    const sourceTriangles = parts.reduce((n, part) => n + part.index.length / 3, 0);
+    let metre;
+    if (height) {
+      const { min, max } = turnedBounds(parts, angle);
+      metre = (max[1] - min[1]) / height;
+      if (plot) parts.push(plotPart(parts, angle, height, plot));
+    }
+    const tiles = layout(parts);
     const maps = { base: await paint(page, parts, tiles, 'base', SIZE.base) };
     if (parts.some(part => part.normalMap)) maps.normal = await paint(page, parts, tiles, 'normalMap', SIZE.normal);
     if (parts.some(part => part.orm)) maps.orm = await paint(page, parts, tiles, 'orm', SIZE.orm);
-    const sourceTriangles = parts.reduce((n, part) => n + part.index.length / 3, 0);
     const mesh = compact(simplify(weld(joinParts(parts, tiles, angle)), limit, seams));
-    const size = settle(mesh);
+    const size = settle(mesh, metre);
     const fileBytes = writeGlb(join(out, id + '.glb'), id, mesh, maps, { roughnessFactor: parts[0].rough, metallicFactor: parts[0].metal });
     const triangles = mesh.index.length / 3;
-    writeFileSync(join(out, id + '.json'), JSON.stringify({ source: basename(file), sourceBytes: glb.bytes, sourceTriangles, sourceParts: parts.length,
+    // A pack ships everything in its folder; its README keeps these records instead.
+    if (!outDir) writeFileSync(join(out, id + '.json'), JSON.stringify({ source: basename(file), sourceBytes: glb.bytes, sourceTriangles, sourceParts,
       triangles, fileBytes, forward: '+X', up: '+Y', length: 1, size }, null, 2) + '\n');
-    console.log(`${id}: ${parts.length} parts, ${sourceTriangles} -> ${triangles} triangles; ${(fileBytes / 1e6).toFixed(2)} MB`);
+    console.log(`${id}: ${sourceParts} parts, ${sourceTriangles} -> ${triangles} triangles; ${size.map(v => v.toFixed(2)).join(' x ')}; ${(fileBytes / 1e6).toFixed(2)} MB`);
   }
 } finally {
   await browser.close();

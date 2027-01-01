@@ -70,6 +70,13 @@ go test .               # Go tests (client/dist must exist, so build first)
 
 Menu → **Export Cart…** saves one or more of your towns as a picture (`.cart.png`) with the whole town inside: buildings, residents, budget and terrain map. **Import Cart…**, in the menu or on the globe, adds the towns to your map as your own. They go on the same land, and never displace a friend's town. The picture is also a [pngcart](https://roinature.github.io/carts-registry/) cart, so Cart Launcher opens it as a map to look around. Send it as a file, because apps that re-encode pictures remove the town. See [docs/town-carts.md](docs/town-carts.md).
 
+## Roads, rails and street-following lots
+
+Roads and rails support optional **Tile / Freeform** drawing. Freeform routes can
+be reshaped with connected branches, live crossings, adapting polygon lots and
+continuous car/train rerouting. See the [feature guide and development handoff](docs/freeform-transport.md)
+for controls, architecture, limitations and regression commands.
+
 ## Project Structure
 
 ```

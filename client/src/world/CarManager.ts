@@ -71,7 +71,7 @@ import { computeDepotDriveway, findDepotDriveway } from './DepotDriveway.js';
 import { policeParkingSpot } from './PoliceForecourt.js';
 import { indexRoads, type RoadMap } from './RoadSurface.js';
 import { commuterFlow, enteringChance, leavingChance, pickWeighted, type CommuterFlow } from './commuterFlow.js';
-import { PARKING_ROWS, PARKING_STALL_XS } from './ParkingLayout.js';
+import { hasParkingStructure, layoutParkingLots, type ParkingLot } from './ParkingLayout.js';
 import { CarBatches } from './CarBatches.js';
 import { disposeVehicleDamage, updateVehicleDamage } from './CarDamage.js';
 import { detachCarOccupants, syncCarOccupants } from './CarOccupants.js';
@@ -210,24 +210,20 @@ function policeSlots(b: PlacedBuilding, roads: RoadMap): ParkingSlot[] {
   return [{ key: `${b.id}#unit`, lotId: b.id, ...policeParkingSpot(b, findDepotDriveway(b, roads).facing), roll: 0, police: true }];
 }
 
-/** The occupied stalls of one lot: two facing rows of three bays, noses pointing out. */
-function parkingSlots(b: PlacedBuilding): ParkingSlot[] {
-  const { x, z } = b.position;
+/** The occupied bays of a lot, noses to the aisle: drive straight out. */
+function parkingSlots(lot: ParkingLot): ParkingSlot[] {
+  // One tracked vehicle of the era stands in each lot.
+  let military = getActiveDLCVehicleSpecs().find(spec => spec.id.split(':').pop() === 'military-vehicle');
   const slots: ParkingSlot[] = [];
-  const military = getActiveDLCVehicleSpecs().find(spec => spec.id.split(':').pop() === 'military-vehicle');
-  PARKING_ROWS.forEach((row, r) => {
-    PARKING_STALL_XS.forEach((sx, i) => {
-      // The uploaded tracked vehicle uses both bays in the last column at its full road scale.
-      if (military && i === 2) return;
-      if (lotRoll(x + i, z + row, 2) >= 0.6) return;
-      // Front row faces -z, back row faces +z: drive straight out of either side.
-      slots.push({ key: `${b.id}#${r}:${i}`, lotId: b.id, x: x + sx, z: z + row, yaw: r === 0 ? Math.PI / 2 : -Math.PI / 2, roll: lotRoll(x + i, z + row, 8) });
-    });
-  });
-  if (military) slots.push({
-    key: `${b.id}#military`, lotId: b.id, x: x + PARKING_STALL_XS[2], z: z + 0.5,
-    yaw: Math.PI / 2, roll: 0, vehicleId: military.id,
-  });
+  for (const { x0, x1, z0, z1, out: [dx, dz], lotId } of lot.bays) {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+    // Named by its place, so a lot laid out anew never leaves a car where a bay used to be.
+    const slot = { key: `${lotId}#${x.toFixed(2)},${z.toFixed(2)},${dx},${dz}`, lotId, x, z, yaw: Math.atan2(-dz, dx) };
+    if (military) {
+      slots.push({ ...slot, roll: 0, vehicleId: military.id });
+      military = undefined;
+    } else if (lotRoll(x, z, 2) < 0.6) slots.push({ ...slot, roll: lotRoll(x, z, 8) });
+  }
   return slots;
 }
 
@@ -1969,12 +1965,16 @@ export class CarManager {
     const slots = new Map<string, ParkingSlot>();
     let roads: RoadMap | undefined;
     for (const b of buildings) {
-      const own = b.type === BuildingType.PARKING ? parkingSlots(b)
-        : b.type === BuildingType.ZONE_AGRICULTURE ? tractorSlots(b)
+      const own = b.type === BuildingType.ZONE_AGRICULTURE ? tractorSlots(b)
         : b.type === BuildingType.POLICE_STATION ? policeSlots(b, roads ??= indexRoads(buildings)) : [];
       for (const slot of own) slots.set(slot.key, slot);
     }
+    const parking = buildings.filter(b => b.type === BuildingType.PARKING);
+    if (parking.length && !hasParkingStructure()) {
+      for (const lot of layoutParkingLots(parking, roads ??= indexRoads(buildings))) for (const slot of parkingSlots(lot)) slots.set(slot.key, slot);
+    }
     const lotIds = new Set([...slots.values()].map(slot => slot.lotId));
+    for (const b of parking) lotIds.add(b.id);
     // Building ids may themselves contain ':' or '#', so the lot id is stored, never parsed.
     for (const [key, lotId] of this.takenStalls) {
       if (!lotIds.has(lotId)) this.takenStalls.delete(key);

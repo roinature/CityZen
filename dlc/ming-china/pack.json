@@ -246,7 +246,7 @@
         },
         "art_gallery": {
           "label": "Scroll Pavilion",
-          "description": "Two storeys over a lotus pond, for ink landscapes and calligraphy.",
+          "description": "Open timber halls on a stone terrace, for ink landscapes and calligraphy.",
           "icon": "icons/scroll-pavilion.webp"
         },
         "art_sculpture_park": {
@@ -587,7 +587,7 @@
         {
           "id": "scroll-pavilion",
           "name": "Scroll Pavilion",
-          "description": "Two storeys over a lotus pond, for ink landscapes and calligraphy.",
+          "description": "Open timber halls on a stone terrace, for ink landscapes and calligraphy.",
           "file": "models/scroll-pavilion.glb",
           "kind": "building",
           "buildingType": "art_gallery"
@@ -729,6 +729,37 @@
           "zoneType": "commercial",
           "densities": [
             "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "glazed-tile-shophouse",
+          "name": "Blue-Tiled Shophouse",
+          "description": "Three storeys under blue glazed eaves, with jars and a hanging sign at the door.",
+          "file": "models/glazed-tile-shophouse.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "lantern-inn-quarter",
+          "name": "Lantern Inns",
+          "description": "Inns and a lookout tower round a stair, hung with red lanterns.",
+          "file": "models/lantern-inn-quarter.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
             "high"
           ],
           "footprint": {

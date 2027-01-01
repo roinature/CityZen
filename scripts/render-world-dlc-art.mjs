@@ -5,6 +5,7 @@
  *
  * Usage: npm run dlc:world-art -- ming-china             (needs Google Chrome and cwebp; run dlc:world-build first)
  *        npm run dlc:world-art -- ming-china --render-cover   (also replaces the cover and preview with a rendered town)
+ *        npm run dlc:world-art -- ming-china --icons scroll-pavilion …   (only these icons, leaving the rest alone)
  *        node scripts/render-world-dlc-art.mjs ming-china --sheet out.png [model …]   (only a contact sheet, for review)
  *        node scripts/render-world-dlc-art.mjs ming-china --town out.png              (only the town, for review)
  */
@@ -19,17 +20,18 @@ import { modelsOf } from './lib/eraPack.mjs';
 
 const args = process.argv.slice(2), id = args[0], mode = args[1]?.replace('--', ''), target = args[2];
 const { default: era } = await import(`./eras/${id}.mjs`);
-if (mode && !['sheet', 'town', 'render-cover'].includes(mode)) throw new Error(`Unknown option --${mode}`);
+if (mode && !['icons', 'sheet', 'town', 'render-cover'].includes(mode)) throw new Error(`Unknown option --${mode}`);
 const DLC = path.resolve('dlc', id), temp = await mkdtemp(path.join(os.tmpdir(), 'era-art-'));
 
 /** Runs in the page. */
 const PAGE = `
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
 const cache = new Map();
-const load = async (id, data) => { const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0)); const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, ''); scene.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); cache.set(id, scene); };
+const load = async (id, data) => { const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0)); const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer, ''); scene.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); cache.set(id, scene); };
 const png = () => renderer.domElement.toDataURL('image/png').split(',')[1];
 window.loadModel = load;
 window.icon = (id, yaw, zoom, colours) => {
@@ -114,9 +116,10 @@ try {
   } else {
     if (mode !== 'town') {
       const { cultures: [culture] } = JSON.parse(await readFile(path.join(DLC, 'pack.json'), 'utf8'));
-      const names = [...new Set([...Object.values(culture.buildingOverrides), ...Object.values(culture.toolbar.categories), ...culture.toolbar.services].map(e => path.basename(e.icon, '.webp')))];
-      await rm(path.join(DLC, 'icons'), { recursive: true, force: true });
-      await mkdir(path.join(DLC, 'icons'));
+      const named = mode === 'icons' ? args.slice(2) : null;
+      const names = named ?? [...new Set([...Object.values(culture.buildingOverrides), ...Object.values(culture.toolbar.categories), ...culture.toolbar.services].map(e => path.basename(e.icon, '.webp')))];
+      if (!named) await rm(path.join(DLC, 'icons'), { recursive: true, force: true });
+      await mkdir(path.join(DLC, 'icons'), { recursive: true });
       for (const name of names) {
         const png = path.join(temp, `${name}.png`);
         await save(png, await icon(name));
@@ -124,8 +127,9 @@ try {
       }
       console.log(`${id}: ${names.length} icons`);
     }
-    if (mode) await ensure(all);
-    const view = mode && await page.evaluate(v => window.town(v), era.town);
+    const drawsTown = mode === 'town' || mode === 'render-cover';
+    if (drawsTown) await ensure(all);
+    const view = drawsTown && await page.evaluate(v => window.town(v), era.town);
     if (mode === 'town') await save(target, await page.evaluate(a => window.scaled(...a), [view, 1280, 720, 'image/png']));
     else if (mode === 'render-cover') {
       await save(path.join(DLC, 'cover.png'), await page.evaluate(a => window.scaled(...a), [view, 640, 360, 'image/png']));

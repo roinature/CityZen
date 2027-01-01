@@ -506,8 +506,8 @@
         },
         "gov_parliament": {
           "icon": "icons/estates-hall.webp",
-          "label": "Royal Estates Hall",
-          "description": "Gothic assembly hall and belfry."
+          "label": "Royal Hill Castle",
+          "description": "White-walled castle where the king calls the estates together."
         },
         "gov_monument": {
           "icon": "icons/market-cross.webp",
@@ -567,6 +567,83 @@
           "kind": "residential"
         },
         {
+          "id": "gabled-stone-house",
+          "name": "Gabled Stone House",
+          "description": "Whitewashed timber upper floor over a fieldstone ground floor, with a swept red-tile roof and a tall chimney.",
+          "file": "models/gabled-stone-house.glb",
+          "footprint": {
+            "w": 2,
+            "d": 2
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "slate-half-timbered-house",
+          "name": "Slate-Roofed Timber House",
+          "description": "Cross-gabled half-timbered house on a stone footing, with slate roofs and lit leaded windows.",
+          "file": "models/slate-half-timbered-house.glb",
+          "footprint": {
+            "w": 2,
+            "d": 2
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "jettied-townhouse",
+          "name": "Jettied Townhouse",
+          "description": "Three narrow storeys of oak framing, each leaning out over the one below, under a steep tiled roof.",
+          "file": "models/jettied-townhouse.glb",
+          "footprint": {
+            "w": 2,
+            "d": 2
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "yeoman-hall-house",
+          "name": "Yeoman Hall House",
+          "description": "Broad stone and timber farmhouse with a gabled porch and barrels at the door.",
+          "file": "models/yeoman-hall-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "twin-gabled-house",
+          "name": "Twin-Gabled House",
+          "description": "Two half-timbered wings joined by a bridging room over the yard passage.",
+          "file": "models/twin-gabled-house.glb",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "stepped-gable-house",
+          "name": "Stepped-Gable House",
+          "description": "Green-plastered burgher house with a crow-stepped gable, shutters and an arched door.",
+          "file": "models/stepped-gable-house.glb",
+          "footprint": {
+            "w": 2,
+            "d": 2
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "alpine-stone-house",
+          "name": "Oriel-Window Stone House",
+          "description": "Ochre-plastered house with a carved oriel window and a wide cart door under a shingle roof.",
+          "file": "models/alpine-stone-house.glb",
+          "footprint": {
+            "w": 2,
+            "d": 2
+          },
+          "kind": "residential"
+        },
+        {
           "id": "stone-keep-castle",
           "name": "Stone Keep & Curtain Castle",
           "description": "Crenellated medieval stone keep with four corner towers, portcullis gatehouse, and crimson heraldic banners.",
@@ -617,8 +694,8 @@
         {
           "id": "royal-courthouse",
           "name": "Guildhall & Magistrate's Court",
-          "description": "Stone guildhall with stepped gable and arched ground-floor cloister.",
-          "file": "models/royal-courthouse.glb",
+          "description": "Stone guildhall with a stepped and sculpted gable, arched doorway and timbered flanks.",
+          "file": "models/aldermens-guildhall.glb",
           "kind": "building",
           "buildingType": "gov_courthouse"
         },
@@ -704,9 +781,9 @@
         },
         {
           "id": "estates-hall",
-          "name": "Royal Estates Hall",
-          "description": "Gothic assembly hall with soaring belfry spire and heraldic banners.",
-          "file": "models/estates-hall.glb",
+          "name": "Royal Hill Castle",
+          "description": "White-walled royal castle with slate-capped towers above a walled gatehouse court.",
+          "file": "models/royal-hill-castle.glb",
           "kind": "building",
           "buildingType": "gov_parliament"
         },
@@ -775,6 +852,22 @@
           }
         },
         {
+          "id": "gothic-merchant-hall",
+          "name": "Gothic Merchant Hall",
+          "description": "Brick and sandstone trading house with traceried windows and a crow-stepped gable.",
+          "file": "models/gothic-merchant-hall.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
           "id": "medieval-smithy",
           "name": "Blacksmith & Cooperage",
           "description": "Stone forge workshop with tall chimney and anvil yard.",
@@ -795,6 +888,38 @@
           "name": "Stone Windmill & Granary",
           "description": "Tower windmill with linen sails and thatched grain barn.",
           "file": "models/medieval-windmill.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "timber-storehouse",
+          "name": "Timber Storehouse",
+          "description": "Weathered plank storehouse with tall double doors and a patched tile roof.",
+          "file": "models/timber-storehouse.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "tower-windmill",
+          "name": "Stone Tower Mill",
+          "description": "Round fieldstone mill with lattice sails, a shingled cap and a tail pole to turn it to the wind.",
+          "file": "models/tower-windmill.glb",
           "kind": "zone",
           "zoneType": "industrial",
           "densities": [

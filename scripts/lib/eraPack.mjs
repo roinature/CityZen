@@ -29,7 +29,7 @@ const icon = id => `icons/${id}.webp`;
 const model = id => `models/${id}.glb`;
 const WATERWORKS = { water_pump_station: 'pump', water_tower: 'tower' };
 
-/** Every model of an era by file name, as [id, build]. The town wall is only drawn for its icon. */
+/** Every model of an era by file name, as [id, build]. One with `supplied` has no build: its GLB is imported (scripts/lib/tripoCars.mjs). The town wall is only drawn for its icon. */
 export function modelsOf(era) {
   return [
     ...[...Object.values(era.civic), ...era.homes, ...era.shops, ...era.workshops, ...era.vehicles, ...era.boats, era.lamp].map(e => [e.id, e.build]),
@@ -40,7 +40,7 @@ export function modelsOf(era) {
 export function cultureOf(era, lengths) {
   const zone = (e, zoneType, i) => ({
     id: e.id, name: e.name, description: e.description, file: model(e.id), kind: 'zone', zoneType,
-    densities: i ? ['medium', 'high'] : ['low', 'medium'], footprint: i ? { w: 3, d: 3 } : { w: 2, d: 2 },
+    densities: e.densities ?? (i ? ['medium', 'high'] : ['low', 'medium']), footprint: { w: e.lot ?? (i ? 3 : 2), d: e.lot ?? (i ? 3 : 2) },
   });
   const overrides = {};
   for (const [type, e] of Object.entries(era.civic)) overrides[type] = { label: e.name, description: e.description, icon: icon(e.id) };

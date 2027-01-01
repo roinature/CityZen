@@ -172,11 +172,7 @@ const civic = {
     corners((a, b) => addBox(g, 0.5, 0.4, 0.8, M.stone, a * 0.95, 0.7, b * 0.95));
     addBox(g, 1.5, 4.4, 0.5, M.marble, 0, 1.6, 0); addBox(g, 1.1, 3, 0.56, M.stoneDark, 0, 2.2, 0); addBox(g, 1.8, 0.9, 0.66, M.stone, 0, 6, 0); dome(g, 0.88, M.stone, 0, 6.9, 0, 0.5, 14);
   }) },
-  tour_museum: { id: 'confucius-temple', name: 'Temple of Confucius', description: 'Hall of Great Perfection, where students bow to the Sage before their examinations.', build: lot(3, 2, g => {
-    hall(g, { w: 10.4, d: 4, h: 3.2, z: -2.2, plat: 1, wall: M.wallRed, roof: M.imperial, rise: 1.9, double: true });
-    paifang(g, 0, 0.3, 4.7, 7, 4.2);
-    for (const s of [-1, 1]) { tree(g, s * 6.6, 0.3, 2.6, 1.3, 'conifer', M.leafDark); addCyl(g, 0.4, 0.3, 0.7, M.imperialDark, s * 2, 0.3, 2.4, 10); }
-  }) },
+  tour_museum: { id: 'confucius-temple', name: 'Temple of Confucius', description: 'Hall of Great Perfection, where students bow to the Sage before their examinations.', supplied: true },
   tour_landmark: { id: 'porcelain-tower', name: 'Porcelain Tower', description: 'Nine storeys of white glazed brick, hung with bells and lit at night by oil lamps.', build: lot(2, 2, g => {
     pagoda(g, 0, 0.3, 0, 9, 2.6, 2.15, { wall: M.porcelain, roof: M.jade, trim: M.imperial });
     corners((a, b) => { tree(g, a * 4.5, 0.3, b * 4.5, 0.75, 'pine', M.leafDark); }); fence(g, -2.9, 0.3, 5.2, 3.6); fence(g, 2.9, 0.3, 5.2, 3.6);
@@ -202,11 +198,7 @@ const civic = {
     at(g, -1.2, 2, -1.6, -1.2, q => still(q, person(q, 0, 0, { ...official, hat: HATS.plume(M.gold, M.silkRed) }))); at(g, 1.3, 2, -1.6, -1.9, q => still(q, person(q, 0, 0, { ...scholar, robe: M.jade })));
     for (let r = 0; r < 2; r++) spread(6, 11, x => addBox(g, 1.6, 0.42, 0.45, M.timber, x, 0.3, 3 + r * 1.3));
   }) },
-  art_gallery: { id: 'scroll-pavilion', name: 'Scroll Pavilion', description: 'Two storeys over a lotus pond, for ink landscapes and calligraphy.', build: lot(2, 2, g => {
-    pond(g, 0, 0.3, 2.6, 9, 4.4, M.marble); for (let i = 0; i < 9; i++) { addCyl(g, 0.34, 0.34, 0.04, M.leaf, -3.8 + i * 0.95, 0.6, 2 + (i % 3) * 0.8, 9); if (i % 2) addSphere(g, 0.15, M.blossom, -3.8 + i * 0.95, 0.75, 2 + (i % 3) * 0.8, 6); }
-    hall(g, { w: 6.6, d: 3.4, h: 2.7, z: -2.4, plat: 0.6, rise: 1.7, double: true, stair: false }); rock(g, 4.4, 0.3, -1, 0.9); tree(g, -4.4, 0.3, -1.4, 0.9, 'pine', M.leafDark);
-    for (const x of [-2.2, 0, 2.2]) addBox(g, 0.8, 1.7, 0.06, M.paper, x, 1.2, 0.05);
-  }) },
+  art_gallery: { id: 'scroll-pavilion', name: 'Scroll Pavilion', description: 'Open timber halls on a stone terrace, for ink landscapes and calligraphy.', supplied: true },
   art_sculpture_park: { id: 'scholars-garden', name: 'Scholar’s Garden', description: 'Moon gate, strange rocks, a zigzag bridge and a pavilion to write poems in.', build: lot(2, 2, g => {
     addBox(g, 10.8, 0.1, 10.8, M.grass, 0, 0.3, 0); moonWall(g, 0, 0.3, 4.6, 10.6); addBox(g, 7, 0.08, 5, M.water, -0.6, 0.38, -0.4); addBox(g, 7.4, 0.12, 5.4, M.stone, -0.6, 0.3, -0.4);
     [[-0.2, 2.2, 0], [0.8, 1, 1], [-0.2, -0.2, 0], [0.8, -1.4, 1], [-0.2, -2.6, 0]].forEach(([x, z, k], i) => addBox(g, k ? 1.1 : 1.1, 0.16, 1.5, M.marble, x, 0.62, z, i % 2 ? 0.5 : -0.5));
@@ -311,6 +303,8 @@ const shops = [
     for (const s of [-1, 1]) at(g, s * 5.4, 0.3, -1.6, -s * Math.PI / 2, q => townhouse(q, 11.6, 5, 4.4, 0, 0, 0, { rows: 2, clear: 6 })); hall(g, { w: 5.4, d: 3, h: 3, z: -6.2, plat: 0.4, rise: 1.7, double: true, cols: 4, over: 0.7 }); paifang(g, 0, 0.3, 6.8, 9, 5.2);
     const goods = [[M.silkRed, M.silkBlue, M.yellow], [M.porcelain, M.cobalt, M.porcelain], [M.imperial, M.leaf, M.clay], [M.jade, M.blossom, M.silkRed]]; for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { stall(g, s * 2, 0.3, -2.6 + i * 2.3, [M.silkRed, M.silkBlue, M.yellow, M.paper][(i + (s > 0 ? 2 : 0)) % 4], goods[(i + (s > 0 ? 1 : 0)) % 4], -s * Math.PI / 2); } spread(5, 9, (x, i) => lantern(g, x, 5.6 - Math.abs(i - 2) * -0.15, 1, 1.1)); bar(g, [-4.6, 6.2, 1], [4.6, 6.2, 1], 0.03, M.black);
   }) },
+  { id: 'glazed-tile-shophouse', name: 'Blue-Tiled Shophouse', description: 'Three storeys under blue glazed eaves, with jars and a hanging sign at the door.', supplied: true, lot: 2, densities: ['medium', 'high'] },
+  { id: 'lantern-inn-quarter', name: 'Lantern Inns', description: 'Inns and a lookout tower round a stair, hung with red lanterns.', supplied: true, lot: 3, densities: ['high'] },
 ];
 const workshops = [
   { id: 'silk-workshop', name: 'Silk Workshop', description: 'Mulberry trays, reeling basins and draw looms.', build: lot(2, 2, g => {

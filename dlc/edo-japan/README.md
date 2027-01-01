@@ -19,6 +19,9 @@ The Machiya Townhouse is also original CityZen geometry authored in Bob (no thir
 - **10 custom pack-supplied SVG toolbar icons** (`icons/*.svg`)
 - **Pack-defined Edo street names** (`-dōri`, `-chō`, `-machi`, `-bashi`, `-zaka`, `-kōji`)
 
+The Five-Story Pagoda (`models/five-story-pagoda.glb`) is a Tripo GLB supplied by the user as
+`Downloads/buildings/five-story pagoda 3d model.glb` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
 ## Campaigns
 - **The Muddy Town (1603)**: five missions, from fresh water to the kabuki stage.
 - **After the Long-Sleeves Fire (1657)**: four missions about relief, firebreaks, remembrance and rebuilding.

@@ -62,7 +62,7 @@ import {
   type Heading,
 } from '@cityzen/shared';
 import { stuntRampFacing } from '../world/StuntRamps.js';
-import { indexRoads, type RoadTile } from '../world/RoadSurface.js';
+import { SIDES, indexRoads, type RoadTile } from '../world/RoadSurface.js';
 import { alignModelToRoad, canAlignToRoad } from '../world/RoadAlignment.js';
 import { serviceFront } from '../world/ServiceModels.js';
 import { buildServiceRadiusMesh } from '../world/ServiceCoverageOverlay.js';
@@ -83,7 +83,9 @@ import {
   type CursorPoint,
 } from './wideRoadAlignment.js';
 import type { ToolMode } from '../ui/BuildTools.js';
-import { drapeAt } from '../world/drape.js';
+import { drapeAt, drapeGeometry } from '../world/drape.js';
+import { hasParkingStructure, layoutParkingLots, paintParkingLot, parkingRect } from '../world/ParkingLayout.js';
+import { MeshBuilder } from '../world/MeshBuilder.js';
 import { POLE_WIRE_OFFSET, POLE_WIRE_Y, POWER_POLE_NODE, createPoleSiter } from '../world/PowerPoles.js';
 
 function disposePreviewGroup(group: THREE.Group): void {
@@ -140,7 +142,12 @@ function addElevationPreviewPiers(
 }
 
 function isRectDragType(type: BuildingType): boolean {
-  return isZone(type);
+  return isZone(type) || isParkingLot(type);
+}
+
+/** Open parking, laid out over the rectangle drawn for it. Eras that park in a building place it tile by tile. */
+function isParkingLot(type: BuildingType): boolean {
+  return type === BuildingType.PARKING && !hasParkingStructure();
 }
 
 function computeLineDragOrientation(start: Position, end: Position): RoadOrientation {
@@ -498,7 +505,7 @@ export class BuildMode {
   pickable: ((type: BuildingType) => boolean) | null = null;
   onSelectBuilding: ((building: PlacedBuilding | null) => void) | null = null;
   /** Reports the cost of what is about to be placed (null = nothing), whether affordable, any terrain-leveling fee included, and optional invalid placement hint. */
-  onDragCostUpdate: ((cost: number | null, affordable?: boolean, gradingCost?: number, invalidReason?: string) => void) | null = null;
+  onDragCostUpdate: ((cost: number | null, affordable?: boolean, gradingCost?: number, invalidReason?: string, note?: string) => void) | null = null;
   /** Footprint whose existing zoned buildings should step aside for a valid hover preview. */
   onPreviewClearance: ((rect: GridRect | null) => void) | null = null;
   /** A touch placement started (with whether it can rotate) or ended (null). */
@@ -1301,6 +1308,14 @@ export class BuildMode {
       return;
     }
 
+    // A parking lot shows its bays and entrance before and while it is drawn
+    if (!this.movingBuilding && isParkingLot(activeType)) {
+      this.clearPreview();
+      this.clearLineDragPreview();
+      this.updateParkingPreview(state);
+      return;
+    }
+
     // Rectangle drag preview for zones
     if (!this.movingBuilding && this.isDragging && this.rectDragStart && isRectDragType(activeType)) {
       this.clearPreview();
@@ -1537,6 +1552,66 @@ export class BuildMode {
     const w = Math.abs(this.currentHoverPos.x - this.rectDragStart.x) + 1;
     const d = Math.abs(this.currentHoverPos.z - this.rectDragStart.z) + 1;
     this.onStuntAreaStatus?.({ w, d, emptyCount: empty.length, valid: empty.length >= 6 });
+  }
+
+  /** The lot under the cursor or the drag: its rectangle, the tiles still to pave, and why it cannot be built. */
+  private parkingQuote(state: CityState): { rect: GridRect; cells: Position[]; blocked: Position[]; cost: number; gradingCost: number; reason?: string } {
+    const end = this.currentHoverPos!;
+    const rect = parkingRect(this.rectDragStart ?? end, end, state.grid.length);
+    const cells: Position[] = [], blocked: Position[] = [];
+    const types = new Map(state.buildings.map(b => [b.id, b.type]));
+    const leveled = new Set<string>();
+    let cost = 0, gradingCost = 0, reason: string | undefined;
+    for (const position of this.getRectanglePositions({ x: rect.x, z: rect.z }, { x: rect.x + rect.w - 1, z: rect.z + rect.d - 1 })) {
+      const id = state.grid[position.x]?.[position.z]?.buildingId;
+      // Drawn over a lot that stands, the rectangle enlarges it.
+      if (id && types.get(id) === BuildingType.PARKING) continue;
+      const result = canPlaceBuilding(state.grid, position, BuildingType.PARKING, state.resources, true, state.buildings);
+      if (!result.valid) {
+        blocked.push(position);
+        reason ??= result.reason ?? 'Cell occupied';
+        continue;
+      }
+      const quote = getPlacementCost(state.grid, position, BuildingType.PARKING, undefined, undefined, leveled);
+      for (const c of quote.gradedCells) leveled.add(`${c.x},${c.z}`);
+      cells.push(position);
+      cost += quote.totalCost;
+      gradingCost += quote.gradingCost;
+    }
+    if (!reason && !cells.length) reason = 'Already a parking lot';
+    return { rect, cells, blocked, cost, gradingCost, reason };
+  }
+
+  private updateParkingPreview(state: CityState): void {
+    this.clearRectPreview();
+    const { rect, cells, blocked, cost, gradingCost, reason } = this.parkingQuote(state);
+    const affordable = this.canAfford(state, cost);
+    if (reason || !affordable) {
+      this.drawRectPreview([[cells, 0xff0000, 0.3, 1], [blocked, 0xff0000, 0.6, 1]]);
+      this.onDragCostUpdate?.(cost, affordable, gradingCost, reason);
+      return;
+    }
+    // Laid out together with the lots it will join, exactly as it will be built.
+    const planned = cells.map((position, i): PlacedBuilding => ({ id: `__parking_${i}__`, type: BuildingType.PARKING, position, placedBy: '', placedAt: 0 }));
+    const standing = state.buildings.filter(b => b.type === BuildingType.PARKING);
+    const lot = layoutParkingLots([...planned, ...standing], indexRoads(state.buildings)).find(l => l.cells.includes(planned[0]))!;
+    const style = CITY_STYLES[this.styleId];
+    const mesh = new MeshBuilder();
+    for (const { position: { x, z } } of lot.cells) mesh.rect(x, z, x + 1, z + 1, 0.05, style.asphalt);
+    paintParkingLot(mesh, lot, style, 0.02);
+    for (const { mouthX, mouthZ, side } of lot.entrances) {
+      // The way in from the street.
+      const [dx, dz] = SIDES[side];
+      const at = (along: number, across: number) => [mouthX + dx * along - dz * across, mouthZ + dz * along + dx * across] as const;
+      mesh.polygon([at(-0.3, -0.2), at(-0.3, 0.2), at(0.12, 0)], 0.07, 0xffe6ab);
+    }
+    const surface = new THREE.Mesh(drapeGeometry(mesh.build().scale(CELL_SIZE, CELL_SIZE, CELL_SIZE), getGround()), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    surface.renderOrder = 20;
+    this.rectPreviewGroup = new THREE.Group();
+    this.rectPreviewGroup.add(surface);
+    this.scene.add(this.rectPreviewGroup);
+    const note = `${rect.w}×${rect.d} tiles · ${lot.bays.length} spaces${lot.entrances.length ? '' : ' · no street beside it for an entrance'}`;
+    this.onDragCostUpdate?.(cost, true, gradingCost, undefined, note);
   }
 
   private updateRectPreview(state: CityState): void {
@@ -1795,6 +1870,13 @@ export class BuildMode {
           }
         }
       } else if (this.rectDragStart && isRectDragType(type)) {
+        if (isParkingLot(type)) {
+          // All of it or nothing: a lot with holes has no room for its aisles.
+          if (!this.currentCityState) return;
+          const { cells, cost, reason } = this.parkingQuote(this.currentCityState);
+          if (!reason && this.canAfford(this.currentCityState, cost)) this.onPaint?.({ positions: cells, type });
+          return;
+        }
         const positions = this.getRectanglePositions(this.rectDragStart, this.currentHoverPos);
         if (type === BuildingType.ZONE_AGRICULTURE) {
           if (this.currentCityState && quoteFarmParcel(this.currentCityState, positions, this.farmUse, this.unlimitedMoney).valid) {

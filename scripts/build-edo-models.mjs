@@ -290,32 +290,6 @@ function buildToriiShrine() {
   return g;
 }
 
-/** 7. Five-Story Buddhist Pagoda (tour_landmark). */
-function buildFiveStoryPagoda() {
-  const g = new THREE.Group();
-  g.name = 'edo-five-story-pagoda';
-  addBox(g, 20.0, 0.5, 20.0, MAT.gravel, 0, 0, 0);
-  addBox(g, 13.6, 1.4, 13.6, MAT.stone, 0, 0.5, 0);
-  let y = 1.9;
-  for (let i = 0; i < 5; i++) {
-    const w = 8.4 - i * 1.05;
-    const h = 2.6 - i * 0.14;
-    addBox(g, w, h, w, MAT.vermilion, 0, y, 0);
-    addBox(g, w * 0.72, h * 0.65, w + 0.14, MAT.plaster, 0, y + h * 0.18, 0);
-    addBox(g, w + 0.14, h * 0.65, w * 0.72, MAT.plaster, 0, y + h * 0.18, 0);
-    addJapaneseRoof(g, w + 1.9, w + 1.9, 1.55, MAT.kawara, 0, y + h, 0);
-    y += h + 0.95;
-  }
-  // Gilded Sorin finial spire
-  addCyl(g, 0.12, 0.34, 5.2, MAT.gold, 0, y + 0.5, 0, 8);
-  for (let r = 0; r < 4; r++) {
-    addCyl(g, 0.55 - r * 0.08, 0.55 - r * 0.08, 0.16, MAT.gold, 0, y + 1.4 + r * 0.65, 0, 10);
-  }
-  addToroProp(g, -7.2, 0.5, 7.2, 1.0);
-  addToroProp(g, 7.2, 0.5, 7.2, 1.0);
-  return g;
-}
-
 /** 8. Sentō Traditional Bathhouse (health_hospital). */
 function buildSentoBathhouse() {
   const g = new THREE.Group();
@@ -643,7 +617,6 @@ async function main() {
   await exportGlb(buildNagayaRowhouse(), 'nagaya-rowhouse.glb');
   await exportGlb(buildEdoCastle(), 'edo-castle.glb');
   await exportGlb(buildToriiShrine(), 'torii-shrine.glb');
-  await exportGlb(buildFiveStoryPagoda(), 'five-story-pagoda.glb');
   await exportGlb(buildSentoBathhouse(), 'sento-bathhouse.glb');
   await exportGlb(buildIchibaMarket(), 'ichiba-market.glb');
   await exportGlb(buildFireWatchtower(), 'fire-watchtower.glb');
