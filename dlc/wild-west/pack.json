@@ -195,7 +195,6 @@
         "police_academy",
         "fire_training",
         "edu_high_school",
-        "art_gallery",
         "art_concert_hall",
         "art_sculpture_park",
         "waterfront_port"
@@ -272,7 +271,8 @@
               "art_theater",
               "tour_stadium",
               "tour_landmark",
-              "tour_museum"
+              "tour_museum",
+              "art_gallery"
             ]
           },
           {
@@ -458,6 +458,11 @@
         "waterfront_ferry": {
           "label": "Riverboat Ferry",
           "description": "Paddlewheel passenger landing."
+        },
+        "art_gallery": {
+          "label": "Old Spanish Mission",
+          "description": "Weathered twin-towered church from the days before the frontier towns.",
+          "icon": "icons/church-steeple.webp"
         }
       },
       "exclusiveResidentialModels": true,
@@ -715,6 +720,14 @@
           "buildingType": "waterfront_ferry"
         },
         {
+          "id": "spanish-mission",
+          "name": "Old Spanish Mission",
+          "description": "Weathered twin-towered church from the days before the frontier towns.",
+          "file": "models/spanish-mission.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
           "id": "frontier-general-store",
           "name": "General Store",
           "description": "False-front wooden general store with covered boardwalk.",
@@ -933,6 +946,19 @@
             "fishing",
             "sailboat"
           ]
+        },
+        {
+          "id": "trading-sloop",
+          "name": "Trading Sloop",
+          "description": "Single-masted wooden trader with crates on her deck.",
+          "file": "models/trading-sloop.glb",
+          "roles": [
+            "cargo",
+            "fishing",
+            "sailboat"
+          ],
+          "length": 1.1,
+          "draft": 0.06
         }
       ],
       "trains": [
@@ -1498,6 +1524,18 @@
             "consumable": "item-energy",
             "quantity": 2,
             "mark": "⚡"
+          }
+        ]
+      },
+      "worship": {
+        "defaultStyle": "kneeling",
+        "gatheringLabel": "Sunday Service",
+        "sites": [
+          {
+            "buildingType": "art_gallery",
+            "style": "kneeling",
+            "gatheringLabel": "Mission Mass",
+            "draw": 1.3
           }
         ]
       }

@@ -9,11 +9,16 @@ export interface DLCBoatSpec {
   roles?: DLCBoatRole[];
   /** When set, this boat only spawns when the matching culture is active. */
   cultureId?: string;
+  /** In cells. Without it the boat is as long as the vessel it stands in for. */
+  length?: number;
+  /** Depth of the keel below the waterline, as a share of the length. */
+  draft?: number;
 }
 
 interface LoadedBoatProto {
   parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }>;
   rawLength: number;
+  rawBeam: number;
 }
 
 const specs = new Map<string, DLCBoatSpec>();
@@ -25,13 +30,15 @@ let exclusiveCultureMode = false;
 export function registerDLCBoatModel(
   id: string,
   url: string,
-  options: { roles?: DLCBoatRole[]; cultureId?: string } = {},
+  options: Omit<DLCBoatSpec, 'id' | 'url'> = {},
 ): void {
   specs.set(id, {
     id,
     url,
     roles: options.roles,
     cultureId: options.cultureId,
+    length: options.length,
+    draft: options.draft,
   });
 }
 
@@ -75,6 +82,11 @@ export function pickDLCBoatSpecForRole(role: DLCBoatRole): DLCBoatSpec | undefin
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+/** A loaded boat of the era's own for this role, in an era that also has the modern ones. */
+export function hasPackBoatForRole(role: DLCBoatRole): boolean {
+  return getActiveDLCBoatSpecs().some(spec => spec.cultureId && spec.roles?.includes(role) && loaded.has(spec.url));
+}
+
 export function loadDLCBoatModel(spec: DLCBoatSpec): Promise<boolean> {
   if (loaded.has(spec.url)) return Promise.resolve(true);
   if (typeof window === 'undefined') return Promise.resolve(false);
@@ -83,8 +95,11 @@ export function loadDLCBoatModel(spec: DLCBoatSpec): Promise<boolean> {
 
   const job = (async () => {
     try {
-      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-      const gltf = await new GLTFLoader().loadAsync(spec.url);
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+        import('three/addons/loaders/GLTFLoader.js'),
+        import('three/addons/libs/meshopt_decoder.module.js'),
+      ]);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(spec.url);
       gltf.scene.updateMatrixWorld(true);
       const parts: LoadedBoatProto['parts'] = [];
       const bounds = new THREE.Box3();
@@ -100,11 +115,11 @@ export function loadDLCBoatModel(spec: DLCBoatSpec): Promise<boolean> {
       if (!parts.length || bounds.isEmpty()) return false;
       const size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
-      // Center X/Z at 0 and sit waterline on Y=0
+      // Center X/Z at 0 and sit the keel on Y=0
       for (const p of parts) {
         p.geometry.translate(-center.x, -bounds.min.y, -center.z);
       }
-      loaded.set(spec.url, { parts, rawLength: Math.max(size.x, 0.01) });
+      loaded.set(spec.url, { parts, rawLength: Math.max(size.x, 0.01), rawBeam: size.z });
       return true;
     } catch (err) {
       console.warn(`Failed to load DLC boat model "${spec.id}" (${spec.url}):`, err);
@@ -119,7 +134,7 @@ export function loadDLCBoatModel(spec: DLCBoatSpec): Promise<boolean> {
 }
 
 /**
- * Instantiates a loaded DLC boat scaled to `targetLength` (in cell units, bow +X, waterline Y=0).
+ * Instantiates a loaded DLC boat scaled to its own length or else `targetLength` (in cell units, bow +X, waterline Y=0).
  * Triggers async loading and returns null if the GLB has not finished loading yet.
  */
 export function createDLCBoatMesh(role: DLCBoatRole, targetLength: number): THREE.Group | null {
@@ -133,12 +148,14 @@ export function createDLCBoatMesh(role: DLCBoatRole, targetLength: number): THRE
 
   const group = new THREE.Group();
   group.name = `dlc-boat-${spec.id}`;
-  const scale = targetLength / proto.rawLength;
+  const scale = (spec.length ?? targetLength) / proto.rawLength;
+  if (spec.length) group.userData.hull = { length: spec.length, beam: proto.rawBeam * scale };
   for (const part of proto.parts) {
     const mesh = new THREE.Mesh(part.geometry, part.material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.scale.setScalar(scale);
+    mesh.position.y = -(spec.draft ?? 0) * proto.rawLength * scale;
     group.add(mesh);
   }
   return group;

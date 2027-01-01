@@ -9,7 +9,7 @@ Self-contained Viking Age era & culture pack (`id: "viking-norse"`, `startYear: 
   - **4 Residential:** Turf Cottage, Timber Longhouse, Craftsman Hall, Hersir's Stead
   - **12 Civic, Landmark, Waterworks & Park:** Jarl's Great Hall (`gov_city_hall`), Stave Church (`tour_landmark`), Mead Hall (`art_theater`), Skald's Lodge (`tour_museum`), Thing Assembly (`tour_stadium`), Law Rock Hall (`gov_courthouse`), Huskarl Watchtower (`police_station` / `police_hq`), Bucket-Brigade Shed (`fire_station` / `fire_hq`), Healer's Hut (`health_hospital` / `health_clinic`), Rune School (`edu_elementary` / `edu_university`), Fjord Water Well (`waterworksModels`), Runestone Grove (`park`)
   - **5 Period Vehicles (`hasLights: false`):** Norse Ox Cart, Timber Sledge, Merchant Wagon, Huskarl Patrol Cart (`police`), Water-Cask Wagon (`fire`)
-  - **2 Maritime Vessels:** Viking Longship (dragon prow, striped crimson/white sail, shields on the gunwales), Norse Knarr (cargo trader with ochre sail)
+  - **3 Maritime Vessels:** a supplied Clinker Fishing Boat (below), Viking Longship (dragon prow, striped crimson/white sail, shields on the gunwales), Norse Knarr (cargo trader with ochre sail)
   - **1 Street Furniture:** Norse Brazier Lamp
 
 ## Build & Pack
@@ -34,3 +34,11 @@ npm run dlc:pack -- dlc/viking-norse
 - `fjord-dock.glb`: original work for CityZen, modelled with [Bob](https://github.com/bndrwe/bob) in
   `models/fjord-dock.pipe`, after the pack's earlier code-built pier. `scripts/build-fjord-dock.mjs` joins its parts
   and draws its plank, board and turf pictures; nothing in it is third-party.
+
+## Supplied vessel
+
+| Model | Name | Supplied file |
+| --- | --- | --- |
+| `clinker-faering` | Clinker Fishing Boat | wooden sailboat 3d model (2).glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

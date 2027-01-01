@@ -385,6 +385,8 @@ export interface CultureModelSpec {
 }
 
 export interface CultureVehicleSpec {
+  /** Optional player-operated vehicle weapon. */
+  weapon?: 'cannon' | 'machine-gun';
   id: string;
   name?: string;
   description?: string;
@@ -413,10 +415,14 @@ export interface CultureBoatSpec {
   id: string;
   name?: string;
   description?: string;
-  /** Relative path to a .glb/.gltf inside the DLC cart (bow +X, waterline at Y=0). */
+  /** Relative path to a .glb/.gltf inside the DLC cart (bow +X, lowest point at the waterline unless `draft` is given). */
   file: string;
   /** Optional vessel roles this boat replaces (e.g. "cargo", "ferry", "sailboat", "yacht", "fishing", "superyacht"). */
   roles?: Array<'cargo' | 'ferry' | 'sailboat' | 'yacht' | 'fishing' | 'superyacht'>;
+  /** Length in cells. Without it the boat is as long as the vessel whose role it takes. */
+  length?: number;
+  /** How deep the keel is below the waterline, as a share of the length (default 0, at most 0.5). */
+  draft?: number;
 }
 
 /** One car of a pack's train. */
@@ -1021,6 +1027,7 @@ export function validateCultureConfig(
     checkFile(b.file, `building "${b.id}"`);
   }
   for (const v of culture.vehicles ?? []) {
+    if (v.weapon !== undefined && !['cannon', 'machine-gun'].includes(v.weapon)) errors.push(`Culture "${tag}": vehicle "${v.id}" has invalid weapon`);
     if (!v.id || !v.file) errors.push(`Culture "${tag}": vehicle entry missing id or file`);
     if (v.drawnBy !== undefined && !['horse', 'ox', 'camel', 'human', 'none'].includes(v.drawnBy)) {
       errors.push(`Culture "${tag}": vehicle "${v.id ?? '?'}" has invalid drawnBy "${v.drawnBy}"`);
@@ -1033,6 +1040,8 @@ export function validateCultureConfig(
   for (const b of culture.boats ?? []) {
     if (!b.id || !b.file) errors.push(`Culture "${tag}": boat entry missing id or file`);
     checkFile(b.file, `boat "${b.id}"`);
+    if (b.length !== undefined && !(b.length > 0)) errors.push(`Culture "${tag}": boat "${b.id}" has invalid length`);
+    if (b.draft !== undefined && !(b.draft >= 0 && b.draft <= 0.5)) errors.push(`Culture "${tag}": boat "${b.id}" has invalid draft`);
   }
   for (const t of culture.trains ?? []) {
     const context = `train "${t.id ?? '?'}"`;

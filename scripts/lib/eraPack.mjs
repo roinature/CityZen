@@ -13,7 +13,7 @@ const CIVIC = [
   'fire_hq', 'trans_harbor', 'waterfront_dock', 'waterfront_ferry', 'water_pump_station', 'water_tower',
 ];
 
-/** Buildings that no era before industry has. */
+/** Buildings that no era before industry has, unless it models one. */
 const MODERN = [
   'road_highway', 'road_roundabout', 'road_roundabout_dirt', 'road_roundabout_avenue', 'road_roundabout_highway',
   'rail_track', 'rail_electrified', 'rail_crossing', 'rail_depot', 'rail_freight_yard', 'parking', 'auto_garage',
@@ -29,7 +29,7 @@ const icon = id => `icons/${id}.webp`;
 const model = id => `models/${id}.glb`;
 const WATERWORKS = { water_pump_station: 'pump', water_tower: 'tower' };
 
-/** Every model of an era by file name, as [id, build]. One with `supplied` has no build: its GLB is imported (scripts/lib/tripoCars.mjs). The town wall is only drawn for its icon. */
+/** Every model of an era by file name, as [id, build]. One with `supplied` has no build: its GLB is imported (scripts/lib/tripoCars.mjs and tripoTemples.mjs). The town wall is only drawn for its icon. */
 export function modelsOf(era) {
   return [
     ...[...Object.values(era.civic), ...era.homes, ...era.shops, ...era.workshops, ...era.vehicles, ...era.boats, era.lamp].map(e => [e.id, e.build]),
@@ -56,7 +56,7 @@ export function cultureOf(era, lengths) {
       maxBuildingHeight: era.maxBuildingHeight, pitchedRoofs: era.pitchedRoofs,
     },
     waterworksModels: waterworks,
-    disabledBuildings: [...MODERN, ...CIVIC.filter(type => !era.civic[type])],
+    disabledBuildings: [...MODERN, ...CIVIC].filter(type => !era.civic[type]),
     buildingOverrides: overrides,
     toolbar: {
       categories: Object.fromEntries(Object.entries(era.toolbar.categories).map(([k, [label, picture]]) => [k, { label, icon: icon(picture) }])),
@@ -67,7 +67,7 @@ export function cultureOf(era, lengths) {
     exclusiveVehicles: true,
     exclusiveBoats: true,
     buildings: [
-      ...era.homes.map(e => ({ id: e.id, name: e.name, description: e.description, file: model(e.id), footprint: { w: e.lot ?? 3, d: e.lot ?? 3 }, kind: 'residential' })),
+      ...era.homes.map(e => ({ id: e.id, name: e.name, description: e.description, file: model(e.id), footprint: { w: e.lot ?? 3, d: e.lot ?? 3 }, kind: 'residential', ...(e.densities && { densities: e.densities }) })),
       ...Object.entries(era.civic).filter(([type]) => !WATERWORKS[type])
         .map(([buildingType, e]) => ({ id: e.id, name: e.name, description: e.description, file: model(e.id), kind: 'building', buildingType })),
       ...era.shops.map((e, i) => zone(e, 'commercial', i)),

@@ -63,7 +63,7 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
 
   it('ships valid GLB models (54) and custom WebP toolbar icons (10)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
-    assert.equal(models.length, 54, 'expected 54 Wild West GLB models');
+    assert.equal(models.length, 56, 'expected 56 Wild West GLB models');
     for (const file of models) {
       const bytes = await readFile(path.join(PACK_DIR, 'models', file));
       assert.ok(bytes.byteLength > 500, `${file} unexpectedly small`);

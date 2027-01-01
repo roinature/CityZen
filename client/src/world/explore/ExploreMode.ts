@@ -39,6 +39,7 @@ import { LastStreetMemory, type LastStreetLocation } from './LastStreet.js';
 import { ShopPanel } from '../../ui/ShopPanel.js';
 import { ShopSigns } from './ShopSigns.js';
 import { ShopDoors } from './ShopDoors.js';
+import { VehicleOrdnance } from './VehicleOrdnance.js';
 import { Gunfire, type GunTargets } from './Gunfire.js';
 import { FINE_PER_STAR, MAX_STARS, Wanted } from './Wanted.js';
 import { FULL_HEALTH, MAX_ARMOR, Pursuit, type Officer } from './Pursuit.js';
@@ -251,6 +252,7 @@ export class ExploreMode {
   private firedDown = false;
   private tapFire = false;
   private gunfire = new Gunfire();
+  private vehicleOrdnance = new VehicleOrdnance(this.gunfire);
   private laser = new LaserSight3D();
   private laserOn = false;
   private autoAimOn = true;
@@ -273,6 +275,7 @@ export class ExploreMode {
   private autoAimBtn: HTMLButtonElement;
   private laserBtn: HTMLButtonElement;
   private sightsBtn: HTMLButtonElement;
+  private vehicleFireBtn: HTMLButtonElement;
   /** Unified circular status gauge: health (outer), armor (middle), oxygen (inner), weapon & ammo (center). */
   private statusGauge: ExploreStatusGauge;
   /** The camera's own field of view / orthographic zoom before the scope narrowed it. */
@@ -576,6 +579,7 @@ export class ExploreMode {
       }
       return true;
     };
+    this.world.fireVehicle = shot => this.vehicleOrdnance.fire(shot, this.world);
     this.world.melee = (kind, x, z, dirX, dirZ, power) =>
       this.gunfire.melee(kind, x, z, dirX, dirZ, this.world, power);
     this.wantedEl = document.createElement('div');
@@ -674,7 +678,11 @@ export class ExploreMode {
       this.sightsUp = !this.sightsUp;
     });
 
-    toggleRow.append(this.wheelBtn, this.sightsBtn, this.autoAimBtn, this.laserBtn);
+    this.vehicleFireBtn = this.touchButton('Fire', 'fire', 'vehicle-fire');
+    this.vehicleFireBtn.className = 'combat-pill vehicle-fire';
+    this.vehicleFireBtn.hidden = true;
+    this.vehicleFireBtn.setAttribute('aria-label', 'Fire vehicle weapon');
+    toggleRow.append(this.wheelBtn, this.sightsBtn, this.autoAimBtn, this.laserBtn, this.vehicleFireBtn);
     this.combatHud.append(this.reloadBarEl, toggleRow);
 
     this.wheel = new WeaponWheel(this.hud);
@@ -1491,7 +1499,7 @@ export class ExploreMode {
     this.updateOcean(state);
     this.signs.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
     this.shopDoors.sync(this.world.shopDoors(), (x, z) => this.world.groundY(x, z));
-    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.laser.group, this.officers.group, this.marineLife.group, this.horses.group);
+    this.scene.add(this.signs.group, this.shopDoors.group, this.gunfire.group, this.vehicleOrdnance.group, this.laser.group, this.officers.group, this.marineLife.group, this.horses.group);
     this.sceneManager.setCloseUp(true, from);
     this.hud.hidden = false;
     this.statusGauge.setVisible(true);
@@ -1776,6 +1784,7 @@ export class ExploreMode {
     this.sceneManager.camera.position.sub(shift);
     this.sceneManager.camera.updateMatrixWorld();
     this.gunfire.clear();
+    this.vehicleOrdnance.clear();
     this.wanted.clear();
     this.pursuit.reset();
     this.trafficImpactSpeed = this.trafficImpactCooldown = 0;
@@ -1871,7 +1880,9 @@ export class ExploreMode {
     this.marineLife.reset();
     this.horses.group.removeFromParent();
     this.gunfire.group.removeFromParent();
+    this.vehicleOrdnance.group.removeFromParent();
     this.gunfire.clear();
+    this.vehicleOrdnance.clear();
     this.laser.group.removeFromParent();
     this.laser.hide();
     this.reload.cancel();
@@ -1943,7 +1954,7 @@ export class ExploreMode {
     if (traveller instanceof SwimTraveller) {
       traveller.setScubaEquipped(Boolean(this.wallet?.hasScubaSuit()));
     }
-    if (this.building || this.isShopping() || this.map.isOpen() || wheelOpen) traveller.update(dt, {
+    if (this.building || this.isShopping() || this.map.isOpen() || wheelOpen || this.inputBlocked?.()) traveller.update(dt, {
       ...idle(), action: (traveller.kind === 'drive' && !isBicycle) || traveller.kind === 'boat',
       use: false, door: false, lookX: wheelOpen ? 0 : this.look.x, lookY: wheelOpen ? 0 : this.look.y,
     }, this.world);
@@ -2024,12 +2035,13 @@ export class ExploreMode {
     this.shopDoors.update(dt, kind => this.world.shopOpen(kind), onFoot, this.traveller);
     this.signs.update(this.traveller);
     this.gunfire.update(dt);
+    this.vehicleOrdnance.update(dt);
     this.landedPlanes.update(dt);
     this.horses.update(dt, activeTraveller.x, activeTraveller.z);
     this.updateWanted(dt);
     // On foot and as a passenger, the traveller itself turns the view.
     if (traveller.kind === 'drive' || traveller.kind === 'fly' || traveller.kind === 'boat' || traveller.kind === 'swim' || traveller.kind === 'horse') {
-      if (!this.shot.rigid) this.orbit.update(dt, this.look.x, this.look.y, this.pointers.size > 0, traveller.v);
+      if (!this.shot.rigid && !(traveller instanceof CarTraveller && traveller.armament?.aiming)) this.orbit.update(dt, this.look.x, this.look.y, this.pointers.size > 0, traveller.v);
     }
     this.look.x = this.look.y = 0;
     this.usePending = false;
@@ -2058,13 +2070,14 @@ export class ExploreMode {
       const loaded = this.wallet.finishReload(finishedReload);
       if (loaded > 0) this.onNotice?.(`Reloaded ${GUN_LABELS[finishedReload].short}`);
     }
-    if (!armed) {
+    const vehicleArmed = current instanceof CarTraveller && !!current.armament && !this.building && !this.isShopping() && !this.map.isOpen() && !wheelOpen && !this.inputBlocked?.();
+    if (!armed && !vehicleArmed) {
       this.sightsUp = false;
       this.ctrlSince = null;
     }
-    this.crosshair.hidden = !armed;
-    this.updateOptics(armed ? walker : null);
-    this.setPrompt(this.building ? BUILD_HINT : current.prompt?.() ?? '');
+    this.crosshair.hidden = !armed && !vehicleArmed;
+    this.updateOptics(armed ? walker : null, vehicleArmed && current instanceof CarTraveller ? current : null);
+    this.setPrompt(this.building ? BUILD_HINT : vehicleArmed && current instanceof CarTraveller ? `${current.armament!.label} · ${current.armament!.cooldown > .15 ? 'Reloading…' : 'Ready'} · RMB / Ctrl aim · LMB / Q fire` : current.prompt?.() ?? '');
     this.updateIndoorPresentation(walker, rawDt);
     this.updateCamera(dt);
     this.updateAutoAim(armed ? walker : null, rawDt, lookMag);
@@ -2249,8 +2262,8 @@ export class ExploreMode {
 
   /** Whether there is a gun in hand, outdoors on foot, whose sights can be raised. */
   private canSight(): boolean {
-    return this.traveller instanceof WalkTraveller && this.traveller.armed && !this.building && !this.isShopping()
-      && !this.map.isOpen() && !this.wheel.isOpen();
+    return ((this.traveller instanceof WalkTraveller && this.traveller.armed) || (this.traveller instanceof CarTraveller && !!this.traveller.armament))
+      && !this.building && !this.isShopping() && !this.map.isOpen() && !this.wheel.isOpen() && !this.inputBlocked?.();
   }
 
   /** Reads the mouse buttons off an event: the right one raises the sights, the left fires with them up. */
@@ -2279,7 +2292,8 @@ export class ExploreMode {
     const deployed = skydiving && (this.traveller as WalkTraveller).parachuteDeployed;
     const bicycle = this.traveller instanceof CarTraveller && this.traveller.isBicycle;
     const sportbike = this.traveller instanceof CarTraveller && this.traveller.isSportbike;
-    const modeControls = skydiving ? (deployed ? PARACHUTE_CONTROLS : FREEFALL_CONTROLS)
+    const vehicleArmed = this.traveller instanceof CarTraveller && !!this.traveller.armament;
+    const modeControls = vehicleArmed ? [...info.controls, ['RMB / Ctrl', 'Aim vehicle weapon'], ['LMB / Q', 'Fire shells or mounted bullets']] : skydiving ? (deployed ? PARACHUTE_CONTROLS : FREEFALL_CONTROLS)
       : bicycle ? BICYCLE_CONTROLS
       : sportbike ? MOTORCYCLE_CONTROLS
       : info.controls;
@@ -2507,12 +2521,13 @@ export class ExploreMode {
    * gun's own, seen from the eye (WalkTraveller.shot); a scope has its own round picture, and
    * a holographic sight its dot. From the hip there is the plain crosshair.
    */
-  private updateOptics(walker: WalkTraveller | null): void {
+  private updateOptics(walker: WalkTraveller | null, car: CarTraveller | null = null): void {
     const gun = walker?.gunInHand ?? null;
-    const sight = gun ? SIGHT_SPECS[gun] : null;
-    const target = walker && sight ? walker.sightWeight : 0;
+    const weapon = car?.armament;
+    const sight = weapon ? { zoom: weapon.zoom } : gun ? SIGHT_SPECS[gun] : null;
+    const target = weapon ? (weapon.aiming ? 1 : 0) : walker && sight ? walker.sightWeight : 0;
     const on = target > 0.01;
-    const optic = on ? walker!.optic : null;
+    const optic = on ? weapon ? (weapon.profile.kind === 'cannon' ? 'scope' : 'dot') : walker!.optic : null;
     const scoped = optic === 'scope' && target > 0.6;
     this.sceneManager.setEyepiece(on ? SIGHT_NEAR : null);
 
@@ -2644,6 +2659,11 @@ export class ExploreMode {
 
   /** Keeps the center weapon model and ammo count of the circular status gauge in sync. */
   private updateStatusWeapon(walker: WalkTraveller | null): void {
+    const weapon = this.traveller instanceof CarTraveller ? this.traveller.armament : null;
+    if (weapon) {
+      this.statusGauge.setWeapon({ vehicle: true, gun: null, label: weapon.label, icon: weapon.profile.kind === 'cannon' ? '💥' : '🎯', melee: false, mag: 0, reserve: 0, low: false, empty: false, reloading: weapon.cooldown > .15 });
+      return;
+    }
     const gun = walker ? walker.gunInHand : (this.wallet?.getLook().gun ?? null);
     if (!gun) {
       this.statusGauge.setWeapon({
@@ -2698,6 +2718,17 @@ export class ExploreMode {
 
   /** Keeps the bottom-right combat HUD synchronized with reload progress and tactical toggles. */
   private updateCombatHud(walker: WalkTraveller | null): void {
+    const weapon = this.traveller instanceof CarTraveller && !this.building && !this.isShopping() && !this.map.isOpen() && !this.wheel.isOpen() ? this.traveller.armament : null;
+    this.wheelBtn.hidden = this.autoAimBtn.hidden = this.laserBtn.hidden = !!weapon;
+    this.vehicleFireBtn.hidden = !weapon;
+    if (weapon) {
+      this.combatHud.hidden = false;
+      this.combatHud.classList.remove('unarmed');
+      this.reloadBarEl.hidden = weapon.profile.kind !== 'cannon' || weapon.cooldown <= 0;
+      this.reloadFillEl.style.width = `${Math.round(weapon.reloadProgress * 100)}%`;
+      this.sightsBtn.classList.toggle('active', weapon.aiming);
+      return;
+    }
     if (!walker || !this.wallet) {
       this.combatHud.hidden = true;
       return;

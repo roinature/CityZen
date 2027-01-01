@@ -215,8 +215,6 @@
         "police_academy",
         "fire_training",
         "edu_high_school",
-        "art_gallery",
-        "art_concert_hall",
         "art_sculpture_park"
       ],
       "toolbar": {
@@ -316,7 +314,9 @@
               "tour_landmark",
               "tour_stadium",
               "art_theater",
-              "tour_museum"
+              "tour_museum",
+              "art_concert_hall",
+              "art_gallery"
             ]
           },
           {
@@ -446,7 +446,7 @@
         },
         "tour_landmark": {
           "label": "Gothic Stone Cathedral",
-          "description": "Soaring Gothic cathedral with twin bell towers, rose window facade, flying buttresses, and central spire.",
+          "description": "Gothic cathedral with a rose window, flying buttresses, slender corner spires and a steep slate roof.",
           "icon": "icons/gothic-cathedral.webp"
         },
         "tour_museum": {
@@ -476,7 +476,7 @@
         },
         "edu_elementary": {
           "label": "Cathedral Choir School",
-          "description": "Stone collegiate hall with arched lancet windows teaching Latin, letters, and reckoning.",
+          "description": "Choir school in the shadow of the cathedral, teaching Latin, letters and reckoning.",
           "icon": "icons/gothic-cathedral.webp"
         },
         "edu_university": {
@@ -518,6 +518,16 @@
           "icon": "icons/churchyard.webp",
           "label": "Churchyard",
           "description": "Stone-walled parish graveyard and chapel."
+        },
+        "art_concert_hall": {
+          "label": "Pilgrim Cathedral",
+          "description": "Long cathedral with three towers, where pilgrims hear the choir sing.",
+          "icon": "icons/gothic-cathedral.webp"
+        },
+        "art_gallery": {
+          "label": "Royal Chapel",
+          "description": "Tall chapel of pinnacles and painted glass, built to hold relics.",
+          "icon": "icons/gothic-cathedral.webp"
         }
       },
       "exclusiveResidentialModels": true,
@@ -654,7 +664,7 @@
         {
           "id": "gothic-cathedral",
           "name": "Gothic Stone Cathedral",
-          "description": "Soaring Gothic cathedral with twin bell towers, rose window facade, flying buttresses, and central spire.",
+          "description": "Gothic cathedral with a rose window, flying buttresses, slender corner spires and a steep slate roof.",
           "file": "models/gothic-cathedral.glb",
           "kind": "building",
           "buildingType": "tour_landmark"
@@ -742,7 +752,7 @@
         {
           "id": "cathedral-school",
           "name": "Cathedral Choir School",
-          "description": "Stone collegiate hall and library with arched lancet windows and slate roof.",
+          "description": "Choir school in the shadow of the cathedral, teaching Latin, letters and reckoning.",
           "file": "models/cathedral-school.glb",
           "kind": "building",
           "buildingType": "edu_elementary"
@@ -751,7 +761,7 @@
           "id": "cathedral-university",
           "name": "Collegiate Studium & Library",
           "description": "Medieval collegiate hall and scholarly library.",
-          "file": "models/cathedral-school.glb",
+          "file": "models/collegiate-studium.glb",
           "kind": "building",
           "buildingType": "edu_university"
         },
@@ -818,6 +828,22 @@
           "file": "models/medieval-dock.glb",
           "kind": "building",
           "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "pilgrim-cathedral",
+          "name": "Pilgrim Cathedral",
+          "description": "Long cathedral with three towers, where pilgrims hear the choir sing.",
+          "file": "models/pilgrim-cathedral.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
+        },
+        {
+          "id": "royal-chapel",
+          "name": "Royal Chapel",
+          "description": "Tall chapel of pinnacles and painted glass, built to hold relics.",
+          "file": "models/royal-chapel.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
         },
         {
           "id": "medieval-shop",
@@ -1086,6 +1112,19 @@
             "fishing",
             "sailboat"
           ]
+        },
+        {
+          "id": "crusader-carrack",
+          "name": "St George Merchantman",
+          "description": "Broad sailing ship under the red cross of St George.",
+          "file": "models/crusader-carrack.glb",
+          "roles": [
+            "ferry",
+            "yacht",
+            "superyacht"
+          ],
+          "length": 1.5,
+          "draft": 0.07
         }
       ],
       "facts": [
@@ -1843,7 +1882,25 @@
             "med-fact-longbow"
           ]
         }
-      ]
+      ],
+      "worship": {
+        "defaultStyle": "kneeling",
+        "gatheringLabel": "High Mass",
+        "sites": [
+          {
+            "buildingType": "art_concert_hall",
+            "style": "kneeling",
+            "gatheringLabel": "Sung Mass",
+            "draw": 1.5
+          },
+          {
+            "buildingType": "art_gallery",
+            "style": "kneeling",
+            "gatheringLabel": "Chapel Prayers",
+            "draw": 1.1
+          }
+        ]
+      }
     }
   ]
 }

@@ -9959,3 +9959,7 @@ body:has(:is(.terrain-editor-bar, .touch-confirm-bar):not([hidden])) .news-ticke
 
 .road-elevation-bar:not([data-draw-mode='freeform']) .freeform-road-edit { display: none; }
 .freeform-road-edit { display: flex; align-items: center; gap: 3px; white-space: nowrap; margin-left: 4px; }
+
+/* Mounted weapon controls share the rifle sight HUD. */
+.combat-pill[hidden] { display: none; }
+.combat-pill.vehicle-fire { border-color: #b89149; color: #ffe3a2; touch-action: none; }

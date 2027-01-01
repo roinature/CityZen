@@ -6,7 +6,9 @@ import { createPassengerFerry, loadPassengerFerry, PASSENGER_FERRY_MODEL, setFer
 import { createSailboat, loadSailboat, SAILBOAT_MODEL } from './Sailboat.js';
 import { buildYacht } from './YachtModel.js';
 import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
-import { createDLCBoatMesh, isExclusiveCultureBoatMode } from './DLCBoatModels.js';
+import { createDLCBoatMesh, hasPackBoatForRole, isExclusiveCultureBoatMode } from './DLCBoatModels.js';
+import { createTripoVessel, hasTripoVessel, loadTripoVessel, TRIPO_VESSELS, tripoVessel, type TripoVessel } from './TripoVessels.js';
+import { getActiveCulture } from '../cart/cultureRegistry.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
 import { createDockedYachtAccess, yachtGangwayLanding } from './SuperyachtDecks.js';
@@ -20,6 +22,7 @@ import { hasBridgePier, MIN_BOAT_TRIP } from './bridgeDeck.js';
 import {
   BuildingType,
   CELL_SIZE,
+  DEFAULT_CULTURE_ID,
   canDockBoats,
   getEffectiveSize,
   getWaterfrontFacing,
@@ -55,6 +58,12 @@ const VESSEL_SPECS: Record<BoatKind, VesselSpec> = {
 
 // The conventional harbor retains its smaller vessel and original berth.
 const HARBOR_CARGO_SPEC = { ...VESSEL_SPECS.cargo, length: 3.2, beam: 1.09 };
+
+/** How often a modern boat is one of the imported ones, where there is one for the trip. */
+const TRIPO_SHARE: Record<BoatKind, number> = { cargo: 0.7, ferry: 0.7, sailboat: 0.6, yacht: 0, fishing: 0, superyacht: 0.7 };
+/** How often a passing boat is a ghost ship at night, and how often one is the era's own where the modern ones sail too. */
+const GHOST_SHARE = 0.12;
+const PACK_SHARE = 0.5;
 
 const WATER_Y = 0.012;
 const FADE_SECONDS = 0.6;
@@ -151,12 +160,18 @@ interface Boat {
   ramp: number;
   /** A passenger boarded this ferry during its call, and is waiting for it to sail. */
   hurry: boolean;
+  /** One of the imported vessels, if it is. */
+  tripo?: TripoVessel;
+  /** Of the size that calls at the harbor's quay, not the freight port's. */
+  harborSize: boolean;
 }
 
 /** A vessel's footprint for collisions: an oriented box with its motion and mass. */
 export interface VesselHull {
   id: number;
   kind: BoatKind;
+  /** What it is called, when its kind does not say. */
+  name?: string;
   x: number;
   z: number;
   yaw: number;
@@ -708,6 +723,7 @@ export class BoatManager {
   private occupiedBerths = new Set<string>();
   private sig = '';
   private enabled = true;
+  private night = false;
   private maxBoats = 14;
   private nextId = 1;
   private time = 0;
@@ -749,6 +765,9 @@ export class BoatManager {
   }
 
   setNight(isNight: boolean): void {
+    this.night = isNight;
+    // Ghost ships are gone by morning, unless the player is aboard.
+    if (!isNight) for (const boat of this.boats) if (boat.tripo?.sails === 'night' && boat.leaving < 0 && boat !== this.riding) boat.leaving = 0;
     this.nightMaterial.emissiveIntensity = isNight ? 0.9 : 0.05;
   }
 
@@ -922,6 +941,7 @@ export class BoatManager {
       hulls.push({
         id: b.id,
         kind: b.kind,
+        name: b.tripo?.name.toLowerCase(),
         x: b.x,
         z: b.z,
         yaw: b.yaw,
@@ -1203,24 +1223,52 @@ export class BoatManager {
       if (!pts || pts.length < 2) continue;
       const smallVessels = ['sailboat', 'yacht', 'fishing'] as const;
       let kind = pick<BoatKind>([...smallVessels, 'ferry', 'cargo', 'superyacht']);
+      const ghost = this.pickGhost();
+      if (ghost) kind = ghost.kind;
       if (kind === 'cargo') {
         const offshore = net.findWaterPath(a.x, a.z, b.x, b.z, cruiseClearance(kind));
         if (offshore && offshore.length >= 2) return this.instantiateBoat(kind, buildPolyPath(offshore), null);
         kind = pick(smallVessels);
       }
       if ((kind === 'superyacht' || kind === 'ferry') && !wideRoute(net, pts)) kind = pick(smallVessels);
-      return this.instantiateBoat(kind, buildPolyPath(pts), null);
+      return this.instantiateBoat(kind, buildPolyPath(pts), null, ghost?.kind === kind ? ghost : undefined);
     }
     return null;
   }
 
-  private instantiateBoat(kind: BoatKind, path: PolyPath, targetBerth: Berth | null): Boat {
-    if (kind === 'cargo') this.ensureCargoShip();
-    const spec = kind === 'cargo' && targetBerth?.buildingType === BuildingType.TRANS_HARBOR
-      ? HARBOR_CARGO_SPEC : VESSEL_SPECS[kind];
+  /** An imported vessel for this trip, in the modern city. One whose model has yet to arrive is fetched for next time. */
+  private pickTripo(kind: BoatKind, berth: Berth | null): TripoVessel | undefined {
+    if (Math.random() >= TRIPO_SHARE[kind] || (kind === 'cargo' && berth?.buildingType === BuildingType.WATERFRONT_PORT)) return undefined;
+    return this.readyTripo(TRIPO_VESSELS.filter(vessel => vessel.kind === kind && (vessel.sails === 'berths' || (vessel.sails === 'passing' && !berth))));
+  }
+
+  /** At most one at a time. */
+  private pickGhost(): TripoVessel | undefined {
+    if (!this.night || Math.random() >= GHOST_SHARE || this.boats.some(boat => boat.tripo?.sails === 'night')) return undefined;
+    return this.readyTripo(TRIPO_VESSELS.filter(vessel => vessel.sails === 'night'));
+  }
+
+  private readyTripo(choices: readonly TripoVessel[]): TripoVessel | undefined {
+    if (!choices.length || getActiveCulture().id !== DEFAULT_CULTURE_ID) return undefined;
+    const vessel = pick(choices);
+    if (hasTripoVessel(vessel.id)) return vessel;
+    if (typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
+      void loadTripoVessel(vessel.id).catch(error => console.warn(`Vessel model unavailable: ${vessel.id}`, error));
+    }
+    return undefined;
+  }
+
+  private instantiateBoat(kind: BoatKind, path: PolyPath, targetBerth: Berth | null, tripo = this.pickTripo(kind, targetBerth)): Boat {
+    const pack = !tripo && !isExclusiveCultureBoatMode() && hasPackBoatForRole(kind) && Math.random() < PACK_SHARE;
+    if (kind === 'cargo' && !tripo && !pack) this.ensureCargoShip();
+    const harborSize = kind === 'cargo' && (!!tripo || targetBerth?.buildingType === BuildingType.TRANS_HARBOR);
+    let spec = harborSize ? HARBOR_CARGO_SPEC : VESSEL_SPECS[kind];
+    if (tripo) spec = { ...spec, length: tripo.length, beam: tripo.beam };
     const variants = VESSEL_MODELS.filter(model => model.kind === kind);
-    const variant = kind === 'superyacht' ? variants[0] : variants.length ? pick([...variants, undefined]) : undefined;
-    const { group, wake } = createBoatMesh(kind, this.nightMaterial, variant?.id, spec);
+    const variant = tripo ? tripo.id : pack ? PACK_BOAT : kind === 'superyacht' ? variants[0].id : variants.length ? pick([...variants, undefined])?.id : undefined;
+    const { group, wake } = createBoatMesh(kind, this.nightMaterial, variant, spec);
+    const hull = group.userData.hull as { length: number; beam: number } | undefined;
+    if (hull) spec = { ...spec, ...hull };
     this.scene.add(group);
     const yaw = Math.atan2(-(path.zs[1] - path.zs[0]), path.xs[1] - path.xs[0]);
     const boat: Boat = {
@@ -1250,12 +1298,15 @@ export class BoatManager {
       halt: 0,
       ramp: 0,
       hurry: false,
+      tripo,
+      harborSize,
     };
+    const imported = !!tripo || pack;
     this.applyTransform(boat, 0);
-    if (variant && group.name !== variant.id && typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
-      void loadVesselModel(variant.id).then(() => {
+    if (!imported && variant && group.name !== variant && typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
+      void loadVesselModel(variant).then(() => {
         if (!this.boats.includes(boat)) return;
-        this.replaceBoatModel(boat, variant.id);
+        this.replaceBoatModel(boat, variant);
       }, () => { /* The procedural hull remains in service. */ });
     }
     if (kind === 'sailboat' && !variant && group.name !== SAILBOAT_MODEL && typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
@@ -1263,7 +1314,7 @@ export class BoatManager {
         if (this.boats.includes(boat)) this.replaceBoatModel(boat);
       }, () => { /* The procedural hull remains in service. */ });
     }
-    if (kind === 'ferry' && group.name !== PASSENGER_FERRY_MODEL && typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
+    if (!imported && kind === 'ferry' && group.name !== PASSENGER_FERRY_MODEL && typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
       void loadPassengerFerry().then(() => {
         if (this.boats.includes(boat)) this.replaceBoatModel(boat);
       }, () => { /* The procedural ferry remains in service. */ });
@@ -1289,7 +1340,8 @@ export class BoatManager {
       this.cargoStatus = 'ready';
       // Upgrade only current vessels, preserving navigation and docking state.
       for (const boat of this.boats) {
-        if (boat.kind !== 'cargo') continue;
+        // Only the stand-ins: imported ships and the era's own are already as they should be.
+        if (boat.kind !== 'cargo' || boat.tripo || (boat.mesh.name.startsWith('dlc-boat') && boat.mesh.name !== 'dlc-boat-fallback')) continue;
         this.replaceBoatModel(boat);
       }
     }).catch(error => {
@@ -1434,8 +1486,9 @@ export class BoatManager {
       // Sometimes hop to another compatible port in the city!
       const otherBerths = net.berths.filter(
         b => !this.occupiedBerths.has(b.id)
+          && (!boat.tripo || boat.tripo.sails === 'berths')
           && b.allowedKinds.includes(boat.kind)
-          && (boat.kind !== 'cargo' || (b.buildingType === BuildingType.TRANS_HARBOR) === (boat.spec === HARBOR_CARGO_SPEC))
+          && (boat.kind !== 'cargo' || (b.buildingType === BuildingType.TRANS_HARBOR) === boat.harborSize)
           && net.component[b.approachCellX * net.size + b.approachCellZ] === comp
           && Math.hypot(b.approachCellX - startNav[0], b.approachCellZ - startNav[1]) >= 5,
       );
@@ -1476,7 +1529,7 @@ export class BoatManager {
 
   /** With no other terminal to call at, a ferry with the player or their car makes a round trip, holding its berth for the way back. */
   private returnToTerminal(boat: Boat, net: WaterNetwork, from: readonly [number, number]): boolean {
-    if (boat.kind !== 'ferry') return false;
+    if (boat.kind !== 'ferry' || boat.tripo) return false;
     const comp = net.component[from[0] * net.size + from[1]];
     const berth = net.berths.find(b => b.allowedKinds.includes('ferry') && !this.occupiedBerths.has(b.id)
       && net.component[b.approachCellX * net.size + b.approachCellZ] === comp);
@@ -1826,6 +1879,8 @@ function addHull(group: THREE.Group, len: number, beam: number, height: number, 
   group.add(stripe);
 }
 
+/** In place of a model's id: one of the era's own boats, where the modern ones sail too. */
+const PACK_BOAT = 'pack-boat';
 const SAILBOAT_HULLS = [0xf8f9fa, 0x1e3a5f, 0x8d2b2b];
 
 export function createBoatMesh(
@@ -1835,9 +1890,10 @@ export function createBoatMesh(
   spec = VESSEL_SPECS[kind],
   sailboatHull = pick(SAILBOAT_HULLS),
 ): { group: THREE.Group; wake: THREE.Mesh } {
-  if (isExclusiveCultureBoatMode()) {
+  if (isExclusiveCultureBoatMode() || variant === PACK_BOAT) {
     const dlcBoat = createDLCBoatMesh(kind, spec.length);
-    const wake = createWakeMesh(spec.length, spec.beam);
+    const hull = dlcBoat?.userData.hull ?? spec;
+    const wake = createWakeMesh(hull.length, hull.beam);
     if (dlcBoat) {
       dlcBoat.add(wake);
       return { group: dlcBoat, wake };
@@ -1849,7 +1905,7 @@ export function createBoatMesh(
     group.add(wake);
     return { group, wake };
   }
-  const imported = variant ? createVesselModel(variant, spec.length, spec.beam)
+  const imported = variant && tripoVessel(variant) ? createTripoVessel(variant) : variant ? createVesselModel(variant, spec.length, spec.beam)
     : kind === 'cargo' ? createCargoShip(spec.length)
     : kind === 'ferry' ? createPassengerFerry(nightMaterial)
     : kind === 'sailboat' ? createSailboat(sailboatHull, nightMaterial) : null;

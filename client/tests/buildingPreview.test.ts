@@ -38,8 +38,8 @@ test('BuildingFactory.createPreview builds multi-part non-shadow 3D models for a
       });
 
       // A model that is a file has not arrived here: only the frame of its lot shows, never a stand-in.
-      // The freight port is the exception: its files dress a waterfront that is built in code, so it shows at once.
-      if (!isBuildingModelReady(type) && type !== BuildingType.WATERFRONT_PORT) {
+      // The freight port and the harbor are the exceptions: their files dress a waterfront that is built in code, so it shows at once.
+      if (!isBuildingModelReady(type) && type !== BuildingType.WATERFRONT_PORT && type !== BuildingType.TRANS_HARBOR) {
         assert.equal(meshCount, type === BuildingType.FIRE_HELICOPTER ? 7 : 5, `${type} shows only its frame`);
         continue;
       }

@@ -39,3 +39,12 @@ npm run dev                # Auto-mounts dlc/age-of-pyramids in the New City Era
   Its origin and licence are not recorded yet; settle them before this pack ships (see `client/public/models/livestock/README.md`).
   The camel of `camel-wagon.glb` is third-party work too: the pastures' camel (`livestock/camel.glb`, from `Realistic Camel.fbx`),
   with the same open question.
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `winged-sun-temple` | Temple of the Winged Sun (`tour_museum`) | ancient temple 3d model (1).glb |
+| `offering-chapel` | Offering Chapel (`art_gallery`) | ancient temple 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. Both are in the later style of the New Kingdom. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

@@ -6,8 +6,8 @@ The pack is limited to India and sets the **tropical** climate.
 
 ## Contents
 
-- **48 models** (`models/`): homes, shops, workshops, civic buildings, 11 kinds of street traffic, 3 boats and a street lamp
-- **34 icons** (`icons/`), rendered from the models
+- **50 models** (`models/`): homes, shops, workshops, civic buildings, 11 kinds of street traffic, 3 boats and a street lamp
+- **35 icons** (`icons/`), rendered from the models
 - **16 history facts** with sources, **5 missions**, 6 story events, one with a choice, and one scenario
 
 Bullock carts and the chariot have rolling wheels, and the animals and people walk.
@@ -20,7 +20,7 @@ Bullock carts and the chariot have rolling wheels, and the animals and people wa
 
 ## Rebuild and pack
 
-The whole pack is generated from `scripts/eras/ancient-india.mjs`. Edit that file, not `pack.json` or the models, because a rebuild replaces them.
+Apart from the supplied temples, the whole pack is generated from `scripts/eras/ancient-india.mjs`. Edit that file, not `pack.json` or the models, because a rebuild replaces them.
 
 ```bash
 npm run dlc:world-build -- ancient-india
@@ -29,3 +29,14 @@ npm run dlc:pack -- dlc/ancient-india
 ```
 
 The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/ancient-india.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `tower-temple` | Tower Temple (`tour_museum`) | temple tower 3d model (1).glb |
+| `natya-stage` | Natya Theatre (`art_theater`) | hindu temple 3d model.glb |
+| `gilded-vimana` | Gilded Temple (`art_concert_hall`) | ornate temple 3d model.glb |
+| `temple-quarter` | Temple Quarter (homes) | temple 3d model (2).glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. `temple-quarter` stood on a souvenir plinth, which is left out. Both gate towers are in the later style of Tamil temples, not that of 415. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

@@ -109,6 +109,11 @@ export const TRIPO_BUILDINGS = [
   { id: 'haunted-mansion', file: 'haunted mansion 3d model.glb', angle: 0, height: 14, plot: { side: 13.5, color: WEEDS }, out: MODERN },
   // Its side with the price sign goes to the street, so that cars drive in between shop and pumps.
   { id: 'gas-station', file: 'gas station 3d model.glb', angle: FROM_Z, height: 5.5, out: MODERN },
+  // From Downloads/tripo-models. An exhibition hall built like a ship, open on the side that goes to the street.
+  // The box leaves out its floor, which has a stray wedge under it; the plot takes its place.
+  { id: 'navy-pavilion', file: 'indian navy ship 3d model.glb', angle: 0, height: 6.3, box: [[-.5, .042, -.5], [.5, .5, .5]], largest: true, plot: { side: 14.5, color: PAVING }, out: MODERN, ...IN_PARTS },
+  // One corner of a model of a whole energy district, exported in layers that float above each other.
+  { id: 'power-works', file: 'energy infrastructure 3d model.glb', angle: 0, height: 9.5, box: [[-.5, .106, -.3], [-.095, .4, .175]], largest: true, out: MODERN, ...IN_PARTS },
 ].map(building => ({ triangles: 15000, seams: 8, sizes: { base: 1024, normal: 512, orm: 256 }, out: 'dlc/medieval-europe/models', ...building }));
 
 const STREET = 'client/public/models/tripo-street';

@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 /** Buildings that scripts/import-tripo-cars.mjs made for each pack. */
-const PACKS = { 'medieval-europe': 12, 'ming-china': 4, 'edo-japan': 1, 'islamic-golden-age': 1 };
+const PACKS = { 
+  'medieval-europe': 16, 'ming-china': 6, 'edo-japan': 4, 'islamic-golden-age': 3, 'ancient-india': 4, 'maya-aztec-inca': 1,
+  'ancient-greece': 3, 'age-of-pyramids': 2, 'abyssal-reef': 1, 'wild-west': 1,
+};
 
 for (const [id, expected] of Object.entries(PACKS)) {
   test(`${id}: imported buildings are light, on the ground and sized for their sites`, async () => {

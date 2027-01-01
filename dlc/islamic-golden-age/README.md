@@ -9,3 +9,20 @@ Regenerate: `node scripts/build-six-history-dlcs.mjs`. Pack: `npm run dlc:pack -
 ## Supplied model
 
 `models/blue-dome-gate.glb`, the landmark, is a Tripo GLB supplied by the user as `Downloads/buildings/ornate arch gateway 3d model.glb` and prepared by `scripts/import-tripo-cars.mjs`. It is an imagined gate, not a reconstruction. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied vessel
+
+| Model | Name | Supplied file |
+| --- | --- | --- |
+| `lateen-fishing-boat` | Lateen Fishing Boat | wooden sailboat 3d model.glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `brick-ziggurat` | Ancient Ziggurat (`art_gallery`) | ziggurat temple 3d model.glb |
+| `cone-domed-shrine` | Cone-Domed Shrine (`health_cemetery`) | temple 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. The shrine is modelled on Lalish, whose cones are later than 830. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

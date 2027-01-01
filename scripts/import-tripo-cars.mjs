@@ -1,14 +1,17 @@
-// Import local Tripo car, bus, bus stop and building exports, whole or split into parts, as one mesh with one material each.
+// Import local Tripo car, bus, bus stop, building, ship, turbine and crane exports, whole or split into parts, as one mesh with one material each.
 // node --max-old-space-size=8192 scripts/import-tripo-cars.mjs /path/to/cars [id ...]
 // Without ids, everything whose file is in that directory is imported.
 //
 // Tripo splits a car into as many as 216 parts, each with its own pictures. Drawing those as they come
 // would cost a draw call per part, so the parts are joined and their pictures packed into one atlas.
+import { rigTankGun } from './lib/rigTankGun.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer-1';
 import { chromium } from 'playwright-core';
 import { TRIPO_BUILDINGS, TRIPO_BUSES, TRIPO_BUS_STOPS, TRIPO_CARS, TRIPO_STREET } from './lib/tripoCars.mjs';
+import { TRIPO_MACHINES, TRIPO_VESSELS } from './lib/tripoVessels.mjs';
+import { TRIPO_FLOATS, TRIPO_TEMPLES } from './lib/tripoTemples.mjs';
 
 const [source, ...only] = process.argv.slice(2);
 if (!source) throw new Error('Provide the directory containing the source GLBs');
@@ -79,6 +82,34 @@ function readParts({ gltf, accessor, image }, move = {}, below = Infinity) {
   return parts;
 }
 
+/** Only the triangles with their middle in the box, given as its two corners in the source file's units. */
+function crop(part, [low, high]) {
+  const { position, index } = part;
+  part.index = index.filter((_, i) => {
+    const first = i - i % 3;
+    return [0, 1, 2].every(k => {
+      const middle = (position[index[first] * 3 + k] + position[index[first + 1] * 3 + k] + position[index[first + 2] * 3 + k]) / 3;
+      return middle >= low[k] && middle <= high[k];
+    });
+  });
+}
+
+/** Only the largest connected piece: some exports have stray ones floating beside them. */
+function keepLargest(part) {
+  const { position, index } = part, count = position.length / 3, parent = new Uint32Array(count), places = new Map();
+  for (let i = 0; i < count; i++) {
+    const key = [0, 1, 2].reduce((sum, k) => sum * 65536 + Math.round(position[i * 3 + k] * 8000) + 32768, 0);
+    if (!places.has(key)) places.set(key, i);
+    parent[i] = places.get(key);
+  }
+  const root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  for (let i = 0; i < index.length; i += 3) for (const k of [1, 2]) parent[root(index[i + k])] = root(index[i]);
+  const sizes = new Map();
+  for (let i = 0; i < index.length; i += 3) sizes.set(root(index[i]), (sizes.get(root(index[i])) ?? 0) + 1);
+  const [largest] = [...sizes].sort((a, b) => b[1] - a[1])[0];
+  part.index = index.filter((_, i) => root(index[i - i % 3]) === largest);
+}
+
 /** Shelf by shelf, largest first; null when they do not all fit. */
 function pack(sizes) {
   const free = [{ x: 0, y: 0, w: SIZE.base, h: SIZE.base }];
@@ -122,7 +153,7 @@ async function paint(page, parts, tiles, map, size) {
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i], image = part[map];
     const fill = map === 'base' && part.tint ? part.tint : map === 'normalMap' ? [128, 128, 255] : map === 'orm' ? [255, part.rough * 255, part.metal * 255] : [255, 255, 255];
-    const factor = map === 'orm' && image ? [1, part.rough, part.metal] : null;
+    const factor = !image ? null : map === 'orm' ? [1, part.rough, part.metal] : map === 'base' ? part.tone : null;
     await page.evaluate(async ({ image, type, tile, scale, fill, factor }) => {
       const { ink } = window, x = tile.x * scale, y = tile.y * scale, s = tile.size * scale, g = tile.gutter * scale;
       if (!image) { ink.fillStyle = `rgb(${fill.join()})`; ink.fillRect(x, y, s, s); return; }
@@ -250,23 +281,51 @@ function plotPart(parts, angle, height, { side, color }) {
   if (min[0] < x - half || min[2] < z - half) throw new Error('The building does not fit its plot');
   // The top is a little above the building's foot, which hides its open underside.
   const lo = [x - half, min[1] - .3 * metre, z - half], hi = [x + half, min[1] + .04 * metre, z + half];
+  return boxPart(angle, [[lo, hi]], color);
+}
+
+/** Boxes of one colour as a part, each given as its two corners once turned. */
+function boxPart(angle, boxes, color) {
   const position = [], normal = [], uv = [], index = [], cos = Math.cos(angle), sin = Math.sin(angle);
   const unturned = ([a, b, c]) => [cos * a - sin * c, b, sin * a + cos * c];
   let face = 0;
-  for (let axis = 0; axis < 3; axis++) for (const end of [0, 1]) {
+  for (const [lo, hi] of boxes) for (let axis = 0; axis < 3; axis++) for (const end of [0, 1]) {
     const u = (axis + 1) % 3, v = (axis + 2) % 3, first = position.length / 3, n = [0, 0, 0];
     n[axis] = end ? 1 : -1;
     for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       const at = [0, 0, 0];
       at[axis] = (end ? hi : lo)[axis]; at[u] = (s ? hi : lo)[u]; at[v] = (t ? hi : lo)[v];
       position.push(...unturned(at)); normal.push(...unturned(n));
-      uv.push(.2 + .1 * face, .5); // One colour throughout; a spot for each face keeps its edges sharp.
+      uv.push(.2 + .1 * (face % 6), .5); // One colour throughout; a spot for each face keeps its edges sharp.
     }
     index.push(...(end ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(i => first + i));
     face++;
   }
   return { position: Float32Array.from(position), normal: Float32Array.from(normal), uv: Float32Array.from(uv), index: Uint32Array.from(index),
     tint: color, rough: .95, metal: 0 };
+}
+
+/** Walls, posts and a stone terrace under a model that is only a roof, `height` metres tall. Sizes are in metres. */
+function hallParts(parts, angle, height, { half, height: walls }) {
+  const { min, max } = turnedBounds(parts, angle), metre = (max[1] - min[1]) / height;
+  const x = (min[0] + max[0]) / 2, z = (min[2] + max[2]) / 2, top = min[1] + .5 * metre, foot = min[1] - walls * metre;
+  const box = (x0, x1, y0, y1, z0, z1) => [[x + x0 * metre, y0, z + z0 * metre], [x + x1 * metre, y1, z + z1 * metre]];
+  const posts = [], doors = [], bays = 5, step = 2 * half / bays;
+  for (let i = 0; i <= bays; i++) for (const side of [-half, half]) {
+    const at = i * step - half;
+    posts.push(box(at - .25, at + .25, foot, top, side - .25, side + .25));
+    if (i && i < bays) posts.push(box(side - .25, side + .25, foot, top, at - .25, at + .25));
+  }
+  // Paper screens between the posts on every side, in the three middle bays.
+  for (let i = 1; i < bays - 1; i++) for (const side of [-half, half]) {
+    const from = i * step - half + .5, to = from + step - 1, low = foot + .9 * metre, high = foot + 3.2 * metre;
+    doors.push(box(from, to, low, high, side - .08, side + .08), box(side - .08, side + .08, low, high, from, to));
+  }
+  const inner = half - .05, wide = half + 2.2;
+  const terrace = [box(-wide, wide, foot - 1 * metre, foot, -wide, wide)];
+  for (let i = 0; i < 4; i++) terrace.push(box(-2.5, 2.5, foot - 1 * metre, foot - .25 * i * metre, wide, wide + .4 * (i + 1)));
+  return [boxPart(angle, [box(-inner, inner, foot, top, -inner, inner)], [74, 46, 38]), boxPart(angle, posts, [126, 44, 32]),
+    boxPart(angle, doors, [226, 214, 186]), boxPart(angle, terrace, [158, 152, 140])];
 }
 
 /** Unit length along X, or `height` metres tall without its plot; centred, lowest point on the ground. */
@@ -334,7 +393,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  for (const { id, file, angle, move, below, above, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS, ...TRIPO_STREET]) {
+  for (const { id, file, angle, move, below, above, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot, box, largest, tone, hall } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS, ...TRIPO_STREET, ...TRIPO_VESSELS, ...TRIPO_MACHINES, ...TRIPO_TEMPLES, ...TRIPO_FLOATS]) {
     if (only.length ? !only.includes(id) : !existsSync(join(source, file))) continue;
     SIZE = sizes;
     const out = outDir ? resolve(process.env.OUT_DIR || outDir) : join(models, folder);
@@ -345,11 +404,17 @@ try {
       const first = i - i % 3;
       return [0, 1, 2].some(k => part.position[part.index[first + k] * 3 + 1] > above);
     });
+    if (box) for (const part of parts) crop(part, box);
+    if (largest) for (const part of parts) keepLargest(part);
+    // What was cut off must not count towards the size of what is left.
+    if (box || largest || above) for (const part of parts) Object.assign(part, compact(part));
+    if (tone) for (const part of parts) part.tone = tone;
     let metre;
     if (height) {
       const { min, max } = turnedBounds(parts, angle);
       metre = (max[1] - min[1]) / height;
       if (plot) parts.push(plotPart(parts, angle, height, plot));
+      if (hall) parts.push(...hallParts(parts, angle, height, hall));
     }
     const tiles = layout(parts);
     const maps = { base: await paint(page, parts, tiles, 'base', SIZE.base) };
@@ -357,7 +422,8 @@ try {
     if (parts.some(part => part.orm)) maps.orm = await paint(page, parts, tiles, 'orm', SIZE.orm);
     const mesh = compact(simplify(weld(joinParts(parts, tiles, angle)), limit, seams));
     const size = settle(mesh, metre);
-    const fileBytes = writeGlb(join(out, id + '.glb'), id, mesh, maps, { roughnessFactor: parts[0].rough, metallicFactor: parts[0].metal });
+    let fileBytes = writeGlb(join(out, id + '.glb'), id, mesh, maps, { roughnessFactor: parts[0].rough, metallicFactor: parts[0].metal });
+    if (id === 'abrams-tank') { rigTankGun(join(out, id + '.glb'), id); fileBytes = readFileSync(join(out, id + '.glb')).length; }
     const triangles = mesh.index.length / 3;
     // A pack ships everything in its folder; its README keeps these records instead.
     if (!outDir) writeFileSync(join(out, id + '.json'), JSON.stringify({ source: basename(file), sourceBytes: glb.bytes, sourceTriangles, sourceParts,

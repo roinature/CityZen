@@ -1,6 +1,6 @@
 # Wild West Frontier (1870s) — CityZen Culture DLC
 
-Self-contained Year & Culture DLC pack for **CityZen** set on the 1870s American Frontier (`startYear: 1875`, currency `$`). Ships purely as data + assets (`pack.json`, 54 low-poly `.glb` models, and 10 custom `.svg` toolbar icons) with zero hardcoded era branches in core code.
+Self-contained Year & Culture DLC pack for **CityZen** set on the 1870s American Frontier (`startYear: 1875`, currency `$`). Ships purely as data + assets (`pack.json`, 55 low-poly `.glb` models, and 10 custom `.svg` toolbar icons) with zero hardcoded era branches in core code.
 
 ## Highlights
 - **Simulation & Era Rules:** No electrical grid or modern sewage required (`requiresPower: false`, `requiresSewage: false`, `requiresWater: true`), active **steam railroads** (`railTraffic: true`), road wagons & riverboats enabled, modern highways/airports/billboards/traffic signals disabled, pitched roofs with a 3-story frontier height cap, and custom timber gas street lanterns (`models/frontier-lamp.glb`).
@@ -12,7 +12,7 @@ Self-contained Year & Culture DLC pack for **CityZen** set on the 1870s American
   - **3 Railroad:** Timber Steam Depot (`trans_train_station`), Rail Freight Yard (`rail_freight_yard`), Steam Roundhouse (`rail_depot`)
   - **6 Period Vehicles:** Conestoga Covered Wagon, Concord Stagecoach (with brass coach lanterns), Freight Buckboard Wagon, Overland Mail Coach, Sheriff Patrol Buggy (`police`), Fire Barrel Pumper Wagon (`fire`)
   - **2 Trains (`trains`):** a wood-burning American 4-4-0 with its tender, drawing three day coaches (passenger and express) or three boxcars and a caboose (freight)
-  - **2 River Vessels:** Mississippi Sternwheel Paddle Steamer, Frontier River Flatboat
+  - **3 River Vessels:** Mississippi Sternwheel Paddle Steamer, Frontier River Flatboat, and a supplied Trading Sloop (below)
   - **1 Street Furniture:** Frontier Timber Gas Street Lantern
 
 ## Build & Pack
@@ -50,3 +50,19 @@ npm run dlc:pack -- dlc/wild-west
   `frontier-boxcar.glb` and `frontier-caboose.glb`: original work for CityZen, modelled with
   [Bob](https://github.com/bndrwe/bob) in the `.pipe` file beside each. `scripts/build-wild-west-zones.mjs` joins
   their parts and lays on the pictures drawn by `scripts/lib/frontier-pictures.mjs`; nothing in them is third-party.
+
+## Supplied vessel
+
+| Model | Name | Supplied file |
+| --- | --- | --- |
+| `trading-sloop` | Trading Sloop | wooden sailing ship 3d model.glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `spanish-mission` | Old Spanish Mission (`art_gallery`) | old cathedral 3d model.glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

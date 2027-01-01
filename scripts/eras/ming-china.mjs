@@ -190,15 +190,9 @@ const civic = {
     paifang(g, 0, 0.3, 26, 14, 7.5, M.imperial);
     spread(13, 40, (x, i) => { addCyl(g, 0.08, 0.1, 3.4, M.timberDark, x, 0.3, 21, 6); lantern(g, x, 3.5, 21, 1.5); if (i % 2) stall(g, x, 0.3, 23.6, [M.silkRed, M.silkBlue, M.yellow][i % 3], [M.imperial, M.blossom, M.green], 0); });
   }, M.earth) },
-  art_theater: { id: 'opera-stage', name: 'Opera Stage', description: 'Roofed stage with swept eaves, open to the crowd on three sides.', build: lot(3, 2, g => {
-    addBox(g, 8.4, 1.5, 5.6, M.brick, 0, 0.3, -1.8); addBox(g, 8.8, 0.2, 6, M.timber, 0, 1.8, -1.8);
-    corners((a, b) => addCyl(g, 0.17, 0.19, 3.4, M.vermilion, a * 3.7, 2, -1.8 + b * 2.4, 10)); addBox(g, 7.8, 3.2, 0.2, M.silkRed, 0, 2, -4.1); addBox(g, 2.6, 2.2, 0.26, M.imperial, 0, 2.4, -4);
-    addBox(g, 8, 0.4, 5.4, M.jade, 0, 5.2, -1.8); tiled(g, 8, 2.3, 5.4, 0, 5.6, -1.8);
-    for (const x of [-3, 3]) lantern(g, x, 4.7, 0.9, 1.3);
-    at(g, -1.2, 2, -1.6, -1.2, q => still(q, person(q, 0, 0, { ...official, hat: HATS.plume(M.gold, M.silkRed) }))); at(g, 1.3, 2, -1.6, -1.9, q => still(q, person(q, 0, 0, { ...scholar, robe: M.jade })));
-    for (let r = 0; r < 2; r++) spread(6, 11, x => addBox(g, 1.6, 0.42, 0.45, M.timber, x, 0.3, 3 + r * 1.3));
-  }) },
+  art_theater: { id: 'opera-stage', name: 'Opera Stage', description: 'Carved and gilded temple stage raised on posts above the crowd.', supplied: true },
   art_gallery: { id: 'scroll-pavilion', name: 'Scroll Pavilion', description: 'Open timber halls on a stone terrace, for ink landscapes and calligraphy.', supplied: true },
+  art_concert_hall: { id: 'divine-music-hall', name: 'Hall of Divine Music', description: 'Red temple hall where musicians and dancers rehearse for the great sacrifices.', supplied: true },
   art_sculpture_park: { id: 'scholars-garden', name: 'Scholar’s Garden', description: 'Moon gate, strange rocks, a zigzag bridge and a pavilion to write poems in.', build: lot(2, 2, g => {
     addBox(g, 10.8, 0.1, 10.8, M.grass, 0, 0.3, 0); moonWall(g, 0, 0.3, 4.6, 10.6); addBox(g, 7, 0.08, 5, M.water, -0.6, 0.38, -0.4); addBox(g, 7.4, 0.12, 5.4, M.stone, -0.6, 0.3, -0.4);
     [[-0.2, 2.2, 0], [0.8, 1, 1], [-0.2, -0.2, 0], [0.8, -1.4, 1], [-0.2, -2.6, 0]].forEach(([x, z, k], i) => addBox(g, k ? 1.1 : 1.1, 0.16, 1.5, M.marble, x, 0.62, z, i % 2 ? 0.5 : -0.5));
@@ -388,7 +382,7 @@ export default {
     categories: { Walls: ['City Wall', 'city-wall'], Roads: ['Streets & Ways', 'buffalo-cart'], Zones: ['Wards', 'courtyard-house'], Parks: ['Gardens', 'plum-garden'], Waterfront: ['Canal & River', 'river-sampan'], Services: ['Town Services', 'yamen'] },
     services: [
       ['government', 'Palace & Yamen', 'imperial-palace', ['gov_city_hall', 'gov_parliament', 'gov_courthouse', 'gov_monument']],
-      ['culture', 'Temples & Arts', 'porcelain-tower', ['tour_museum', 'tour_landmark', 'tour_stadium', 'art_theater', 'art_gallery', 'art_sculpture_park']],
+      ['culture', 'Temples & Arts', 'porcelain-tower', ['tour_museum', 'tour_landmark', 'tour_stadium', 'art_theater', 'art_gallery', 'art_sculpture_park', 'art_concert_hall']],
       ['learning', 'Scholars', 'imperial-academy', ['edu_elementary', 'edu_library', 'edu_university']],
       ['healing', 'Medicine', 'medical-bureau', ['health_clinic', 'health_hospital', 'health_cemetery']],
       ['watch', 'Watch & Fire', 'watch-house', ['police_station', 'police_hq', 'fire_station']],
@@ -398,6 +392,7 @@ export default {
   life: {
     farmAnimals: { cattle: ['pig', 'brown-cow'], horse: ['horse', 'donkey'] },
     worship: { defaultStyle: 'bowing', gatheringLabel: 'Incense Offering', sites: [
+      { buildingType: 'art_concert_hall', style: 'bowing', gatheringLabel: 'Rite of Divine Music', draw: 1.2 },
       { buildingType: 'tour_museum', style: 'bowing', gatheringLabel: 'Bow to the Sage', draw: 1.5 }, { buildingType: 'tour_landmark', style: 'bowing', gatheringLabel: 'Incense at the Pagoda', draw: 1.4 }, { buildingType: 'health_cemetery', style: 'kneeling', gatheringLabel: 'Honouring the Ancestors', draw: 0.8 }] },
     exclusiveOutfits: true,
     outfits: [

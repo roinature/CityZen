@@ -1096,6 +1096,18 @@
             "sailboat",
             "fishing"
           ]
+        },
+        {
+          "id": "wave-gun-battleship",
+          "name": "Wave-Gun Battleship",
+          "description": "Retro-futurist battleship with a tiered command tower and a great gun in her bow.",
+          "file": "models/wave-gun-battleship.glb",
+          "roles": [
+            "cargo",
+            "superyacht"
+          ],
+          "length": 2.6,
+          "draft": 0.05
         }
       ],
       "disabledBuildings": [

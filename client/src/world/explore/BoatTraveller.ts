@@ -299,7 +299,7 @@ export class BoatTraveller implements Traveller {
     // Heel away from the blow.
     const side = Math.sign(nx * -Math.sin(this.yaw) + nz * Math.cos(this.yaw)) || 1;
     this.lurchVel += side * (0.8 + 2.2 * severity);
-    const what = hull.kind === 'cargo' ? 'container ship' : hull.kind === 'fishing' ? 'trawler' : hull.kind;
+    const what = hull.name ?? (hull.kind === 'cargo' ? 'container ship' : hull.kind === 'fishing' ? 'trawler' : hull.kind);
     if (this.damage >= 1 && before < 1) {
       this.noticeText = `Collision with a ${what} · hull breached, she's sinking · Esc to abandon ship`;
     } else {

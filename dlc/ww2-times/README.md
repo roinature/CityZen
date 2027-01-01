@@ -7,11 +7,11 @@ A Year & Culture DLC cart for CityZen set in **1939**.
   - Starts in `1939` (*World War II*), using `£` (Pound Sterling).
   - Wartime street names (`streetTheme: "ww2"` — *Victory Road*, *Spitfire Avenue*, *Bletchley Lane*, *Dover Parade*) and 16 home-front city names (*Coventry*, *Dover*, *Portsmouth*, *Plymouth*, *Bletchley*, *Scapa Flow*, etc.).
 - **1940s Home-Front Simulation**: Full coal-fired power grid, water, sewage, steam rail, and wartime airfields (`requiresPower: true`, `requiresWater: true`, `requiresSewage: true`, `railTraffic: true`, `airTraffic: true`) while disabling post-war anachronisms (nuclear, solar, wind turbines, electrified rail, jumbo jetports, fire helicopters, stunt tracks).
-- **31 Custom WW2 3D `.glb` Assets**:
+- **32 Custom WW2 3D `.glb` Assets**:
   - **Residential (`exclusiveResidentialModels: true`)**: *1940s Brick Terrace Row*, *Wartime Brick Tenement*, *Nissen & Quonset Quarters*.
   - **Civic, Military & Landmarks (`14 BuildingType overrides`)**: *War Cabinet Hall*, *Allied War Room*, *Ministry of Information*, *Victory Cenotaph*, *Chain Home Radar Station*, *Parade Ground & Barracks*, *Military Field Hospital*, *War Memorial Cemetery*, *Military Police Post*, *AFS Fire & Air-Raid Station*, *USO / ENSA Variety Hall*, *Codebreaking & Cipher Manor*, *Victory Garden & Shelter* (with tethered barrage balloon), *Naval Supply Dock*.
   - **Road & Service Vehicles (`exclusiveVehicles: true` — 12 vehicles, all 6 service fleets covered)**: *Willys 4x4 Military Jeep*, *2.5-Ton Military Cargo Truck*, *1940s Civilian Sedan*, *M4 Sherman Medium Tank*, *M3 Armored Half-Track*, *Allied Command Staff Car*, *Military Police Patrol Car*, *AFS Pump Fire Engine*, *Military Field Ambulance*, *Wartime Salvage Lorry*, *1940s Utility Double-Decker*, *1940s London Black Cab*.
-  - **Maritime Vessels (`exclusiveBoats: true`)**: *WW2 Liberty Cargo Ship* & *Naval Patrol Corvette*.
+  - **Maritime Vessels (`exclusiveBoats: true`)**: *WW2 Liberty Cargo Ship* & *Naval Patrol Corvette*, and a supplied *Coastal Submarine* (below).
 - **1940s Brick & Slate Skyline**: Pitched slate roofs (`pitchedRoofs: true`) and a mid-rise skyline cap (`maxBuildingHeight: 2.2`) in weathered brick, Portland stone, olive drab, and overcast soot tones.
 
 ## Commands
@@ -64,3 +64,25 @@ The WWII Jeep, civilian sedan and staff car use detailed curved bodywork, indivi
 Their road wheels roll forward and backward with distance traveled, front wheels steer, and parked wheels stay still. The uploaded assault gun retains its original textured geometry and now has fourteen rotating textured wheel caps over the original closed mesh, preventing gaps at the generated wheel seams (345,702 triangles total). Each track now carries 108 animated steel links that circulate with signed travel and run at different speeds in turns. The original closed belt remains beneath them as a backing mesh. `node scripts/rig-ww2-military-vehicle.mjs` rigs a normalized military import; the Tripo importer also performs this step automatically.
 
 Track paths are authored by `scripts/lib/rigWw2Tracks.mjs` in the imported model’s metadata. `VehicleTracks.ts` shares the link geometry between vehicles and animates the belts through the same movement callback as the wheels. Re-running `node scripts/rig-ww2-military-vehicle.mjs` updates the track metadata without rebuilding or replacing the original textures.
+
+## Supplied vessel
+
+| Model | Name | Supplied file |
+| --- | --- | --- |
+| `midget-submarine` | Coastal Submarine | submarine 3d model (2).glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Player-operated vehicle weapons
+
+The uploaded assault gun and M4 Sherman fire cannon shells. The M3 Half-Track has a swivelling mounted gun that fires bullets. The modern M1 Abrams uses the same cannon controls. Right mouse or Ctrl raises the sight; left mouse or Q fires. Mouse movement aims while sighted; steer the vehicle for targets beyond the gun's traverse. The on-screen Sights and Fire buttons support touch input.
+
+Cannon shells travel through the scene with gravity, collide with vehicles, pedestrians, terrain and walls, and create a local blast with flash and smoke. The cannon reloads automatically between shots. Mounted guns fire automatic bullet tracers through the existing rifle ballistics. Vehicle weapons do not consume the explorer's personal rifle ammunition. Ordinary cars stay unarmed. Vehicle weapon effects follow the existing local Explore combat simulation.
+
+DLC vehicles can declare `"weapon": "cannon"` or `"weapon": "machine-gun"` in `pack.json`. The vehicle weapons controller handles the mount, sight, firing cadence and controls; vehicle ordnance handles shell flight and impact effects.
+
+## Moving turrets and gun elevation
+
+While aiming, mouse movement now turns the Sherman and Abrams turrets through a full circle and elevates/depresses their barrels. The uploaded assault gun keeps its fixed casemate; its existing textured gun traverses within the mount and moves vertically. The sight, shell spawn and muzzle flash are taken from the same moving muzzle node, including when the vehicle is tilted on a slope. Guns retain their last pose when the driver gets out.
+
+The imported military vehicle and Abrams preserve their original triangles and texture coordinates, split into shared hull, turret and barrel parts. `node scripts/rig-tank-guns.mjs` installs the imported rigs; both importers retain this step on rebuild. Rebuild the authored Sherman alone with `node scripts/build-ww2-models.mjs sherman-tank.glb`.

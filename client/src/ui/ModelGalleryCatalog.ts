@@ -1,4 +1,7 @@
 import { MODERN_MODELS } from '../world/modernSites.js';
+import { TRIPO_VESSELS } from '../world/TripoVessels.js';
+import { WIND_TURBINES } from '../world/WindTurbines.js';
+import { DOCKYARD_CRANE } from '../world/FreightPortAssets.js';
 import { STREET_MODELS } from '../world/StreetModels.js';
 import { TRIPO_VEHICLES } from '../world/TripoVehicles.js';
 import * as THREE from 'three';
@@ -66,6 +69,9 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ...TRIPO_VEHICLES.map(spec => [`tripo-vehicles/${spec.id}`, spec.name, 'aircraft' in spec ? 'Aircraft' : 'Vehicles', `User-supplied Tripo model. ${'aircraft' in spec ? 'Cruises above city airports.' : 'tank' in spec ? 'Stands in the yard of a modern barracks: walk up to it in Explore and drive it away.' : 'bus' in spec ? 'Runs from the bus depots and on bus lines.' : 'long' in spec ? 'Available in city traffic.' : 'Available in city traffic and parking lots.'}`] as [string, string, GalleryModel['category'], string]),
   ...MODERN_MODELS.map(model => [`tripo-buildings/${model.id}`, model.name, 'Buildings', `${model.description} User-supplied Tripo model that stands here and there in modern towns.`] as [string, string, GalleryModel['category'], string]),
   ...STREET_MODELS.map(model => [`tripo-street/${model.id}`, model.name, model.id.endsWith('roller') ? 'Vehicles' : 'Props', `${model.description} User-supplied Tripo model.`] as [string, string, GalleryModel['category'], string]),
+  ...TRIPO_VESSELS.map(vessel => [`tripo-vessels/${vessel.id}`, vessel.name, 'Boats', `${vessel.description} User-supplied Tripo model.`] as [string, string, GalleryModel['category'], string]),
+  ...WIND_TURBINES.map(turbine => [`tripo-turbines/${turbine.id}`, turbine.name, 'Infrastructure', `${turbine.description} User-supplied Tripo model.`] as [string, string, GalleryModel['category'], string]),
+  [`freight-port/${DOCKYARD_CRANE[0]}`, ...DOCKYARD_CRANE.slice(1)] as [string, string, GalleryModel['category'], string],
   ['explorer/explorer', 'Explorer', 'People', 'The character you walk as in Explore, from the Microsoft Rocketbox avatar library.'],
   ['workers/construction', 'Construction worker', 'People', 'Microsoft Rocketbox crew assigned to active construction sites.'],
   ['workers/fire', 'Firefighter', 'People', 'Microsoft Rocketbox crew deployed when a fire engine reaches an incident.'],

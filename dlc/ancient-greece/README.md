@@ -33,9 +33,18 @@ Run `npm run dlc:icon-report` to refresh the visual audit after changing icons o
 ## Build & Pack
 
 ```bash
-# Regenerate all 24 GLB models
+# Regenerate the code-built GLB models
 node scripts/build-greece-models.mjs
 
 # Pack into a distributable PNG cart (dlc/ancient-greece/cityzen-culture-ancient-greece.cart.png)
 npm run dlc:pack -- dlc/ancient-greece
 ```
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `parthenon-temple` | Parthenon Temple (`tour_landmark`) | ancient greek temple 3d model.glb |
+| `asclepeion-sanctuary` | Asclepeion Sanctuary (`health_hospital`) | greek temple 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

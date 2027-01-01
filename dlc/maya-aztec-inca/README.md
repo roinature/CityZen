@@ -6,8 +6,8 @@ The pack is limited to Mexico and Peru, with a scenario for each: *The Island Ci
 
 ## Contents
 
-- **49 models** (`models/`): homes, shops, workshops, civic buildings, 11 kinds of street traffic, 3 boats and a street lamp
-- **34 icons** (`icons/`), rendered from the models
+- **50 models** (`models/`): homes, shops, workshops, civic buildings, 11 kinds of street traffic, 3 boats and a street lamp
+- **35 icons** (`icons/`), rendered from the models
 - **18 history facts** with sources, **9 missions**, 8 story events, one with a choice, and 2 scenarios
 
 Nothing here has wheels: people in ancient Mexico put them on toys but not on carts, and nobody had oxen or horses. Porters, litters and llamas do the carrying. For the same reason farms have no cattle or horses, so their pastures stay empty.
@@ -21,7 +21,7 @@ Nothing here has wheels: people in ancient Mexico put them on toys but not on ca
 
 ## Rebuild and pack
 
-The whole pack is generated from `scripts/eras/maya-aztec-inca.mjs`. Edit that file, not `pack.json` or the models, because a rebuild replaces them.
+Apart from the supplied temple, the whole pack is generated from `scripts/eras/maya-aztec-inca.mjs`. Edit that file, not `pack.json` or the models, because a rebuild replaces them.
 
 ```bash
 npm run dlc:world-build -- maya-aztec-inca
@@ -30,3 +30,11 @@ npm run dlc:pack -- dlc/maya-aztec-inca
 ```
 
 The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/maya-aztec-inca.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `mask-temple` | Temple of the Mask (`art_concert_hall`) | ancient temple 3d model (2).glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

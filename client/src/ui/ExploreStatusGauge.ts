@@ -40,6 +40,7 @@ const OXYGEN_GEO = ringGeometry(OXYGEN_RING_R);
 const ARMOR_GEO = ringGeometry(ARMOR_RING_R);
 
 export interface ExploreWeaponDisplay {
+  vehicle?: boolean;
   gun: GunShape | null;
   modelUrl?: string | null;
   label: string;
@@ -530,10 +531,10 @@ export class ExploreStatusGauge {
   }
 
   setWeapon(state: ExploreWeaponDisplay): void {
-    const key = `${state.gun ?? 'unarmed'}:${state.modelUrl ?? ''}:${state.label}:${state.melee ? 1 : 0}:${state.mag}/${state.reserve}:${state.low ? 1 : 0}:${state.empty ? 1 : 0}:${state.reloading ? 1 : 0}`;
+    const key = `${state.vehicle ? 'vehicle' : 'handheld'}:${state.gun ?? 'unarmed'}:${state.modelUrl ?? ''}:${state.label}:${state.melee ? 1 : 0}:${state.mag}/${state.reserve}:${state.low ? 1 : 0}:${state.empty ? 1 : 0}:${state.reloading ? 1 : 0}`;
     if (key === this.weaponKey) return;
-    const prevVisualKey = this.weaponState ? `${this.weaponState.gun ?? ''}|${this.weaponState.modelUrl ?? ''}` : undefined;
-    const nextVisualKey = `${state.gun ?? ''}|${state.modelUrl ?? ''}`;
+    const prevVisualKey = this.weaponState ? `${this.weaponState.gun ?? ''}|${this.weaponState.modelUrl ?? ''}|${this.weaponState.vehicle ?? false}|${this.weaponState.icon}` : undefined;
+    const nextVisualKey = `${state.gun ?? ''}|${state.modelUrl ?? ''}|${state.vehicle ?? false}|${state.icon}`;
     this.weaponKey = key;
     this.weaponState = state;
 
@@ -557,19 +558,20 @@ export class ExploreStatusGauge {
     }
 
     if (prevVisualKey !== nextVisualKey) {
-      this.applyWeaponVisual(state.gun, state.icon, state.modelUrl);
+      this.applyWeaponVisual(state.gun, state.icon, state.modelUrl, state.vehicle);
     }
 
     this.syncTitle();
   }
 
-  private applyWeaponVisual(gun: GunShape | null, fallbackIcon: string, modelUrl?: string | null): void {
+  private applyWeaponVisual(gun: GunShape | null, fallbackIcon: string, modelUrl?: string | null, vehicle = false): void {
     if (!gun) {
       this.weaponImg.hidden = true;
       this.weaponImg.removeAttribute('src');
-      this.weaponFallback.innerHTML = FIST_SVG;
+      if (vehicle) this.weaponFallback.textContent = fallbackIcon;
+      else this.weaponFallback.innerHTML = FIST_SVG;
       this.weaponFallback.hidden = false;
-      this.weaponFallback.classList.remove('is-emoji');
+      this.weaponFallback.classList.toggle('is-emoji', vehicle);
       return;
     }
 

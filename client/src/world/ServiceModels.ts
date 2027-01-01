@@ -14,6 +14,7 @@ import {
   BUILDING_DEFS, BuildingType, CELL_SIZE, DEFAULT_CULTURE_ID, UNITS_PER_METRE, getEffectiveSize, getWaterfrontFacing, hasMarinaSuperyachtAccess, isAirport, isWaterfront,
   type CultureEraRules, type Grid, type PlacedBuilding, type RoadOrientation, type WaterfrontFacing,
 } from '@cityzen/shared';
+import { createWindTurbine, hasWindTurbines } from './WindTurbines.js';
 import { getActiveCulture, resolveTownCulture } from '../cart/cultureRegistry.js';
 import { createDLCBuildingModel, getActiveDLCBuildingModel } from './DLCBuildingModels.js';
 import { hasParkingStructure } from './ParkingLayout.js';
@@ -152,23 +153,12 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
     kit.box(w * 0.54, 0.28, d * 0.24, WHITE, 0, 0.05, 0.26 * d);
     kit.box(w * 0.58, 0.04, d * 0.27, kit.accent, 0, 0.33, 0.26 * d);
   },
-  [BuildingType.ENERGY_WIND_TURBINE]: (kit) => {
-    kit.cylinder(0.2, 0.24, 0.05, kit.style.concrete, 0, 0.02);
-    kit.cylinder(0.025, 0.06, 2.6, WHITE, 0, 0.04);
-    kit.box(0.1, 0.1, 0.26, WHITE, 0, 2.6, 0.04);
-    const rotor = new THREE.Group();
-    rotor.name = 'rotor';
-    rotor.position.set(0, 2.65, 0.2);
-    for (let i = 0; i < 3; i++) {
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 1.15, 0.018).translate(0, 0.575, 0),
-        new THREE.MeshStandardMaterial({ color: WHITE, roughness: 0.7 }),
-      );
-      // No shadow: a spinning caster would force the shadow map to redraw every frame.
-      blade.rotation.z = (i * Math.PI * 2) / 3;
-      rotor.add(blade);
-    }
-    kit.group.add(rotor);
+  [BuildingType.ENERGY_WIND_TURBINE]: (kit, w, d, level) => {
+    if (!hasWindTurbines()) return;
+    kit.box(w, 0.03, d, kit.style.lawn);
+    const turbine = createWindTurbine(level);
+    turbine.position.y = 0.03;
+    kit.group.add(turbine);
   },
   [BuildingType.ENERGY_SOLAR_FARM]: (kit, w, d, level) => {
     for (let row = 0; row < 4; row++) {
@@ -642,16 +632,8 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
     }
   },
   [BuildingType.ENERGY_WIND_TURBINE]: (kit, _w, _d, level) => {
-    if (level >= 1) {
-      // Composite aeroblades: longer blades
-      kit.group.getObjectByName('rotor')?.scale.set(1, 1.2, 1);
-    }
-    if (level >= 2) {
-      // Direct-drive nacelle: wide ring generator and nose cone
-      kit.pipe(0.06, 0.12, WHITE, 0, 2.65, 0.17, 'z');
-      kit.add(new THREE.ConeGeometry(0.07, 0.12, 16).rotateX(Math.PI / 2), kit.accent, 0, 2.65, 0.26);
-    }
-    if (level >= 3) {
+    // The first two tiers each stand a different turbine.
+    if (level >= 3 && hasWindTurbines()) {
       // Flywheel grid stabilizer: kinetic storage housing by the base
       kit.box(0.2, 0.14, 0.2, kit.style.industry[0], 0.3, 0.02, 0.3);
       kit.cylinder(0.08, 0.08, 0.05, kit.accent, 0.3, 0.16, 0.3);
@@ -796,7 +778,7 @@ const GREEN = new Set<BuildingType>([
 /** Imported or full-lot models that bring their own ground. */
 const OWN_GROUND = new Set<BuildingType>([
   BuildingType.WATER_PUMP_STATION, BuildingType.ENERGY_NUCLEAR_PLANT, BuildingType.TRANS_AIRPORT, BuildingType.TOUR_STADIUM,
-  BuildingType.TOUR_REICHSTAG,
+  BuildingType.TOUR_REICHSTAG, BuildingType.ENERGY_WIND_TURBINE,
 ]);
 
 export function facingToYaw(facing: WaterfrontFacing): number {

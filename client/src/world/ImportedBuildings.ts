@@ -1,8 +1,9 @@
 import { BuildingType } from '@cityzen/shared';
-import { hasFreightPortAssets, loadFreightPortAssets } from './FreightPortAssets.js';
+import { hasDockyardCrane, hasFreightPortAssets, loadDockyardCrane, loadFreightPortAssets } from './FreightPortAssets.js';
 import { hasAirport, loadAirport } from './Airport.js';
 import { hasNuclearPlant, loadNuclearPlant } from './NuclearPlant.js';
 import { hasReichstag, loadReichstag } from './Reichstag.js';
+import { hasWindTurbines, loadWindTurbines } from './WindTurbines.js';
 import { hasGasStation, loadGasStation } from './GasStation.js';
 import { hasPumpingStation, loadPumpingStation } from './PumpingStation.js';
 import { hasPubgHelipad, loadPubgHelipad } from './explore/PubgHelicopter.js';
@@ -11,6 +12,8 @@ import { getActiveDLCBuildingModel, hasLoadedDLCBuildingModel, loadDLCBuildingMo
 /** Service buildings that replace or enhance their procedural models once their assets arrive. */
 const IMPORTED: Partial<Record<BuildingType, { ready: () => boolean; load: () => Promise<void> }>> = {
   [BuildingType.WATERFRONT_PORT]: { ready: hasFreightPortAssets, load: loadFreightPortAssets },
+  [BuildingType.TRANS_HARBOR]: { ready: hasDockyardCrane, load: loadDockyardCrane },
+  [BuildingType.ENERGY_WIND_TURBINE]: { ready: hasWindTurbines, load: loadWindTurbines },
   [BuildingType.TRANS_AIRPORT]: { ready: hasAirport, load: loadAirport },
   [BuildingType.ENERGY_NUCLEAR_PLANT]: { ready: hasNuclearPlant, load: loadNuclearPlant },
   [BuildingType.WATER_PUMP_STATION]: { ready: hasPumpingStation, load: loadPumpingStation },

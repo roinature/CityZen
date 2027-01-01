@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { rigWw2Tracks } from './rigWw2Tracks.mjs';
+import { rigTankGun } from './rigTankGun.mjs';
 
 /** Separate the uploaded model's existing wheel faces; retain its UVs, textures and rest pose. */
 export function rigWw2Military(file) {
  const data=readFileSync(file),jsonLength=data.readUInt32LE(12),g=JSON.parse(data.subarray(20,20+jsonLength));
- if(g.asset.extras?.cityzenWheelRig) { rigWw2Tracks(file); return; }
+ if(g.asset.extras?.cityzenWheelRig) { rigWw2Tracks(file); rigTankGun(file, 'military-vehicle'); return; }
  if(g.meshes.length!==1||g.meshes[0].primitives.length!==1)throw Error('Expected the normalized single-mesh military import');
  const binary=data.subarray(28+jsonLength),primitive=g.meshes[0].primitives[0];
  const types={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array},widths={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
@@ -38,6 +39,7 @@ export function rigWw2Military(file) {
  g.meshes=meshes;g.nodes=nodes;g.scenes=[{nodes:[0]}];g.scene=0;g.accessors=accessors;g.bufferViews=views;g.buffers=[{byteLength:offset}];g.asset.extras={...g.asset.extras,cityzenWheelRig:1};
  let json=Buffer.from(JSON.stringify(g));json=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,32)]);const h=Buffer.alloc(20),bh=Buffer.alloc(8);h.writeUInt32LE(0x46546c67,0);h.writeUInt32LE(2,4);h.writeUInt32LE(28+json.length+offset,8);h.writeUInt32LE(json.length,12);h.writeUInt32LE(0x4e4f534a,16);bh.writeUInt32LE(offset,0);bh.writeUInt32LE(0x004e4942,4);writeFileSync(file,Buffer.concat([h,json,bh,...chunks]));
  rigWw2Tracks(file);
+ rigTankGun(file, 'military-vehicle');
  const wheelTriangles=buckets.slice(1).reduce((n,b)=>n+b.length/3,0);
  console.log('Rigged uploaded military vehicle: '+wheelSpecs.length+' rotating wheels; '+buckets.slice(1).reduce((n,b)=>n+b.length/3,0)+' wheel triangles; original closed mesh and tracks retained.');
  return {wheelTriangles,totalTriangles:indices.length/3+wheelTriangles};

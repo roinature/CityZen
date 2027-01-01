@@ -175,7 +175,6 @@
         "gas_station",
         "parking",
         "tour_amusement",
-        "health_cemetery",
         "waterfront_marina"
       ],
       "waterworksModels": {
@@ -365,6 +364,11 @@
         },
         "waterfront_port": {
           "label": "Abyssal Cargo Sub-Port"
+        },
+        "health_cemetery": {
+          "label": "Drowned Temple",
+          "description": "Ruined temple with great stone faces, now a memorial reef among the weed.",
+          "icon": "icons/abyssal-spire.webp"
         }
       },
       "toolbar": {
@@ -426,7 +430,8 @@
               "art_concert_hall",
               "art_gallery",
               "tour_museum",
-              "tour_stadium"
+              "tour_stadium",
+              "health_cemetery"
             ]
           },
           {
@@ -818,6 +823,14 @@
           "buildingType": "waterfront_port"
         },
         {
+          "id": "drowned-temple",
+          "name": "Drowned Temple",
+          "description": "Ruined temple with great stone faces, now a memorial reef among the weed.",
+          "file": "models/drowned-temple.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
+        },
+        {
           "id": "abyssal-arcade",
           "name": "Reef Arcade Dome",
           "file": "models/abyssal-arcade.glb",
@@ -992,6 +1005,54 @@
             "cargo",
             "superyacht"
           ]
+        },
+        {
+          "id": "brass-bathysphere",
+          "name": "Brass Bathysphere",
+          "description": "Domed survey craft with outrigger thrusters and riveted brass ribs.",
+          "file": "models/brass-bathysphere.glb",
+          "roles": [
+            "yacht",
+            "sailboat"
+          ],
+          "length": 0.5,
+          "draft": 0.3
+        },
+        {
+          "id": "glass-nose-submersible",
+          "name": "Glass-Nose Submersible",
+          "description": "Finned sightseeing craft with a panoramic glass nose and twin lamps.",
+          "file": "models/glass-nose-submersible.glb",
+          "roles": [
+            "yacht",
+            "fishing"
+          ],
+          "length": 0.52,
+          "draft": 0.35
+        },
+        {
+          "id": "ironclad-nautilus",
+          "name": "Ironclad Nautilus",
+          "description": "Long plated submarine with a glowing eye in her bow.",
+          "file": "models/ironclad-nautilus.glb",
+          "roles": [
+            "ferry",
+            "superyacht"
+          ],
+          "length": 2,
+          "draft": 0.07
+        },
+        {
+          "id": "salvage-submarine",
+          "name": "Salvage Submarine",
+          "description": "Rust-streaked deep salvage boat with side thrusters and a deck winch.",
+          "file": "models/salvage-submarine.glb",
+          "roles": [
+            "fishing",
+            "superyacht"
+          ],
+          "length": 0.9,
+          "draft": 0.22
         }
       ],
       "facts": [
@@ -1467,6 +1528,18 @@
             "consumable": "item-armor",
             "quantity": 1,
             "mark": "🛡"
+          }
+        ]
+      },
+      "worship": {
+        "defaultStyle": "contemplation",
+        "gatheringLabel": "Quiet Vigil",
+        "sites": [
+          {
+            "buildingType": "health_cemetery",
+            "style": "contemplation",
+            "gatheringLabel": "Vigil in the Deep",
+            "draw": 1
           }
         ]
       }

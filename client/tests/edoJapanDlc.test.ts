@@ -90,7 +90,7 @@ describe('Edo Japan (1603) DLC Pack', () => {
     assert.equal(resolveStreetFurniture(EDO.rules).hideModernProps, true);
     assert.equal(resolveStreetFurniture(EDO.rules).lampModel, 'models/toro-lantern.glb');
 
-    assert.equal(EDO.vehicles?.length, 11);
+    assert.equal(EDO.vehicles?.length, 12);
     for (const v of EDO.vehicles ?? []) {
       assert.equal(v.hasLights, false, `Edo vehicle ${v.id} should have hasLights: false`);
     }
@@ -165,7 +165,7 @@ describe('Edo Japan (1603) DLC Pack', () => {
 
       assert.equal(getActiveDLCBuildingModel(BuildingType.GOV_CITY_HALL, 'edo-japan')?.id, 'edo-japan:edo-castle');
       assert.equal(getActiveDLCBuildingModel(BuildingType.WATER_PUMP_STATION, 'edo-japan')?.id, 'edo-japan:waterworks-pump');
-      assert.equal(getActiveDLCVehicleSpecs('edo-japan').length, 4);
+      assert.equal(getActiveDLCVehicleSpecs('edo-japan').length, 5);
 
       const castleIcon = getCultureBuildingIcon(BuildingType.GOV_CITY_HALL, mounted);
       assert.equal(castleIcon, '/__dlc/edo/icons/castle.webp');

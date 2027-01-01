@@ -199,7 +199,6 @@
         "police_academy",
         "fire_training",
         "edu_high_school",
-        "art_concert_hall",
         "police_jail",
         "fire_hq"
       ],
@@ -241,13 +240,18 @@
         },
         "art_theater": {
           "label": "Opera Stage",
-          "description": "Roofed stage with swept eaves, open to the crowd on three sides.",
+          "description": "Carved and gilded temple stage raised on posts above the crowd.",
           "icon": "icons/opera-stage.webp"
         },
         "art_gallery": {
           "label": "Scroll Pavilion",
           "description": "Open timber halls on a stone terrace, for ink landscapes and calligraphy.",
           "icon": "icons/scroll-pavilion.webp"
+        },
+        "art_concert_hall": {
+          "label": "Hall of Divine Music",
+          "description": "Red temple hall where musicians and dancers rehearse for the great sacrifices.",
+          "icon": "icons/divine-music-hall.webp"
         },
         "art_sculpture_park": {
           "label": "Scholar’s Garden",
@@ -424,7 +428,8 @@
               "tour_stadium",
               "art_theater",
               "art_gallery",
-              "art_sculpture_park"
+              "art_sculpture_park",
+              "art_concert_hall"
             ]
           },
           {
@@ -579,7 +584,7 @@
         {
           "id": "opera-stage",
           "name": "Opera Stage",
-          "description": "Roofed stage with swept eaves, open to the crowd on three sides.",
+          "description": "Carved and gilded temple stage raised on posts above the crowd.",
           "file": "models/opera-stage.glb",
           "kind": "building",
           "buildingType": "art_theater"
@@ -591,6 +596,14 @@
           "file": "models/scroll-pavilion.glb",
           "kind": "building",
           "buildingType": "art_gallery"
+        },
+        {
+          "id": "divine-music-hall",
+          "name": "Hall of Divine Music",
+          "description": "Red temple hall where musicians and dancers rehearse for the great sacrifices.",
+          "file": "models/divine-music-hall.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
         },
         {
           "id": "scholars-garden",
@@ -983,6 +996,12 @@
         "defaultStyle": "bowing",
         "gatheringLabel": "Incense Offering",
         "sites": [
+          {
+            "buildingType": "art_concert_hall",
+            "style": "bowing",
+            "gatheringLabel": "Rite of Divine Music",
+            "draw": 1.2
+          },
           {
             "buildingType": "tour_museum",
             "style": "bowing",

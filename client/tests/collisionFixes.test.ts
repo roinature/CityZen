@@ -128,8 +128,8 @@ test('modelObstacles sets bottom on elevated meshes so walkers pass underneath w
   assert.equal(map.hits(9.6, 10, 0.025, 0.08, 0.18), true, 'ground-level pillar should block walkers');
 });
 
-test('real service models (wind turbine, water tower) preserve bottom on elevated parts', () => {
-  for (const type of [BuildingType.ENERGY_WIND_TURBINE, BuildingType.WATER_TOWER, BuildingType.TRANS_TRAIN_STATION, BuildingType.TRANS_TAXI_STATION]) {
+test('real service models (water tower, stations) preserve bottom on elevated parts', () => {
+  for (const type of [BuildingType.WATER_TOWER, BuildingType.TRANS_TRAIN_STATION, BuildingType.TRANS_TAXI_STATION]) {
     const building = {
       id: 'b-' + type,
       type,

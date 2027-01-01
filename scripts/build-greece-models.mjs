@@ -444,79 +444,6 @@ function buildBouleuterionHall() {
   return g;
 }
 
-function buildParthenonTemple() {
-  const g = new THREE.Group();
-  g.name = 'greece-parthenon-temple';
-  const top = addSteps3(g, 22, 34, 0.55, 0.75, MAT.marble, 0, 0, 0, 3);
-  const hw = 8.6; // half width of peristyle (x)
-  const hd = 14.2; // half depth (z)
-  const colH = 8.4;
-  // peristyle: 8 columns on fronts, 17 on flanks (share corners)
-  rowX(g, 8, -hw, hw, top, hd, colH, 0.62);
-  rowX(g, 8, -hw, hw, top, -hd, colH, 0.62);
-  rowZ(g, 15, -hd + 1.78, hd - 1.78, top, -hw, colH, 0.62);
-  rowZ(g, 15, -hd + 1.78, hd - 1.78, top, hw, colH, 0.62);
-  // cella with pronaos columns; the front wall is split by a tall open doorway so the
-  // gold-and-ivory Athena inside is visible between the columns.
-  addBox(g, 12.6, 8.2, 18.6, MAT.marbleWarm, 0, top, -1.2); // front face at z = 8.1, behind the doorway
-  for (const sx of [-5.15, 5.15]) addBox(g, 2.3, 8.2, 0.8, MAT.marbleWarm, sx, top, 9.3);
-  addBox(g, 8.0, 1.0, 0.8, MAT.marbleWarm, 0, top + 7.2, 9.3);
-  addBox(g, 8.0, 7.2, 0.3, MAT.woodDark, 0, top, 5.0); // shadowed interior behind the statue
-  addBox(g, 12.0, 0.1, 19.6, MAT.stoneDark, 0, top, -0.4);
-  rowX(g, 4, -5.4, 5.4, top, 12.2, colH, 0.5);
-  rowX(g, 4, -4.2, 4.2, top, -12.2, colH, 0.5);
-  // colossal gold-and-ivory Athena standing in the open pronaos, visible between the front columns
-  const ay = top;
-  const az = 10.75;
-  addBox(g, 3.0, 0.7, 2.0, MAT.marbleShade, 0, ay, az);
-  addCyl(g, 0.9, 1.25, 4.1, MAT.gold, 0, ay + 0.7, az, 10);
-  addBox(g, 2.4, 1.8, 1.0, MAT.gold, 0, ay + 4.8, az);
-  addSphere(g, 0.62, MAT.ivory, 0, ay + 7.1, az);
-  addCone(g, 0.68, 0.9, MAT.gold, 0, ay + 7.3, az, 8);
-  addBox(g, 0.18, 0.8, 1.3, MAT.aegean, 0, ay + 7.6, az - 0.2); // helmet crest
-  addCyl(g, 0.08, 0.08, 7.6, MAT.gold, 1.6, ay + 0.6, az, 6); // spear
-  const shield = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.18, 16), MAT.gold);
-  shield.rotation.z = Math.PI / 2;
-  shield.position.set(-1.75, ay + 1.8, az + 0.1);
-  g.add(shield);
-  // architrave
-  const entY = top + colH;
-  addBox(g, 19.4, 1.1, 30.6, MAT.marble, 0, entY, 0);
-  // Doric frieze: blue triglyphs / metopes
-  addBox(g, 19.5, 1.1, 30.7, MAT.aegean, 0, entY + 1.1, 0);
-  for (let i = 0; i < 14; i++) {
-    const x = -9.1 + (18.2 * i) / 13;
-    addBox(g, 0.55, 0.95, 0.12, MAT.marble, x, entY + 1.18, 15.38);
-    addBox(g, 0.55, 0.95, 0.12, MAT.marble, x, entY + 1.18, -15.38);
-  }
-  for (let i = 0; i < 20; i++) {
-    const z = -14.2 + (28.4 * i) / 19;
-    addBox(g, 0.12, 0.95, 0.55, MAT.marble, 9.78, entY + 1.18, z);
-    addBox(g, 0.12, 0.95, 0.55, MAT.marble, -9.78, entY + 1.18, z);
-  }
-  // cornice
-  addBox(g, 20.4, 0.55, 31.6, MAT.marble, 0, entY + 2.2, 0);
-  // pediments (front +Z and back -Z) with blue tympanum
-  const pedY = entY + 2.75;
-  addPedimentZ(g, 20.4, 3.8, 1.4, MAT.marble, 0, pedY, 15.1);
-  addPedimentZ(g, 17.6, 2.9, 1.5, MAT.aegean, 0, pedY + 0.2, 15.12);
-  addPedimentZ(g, 20.4, 3.8, 1.4, MAT.marble, 0, pedY, -15.1);
-  addPedimentZ(g, 17.6, 2.9, 1.5, MAT.aegean, 0, pedY + 0.2, -15.12);
-  // pediment sculptures (small marble figures)
-  for (const x of [-5, -2.5, 0, 2.5, 5]) {
-    const s = 1 - Math.abs(x) / 9;
-    addBox(g, 0.7, 1.6 * s, 0.5, MAT.marbleShade, x, pedY + 0.25, 15.75);
-  }
-  // roof
-  addGableRoof(g, 20.2, 3.7, 31.4, MAT.terracotta, 0, pedY, 0);
-  // acroteria
-  for (const z of [15.1, -15.1]) {
-    for (const x of [-9.9, 9.9]) addCone(g, 0.45, 1.1, MAT.gold, x, pedY, z, 6);
-    addCyl(g, 0.15, 0.5, 1.6, MAT.gold, 0, pedY + 3.8, z, 6);
-  }
-  return g;
-}
-
 function buildEpidaurusTheater() {
   const g = new THREE.Group();
   g.name = 'greece-epidaurus-theater';
@@ -756,41 +683,6 @@ function buildCisternFireWatch() {
   }
   addAmphora(g, 1.0, 0.4, 2.0, 1.4);
   addAmphora(g, 2.2, 0.4, 1.4, 1.2);
-  return g;
-}
-
-function buildAsclepeionSanctuary() {
-  const g = new THREE.Group();
-  g.name = 'greece-asclepeion-sanctuary';
-  const top = addSteps3(g, 28, 26, 0.35, 0.5, MAT.marbleShade, 0, 0, 0, 2);
-  addBox(g, 25, 0.12, 23, MAT.grass, 0, top, 0);
-  const y0 = top + 0.12;
-  // temple of Asclepius at back
-  addBox(g, 12, 5.6, 8, MAT.marble, -4, y0, -6.5);
-  rowX(g, 6, -9.2, 1.2, y0, -1.6, 5.4, 0.42);
-  addBox(g, 13.4, 0.8, 9.8, MAT.marble, -4, y0 + 5.6, -6.0);
-  addFrieze(g, 13.5, 9.9, y0 + 6.4, 0.7);
-  addPedimentZ(g, 13.6, 2.2, 1.0, MAT.marble, -4, y0 + 7.1, -1.6);
-  addGableRoof(g, 13.6, 2.2, 9.8, MAT.terracotta, -4, y0 + 7.1, -6.0);
-  addDoor(g, -4, y0, -2.45, 2.0, 3.6, MAT.aegean);
-  // abaton sleeping stoa on the right: long colonnade
-  addBox(g, 6, 4.4, 18, MAT.lime, 9.5, y0, -1.5);
-  rowZ(g, 7, -9.5, 6.5, y0, 5.8, 4.2, 0.3, 'ionic');
-  const rr = addGableRoof(g, 6.8, 1.6, 18.8, MAT.terracotta, 9.5, y0 + 4.4, -1.5);
-  rr.rotation.y = Math.PI / 2;
-  // sacred spring basin
-  addCyl(g, 3.0, 3.2, 0.9, MAT.marble, -6, y0, 6.5, 20);
-  addCyl(g, 2.5, 2.5, 0.1, MAT.water, -6, y0 + 0.85, 6.5, 20);
-  // serpent staff emblem (rod of Asclepius) on a pedestal
-  addBox(g, 1.6, 0.5, 1.6, MAT.marbleShade, 1.5, y0, 7.5);
-  addCyl(g, 0.16, 0.18, 5.2, MAT.wood, 1.5, y0 + 0.5, 7.5, 8);
-  const snake = new THREE.Mesh(new THREE.TorusKnotGeometry(0.55, 0.13, 64, 8, 2, 5), MAT.olive);
-  snake.scale.set(0.8, 1.6, 0.8);
-  snake.position.set(1.5, y0 + 3.4, 7.5);
-  g.add(snake);
-  addSphere(g, 0.22, MAT.olive, 1.9, y0 + 5.4, 7.7);
-  addOliveTree(g, -10.5, y0, 7.5, 0.9);
-  addCypress(g, 10.5, y0, 9.5, 0.9);
   return g;
 }
 
@@ -1298,14 +1190,12 @@ async function main() {
   await exportGlb(buildArtisanStoaHouse(), 'artisan-stoa-house.glb');
   await exportGlb(buildArchonVilla(), 'archon-villa.glb');
   await exportGlb(buildBouleuterionHall(), 'bouleuterion-hall.glb');
-  await exportGlb(buildParthenonTemple(), 'parthenon-temple.glb');
   await exportGlb(buildEpidaurusTheater(), 'epidaurus-theater.glb');
   await exportGlb(buildAgoraStoaMuseum(), 'agora-stoa-museum.glb');
   await exportGlb(buildOlympicStadium(), 'olympic-stadium.glb');
   await exportGlb(buildAreopagusCourt(), 'areopagus-court.glb');
   await exportGlb(buildHopliteGarrison(), 'hoplite-garrison.glb');
   await exportGlb(buildCisternFireWatch(), 'cistern-fire-watch.glb');
-  await exportGlb(buildAsclepeionSanctuary(), 'asclepeion-sanctuary.glb');
   await exportGlb(buildPlatoAcademy(), 'plato-academy.glb');
   await exportGlb(buildMarbleFountainHouse(), 'marble-fountain-house.glb');
   await exportGlb(buildOliveLaurelGrove(), 'olive-laurel-grove.glb');

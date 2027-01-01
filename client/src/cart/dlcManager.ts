@@ -387,6 +387,7 @@ export class DLCManager {
         const fullVehicleId = `${fullCultureId}:${v.id}`;
         const url = resolveDLCUrl(dlc, v.file);
         registerDLCVehicleModel(fullVehicleId, url, {
+          weapon: v.weapon,
           lengthMeters: v.lengthMeters,
           speedFactor: v.speedFactor,
           serviceRole: v.serviceRole,
@@ -414,6 +415,8 @@ export class DLCManager {
         registerDLCBoatModel(fullBoatId, url, {
           roles: b.roles,
           cultureId: fullCultureId,
+          length: b.length,
+          draft: b.draft,
         });
         boatIds.push(fullBoatId);
         galleryModels.push({

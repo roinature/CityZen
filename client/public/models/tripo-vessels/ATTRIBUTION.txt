@@ -1,0 +1,25 @@
+Tripo vessel collection
+
+Source: local GLB files supplied by the user in Downloads/tripo-models.
+Creator and license information were not included with the supplied files.
+No third-party license or public-domain status is asserted here.
+
+Original files:
+  dark-sail-yacht       sailboat 3d model (1).glb
+  white-sloop           sailboat 3d model.glb
+  racing-dinghy         sailboat 3d model (2).glb
+  general-freighter     cargo ship 3d model (1).glb
+  supply-ship           cargo ship 3d model (2).glb
+  container-feeder      cargo ship 3d model.glb
+  island-ferry          passenger ferry 3d model.glb
+  commuter-ferry        realistic ferry boat 3d model.glb
+  coast-guard-cutter    coast guard ship 3d model.glb
+  attack-craft          armored naval vessel 3d model.glb
+  attack-submarine      submarine 3d model (1).glb
+  flying-dutchman       flying dutch man ship 3d model.glb
+  ghost-ship            mystical ghost ship 3d model.glb
+
+Game preparation: CityZen scripts/import-tripo-cars.mjs, as listed in
+scripts/lib/tripoVessels.mjs. Each was joined into one mesh, simplified, turned
+bow to +X, made one unit long and given WebP textures. The general freighter is
+one ship out of a harbor set, and the submarine's cradle was cut off.

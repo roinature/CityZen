@@ -10,7 +10,7 @@ Self-contained High Middle Ages era & culture pack (`id: "medieval-europe"`, `st
   - **7 Shops & Workshops:** Half-Timbered Shop, Guild Market Hall, Gothic Merchant Hall, Blacksmith & Cooperage, Timber Storehouse, Stone Windmill & Granary, Stone Tower Mill
   - **12 Civic, Landmark, Waterworks & Park:** Stone Keep & Curtain Castle (`gov_city_hall`), Gothic Stone Cathedral (`tour_landmark`), Guild Market Hall & Cross (`tour_stadium`), Town Watch Gatehouse (`police_station` / `police_hq`), Coaching Inn & Tavern (`art_theater`), Guildhall & Magistrate's Court (`gov_courthouse`), Cloistered Abbey & Scriptorium (`tour_museum`), Abbey Infirmary & Hospitium (`health_hospital` / `health_clinic`), Bucket-Brigade Bellhouse (`fire_station` / `fire_hq`), Cathedral Choir School (`edu_elementary` / `edu_university`), Stone Conduit Tower & Covered Wellhead (`waterworksModels`), Jousting Tilt-Yard & Green (`park`)
   - **6 Period Vehicles:** Medieval Ox Cart, Gilded Noble Carriage (`hasLights: true`), Timber Hay Wagon, Travelling Coach, Town Watch Patrol Cart (`police`, `hasLights: true`), Fire Water-Barrel Cart (`fire`)
-  - **2 Maritime Vessels:** Hanseatic Medieval Cog, Medieval River Cargo Barge
+  - **3 Maritime Vessels:** Hanseatic Medieval Cog, Medieval River Cargo Barge, and a supplied carrack (below)
   - **1 Street Furniture:** Wrought-Iron Medieval Torch Lantern
 
 ## Build & Pack
@@ -65,3 +65,22 @@ npm run dlc:pack -- dlc/medieval-europe
 # Build a quarter of them in the browser (needs a running Vite server)
 node scripts/check-dlc-tripo-buildings.mjs medieval-europe
 ```
+
+## Supplied vessel
+
+| Model | Name | Supplied file |
+| --- | --- | --- |
+| `crusader-carrack` | St George Merchantman | wooden sailboat 3d model (1).glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `gothic-cathedral` | Gothic Stone Cathedral (`tour_landmark`) | gothic cathedral 3d model (2).glb |
+| `cathedral-school` | Cathedral Choir School (`edu_elementary`) | gothic cathedral 3d model.glb |
+| `pilgrim-cathedral` | Pilgrim Cathedral (`art_concert_hall`) | cathedral 3d model.glb |
+| `royal-chapel` | Royal Chapel (`art_gallery`) | gothic cathedral 3d model (1).glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. `cathedral-school`, `pilgrim-cathedral` and `royal-chapel` are three cuts of the same cathedral. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

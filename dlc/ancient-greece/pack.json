@@ -409,7 +409,7 @@
         },
         "tour_landmark": {
           "label": "Parthenon Temple",
-          "description": "Stepped marble stylobate, fluted Doric peristyle, Aegean-blue frieze, and a gold Athena in the pronaos.",
+          "description": "Marble Doric temple to Athena, with columns on all four sides and carved figures in its gables.",
           "icon": "icons/parthenon-pediment.webp"
         },
         "tour_museum": {
@@ -419,7 +419,7 @@
         },
         "health_hospital": {
           "label": "Asclepeion Sanctuary",
-          "description": "Healing sanctuary with a colonnade, sacred spring, and serpent staff of Asclepius.",
+          "description": "Long Doric temple of Asclepius in its sacred grove, where the sick sleep and hope for a cure.",
           "icon": "icons/tripod-flame.webp"
         },
         "health_clinic": {
@@ -533,7 +533,7 @@
         {
           "id": "parthenon-temple",
           "name": "Parthenon Temple",
-          "description": "Stepped marble stylobate, fluted Doric peristyle columns, Aegean-blue frieze, and a gold Athena statue.",
+          "description": "Marble Doric temple to Athena, with columns on all four sides and carved figures in its gables.",
           "file": "models/parthenon-temple.glb",
           "kind": "building",
           "buildingType": "tour_landmark"
@@ -605,7 +605,7 @@
         {
           "id": "asclepeion-sanctuary",
           "name": "Asclepeion Sanctuary",
-          "description": "Healing colonnade with the serpent staff emblem and a sacred spring.",
+          "description": "Long Doric temple of Asclepius in its sacred grove, where the sick sleep and hope for a cure.",
           "file": "models/asclepeion-sanctuary.glb",
           "kind": "building",
           "buildingType": "health_hospital"

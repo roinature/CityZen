@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const PACKS = process.argv.length > 2 ? process.argv.slice(2) : ['medieval-europe', 'ming-china', 'edo-japan', 'islamic-golden-age'];
+const PACKS = process.argv.length > 2 ? process.argv.slice(2) : ['medieval-europe', 'ming-china', 'edo-japan', 'islamic-golden-age', 'ancient-india', 'maya-aztec-inca', 'ancient-greece', 'age-of-pyramids', 'abyssal-reef', 'wild-west'];
 /** The pack's buildings that the Tripo importer made. */
 async function imported(pack) {
   const dir = new URL(`../dlc/${pack}/`, import.meta.url), found = [];
@@ -48,7 +48,7 @@ async function check(pack) {
       // Blocks of six by four between streets: homes, then a row of shops and one of workshops.
       const lots = [];
       const add = (type, x, z, more = {}) => lots.push({ id: `b${x},${z}`, type, placedBy: 'qa', placedAt: 0, position: { x, z }, ...more });
-      for (let x = 0; x <= 35; x++) for (let z = 0; z <= 25; z++) {
+      for (let x = 0; x <= 70; x++) for (let z = 0; z <= 25; z++) {
         if (x % 7 === 0 || z % 5 === 0) add('road_street', x, z);
         else add(z > 20 ? 'zone_industrial' : z > 15 ? 'zone_commercial' : 'zone_residential', x, z, { density: z > 10 && x > 17 ? 'high' : 'medium', developmentLevel: 2 });
       }
@@ -70,7 +70,7 @@ async function check(pack) {
         if (!model) { civic[type] = null; continue; }
         const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
         civic[type] = { name: model.name, size: size.toArray(), lot: [w, d] };
-        model.position.set(40 + i * 5, 0, 8);
+        model.position.set(75 + i * 5, 0, 8);
         scene.add(model);
       }
 
@@ -97,7 +97,7 @@ async function check(pack) {
       };
       return { drawn, civic };
     }, { era: pack, civicTypes: civic.map(b => b.buildingType) });
-    const shots = { town: [[18, 24, 44], [18, 0, 11]], street: [[7.5, .7, 5.5], [14, .75, 4.2], 60], work: [[13, 5, 32], [17, .5, 20]], door: [[12.2, .35, 5.2], [13, .8, 3], 65], civic: [[43, 4, 17], [42.5, 1.2, 8]] };
+    const shots = { town: [[18, 24, 44], [18, 0, 11]], street: [[7.5, .7, 5.5], [14, .75, 4.2], 60], work: [[13, 5, 32], [17, .5, 20]], door: [[12.2, .35, 5.2], [13, .8, 3], 65], civic: [[81, 5, 20], [81, 1, 8]] };
     for (const [name, shot] of Object.entries(shots)) {
       await page.evaluate(shot => window.qa.shoot(...shot), shot);
       await page.screenshot({ path: `/tmp/cityzen-${pack}-${name}.png` });
@@ -118,7 +118,9 @@ async function check(pack) {
   }
 }
 try {
-  const failed = (await Promise.allSettled(PACKS.map(check))).filter(r => r.status === 'rejected');
+  // Three pages at a time: each holds a whole quarter and its textures.
+  const waiting = [...PACKS], failed = [];
+  await Promise.all([0, 1, 2].map(async () => { for (let pack; (pack = waiting.shift());) await check(pack).catch(reason => failed.push({ reason: new Error(pack, { cause: reason }) })); }));
   for (const { reason } of failed) console.error(reason);
   if (failed.length) process.exitCode = 1;
 } finally {

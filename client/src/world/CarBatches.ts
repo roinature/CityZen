@@ -36,6 +36,7 @@ interface CarEntry {
   quaternion: THREE.Quaternion;
   scale: THREE.Vector3;
   steer: number;
+  poseVersion: number;
 }
 
 /**
@@ -82,17 +83,19 @@ export class CarBatches {
     let entry = this.entries.get(car);
     if (!entry) {
       // NaN matches no pose, so the matrices are worked out below.
-      entry = { level: 0, parts: [], position: new THREE.Vector3(NaN), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(), steer: 0 };
+      entry = { level: 0, parts: [], position: new THREE.Vector3(NaN), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(), steer: 0, poseVersion: -1 };
       this.entries.set(car, entry);
     }
     entry.level = detailFor(this.view.span(CAR_LENGTH, car.position.x, car.position.y, car.position.z), entry.level);
     const steer = steerOf(car);
-    if (steer !== entry.steer || !car.position.equals(entry.position)
+    const poseVersion = car.userData.vehiclePoseVersion ?? 0;
+    if (poseVersion !== entry.poseVersion || steer !== entry.steer || !car.position.equals(entry.position)
       || !car.quaternion.equals(entry.quaternion) || !car.scale.equals(entry.scale)) {
       entry.position.copy(car.position);
       entry.quaternion.copy(car.quaternion);
       entry.scale.copy(car.scale);
       entry.steer = steer;
+      entry.poseVersion = poseVersion;
       // Out of the scene, a part's world matrix is its place in the scene's own space.
       car.updateMatrixWorld(true);
     }

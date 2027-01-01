@@ -39,12 +39,13 @@ try {
     const q = window.qa, { THREE } = q, lots = [];
     const add = (type, x, z, more = {}) => lots.push({ id: `b${x},${z}`, type, placedBy: 'qa', placedAt: 0, position: { x, z }, ...more });
     // Blocks of six by four between streets: homes, shops, offices, then works.
-    const W = 63, D = 60;
+    const W = 63, D = 120;
     for (let x = 0; x <= W; x++) for (let z = 0; z <= D; z++) {
       if (x % 7 === 0 || z % 5 === 0) add('road_street', x, z);
       else if (z < 15) add('zone_residential', x, z, { density: 'low', developmentLevel: 3 });
       else if (z < 45) add('zone_commercial', x, z, { density: z < 30 ? 'medium' : 'high', developmentLevel: 3 });
-      else add('zone_industrial', x, z, { density: 'medium', developmentLevel: 3 });
+      else if (z < 60) add('zone_industrial', x, z, { density: 'medium', developmentLevel: 3 });
+      else add('zone_residential', x, z, { density: z < 90 ? 'medium' : 'high', developmentLevel: 3 });
     }
     const city = new q.CityBuildings(), roads = q.indexRoads(lots), options = { style: q.CITY_STYLES.classic, skyline: 1 };
     city.rebuild(lots, roads, options);
@@ -114,7 +115,7 @@ try {
     q.tile = spots => { // Each model by itself, from across its street.
       const stage = new THREE.Scene(); stage.background = scene.background;
       const light = new THREE.DirectionalLight(0xfff0d8, 2.5); stage.add(light, light.target, new THREE.HemisphereLight(0xe8f2ff, 0x8a8472, 2.4));
-      const sides = [[1, 0], [0, 1], [-1, 0], [0, -1]], cols = 4, w = innerWidth / cols, h = innerHeight / 3;
+      const sides = [[1, 0], [0, 1], [-1, 0], [0, -1]], cols = 6, w = innerWidth / cols, h = innerHeight / Math.ceil(Object.keys(spots).length / cols);
       renderer.setScissorTest(true);
       Object.entries(spots).forEach(([id, s], i) => {
         const [fx, fz] = sides[s.facing], far = Math.max(s.w, s.d, s.h) * 1.25 + .6, camera = new THREE.PerspectiveCamera(45, w / h, .05, 400);
@@ -137,6 +138,7 @@ try {
   await shot('town', [32, 42, 92], [32, 0, 30]);
   await shot('shops', [18, 9, 34], [26, .5, 21]);
   await shot('offices', [20, 10, 50], [32, 2, 36]);
+  await shot('worship', [32, 30, 142], [32, 0, 95]);
   await shot('gas', [91.5, 1.6, 13.4], [95.5, .2, 10.5]);
   await shot('gas-above', [94.5, 3, 11.2], [94.5, 0, 10.5], 30);
   await page.evaluate(spots => window.qa.tile(spots), result.spots);
@@ -145,7 +147,10 @@ try {
   console.log(Object.entries(result.land).map(([zone, { all, modern }]) => `${zone} ${(modern / all * 100).toFixed(0)}%`).join(', '), `layout ${result.layout.toFixed(1)} ms`, JSON.stringify(result.gas));
   assert.deepEqual(errors, []);
   assert.deepEqual(Object.keys(result.count).sort(), [...fetched].filter(id => id !== 'gas-station').sort(), 'each model fetched is used');
-  assert.equal(Object.keys(result.count).length, 11, 'every model stands somewhere in a large town');
+  const worship = await page.evaluate(() => window.qa.MODERN_MODELS.filter(m => m.worship).map(m => m.id));
+  const stands = Object.keys(result.count);
+  assert.equal(stands.filter(id => !worship.includes(id)).length, 13, 'every other model stands somewhere in a large town');
+  assert.ok(stands.filter(id => worship.includes(id)).length >= 5, 'several places of worship stand among the homes');
   assert.ok(result.gas.every(g => g.open), 'a car can drive in from the street');
 } finally {
   await browser.close();

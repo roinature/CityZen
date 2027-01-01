@@ -190,6 +190,19 @@
             "ferry",
             "sailboat"
           ]
+        },
+        {
+          "id": "lateen-fishing-boat",
+          "name": "Lateen Fishing Boat",
+          "description": "Small planked boat under a lateen sail.",
+          "file": "models/lateen-fishing-boat.glb",
+          "roles": [
+            "fishing",
+            "sailboat",
+            "yacht"
+          ],
+          "length": 0.66,
+          "draft": 0.07
         }
       ],
       "buildings": [
@@ -232,6 +245,22 @@
           "file": "models/blue-dome-gate.glb",
           "kind": "building",
           "buildingType": "tour_landmark"
+        },
+        {
+          "id": "brick-ziggurat",
+          "name": "Ancient Ziggurat",
+          "description": "Stepped tower of mud brick, already two thousand years old and a wonder to travellers from Baghdad.",
+          "file": "models/brick-ziggurat.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
+        },
+        {
+          "id": "cone-domed-shrine",
+          "name": "Cone-Domed Shrine",
+          "description": "Walled court with an old tree and fluted stone cones over the tombs, as in the hills by Mosul.",
+          "file": "models/cone-domed-shrine.glb",
+          "kind": "building",
+          "buildingType": "health_cemetery"
         }
       ],
       "buildingOverrides": {
@@ -296,6 +325,8 @@
           "icon": "icons/market.webp"
         },
         "art_gallery": {
+          "label": "Ancient Ziggurat",
+          "description": "Stepped tower of mud brick, already two thousand years old and a wonder to travellers from Baghdad.",
           "icon": "icons/market.webp"
         },
         "zone_industrial": {
@@ -311,6 +342,8 @@
           "icon": "icons/fountain-garden.webp"
         },
         "health_cemetery": {
+          "label": "Cone-Domed Shrine",
+          "description": "Walled court with an old tree and fluted stone cones over the tombs, as in the hills by Mosul.",
           "icon": "icons/fountain-garden.webp"
         },
         "waterfront_dock": {
@@ -1062,7 +1095,19 @@
             "islamic-golden-age-fact-4"
           ]
         }
-      ]
+      ],
+      "worship": {
+        "defaultStyle": "prostration",
+        "gatheringLabel": "Congregational Prayer",
+        "sites": [
+          {
+            "buildingType": "health_cemetery",
+            "style": "contemplation",
+            "gatheringLabel": "Tomb Vigil",
+            "draw": 1
+          }
+        ]
+      }
     }
   ]
 }

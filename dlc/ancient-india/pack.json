@@ -198,7 +198,6 @@
         "police_academy",
         "fire_training",
         "edu_high_school",
-        "art_concert_hall",
         "police_jail",
         "fire_hq"
       ],
@@ -225,7 +224,7 @@
         },
         "tour_museum": {
           "label": "Tower Temple",
-          "description": "One of the first stone temples with a tower, carved with river goddesses at the door.",
+          "description": "Temple with a tower of stone, every course carved with gods and dancers.",
           "icon": "icons/tower-temple.webp"
         },
         "tour_landmark": {
@@ -240,13 +239,18 @@
         },
         "art_theater": {
           "label": "Natya Theatre",
-          "description": "Pillared stage built to the rules of the old book of drama, for plays by Kalidasa.",
+          "description": "Open hall on carved pillars, where plays by Kalidasa are acted to the rules of the old book of drama.",
           "icon": "icons/natya-stage.webp"
         },
         "art_gallery": {
           "label": "Painted Cave Hall",
           "description": "Cave cut from a cliff and painted wall to ceiling with stories of the Buddha.",
           "icon": "icons/painted-cave.webp"
+        },
+        "art_concert_hall": {
+          "label": "Gilded Temple",
+          "description": "Golden dome over a square shrine, filled with hymns morning and evening.",
+          "icon": "icons/gilded-vimana.webp"
         },
         "art_sculpture_park": {
           "label": "Sculptors’ Garden",
@@ -423,7 +427,8 @@
               "tour_stadium",
               "art_theater",
               "art_gallery",
-              "art_sculpture_park"
+              "art_sculpture_park",
+              "art_concert_hall"
             ]
           },
           {
@@ -520,6 +525,21 @@
           "kind": "residential"
         },
         {
+          "id": "temple-quarter",
+          "name": "Temple Quarter",
+          "description": "Homes of priests and garland makers, round the courts and gate tower of their temple.",
+          "file": "models/temple-quarter.glb",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          },
+          "kind": "residential",
+          "densities": [
+            "medium",
+            "high"
+          ]
+        },
+        {
           "id": "gupta-palace",
           "name": "Royal Palace",
           "description": "Pillared audience hall, painted chambers and an elephant court for the king.",
@@ -554,7 +574,7 @@
         {
           "id": "tower-temple",
           "name": "Tower Temple",
-          "description": "One of the first stone temples with a tower, carved with river goddesses at the door.",
+          "description": "Temple with a tower of stone, every course carved with gods and dancers.",
           "file": "models/tower-temple.glb",
           "kind": "building",
           "buildingType": "tour_museum"
@@ -578,7 +598,7 @@
         {
           "id": "natya-stage",
           "name": "Natya Theatre",
-          "description": "Pillared stage built to the rules of the old book of drama, for plays by Kalidasa.",
+          "description": "Open hall on carved pillars, where plays by Kalidasa are acted to the rules of the old book of drama.",
           "file": "models/natya-stage.glb",
           "kind": "building",
           "buildingType": "art_theater"
@@ -590,6 +610,14 @@
           "file": "models/painted-cave.glb",
           "kind": "building",
           "buildingType": "art_gallery"
+        },
+        {
+          "id": "gilded-vimana",
+          "name": "Gilded Temple",
+          "description": "Golden dome over a square shrine, filled with hymns morning and evening.",
+          "file": "models/gilded-vimana.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
         },
         {
           "id": "sculptors-garden",
@@ -941,6 +969,12 @@
         "defaultStyle": "chanting",
         "gatheringLabel": "Temple Worship",
         "sites": [
+          {
+            "buildingType": "art_concert_hall",
+            "style": "chanting",
+            "gatheringLabel": "Evening Hymns",
+            "draw": 1.3
+          },
           {
             "buildingType": "tour_museum",
             "style": "chanting",

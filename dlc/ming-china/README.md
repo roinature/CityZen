@@ -6,7 +6,7 @@ The pack can be founded only at the Yangtze Delta site, where its scenario start
 
 ## Contents
 
-- **51 models** (`models/`): homes, shops, workshops, civic buildings, 12 kinds of street traffic, 3 boats and a street lamp
+- **52 models** (`models/`): homes, shops, workshops, civic buildings, 12 kinds of street traffic, 3 boats and a street lamp
 - **34 icons** (`icons/`), rendered from the models
 - **15 history facts** with sources, **5 missions**, 6 story events, one with a choice, and one scenario
 
@@ -36,7 +36,7 @@ node scripts/check-dlc-tripo-buildings.mjs ming-china   # needs a running Vite s
 
 ## Rebuild and pack
 
-Apart from those four, the whole pack is generated from `scripts/eras/ming-china.mjs`. Edit that file, not `pack.json` or the models, because a rebuild replaces them.
+Apart from those four and the temples below, the whole pack is generated from `scripts/eras/ming-china.mjs`. Edit that file, not `pack.json` or the models, because a rebuild replaces them.
 
 ```bash
 npm run dlc:world-build -- ming-china
@@ -45,3 +45,12 @@ npm run dlc:pack -- dlc/ming-china
 ```
 
 The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/ming-china.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `divine-music-hall` | Hall of Divine Music (`art_concert_hall`) | chinese temple 3d model.glb |
+| `opera-stage` | Opera Stage (`art_theater`) | ornate chinese temple 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

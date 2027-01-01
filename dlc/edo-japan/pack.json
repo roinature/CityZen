@@ -203,8 +203,7 @@
         "water_sewage_plant",
         "police_academy",
         "fire_training",
-        "edu_high_school",
-        "art_concert_hall"
+        "edu_high_school"
       ],
       "buildingOverrides": {
         "city_wall": {
@@ -289,7 +288,7 @@
         },
         "edu_university": {
           "label": "Shōheizaka Academy",
-          "description": "Scholarly Confucian academy and samurai dojo.",
+          "description": "Confucian hall and academy under a great double roof of dark tiles.",
           "icon": "icons/scroll.webp"
         },
         "gov_city_hall": {
@@ -370,6 +369,11 @@
         "waterfront_dock": {
           "label": "Cedar Wharf",
           "description": "Cedar canal pier and boathouse."
+        },
+        "art_concert_hall": {
+          "label": "Two-Storied Pagoda",
+          "description": "Vermilion tahoto temple with its gate and water pavilion, where monks chant the sutras.",
+          "icon": "icons/pagoda.webp"
         }
       },
       "toolbar": {
@@ -406,7 +410,8 @@
               "tour_museum",
               "tour_landmark",
               "tour_stadium",
-              "art_theater"
+              "art_theater",
+              "art_concert_hall"
             ]
           },
           {
@@ -481,6 +486,17 @@
           "footprint": {
             "w": 3,
             "d": 3
+          },
+          "kind": "residential"
+        },
+        {
+          "id": "teramachi-temple",
+          "name": "Teramachi Temple",
+          "description": "Small temple among the houses, as in the temple quarters of Edo.",
+          "file": "models/teramachi-temple.glb",
+          "footprint": {
+            "w": 2,
+            "d": 2
           },
           "kind": "residential"
         },
@@ -575,8 +591,8 @@
         {
           "id": "shoheizaka-academy",
           "name": "Shōheizaka Academy",
-          "description": "Edo scholarly academy and dojo surrounded by bamboo.",
-          "file": "models/terakoya-school.glb",
+          "description": "Confucian hall and academy under a great double roof of dark tiles.",
+          "file": "models/shoheizaka-academy.glb",
           "kind": "building",
           "buildingType": "edu_university"
         },
@@ -675,6 +691,14 @@
           "file": "models/edo-dock.glb",
           "kind": "building",
           "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "two-storied-pagoda",
+          "name": "Two-Storied Pagoda",
+          "description": "Vermilion tahoto temple with its gate and water pavilion, where monks chant the sutras.",
+          "file": "models/two-storied-pagoda.glb",
+          "kind": "building",
+          "buildingType": "art_concert_hall"
         },
         {
           "id": "edo-machiya-shop",
@@ -857,6 +881,16 @@
           "speedFactor": 0.42,
           "file": "models/daiku-timber-cart.glb",
           "serviceRole": "construction",
+          "hasLights": false,
+          "drawnBy": "human"
+        },
+        {
+          "id": "festival-float",
+          "name": "Festival Float",
+          "description": "Two-storied wooden shrine on wheels, pulled through the streets by its neighbourhood.",
+          "file": "models/festival-float.glb",
+          "lengthMeters": 3.8,
+          "speedFactor": 0.35,
           "hasLights": false,
           "drawnBy": "human"
         }
@@ -2092,7 +2126,19 @@
             "edo-empty-keep"
           ]
         }
-      ]
+      ],
+      "worship": {
+        "defaultStyle": "bowing",
+        "gatheringLabel": "Shrine Visit",
+        "sites": [
+          {
+            "buildingType": "art_concert_hall",
+            "style": "bowing",
+            "gatheringLabel": "Sutra Chanting",
+            "draw": 1.3
+          }
+        ]
+      }
     }
   ]
 }

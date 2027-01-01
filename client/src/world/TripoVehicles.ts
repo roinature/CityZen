@@ -1,3 +1,4 @@
+import { gunPartOf, gunRigSpecOf, prepareGunParts, installVehicleGunRig, type GunPart, type GunRigSpec } from './VehicleGunRig.js';
 import * as THREE from 'three';
 import { UNITS_PER_METRE } from './CarScale.js';
 
@@ -55,7 +56,7 @@ export const TRIPO_BUSES = TRIPO_VEHICLES.filter(spec => 'bus' in spec);
 /** How much heavier than a car a tank is for its size. */
 const TANK_DENSITY = 12;
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }
-const parts = new Map<TripoVehicleId, Part[]>();
+const parts = new Map<TripoVehicleId, { body: Part[]; gunParts: GunPart[]; gunSpec?: GunRigSpec }>();
 const pending = new Map<TripoVehicleId, Promise<void>>();
 
 export function loadTripoVehicle(id: TripoVehicleId): Promise<void> {
@@ -69,13 +70,17 @@ export function loadTripoVehicle(id: TripoVehicleId): Promise<void> {
     const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/tripo-vehicles/${id}.glb`);
     gltf.scene.updateMatrixWorld(true);
     const loaded: Part[] = [];
+    const gunParts: GunPart[] = [], gunSpec = gunRigSpecOf(gltf.scene);
     gltf.scene.traverse(child => {
       if (!(child instanceof THREE.Mesh)) return;
-      loaded.push({ geometry: child.geometry.clone().applyMatrix4(child.matrixWorld), material: child.material });
+      const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld), part = gunPartOf(child);
+      if (part && gunSpec) gunParts.push({ geometry, material: child.material, part });
+      else loaded.push({ geometry, material: child.material });
       child.geometry.dispose();
     });
     if (!loaded.length) throw new Error(`${id} contains no vehicle geometry`);
-    parts.set(id, loaded);
+    if (gunSpec) prepareGunParts(gunParts, gunSpec, new THREE.Vector3());
+    parts.set(id, { body: loaded, gunParts, gunSpec });
   }).finally(() => pending.delete(id));
   pending.set(id, task);
   return task;
@@ -88,11 +93,12 @@ export function createTripoVehicle(id: TripoVehicleId, createShadow?: () => THRE
   const spec = TRIPO_VEHICLES.find(entry => entry.id === id)!;
   const group = new THREE.Group();
   group.name = id;
-  for (const part of loaded) {
+  for (const part of loaded.body) {
     const mesh = new THREE.Mesh(part.geometry, part.material);
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  installVehicleGunRig(group, loaded.gunParts, loaded.gunSpec);
   group.scale.setScalar(spec.metres * UNITS_PER_METRE);
   group.userData.trafficScale = group.scale.x;
   group.userData.vehicleModel = id;

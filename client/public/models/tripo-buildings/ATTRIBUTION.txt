@@ -1,6 +1,7 @@
 Tripo building collection
 
-Source: local GLB files supplied by the user in Downloads/buildings.
+Source: local GLB files supplied by the user in Downloads/buildings and,
+for the last two below, Downloads/tripo-models.
 Creator and license information were not included with the supplied files.
 No third-party license or public-domain status is asserted here.
 
@@ -17,8 +18,27 @@ Original files:
   light-industry-hall      school building 3d model.glb
   haunted-mansion          haunted mansion 3d model.glb
   gas-station              gas station 3d model.glb
+  navy-pavilion            indian navy ship 3d model.glb
+  power-works              energy infrastructure 3d model.glb
+
+From Downloads/temples, as listed in scripts/lib/tripoTemples.mjs:
+  onion-dome-cathedral     orthodox cathedral 3d model.glb
+  baroque-cathedral        cathedral 3d model (1).glb
+  red-dome-cathedral       cathedral 3d model (2).glb
+  sandstone-minster        gothic cathedral 3d model copy.glb
+  marble-mandir            temple 3d model (4).glb
+  thai-temple              thai temple 3d model.glb
+  golden-stupa             thai temple 3d model (1).glb
+  lotus-spire-temple       temple 3d model (1).glb
+  blue-gopuram             temple tower 3d model.glb
+  painted-gopuram          colorful temple tower 3d model.glb
+  temple-courts            temple 3d model (3).glb
+  stone-faces-temple       Ancient Angkor Watt inspired temple.glb
+  painted-step-pyramid     temple pyramid 3d model.glb
+  golden-buddha            ancient buddha temple 3d model.glb
+The golden stupa was exported in plain grey and is coloured here.
 
 Game preparation: CityZen scripts/import-tripo-cars.mjs, as listed in
 scripts/lib/tripoCars.mjs. Each was joined into one mesh, simplified, turned to
-face +Z and given WebP textures. The fire escape shops and the haunted mansion
-also gained a plain plot of ground.
+face +Z and given WebP textures. The fire escape shops, the haunted mansion and
+the navy pavilion also gained a plain plot of ground.

@@ -1580,6 +1580,21 @@
             "early-israel-1933-1950-fact-3"
           ]
         }
+      ],
+      "boats": [
+        {
+          "id": "coasting-ketch",
+          "name": "Coasting Ketch",
+          "description": "Two-masted wooden trader that works the coast between Jaffa and Haifa.",
+          "file": "models/coasting-ketch.glb",
+          "roles": [
+            "sailboat",
+            "fishing",
+            "superyacht"
+          ],
+          "length": 1.1,
+          "draft": 0.06
+        }
       ]
     }
   ]

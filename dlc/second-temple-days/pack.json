@@ -65,7 +65,7 @@
         "requiresWater": true,
         "requiresSewage": false,
         "roadVehicles": false,
-        "boats": false,
+        "boats": true,
         "railTraffic": false,
         "airTraffic": false,
         "billboards": false,
@@ -1080,7 +1080,26 @@
             "second-temple-days-fact-6"
           ]
         }
-      ]
+      ],
+      "boats": [
+        {
+          "id": "galilee-boat",
+          "name": "Galilee Fishing Boat",
+          "description": "Cedar and oak boat with steering oars and a striped sail, of the kind worked on the Sea of Galilee.",
+          "file": "models/galilee-boat.glb",
+          "roles": [
+            "fishing",
+            "sailboat",
+            "yacht",
+            "ferry",
+            "cargo",
+            "superyacht"
+          ],
+          "length": 0.72,
+          "draft": 0.06
+        }
+      ],
+      "exclusiveBoats": true
     }
   ]
 }

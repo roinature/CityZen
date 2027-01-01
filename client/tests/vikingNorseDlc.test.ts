@@ -73,7 +73,7 @@ describe('Viking Norse Coast (900) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
-    assert.equal(glbs.length, 39, 'expected 39 Viking Norse GLB models');
+    assert.equal(glbs.length, 40, 'expected 40 Viking Norse GLB models');
     assert.equal(icons.length, 19, 'expected 19 custom Viking Norse WebP icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 
@@ -212,7 +212,7 @@ describe('Viking Norse Coast (900) DLC Pack', () => {
     assert.equal(raw.cultures[0].exclusiveVehicles, true);
 
     const boats = raw.cultures[0].boats;
-    assert.deepEqual(boats.map((b: { id: string }) => b.id).sort(), ['norse-knarr', 'viking-longship']);
+    assert.deepEqual(boats.map((b: { id: string }) => b.id).sort(), ['clinker-faering', 'norse-knarr', 'viking-longship']);
     assert.equal(raw.cultures[0].exclusiveBoats, true);
   });
 

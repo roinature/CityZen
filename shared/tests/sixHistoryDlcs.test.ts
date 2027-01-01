@@ -24,8 +24,8 @@ for (const id of ids) {
     ];
     assert.equal(culture.id, id);
     assert.deepEqual(validateCultureConfig(culture, validTypes, files), []);
-    // The Islamic pack also has an imported landmark gate.
-    assert.equal(culture.buildings?.length, id === 'islamic-golden-age' ? 5 : 4);
+    // The Islamic pack also has an imported landmark gate, ziggurat and shrine.
+    assert.equal(culture.buildings?.length, id === 'islamic-golden-age' ? 7 : 4);
     assert.equal(culture.scenarios?.length, id === 'early-israel-1933-1950' ? 3 : 2);
     assert.ok((culture.missions?.length ?? 0) >= 5);
     assert.ok((culture.facts?.length ?? 0) >= 8);

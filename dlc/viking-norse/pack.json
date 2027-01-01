@@ -878,6 +878,18 @@
             "fishing",
             "sailboat"
           ]
+        },
+        {
+          "id": "clinker-faering",
+          "name": "Clinker Fishing Boat",
+          "description": "Small overlapping-plank boat with oars and a square sail.",
+          "file": "models/clinker-faering.glb",
+          "roles": [
+            "fishing",
+            "sailboat"
+          ],
+          "length": 0.6,
+          "draft": 0.07
         }
       ],
       "facts": [

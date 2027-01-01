@@ -1,3 +1,4 @@
+import { VehicleWeapon, vehicleWeaponProfile } from './VehicleWeapon.js';
 import { alignTrailerToRoad } from '../ground.js';
 import { vehicleCabin } from '../VehicleCabins.js';
 import * as THREE from 'three';
@@ -344,6 +345,16 @@ export class CarTraveller implements Traveller {
   readonly object = new THREE.Group();
   handoff: Handoff | null = null;
   private body = new THREE.Group();
+  private weaponController: VehicleWeapon | null = null;
+  get armament(): VehicleWeapon | null {
+    if (this.disposed || this.entering || this.exiting !== null || this.sinking !== null) return null;
+    const model = this.body.children[0];
+    if (this.weaponController?.owner !== model) {
+      this.weaponController?.dispose();
+      this.weaponController = model && vehicleWeaponProfile(model) ? new VehicleWeapon(model, this.body, this.halfLength * 2 * CELL_SIZE) : null;
+    }
+    return this.weaponController;
+  }
   private disposed = false;
   x = 0;
   z = 0;
@@ -1022,6 +1033,8 @@ export class CarTraveller implements Traveller {
     this.wash(dt, world);
     this.pose();
     this.updateDriver(dt);
+    const shot = this.armament?.update(dt, input);
+    if (shot) world.fireVehicle?.(shot);
     const pose = { x: this.x, z: this.z, y: this.footing(), yaw: this.yaw, v: this.v };
     if (this.target) this.owner!.syncControlled(this.target, pose);
     else {
@@ -2113,6 +2126,8 @@ export class CarTraveller implements Traveller {
   }
 
   shot(view: number, out: CameraShot): void {
+    const weapon = this.armament;
+    if (weapon?.aiming) { weapon.sight(out); return; }
     const cx = this.x * CELL_SIZE, cz = this.z * CELL_SIZE;
     if (view === 1 && this.ride) {
       // From the bonnet, round the loop with the car.
@@ -2143,6 +2158,8 @@ export class CarTraveller implements Traveller {
   }
 
   dispose(): void {
+    this.weaponController?.dispose();
+    this.weaponController = null;
     this.disposed = true;
     this.spray.dispose();
     this.driver?.dispose();

@@ -32,3 +32,14 @@ The Five-Story Pagoda (`models/five-story-pagoda.glb`) is a Tripo GLB supplied b
 npm run dlc:edo-models
 npm run dlc:pack -- dlc/edo-japan
 ```
+
+## Supplied temples
+
+| Model | Used for | Supplied file |
+| --- | --- | --- |
+| `two-storied-pagoda` | Two-Storied Pagoda (`art_concert_hall`) | red black and white japanese temple 3d model.glb |
+| `shoheizaka-academy` | Shōheizaka Academy (`edu_university`) | traditional temple roof 3d model.glb |
+| `teramachi-temple` | Teramachi Temple (homes) | japanese temple 3d model.glb |
+| `festival-float` | Festival Float (street traffic) | japanese temple carriage 3d model.glb |
+
+These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. `shoheizaka-academy` was supplied as a roof only; the importer builds its walls and terrace. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

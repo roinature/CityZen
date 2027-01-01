@@ -823,7 +823,8 @@
           "lengthMeters": 6.2,
           "speedFactor": 0.52,
           "hasLights": true,
-          "drawnBy": "none"
+          "drawnBy": "none",
+          "weapon": "cannon"
         },
         {
           "id": "vintage-sedan",
@@ -841,7 +842,8 @@
           "file": "models/sherman-tank.glb",
           "lengthMeters": 5.8,
           "speedFactor": 0.52,
-          "hasLights": true
+          "hasLights": true,
+          "weapon": "cannon"
         },
         {
           "id": "half-track",
@@ -850,7 +852,8 @@
           "file": "models/half-track.glb",
           "lengthMeters": 6.1,
           "speedFactor": 0.62,
-          "hasLights": true
+          "hasLights": true,
+          "weapon": "machine-gun"
         },
         {
           "id": "staff-car",
@@ -955,6 +958,18 @@
             "superyacht",
             "sailboat"
           ]
+        },
+        {
+          "id": "midget-submarine",
+          "name": "Coastal Submarine",
+          "description": "Small coastal submarine running on the surface.",
+          "file": "models/midget-submarine.glb",
+          "roles": [
+            "yacht",
+            "superyacht"
+          ],
+          "length": 1.3,
+          "draft": 0.14
         }
       ],
       "streetNames": {

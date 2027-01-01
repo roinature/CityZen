@@ -698,21 +698,29 @@ function buildShermanTank() {
   glacis.position.set(2.35, 1.02, 0);
   glacis.rotation.z = -0.58;
   g.add(glacis);
+  const turretStart = g.children.length;
   // Rounded cast turret
   addCyl(g, 0.95, 1.08, 0.82, MAT.oliveDark, 0.15, 1.6, 0, 12);
   // Commander cupola hatch
   addCyl(g, 0.32, 0.34, 0.24, MAT.olive, -0.18, 2.42, -0.25, 10);
   // White Allied star on turret sides & hull top
-  addBox(g, 0.52, 0.05, 0.52, MAT.white, -1.45, 1.61, 0);
+  const deckStar = addBox(g, 0.52, 0.05, 0.52, MAT.white, -1.45, 1.61, 0);
   addBox(g, 0.44, 0.44, 2.02, MAT.white, 0.15, 1.82, 0);
   // Gun mantlet & 75mm main barrel pointing +X
-  addBox(g, 0.48, 0.48, 0.82, MAT.olive, 1.15, 1.8, 0);
+  const mantlet = addBox(g, 0.48, 0.48, 0.82, MAT.olive, 1.15, 1.8, 0);
   const barrel = new THREE.Mesh(
     new THREE.CylinderGeometry(0.09, 0.12, 2.85, 10).rotateZ(-Math.PI / 2),
     MAT.oliveDark,
   );
   barrel.position.set(2.55, 2.04, 0);
   g.add(barrel);
+  const upper = g.children.slice(turretStart).filter(mesh => mesh !== deckStar);
+  const turret = new THREE.Group(); turret.name = 'weapon-turret'; turret.position.set(.15, 1.6, 0); turret.userData.maxYaw = Math.PI; g.add(turret);
+  g.updateMatrixWorld(true);
+  for (const mesh of upper) turret.attach(mesh);
+  const elevation = new THREE.Group(); elevation.name = 'weapon-barrel'; elevation.position.set(1, .44, 0); elevation.userData.minPitch = -.14; elevation.userData.maxPitch = .42; turret.add(elevation);
+  g.updateMatrixWorld(true); elevation.attach(mantlet); elevation.attach(barrel);
+  const muzzle = new THREE.Object3D(); muzzle.name = 'weapon-muzzle'; muzzle.position.set(2.825, 0, 0); elevation.add(muzzle);
   return g;
 }
 
@@ -813,6 +821,7 @@ async function exportGlb(group, filename) {
 
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
+  if (process.argv[2] === 'sherman-tank.glb') { await exportGlb(buildShermanTank(), 'sherman-tank.glb'); return; }
   // Residential (3)
   await exportGlb(buildNissenQuarters(), 'nissen-quarters.glb');
   // Civic, Military & Landmarks (14)

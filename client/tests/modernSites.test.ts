@@ -63,6 +63,21 @@ test('mansions are rare, and low-density shops get none of the models', () => {
   assert.deepEqual(plan(town(0, 70, BuildingType.ZONE_COMMERCIAL, ZoneDensity.LOW)), []);
 });
 
+test('places of worship stand apart among denser homes, each kind somewhere', () => {
+  const kinds = MODERN_MODELS.filter(m => m.worship).map(m => m.id), seen = new Set<string>();
+  for (const density of [ZoneDensity.MEDIUM, ZoneDensity.HIGH]) {
+    const lots = town(0, 210, BuildingType.ZONE_RESIDENTIAL, density), sites = plan(lots);
+    const land = sites.reduce((n, s) => n + s.w * s.d, 0) / lots.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL).length;
+    assert.ok(sites.length > 5 && land < 0.1, `${sites.length} sites on ${land} of the land`);
+    for (const site of sites) {
+      assert.ok(site.model.worship);
+      seen.add(site.model.id);
+      for (const other of sites) assert.ok(other === site || Math.max(Math.abs(other.x - site.x), Math.abs(other.z - site.z)) >= 12);
+    }
+  }
+  assert.deepEqual([...seen].sort(), kinds.sort());
+});
+
 test('neither growth nor newer zones move a modern site', () => {
   const old = town(14, 42, BuildingType.ZONE_COMMERCIAL, ZoneDensity.MEDIUM), before = names(plan(old));
   assert.ok(before.length > 3);

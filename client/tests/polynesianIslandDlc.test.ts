@@ -73,7 +73,7 @@ describe('Polynesian Island (1350) DLC Pack', () => {
 
     const glbs = files.filter(f => f.startsWith('models/') && f.endsWith('.glb'));
     const icons = files.filter(f => f.startsWith('icons/') && f.endsWith('.webp'));
-    assert.equal(glbs.length, 39, 'expected 39 Polynesian Island GLB models');
+    assert.equal(glbs.length, 40, 'expected 40 Polynesian Island GLB models');
     assert.equal(icons.length, 10, 'expected 10 custom Polynesian Island WebP icons');
     assert.equal(files.some(f => f.startsWith('billboards/')), false, 'pre-industrial pack ships no billboards');
 
@@ -212,7 +212,7 @@ describe('Polynesian Island (1350) DLC Pack', () => {
     assert.equal(raw.cultures[0].exclusiveVehicles, true);
 
     const boats = raw.cultures[0].boats;
-    assert.deepEqual(boats.map((b: { id: string }) => b.id).sort(), ['outrigger-canoe', 'voyaging-catamaran']);
+    assert.deepEqual(boats.map((b: { id: string }) => b.id).sort(), ['crab-claw-canoe', 'outrigger-canoe', 'voyaging-catamaran']);
     assert.equal(raw.cultures[0].exclusiveBoats, true);
   });
 

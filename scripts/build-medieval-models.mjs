@@ -292,50 +292,6 @@ function buildStoneKeepCastle() {
   return g;
 }
 
-/** 6. Gothic Stone Cathedral (tour_landmark). */
-function buildGothicCathedral() {
-  const g = new THREE.Group();
-  g.name = 'med-gothic-cathedral';
-  addBox(g, 28.0, 0.35, 32.0, MAT.cobble, 0, 0, 0);
-  // Main Gothic nave
-  addBox(g, 11.2, 12.4, 24.0, MAT.stoneLight, 0, 0.35, -1.0);
-  addGableRoof(g, 24.2, 5.4, 11.8, MAT.slate, 0, 12.75, -1.0, Math.PI / 2);
-  // Cruciform transept arms
-  addBox(g, 21.4, 11.2, 7.6, MAT.stoneLight, 0, 0.35, -2.6);
-  addGableRoof(g, 21.6, 4.6, 8.0, MAT.slate, 0, 11.55, -2.6);
-  // Side aisle roofs + flying buttresses along nave
-  for (const side of [-1, 1]) {
-    addBox(g, 3.2, 6.4, 20.4, MAT.limestone, side * 7.2, 0.35, -1.0);
-    for (const bz of [-9.0, -5.5, 2.5, 6.0]) {
-      addBox(g, 1.4, 8.8, 1.1, MAT.stoneDark, side * 8.6, 0.35, bz);
-      const arch = addBox(g, 3.4, 0.75, 0.8, MAT.stoneLight, side * 6.8, 8.8, bz);
-      arch.rotation.z = side * -0.45;
-    }
-  }
-  // Twin soaring West Facade Bell Towers (+Z)
-  for (const tx of [-4.4, 4.4]) {
-    addBox(g, 4.4, 19.5, 4.4, MAT.stoneLight, tx, 0.35, 11.2);
-    addBattlements(g, tx, 19.85, 11.2, 4.4, 4.4, 0.85, 1.4, MAT.stoneLight);
-    addCone(g, 2.25, 7.8, MAT.slateDark, tx, 19.85, 11.2, 4).rotation.y = Math.PI / 4;
-    addBox(g, 1.3, 3.2, 0.3, MAT.glass, tx, 13.8, 13.45);
-  }
-  // Iconic Glowing Rose Window & Gothic Triple Portals
-  const rose = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.35, 16), MAT.warmGlow);
-  rose.rotation.x = Math.PI / 2;
-  rose.position.set(0, 10.6, 13.25);
-  g.add(rose);
-  const roseRing = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.25, 8, 16), MAT.stoneDark);
-  roseRing.position.set(0, 10.6, 13.4);
-  g.add(roseRing);
-  addBox(g, 2.8, 4.6, 0.45, MAT.oakDark, 0, 0.35, 13.25);
-  // Central crossing spire
-  addBox(g, 4.0, 4.4, 4.0, MAT.stoneLight, 0, 15.8, -2.6);
-  addCone(g, 2.2, 11.2, MAT.slateDark, 0, 20.2, -2.6, 8);
-  addCyl(g, 0.1, 0.12, 2.6, MAT.gold, 0, 31.2, -2.6, 6);
-  addBox(g, 1.2, 0.22, 0.22, MAT.gold, 0, 32.8, -2.6);
-  return g;
-}
-
 /** 7. Guild Market Hall & Cross (tour_stadium). */
 function buildGuildMarketHall() {
   const g = new THREE.Group();
@@ -513,7 +469,7 @@ function buildWatchFirehouse() {
 }
 
 /** 14. Cathedral Choir School (edu_elementary / edu_university). */
-function buildCathedralSchool() {
+function buildCollegiateStudium() {
   const g = new THREE.Group();
   g.name = 'med-cathedral-school';
   addBox(g, 22.0, 0.3, 22.0, MAT.grass, 0, 0, 0);
@@ -1007,14 +963,13 @@ async function main() {
   await exportGlb(buildStoneManor(), 'stone-manor.glb');
   // Civic, Landmark, Waterworks & Park (12)
   await exportGlb(buildStoneKeepCastle(), 'stone-keep-castle.glb');
-  await exportGlb(buildGothicCathedral(), 'gothic-cathedral.glb');
   await exportGlb(buildGuildMarketHall(), 'guild-market-hall.glb');
   await exportGlb(buildWatchGatehouse(), 'watch-gatehouse.glb');
   await exportGlb(buildMedievalTavern(), 'medieval-tavern.glb');
   await exportGlb(buildMedievalAbbey(), 'medieval-abbey.glb');
   await exportGlb(buildInfirmaryHospitium(), 'infirmary-hospitium.glb');
   await exportGlb(buildWatchFirehouse(), 'watch-firehouse.glb');
-  await exportGlb(buildCathedralSchool(), 'cathedral-school.glb');
+  await exportGlb(buildCollegiateStudium(), 'collegiate-studium.glb');
   await exportGlb(buildStoneWellTower(), 'stone-well-tower.glb');
   await exportGlb(buildTournamentGreen(), 'tournament-green.glb');
   // Vehicles (5)

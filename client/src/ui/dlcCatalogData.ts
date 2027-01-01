@@ -254,7 +254,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     cartFilename: 'cityzen-culture-medieval-europe.cart.png',
     accent: '#6b5e4c',
     swatches: ['#9e9788', '#6b5e4c', '#6e8a52', '#8c3b32'],
-    stats: ['57 3D Models', '5 Carts & Carriages', '2 Medieval Ships', '£ Pounds'],
+    stats: ['61 3D Models', '5 Carts & Carriages', '2 Medieval Ships', '£ Pounds'],
     highlights: [
       'Stone Keep & Curtain Castle, Gothic Cathedral, Cloistered Abbey, Guild Market Cross & Jousting Tilt-Yard',
       'Gilded Noble Carriages, Medieval Ox Carts, Hay Wagons & Town Watch Patrol Carts',
@@ -319,7 +319,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     cartFilename: 'cityzen-culture-ming-china.cart.png',
     accent: '#b3261e',
     swatches: ['#f1ece0', '#b3261e', '#e0ab36', '#2f63a8'],
-    stats: ['51 3D Models', '12 Carts, Sedans & Riders', '3 Boats & Ships', '文 Cash Coins'],
+    stats: ['52 3D Models', '12 Carts, Sedans & Riders', '3 Boats & Ships', '文 Cash Coins'],
     highlights: [
       'Imperial palace, porcelain tower, examination school, opera stage, canal quays and treasure-ship harbor',
       'Mule carts, sedan chairs, porters, river sampans and an ocean-going treasure ship',
@@ -341,7 +341,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     cartFilename: 'cityzen-culture-ancient-india.cart.png',
     accent: '#b5482a',
     swatches: ['#f3e6cc', '#b5482a', '#e39a2b', '#1f7a78'],
-    stats: ['48 3D Models', '11 Bullock Carts, Riders & Elephants', '3 Boats & Ships', 'Dn Dinara'],
+    stats: ['50 3D Models', '11 Bullock Carts, Riders & Elephants', '3 Boats & Ships', 'Dn Dinara'],
     highlights: [
       'Great stupa, painted caves, stepwell, great monastery university and House of Healing',
       'Zebu bullock carts, a horse chariot, palanquins and a painted royal elephant',
@@ -363,7 +363,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
     cartFilename: 'cityzen-culture-maya-aztec-inca.cart.png',
     accent: '#a63a28',
     swatches: ['#eee4cf', '#a63a28', '#ef8f1e', '#3b93a6'],
-    stats: ['49 3D Models', '11 Llamas, Litters & Porters', '3 Canoes & Reed Boats', 'Cc Cacao Beans'],
+    stats: ['50 3D Models', '11 Llamas, Litters & Porters', '3 Canoes & Reed Boats', 'Cc Cacao Beans'],
     highlights: [
       'Great Twin Temple, Pyramid of the Feathered Serpent, ball court, Golden Enclosure and grass-rope bridge',
       'Llama trains, a golden royal litter, chasqui runners and eagle warriors',

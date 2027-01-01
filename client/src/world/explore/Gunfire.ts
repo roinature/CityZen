@@ -120,13 +120,13 @@ export class Gunfire {
    * along it, past the one who shoots. Their streaks are drawn from `muzzle`.
    */
   /** Builds a Ballistics ShotScene centered on `origin` within `reach` cells for gunfire and laser sight raycasts. */
-  buildScene(origin: Vec3, reach: number, world: ExploreWorld): {
+  buildScene(origin: Vec3, reach: number, world: ExploreWorld, exclude?: THREE.Object3D): {
     scene: ShotScene;
     traffic: ReturnType<ExploreWorld['traffic']['getCars']>;
     walkers: GunWalker[];
   } {
     const near = (x: number, z: number) => Math.abs(x - origin.x) < reach && Math.abs(z - origin.z) < reach;
-    const traffic = world.traffic.getCars().filter(car => near(car.x, car.z));
+    const traffic = world.traffic.getCars().filter(car => car.mesh !== exclude && near(car.x, car.z));
     const cars: ShotCar[] = traffic.map(car => ({
       x: car.x, z: car.z, yaw: car.yaw, ...bodyExtents(car.mesh),
       base: world.groundY(car.x, car.z), height: this.heightOf(car.mesh),
@@ -143,11 +143,11 @@ export class Gunfire {
     return { scene, traffic, walkers };
   }
 
-  fire(gun: GunShape, muzzle: THREE.Vector3, eye: THREE.Vector3, direction: THREE.Vector3, from: number, world: ExploreWorld, spreadOverride?: number): void {
-    const spec = GUN_SPECS[gun];
+  fire(gun: GunShape, muzzle: THREE.Vector3, eye: THREE.Vector3, direction: THREE.Vector3, from: number, world: ExploreWorld, spreadOverride?: number, vehicle?: { owner: THREE.Object3D; range: number; power: number }): void {
+    const spec = vehicle ? { ...GUN_SPECS[gun], range: vehicle.range, power: vehicle.power } : GUN_SPECS[gun];
     const origin: Vec3 = { x: eye.x / CELL_SIZE, y: eye.y, z: eye.z / CELL_SIZE };
     const reach = from + spec.range + 1;
-    const { scene, traffic, walkers } = this.buildScene(origin, reach, world);
+    const { scene, traffic, walkers } = this.buildScene(origin, reach, world, vehicle?.owner);
     const people = scene.people as ShotPerson[];
     const spread = spreadOverride ?? spec.spread;
     const end = new THREE.Vector3();
@@ -178,6 +178,44 @@ export class Gunfire {
     f.sprite.position.copy(muzzle);
     f.material.rotation = Math.random() * Math.PI;
     this.onShot?.(gun === 'shotgun' ? 1 : gun === 'sniper' ? 0.9 : gun === 'rifle' || gun === 'hk416' ? 0.7 : gun === 'revolver' ? 0.5 : gun === 'smg' ? 0.2 : 0.1);
+  }
+
+  vehicleFlash(at: THREE.Vector3, size: number): void {
+    this.puff(at, 0xffb34e, size, 0, true);
+  }
+
+  /** Shell impact: a short flash, rising smoke and local blast damage, blocked by solid walls. */
+  vehicleBlast(at: THREE.Vector3, world: ExploreWorld, owner: THREE.Object3D): void {
+    this.puff(at, 0xffad42, .32, 0, true);
+    for (let i = 0; i < 7; i++) this.puff(at.clone().add(new THREE.Vector3((Math.random() - .5) * .16, .03, (Math.random() - .5) * .16)), 0x655f55, .18 + Math.random() * .12, .16, false);
+    const radius = .75;
+    const origin = { x: at.x / CELL_SIZE, y: at.y + .025, z: at.z / CELL_SIZE };
+    const visible = (x: number, y: number, z: number) => {
+      const delta = new THREE.Vector3(x - origin.x, y - origin.y, z - origin.z), length = delta.length();
+      if (length < .04) return true;
+      const hit = traceShot(origin, delta.normalize(), .015, Math.max(.015, length - .025), {
+        ground: (x, z) => world.groundY(x, z), solid: (x, y, z) => world.obstacles.hits(x, z, .002, y, y), cars: [], people: [],
+      });
+      return hit.kind === 'none';
+    };
+    for (const car of world.traffic.getCars()) {
+      if (car.mesh === owner) continue;
+      const dx = car.x - origin.x, dz = car.z - origin.z, length = Math.hypot(dx, dz);
+      const extents = bodyExtents(car.mesh);
+      const edge = Math.max(0, length - Math.max(extents.halfLength, extents.halfWidth));
+      if (edge > radius || !visible(car.x, world.groundY(car.x, car.z) + this.heightOf(car.mesh) * .5, car.z)) continue;
+      const power = 1 - edge / radius, ux = dx / (length || 1), uz = dz / (length || 1);
+      damageVehicle(car.mesh, origin.x, origin.z, ux, uz, .7 * power, CELL_SIZE);
+      world.traffic.knock?.(car, ux * .65 * power, uz * .65 * power, .15 * power, 0, 0);
+    }
+    for (const person of this.targets?.people() ?? []) {
+      if (person.presence < .5 || person.child) continue;
+      const dx = person.x - origin.x, dz = person.z - origin.z, length = Math.hypot(dx, dz);
+      if (length > radius || !visible(person.x, world.groundY(person.x, person.z) + HUMAN_HEIGHT * person.scale * .5, person.z)) continue;
+      if (this.targets?.shoot(person, dx / (length || 1), dz / (length || 1), 1 - length / radius)) this.onVictim?.();
+    }
+    world.crowd?.startle(origin.x, origin.z, 5);
+    world.onCrash?.(1);
   }
 
   /** Someone else's shot, from `muzzle` to `end` (world units): its streak, flash and bang. */

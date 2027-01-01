@@ -904,6 +904,19 @@
             "fishing",
             "sailboat"
           ]
+        },
+        {
+          "id": "crab-claw-canoe",
+          "name": "Crab-Claw Sailing Canoe",
+          "description": "Double-hulled canoe with a woven crab-claw sail.",
+          "file": "models/crab-claw-canoe.glb",
+          "roles": [
+            "sailboat",
+            "yacht",
+            "fishing"
+          ],
+          "length": 0.75,
+          "draft": 0.05
         }
       ],
       "facts": [

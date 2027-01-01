@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gunPartOf, gunRigSpecOf, prepareGunParts, installVehicleGunRig, type GunPart, type GunRigSpec } from './VehicleGunRig.js';
 import { installVehicleTracks, type TrackBeltSpec } from './VehicleTracks.js';
 import { UNITS_PER_METRE } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
@@ -8,6 +9,7 @@ import { assembleVehicle, prepareVehicleJoints, restBounds, vehicleJointOf, draf
 export type DLCServiceVehicleRole = 'police' | 'fire' | 'ambulance' | 'garbage' | 'bus' | 'taxi' | 'construction';
 
 export interface DLCVehicleSpec {
+  weapon?: 'cannon' | 'machine-gun';
   id: string;
   url: string;
   /** Optional real-world length in metres; defaults to the GLB's native X extent. */
@@ -31,6 +33,8 @@ export interface DLCVehicleSpec {
 
 interface LoadedVehicleProto {
   parts: VehiclePart[];
+  gunParts: GunPart[];
+  gunSpec?: GunRigSpec;
   joints?: VehicleJoints;
   tracks: TrackBeltSpec[];
   scale: number;
@@ -45,10 +49,11 @@ let exclusiveCultureMode = false;
 export function registerDLCVehicleModel(
   id: string,
   url: string,
-  options: { lengthMeters?: number; speedFactor?: number; serviceRole?: DLCServiceVehicleRole; cultureId?: string; hasLights?: boolean; drawnBy?: string; draftBuild?: string; name?: string } = {},
+  options: { weapon?: 'cannon' | 'machine-gun'; lengthMeters?: number; speedFactor?: number; serviceRole?: DLCServiceVehicleRole; cultureId?: string; hasLights?: boolean; drawnBy?: string; draftBuild?: string; name?: string } = {},
 ): void {
   const draft = draftSpecOf({ id, name: options.name, drawnBy: options.drawnBy, draftBuild: options.draftBuild }) ?? undefined;
   specs.set(id, {
+    weapon: options.weapon,
     drawnBy: options.drawnBy,
     draftBuild: options.draftBuild,
     name: options.name,
@@ -136,6 +141,7 @@ export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group |
   const body = new THREE.Group();
   body.name = `dlc-service-${spec.id}`;
   body.userData.isDlcVehicle = true;
+  body.userData.vehicleWeapon = spec.weapon;
   body.userData.hasLights = Boolean(spec.hasLights);
   body.userData.dlcVehicleId = spec.id;
   body.userData.trafficScale = proto.scale;
@@ -144,6 +150,7 @@ export function createDLCServiceVehicleBody(spec: DLCVehicleSpec): THREE.Group |
   body.scale.setScalar(scale);
   assembleVehicle(body, proto.parts, proto.joints, proto.scale);
   installVehicleTracks(body, proto.tracks, proto.scale);
+  installVehicleGunRig(body, proto.gunParts, proto.gunSpec);
   body.userData.disposeVehicle = () => { /* shared prototype geometry & materials */ };
   return body;
 }
@@ -160,6 +167,8 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       const gltf = await new GLTFLoader().loadAsync(spec.url);
       gltf.scene.updateMatrixWorld(true);
       const parts: VehiclePart[] = [];
+      const gunParts: GunPart[] = [];
+      const gunSpec = gunRigSpecOf(gltf.scene);
       const origins = new Map<string, THREE.Vector3>();
       const wheelRadii = new Map<string, number>();
       const tracks: TrackBeltSpec[] = [];
@@ -171,6 +180,8 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
         bounds.union(geometry.boundingBox = restBounds(geometry));
         const mat = Array.isArray(child.material) ? child.material[0] : child.material;
         if (mat) simplifyGlass(mat);
+        const gunPart = gunPartOf(child);
+        if (gunPart && gunSpec) { gunParts.push({ geometry, material: mat, part: gunPart }); return; }
         const joint = vehicleJointOf(child);
         if (joint && !origins.has(joint.name)) {
           origins.set(joint.name, joint.getWorldPosition(new THREE.Vector3()));
@@ -183,11 +194,12 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
       const size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
       // Center X/Z at 0 and sit bottom on Y=0
-      for (const p of parts) {
+      for (const p of [...parts, ...gunParts]) {
         p.geometry.translate(-center.x, -bounds.min.y, -center.z);
       }
       for (const origin of origins.values()) origin.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
       const joints = prepareVehicleJoints(parts, origins, wheelRadii);
+      if (gunSpec) prepareGunParts(gunParts, gunSpec, new THREE.Vector3(center.x, bounds.min.y, center.z));
       const rawLen = Math.max(size.x, 0.01);
       const targetMeters = spec.lengthMeters ?? rawLen;
       const scale = (targetMeters * UNITS_PER_METRE) / rawLen;
@@ -196,7 +208,7 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
         track.path = track.path.map(([x, y]) => [x - center.x, y - bounds.min.y]);
         track.zCenters = track.zCenters.map(z => z - center.z);
       }
-      loaded.set(spec.url, { parts, joints, tracks, scale });
+      loaded.set(spec.url, { parts, joints, tracks, gunParts, gunSpec, scale });
       return true;
     } catch (err) {
       console.warn(`Failed to load DLC vehicle model "${spec.id}" (${spec.url}):`, err);
@@ -228,6 +240,7 @@ export function createDLCVehicleMesh(
   group.name = `dlc-vehicle-${spec.id}`;
   assembleVehicle(group, proto.parts, proto.joints, proto.scale);
   installVehicleTracks(group, proto.tracks, proto.scale);
+  installVehicleGunRig(group, proto.gunParts, proto.gunSpec);
   const shadow = createShadow();
   // Match shadow scale to normalized mesh space
   shadow.scale.setScalar(1 / Math.max(proto.scale, 0.01) * UNITS_PER_METRE * 0.4);
@@ -236,6 +249,7 @@ export function createDLCVehicleMesh(
   group.scale.setScalar(proto.scale);
   group.userData.trafficScale = proto.scale;
   group.userData.isDlcVehicle = true;
+  group.userData.vehicleWeapon = spec.weapon;
   group.userData.hasLights = Boolean(spec.hasLights);
   group.userData.dlcVehicleId = spec.id;
   if (spec.draft) group.userData.draft = spec.draft;

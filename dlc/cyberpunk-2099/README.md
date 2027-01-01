@@ -8,7 +8,7 @@ Self-contained era/culture pack (`id: "cyberpunk-2099"`) that turns a CityZen to
   - **4 Residential:** `capsule-stack.glb`, `neon-arcology-block.glb`, `skybridge-hab-tower.glb`, `penthouse-spire.glb`
   - **12 Civic, Landmark, Waterworks & Park:** `megacorp-hq.glb`, `holo-nexus-tower.glb`, `cyber-arcade.glb`, `synth-museum.glb`, `hover-arena.glb`, `neural-tribunal.glb`, `enforcer-precinct.glb`, `drone-fire-bay.glb`, `bio-clinic.glb`, `cyber-academy.glb`, `atmos-water-recycler.glb`, `neon-zen-plaza.glb`
   - **7 Futuristic Vehicles (`hasLights: true`, `+X` forward, `Y = 0`):** `cyber-coupe.glb`, `neon-spinner.glb`, `auto-cab.glb`, `mag-shuttle.glb`, `cargo-hauler.glb`, `enforcer-cruiser.glb`, `plasma-fire-rig.glb`
-  - **2 Maritime Vessels (`+X` bow, waterline `Y = 0`):** `hydrofoil-ferry.glb`, `stealth-yacht.glb`
+  - **3 Maritime Vessels (`+X` bow, waterline `Y = 0`):** `hydrofoil-ferry.glb`, `stealth-yacht.glb`, and the supplied `wave-gun-battleship.glb` (keel at `Y = 0`; its `draft` sinks it)
     - `hydrofoil-ferry.glb` is original work modelled with [Bob](https://github.com/bndrwe/bob) in `models/hydrofoil-ferry.pipe`; `npm run dlc:cyberpunk-ferry` rebuilds it.
   - **1 Street Furniture:** `neon-holo-lamp.glb`
 - **`billboards/` (7 neon 512×256 PNG ads):** `synthcore-cybernetics.png`, `orbital-transit.png`, `neon-noodle-bar.png`, `holonet-9g.png`, `chrome-motors.png`, `cryolux-suites.png`, `apex-biotech.png`
@@ -22,3 +22,11 @@ node scripts/build-cyberpunk-yacht.mjs   # needs Bob
 npm run dlc:cyberpunk-ferry   # needs Bob
 npm run dlc:pack -- dlc/cyberpunk-2099
 ```
+
+## Supplied vessel
+
+| Model | Name | Supplied file |
+| --- | --- | --- |
+| `wave-gun-battleship` | Wave-Gun Battleship | retro-futuristic space battleship 3d model.glb |
+
+This is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

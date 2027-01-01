@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export const FREIGHT_PORT_ASSETS = [
   ['control-tower', 'Port office and control tower', 'Buildings', 'The office and lookout overlooking the freight port.'],
   ['yard-gantry', 'Container yard gantry', 'Infrastructure', 'A rail-mounted gantry spanning the freight port’s container stacks.'],
+  ['quay-gantry', 'Ship-to-shore gantry', 'Infrastructure', 'A blue quay crane that reaches over the ships at the freight port. User-supplied Tripo model.'],
   ['container-20', '20-ft ISO shipping container', 'Props', 'A detailed dry cargo container with corrugated panels and locking doors.'],
   ['container-40', '40-ft shipping container', 'Props', 'A long steel container from the freight yard stacks.'],
   ['container-45', '45-ft shipping container', 'Props', 'An extended-length freight container.'],
@@ -10,8 +11,11 @@ export const FREIGHT_PORT_ASSETS = [
   ['reach-stacker-loaded', 'Reach stacker with container', 'Vehicles', 'A freight yard handler carrying a shipping container.'],
 ] as const;
 
+/** The harbor's own crane, which the freight port has no use for. */
+export const DOCKYARD_CRANE = ['dockyard-crane', 'Dockyard crane', 'Infrastructure', 'A blue luffing crane on four legs that works the harbor quay. User-supplied Tripo model.'] as const;
+
 const ASSET_IDS = [...FREIGHT_PORT_ASSETS.map(([id]) => id), 'reach-stacker-chassis-1', 'reach-stacker-chassis-2'] as const;
-export type FreightPortAsset = typeof ASSET_IDS[number];
+export type FreightPortAsset = typeof ASSET_IDS[number] | typeof DOCKYARD_CRANE[0];
 
 interface AssetPart {
   geometry: THREE.BufferGeometry;
@@ -28,13 +32,20 @@ interface PortPlacement {
 
 const templates = new Map<FreightPortAsset, AssetPart[]>();
 
-export const hasFreightPortAssets = () => templates.size === ASSET_IDS.length;
+export const hasFreightPortAssets = () => ASSET_IDS.every(id => templates.has(id));
+export const hasDockyardCrane = () => templates.has(DOCKYARD_CRANE[0]);
 
-export async function loadFreightPortAssets(): Promise<void> {
-  if (hasFreightPortAssets()) return;
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const loader = new GLTFLoader();
-  await Promise.all(ASSET_IDS.map(async id => {
+export const loadFreightPortAssets = (): Promise<void> => loadAssets(ASSET_IDS);
+export const loadDockyardCrane = (): Promise<void> => loadAssets([DOCKYARD_CRANE[0]]);
+
+async function loadAssets(ids: readonly FreightPortAsset[]): Promise<void> {
+  if (ids.every(id => templates.has(id))) return;
+  const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+    import('three/addons/loaders/GLTFLoader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js'),
+  ]);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  await Promise.all(ids.map(async id => {
     if (templates.has(id)) return;
     const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}models/freight-port/${id}.glb`);
     scene.updateMatrixWorld(true);

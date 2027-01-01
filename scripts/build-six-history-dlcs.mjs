@@ -83,6 +83,7 @@ const packs = [
   },
   {
     id:'second-temple-days', name:'Second Temple Days', eraLabel:'Return and Rebuild', year:-520, money:'S', scheme:'temple',
+    readme:'## Supplied vessel\n\n| Model | Name | Supplied file |\n| --- | --- | --- |\n| `galilee-boat` | Galilee Fishing Boat | wooden sailing boat 3d model.glb |\n\nThis is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.\n',
     description:'Rebuild Jerusalem and support residents, craftspeople, merchants and pilgrims in the early Second Temple era.',
     towns:['Jerusalem','Jericho','Bethlehem','Lachish','Emmaus','Hebron'], streets:['Pilgrim','Market','Olive','Upper Gate','Spring','Garden'],
     buildings:[
@@ -132,7 +133,7 @@ const packs = [
   {
     id:'islamic-golden-age', name:'Islamic Golden Age', eraLabel:'Abbasid Cities', year:830, money:'د', scheme:'islam',
     description:'Connect markets, workshops, care and scholarship in an Abbasid-inspired river city.',
-    readme:'## Supplied model\n\n`models/blue-dome-gate.glb`, the landmark, is a Tripo GLB supplied by the user as `Downloads/buildings/ornate arch gateway 3d model.glb` and prepared by `scripts/import-tripo-cars.mjs`. It is an imagined gate, not a reconstruction. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.\n',
+    readme:'## Supplied model\n\n`models/blue-dome-gate.glb`, the landmark, is a Tripo GLB supplied by the user as `Downloads/buildings/ornate arch gateway 3d model.glb` and prepared by `scripts/import-tripo-cars.mjs`. It is an imagined gate, not a reconstruction. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.\n\n## Supplied vessel\n\n| Model | Name | Supplied file |\n| --- | --- | --- |\n| `lateen-fishing-boat` | Lateen Fishing Boat | wooden sailboat 3d model.glb |\n\nThis is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.\n\n## Supplied temples\n\n| Model | Used for | Supplied file |\n| --- | --- | --- |\n| `brick-ziggurat` | Ancient Ziggurat (`art_gallery`) | ziggurat temple 3d model.glb |\n| `cone-domed-shrine` | Cone-Domed Shrine (`health_cemetery`) | temple 3d model.glb |\n\nThese are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by `scripts/import-tripo-cars.mjs`, as listed in `scripts/lib/tripoTemples.mjs`. The shrine is modelled on Lalish, whose cones are later than 830. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.\n',
     towns:['Baghdad','Samarra','Basra','Kufa','Mosul','Rayy'], streets:['River','Market','Paper','Garden','Brass','Caravan'],
     buildings:[
       ['edu_library','House of Books','library','Library and translation workshop supporting scholarship.'],
@@ -156,6 +157,7 @@ const packs = [
   },
   {
     id:'early-israel-1933-1950', name:'Early Israel: 1933–1950', eraLabel:'Mandate to Statehood', year:1933, money:'₪', scheme:'modern', modern:true,
+    readme:'## Supplied vessel\n\n| Model | Name | Supplied file |\n| --- | --- | --- |\n| `coasting-ketch` | Coasting Ketch | sailing ship 3d model.glb |\n\nThis is a Tripo GLB supplied by the user in `Downloads/tripo-models` and prepared by `scripts/import-tripo-cars.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.\n',
     description:'Plan housing, water, schools and medical care from Mandatory Palestine through the first years of Israel, including the human consequences of war and displacement.',
     towns:['Tel Aviv','Haifa','Jerusalem','Jaffa','Nazareth','Acre'], streets:['Harbor','School','Garden','Market','Carmel','Olive'],
     buildings:[

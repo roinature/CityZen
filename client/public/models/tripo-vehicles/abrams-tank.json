@@ -4,7 +4,7 @@
   "sourceTriangles": 1910787,
   "sourceParts": 35,
   "triangles": 60000,
-  "fileBytes": 1314352,
+  "fileBytes": 2970492,
   "forward": "+X",
   "up": "+Y",
   "length": 1,
@@ -12,5 +12,6 @@
     1,
     0.5533943467505436,
     0.5994638668636
-  ]
+  ],
+  "gunRig": "turret"
 }

@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+registerHooks({ resolve(s,c,n) { return n(s.startsWith('.') && s.endsWith('.js') && c.parentURL?.includes('/client/src/') ? s.slice(0,-3)+'.ts' : s,c); } });
+const { gunPartOf,gunRigSpecOf,prepareGunParts,installVehicleGunRig } = await import('../src/world/VehicleGunRig.ts');
+const { VehicleWeapon } = await import('../src/world/explore/VehicleWeapon.ts');
+type GunPart=import('../src/world/VehicleGunRig.ts').GunPart;
+(globalThis as any).self ??= globalThis;
+
+async function fixture(id: string) {
+  const path=id==='abrams-tank'?`../../client/public/models/tripo-vehicles/${id}.glb`:`../../dlc/ww2-times/models/${id}.glb`;
+  const b=await readFile(new URL(path,import.meta.url));const {scene}=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length) as ArrayBuffer,'');scene.updateMatrixWorld(true);
+  const spec=gunRigSpecOf(scene)!;assert.ok(spec);const parts:GunPart[]=[],root=new THREE.Group();root.userData.dlcVehicleId=`ww2-times:${id}`;
+  scene.traverse(node=>{if(!(node instanceof THREE.Mesh))return;const geometry=node.geometry.clone().applyMatrix4(node.matrixWorld),part=gunPartOf(node);
+    if(part)parts.push({geometry,material:node.material,part});else root.add(new THREE.Mesh(geometry,node.material));
+  });
+  prepareGunParts(parts,spec,new THREE.Vector3());installVehicleGunRig(root,parts,spec);root.updateMatrixWorld(true);
+  return {scene,root,parts,spec,rig:root.userData.vehicleGunRig};
+}
+for(const id of ['military-vehicle','sherman-tank','abrams-tank']) {
+ test(`${id} keeps its complete rest shape and articulates only the weapon`,async()=>{
+  const {scene,root,rig}=await fixture(id);const original=new THREE.Box3().setFromObject(scene),rest=new THREE.Box3().setFromObject(root);
+  assert.ok(original.min.distanceTo(rest.min)<1e-5&&original.max.distanceTo(rest.max)<1e-5);
+  const hull=root.children.find(node=>node instanceof THREE.Mesh)!;const held=hull.matrixWorld.clone();const before=rig.muzzle.getWorldPosition(new THREE.Vector3());
+  rig.aim(.14,.3);assert.ok(rig.muzzle.getWorldPosition(new THREE.Vector3()).distanceTo(before)>.005);assert.deepEqual(hull.matrixWorld.elements,held.elements);
+  assert.equal(rig.barrel.rotation.z,.3);
+  rig.aim(0,0);const reset=new THREE.Box3().setFromObject(root);assert.ok(original.min.distanceTo(reset.min)<1e-5&&original.max.distanceTo(reset.max)<1e-5);
+ });
+ test(`${id} keeps the sight and shell origin on the moving muzzle`,async()=>{
+  const {root,rig}=await fixture(id);const body=new THREE.Group();body.add(root);body.position.set(3,.1,5);body.rotation.y=.6;
+  const weapon=new VehicleWeapon(root,body,1);const shot=weapon.update(0,{aim:true,fire:true,lookX:-100,lookY:-80});assert.ok(shot);
+  const actual=rig.muzzle.getWorldPosition(new THREE.Vector3()),forward=new THREE.Vector3(1,0,0).transformDirection(rig.muzzle.matrixWorld);
+  assert.ok(shot.muzzle.distanceTo(actual)<1e-6);assert.ok(shot.direction.distanceTo(forward)<1e-6);
+  const out={position:new THREE.Vector3(),look:new THREE.Vector3(),rigid:false};weapon.sight(out);assert.ok(out.look.sub(out.position).normalize().distanceTo(forward)<1e-6);
+  weapon.dispose();
+ });
+}
+test('turreted tanks turn through a full circle; the fixed assault gun retains its mount limits',async()=>{
+ const tank=await fixture('sherman-tank');tank.rig.aim(Math.PI*2+.7,100);assert.ok(Math.abs(tank.rig.turret.rotation.y-.7)<1e-6);assert.equal(tank.rig.barrel.rotation.z,.42);
+ const assault=await fixture('military-vehicle');assault.rig.aim(2,-2);assert.equal(assault.rig.turret.rotation.y,.18);assert.equal(assault.rig.barrel.rotation.z,-.14);
+});
+test('instances share weapon geometry but have independent yaw and elevation',async()=>{
+ const first=await fixture('sherman-tank'),second=new THREE.Group();installVehicleGunRig(second,first.parts,first.spec);
+ first.rig.aim(1,.2);assert.equal(second.userData.vehicleGunRig.turret.rotation.y,0);assert.equal(second.userData.vehicleGunRig.barrel.rotation.z,0);
+ const a=first.rig.barrel.children.find((n:THREE.Object3D)=>n instanceof THREE.Mesh),b=second.userData.vehicleGunRig.barrel.children.find((n:THREE.Object3D)=>n instanceof THREE.Mesh);assert.equal(a.geometry,b.geometry);
+});
+
+
+test('batched stationary tanks redraw when their turret pose changes',async()=>{
+ const {CarBatches}=await import('../src/world/CarBatches.ts');
+ const {root,rig}=await fixture('sherman-tank'),scene=new THREE.Scene();scene.add(root);
+ const batches=new CarBatches(scene),camera=new THREE.PerspectiveCamera(50,1,.01,100);camera.position.set(5,4,5);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+ const draw=()=>{batches.begin(camera);batches.add(root);batches.end();return scene.children.filter(n=>n instanceof THREE.InstancedMesh).map(n=>Array.from((n as THREE.InstancedMesh).instanceMatrix.array).join(',')).join('|');};
+ const before=draw();rig.aim(.9,.2);const after=draw();assert.notEqual(after,before);assert.deepEqual(root.position.toArray(),[0,0,0]);batches.clear();
+});

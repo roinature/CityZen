@@ -163,8 +163,6 @@
         "fire_training",
         "edu_high_school",
         "edu_university",
-        "tour_museum",
-        "art_gallery",
         "art_concert_hall",
         "waterfront_marina",
         "waterfront_ferry",
@@ -330,6 +328,16 @@
         },
         "zone_agriculture": {
           "icon": "icons/nile-grain.webp"
+        },
+        "tour_museum": {
+          "label": "Temple of the Winged Sun",
+          "description": "Sandstone temple with painted columns, fire bowls by the stair and a winged sun over its door.",
+          "icon": "icons/sun-temple.webp"
+        },
+        "art_gallery": {
+          "label": "Offering Chapel",
+          "description": "Open chapel where bread, beer and flowers are laid out for the gods.",
+          "icon": "icons/sun-temple.webp"
         }
       },
       "exclusiveResidentialModels": true,
@@ -542,6 +550,22 @@
           "file": "models/nile-dock.glb",
           "kind": "building",
           "buildingType": "waterfront_dock"
+        },
+        {
+          "id": "winged-sun-temple",
+          "name": "Temple of the Winged Sun",
+          "description": "Sandstone temple with painted columns, fire bowls by the stair and a winged sun over its door.",
+          "file": "models/winged-sun-temple.glb",
+          "kind": "building",
+          "buildingType": "tour_museum"
+        },
+        {
+          "id": "offering-chapel",
+          "name": "Offering Chapel",
+          "description": "Open chapel where bread, beer and flowers are laid out for the gods.",
+          "file": "models/offering-chapel.glb",
+          "kind": "building",
+          "buildingType": "art_gallery"
         },
         {
           "id": "egypt-bazaar",
@@ -876,6 +900,7 @@
             "icon": "icons/great-pyramid.webp",
             "types": [
               "tour_landmark",
+              "tour_museum",
               "tour_stadium"
             ]
           },
@@ -892,6 +917,7 @@
             "label": "Art & Culture",
             "icon": "icons/sun-temple.webp",
             "types": [
+              "art_gallery",
               "art_theater",
               "art_sculpture_park"
             ]
@@ -1351,6 +1377,24 @@
             "vehicleId": "egyptian-chariot",
             "paint": "#d4a438",
             "mark": "🛞"
+          }
+        ]
+      },
+      "worship": {
+        "defaultStyle": "orans",
+        "gatheringLabel": "Solar Offering",
+        "sites": [
+          {
+            "buildingType": "tour_museum",
+            "style": "orans",
+            "gatheringLabel": "Sun Offering",
+            "draw": 1.3
+          },
+          {
+            "buildingType": "art_gallery",
+            "style": "orans",
+            "gatheringLabel": "Daily Offering",
+            "draw": 1
           }
         ]
       }
