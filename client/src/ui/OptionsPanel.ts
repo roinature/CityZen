@@ -1,3 +1,4 @@
+import { attachScrollHint } from './scrollHint.js';
 import { DEFAULT_CULTURE_ID, normalizeCultureId } from '@cityzen/shared';
 import { CAMERA_VIEWS, type CameraView } from '../scene/CameraController.js';
 import { CITY_STYLES, onCityStylesChanged, type CityStyleId } from '../world/CityStyle.js';
@@ -177,6 +178,7 @@ export class OptionsPanel {
         <footer class="options-game-footer"><p id="opt-status" role="status" aria-live="polite">Changes apply automatically.</p><div class="options-buttons"><button type="button" class="menu-btn" id="opt-reset">Reset Defaults</button><button type="button" class="menu-btn" id="opt-back">Back to game</button></div></footer>
       </div>`;
     parent.appendChild(this.overlay);
+    attachScrollHint(this.overlay.querySelector<HTMLElement>('.options-sidebar'));
     this.culturePicker = new EraPicker(this.overlay.querySelector('#opt-culture-picker')!, this.overlay.querySelector('#opt-culture')!);
 
     this.overlay.addEventListener('keydown', event => { if (event.key === 'Escape') this.hide(); event.stopPropagation(); });

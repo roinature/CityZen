@@ -3,6 +3,7 @@ import { resolveEraBadge } from '../world/eraWorld.js';
 import * as THREE from 'three';
 import { CELL_SIZE, DEFAULT_GRID_SIZE, getSite, tileOf, type CityState, type WorldCityEntry, type UtilityWarnings, type WorldState, type ZoningSummary } from '@cityzen/shared';
 import { DEMAND_NAMES, LOW_DEMAND, type DemandKind } from './demandAdvice.js';
+import { DEMAND_COLORS } from './demandPie.js';
 import { LAYER_ICONS, SECONDARY_ICONS } from './ToolbarIcons.js';
 
 export interface TownLabelsOptions {
@@ -29,7 +30,7 @@ const GAP = 6;
 const ZONE_KINDS: readonly DemandKind[] = ['residential', 'commercial', 'industrial'];
 /** Zone colours, as on the demand meters of the toolbar. */
 const ZONE_COLORS: Record<keyof ZoningSummary, string> = {
-  residential: '#66BB6A', commercial: '#42A5F5', industrial: '#FFA726', agriculture: '#b69243', unzoned: '#8A9590',
+  ...DEMAND_COLORS, agriculture: '#b69243', unzoned: '#8A9590',
 };
 
 type UtilityKind = keyof UtilityWarnings;

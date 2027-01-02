@@ -700,6 +700,7 @@ const messageManager = new MessageManager(cityHud, {
 const toolbar = new Toolbar(
   uiRoot,
   resourceBar.demand,
+  resourceBar.demandPie,
   (type: BuildingType, density?: ZoneDensity, farmUse?: FarmUse) => {
     if (isReadOnlyCity) {
       footerIndicator.toast('Read-only view — owner is offline', 2500);

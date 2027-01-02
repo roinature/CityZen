@@ -14,7 +14,8 @@ import {
 import { applyToolbarIcon, buildCategories, getCultureBuildingIcon, isRasterIconUrl, serviceCategories, usesModernToolbarIcons, type ToolbarGroup } from './cultureToolbar.js';
 import { MODERN_DENSITY_ICONS, MODERN_FARM_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
-import { attachDockMagnifier, isStrip } from './dockMagnifier.js';
+import { attachDockMagnifier } from './dockMagnifier.js';
+import { attachScrollHint } from './scrollHint.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
 interface MainCategory {
@@ -46,9 +47,8 @@ const ZONE_DENSITIES: ReadonlyArray<{ density: ZoneDensity; label: string }> = [
   { density: ZoneDensity.HIGH, label: 'High Density' },
 ];
 
-/** Back to the start, whichever way the list runs: down a rail, or along the strip a phone gets. */
 function resetScroll(list: HTMLElement): void {
-  list.scrollTop = list.scrollLeft = 0;
+  list.scrollTop = 0;
 }
 
 /** How long a tapped tool's name and price stay up, in milliseconds. */
@@ -108,6 +108,8 @@ export class Toolbar {
   constructor(
     parent: HTMLElement,
     demand: HTMLElement,
+    /** Stands in for `demand` on a phone, under the rail rather than in it. */
+    demandPie: HTMLElement,
     private onSelect: (type: BuildingType, density?: ZoneDensity, farmUse?: FarmUse) => void,
     private onOpen?: () => void,
     /** Puts down the zone tool when its menu closes, so zone colours never outlast it. */
@@ -153,7 +155,7 @@ export class Toolbar {
     this.syncCategoryButtons();
 
     const sep2 = document.createElement('div');
-    sep2.className = 'build-rail-sep';
+    sep2.className = 'build-rail-sep build-demand-sep';
 
     mainRail.append(this.controls, sep1, categories, sep2, demand);
 
@@ -181,43 +183,37 @@ export class Toolbar {
     this.tooltip.setAttribute('role', 'tooltip');
     this.tooltip.hidden = true;
 
-    this.dock.append(mainRail, this.level2Rail, this.level3Rail, this.tooltip);
+    this.dock.append(mainRail, this.level2Rail, this.level3Rail, demandPie, this.tooltip);
     parent.appendChild(this.dock);
 
-    const placeTooltip = this.bindTooltips();
+    const placeTooltip = this.bindTooltips(mainRail);
     attachDockMagnifier(mainRail, mainRail, placeTooltip);
     attachDockMagnifier(this.level2Rail, this.level2List, placeTooltip);
     attachDockMagnifier(this.level3Rail, this.level3List, placeTooltip);
+    for (const list of [mainRail, this.level2List, this.level3List]) attachScrollHint(list);
   }
 
   /** Returns a function that keeps the open tooltip beside its icon while the icon swells. */
-  private bindTooltips(): () => void {
+  private bindTooltips(mainRail: HTMLElement): () => void {
     let activeTarget: HTMLElement | null = null;
+    let tapped = false;
 
     const place = (): void => {
       if (!activeTarget || this.tooltip.hidden) return;
       const rect = activeTarget.getBoundingClientRect();
       const tipHeight = this.tooltip.offsetHeight;
-      if (isStrip(this.dock)) {
-        // Along the bottom of a phone: over the strips, as near the tool as the screen's edges let it be.
-        const tipWidth = this.tooltip.offsetWidth;
-        const left = Math.max(8, Math.min(rect.left + rect.width / 2 - tipWidth / 2, window.innerWidth - tipWidth - 8));
-        this.tooltip.style.left = `${left}px`;
-        // A tool may bring up a bar of its own there, such as the road heights.
-        const bars = [this.dock, ...document.querySelectorAll('.road-elevation-bar:not([hidden])')];
-        const top = Math.min(...bars.map(bar => bar.getBoundingClientRect().top));
-        this.tooltip.style.top = `${top - tipHeight - 8}px`;
-        return;
-      }
       const top = Math.max(8, Math.min(rect.top + rect.height / 2 - tipHeight / 2, window.innerHeight - tipHeight - 8));
-      this.tooltip.style.left = `${rect.right + 10}px`;
+      // A tap may have opened the next rail right there: its first tools stay in sight.
+      const right = tapped ? Math.max(...[mainRail, this.level2Rail, this.level3Rail].map(rail => rail.getBoundingClientRect().right)) : rect.right;
+      this.tooltip.style.left = `${Math.max(8, Math.min(right + 10, window.innerWidth - this.tooltip.offsetWidth - 8))}px`;
       this.tooltip.style.top = `${top}px`;
     };
 
-    const show = (target: HTMLElement): void => {
+    const show = (target: HTMLElement, byTap = false): void => {
       const title = target.dataset.tooltipTitle;
       if (!title) return;
       activeTarget = target;
+      tapped = byTap;
       const sub = target.dataset.tooltipSub;
       this.tooltip.replaceChildren();
       const titleEl = document.createElement('span');
@@ -253,7 +249,7 @@ export class Toolbar {
       const btn = (event.target as HTMLElement | null)?.closest<HTMLElement>('.build-rail-list [data-tooltip-title]');
       hide();
       if (!btn?.isConnected) return;
-      show(btn);
+      show(btn, true);
       tapTimer = window.setTimeout(hide, TAP_TOOLTIP_MS);
     });
 

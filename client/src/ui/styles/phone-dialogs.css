@@ -1,0 +1,522 @@
+/* ============================================================================
+   Dialogs on a phone: the same furniture at the size of the room. Pictures and
+   headings shrink, flavour text steps aside, and the space goes to what the
+   dialog is for. Everything sits under #ui-root, so these rules win over each
+   dialog's own, wherever its stylesheet is loaded.
+   ============================================================================ */
+
+/* Any phone, upright or on its side. */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  #ui-root {
+    --dialog-pad: 12px;
+
+    /* One line of heading: a small picture, the title, and a close button for a thumb. */
+    :is(.town-planner-header, .options-game-header, .civic-mood-header, .game-menu-header, .finance-header-row, .atelier-header) {
+      gap: 10px;
+      min-height: 0;
+      height: 36px;
+      flex-wrap: nowrap;
+      align-items: center;
+    }
+    :is(.town-planner-header, .options-game-header, .civic-mood-header, .game-menu-header, .atelier-header) > img,
+    .finance-header-row > .finance-icon { width: 34px; height: 34px; border-radius: 8px; }
+    :is(.town-planner-eyebrow, .civic-mood-eyebrow, .game-menu-eyebrow, .finance-eyebrow, .options-game-header > div > span, .atelier-header .atelier-kicker),
+    :is(.town-planner-header, .options-game-header, .civic-mood-header, .game-menu-header, .finance-heading, .atelier-header) p { display: none; }
+    :is(.town-planner-header, .options-game-header, .civic-mood-header, .game-menu-header, .finance-heading, .atelier-header) h2 {
+      margin: 0;
+      overflow: hidden;
+      font-size: 18px;
+      letter-spacing: -.02em;
+      line-height: 24px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :is(.town-planner-close, .menu-close-btn, .finance-close, .civic-mood-header button, .atelier-close) {
+      align-self: center;
+      flex: 0 0 36px;
+      width: 36px;
+      min-width: 0;
+      height: 36px;
+      margin-left: auto;
+      padding: 0 !important;
+      border-radius: 50%;
+      font-size: 20px !important;
+      line-height: 1;
+    }
+
+    /* The panels themselves. */
+    :is(.town-planner-game, .options-game, .maslow-game, .advisor-game, .finance-game, .game-menu-panel) {
+      width: 100%;
+      height: 100%;
+      gap: 10px;
+      padding: var(--dialog-pad);
+      border-radius: 16px;
+    }
+    .advisor-game { width: calc(100% - 16px); height: calc(100% - 16px); }
+    :is(.town-planner-footer, .options-game-footer, .civic-mood-footer, .finance-footer) {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 10px;
+      min-height: 0;
+      padding-top: 10px;
+    }
+    :is(.town-planner-footer, .options-game-footer, .civic-mood-footer, .finance-footer) > p {
+      flex: 1 1 0;
+      min-width: 0;
+      height: auto;
+      max-height: 42px;
+      overflow: auto;
+      font-size: 10px;
+      line-height: 14px;
+    }
+    :is(.town-planner-footer, .options-game-footer) .options-buttons { flex: none; width: auto; gap: 6px; }
+    :is(.town-planner-footer, .options-game-footer) .options-buttons .menu-btn,
+    :is(.civic-mood-footer button, .finance-close-footer) {
+      flex: none;
+      width: auto;
+      min-width: 0;
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    /* Town planner, and Auto Maintain in the same furniture: the map and its figures side by side. */
+    .town-planner-preview:not(.ai-mayor-column) {
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+      align-content: start;
+      gap: 8px 10px;
+      padding: 0;
+    }
+    .town-planner-preview:not(.ai-mayor-column) > * { grid-column: 1 / -1; }
+    .town-planner-preview > .town-planner-map { grid-column: 1; max-width: none; margin: 0; padding: 8px; border-radius: 10px; box-shadow: none; }
+    .town-planner-map-heading { margin-bottom: 6px; }
+    .town-planner-map canvas { width: 100%; }
+    :is(.town-planner-live, .town-planner-map-caption) { display: none; }
+    .town-planner-compass { right: 12px; bottom: 12px; padding: 3px 5px; font-size: 9px; }
+    .town-planner-preview > .town-planner-stats { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; }
+    .town-planner-stats > span { display: flex; flex-direction: column; justify-content: center; padding: 4px; font-size: 10px; }
+    .town-planner-stats strong { margin: 0; font-size: 16px; }
+    .town-planner-legend { gap: 4px 9px; margin: 0; }
+    .town-planner-warning { margin: 0; padding: 8px 10px; font-size: 11px; }
+    .town-planner-settings { gap: 12px; }
+    .town-planner-section h3 { margin-bottom: 8px; font-size: 13px; }
+    .town-planner-characters button { gap: 3px; padding: 6px 2px; }
+    .town-planner-characters img { width: 30px; height: 30px; }
+    .town-planner-characters small { display: none; }
+    .town-planner-characters strong { font-size: 10px; }
+    :is(.town-planner-shape, .maintenance-budget-section, .ai-connection, .options-setting-card) { padding: 10px 12px; }
+    .town-planner-details { padding-bottom: 10px; }
+    .town-planner-toggle { margin: 8px 0 10px; }
+    .maintenance-survey-status { height: auto; min-height: 20px; padding: 0; }
+    .maintenance-autopilot { margin: 0; padding: 10px 12px; }
+    .maintenance-totals strong { font-size: 13px; }
+    .maintenance-service { grid-template: "icon name check" 17px "icon cost check" 15px "detail detail detail" 30px / 28px minmax(0, 1fr) 17px; height: 86px; padding: 8px; }
+    .maintenance-service img { width: 28px; height: 30px; }
+
+    /* The AI mayor. */
+    .ai-desk { padding: 10px 12px; box-shadow: none; }
+    .ai-desk-heading { padding-bottom: 7px; }
+    .ai-desk-caption { display: none; }
+    .ai-plan { height: 190px; padding-top: 8px; }
+    .ai-plan-empty { min-height: 100%; gap: 6px; }
+    .ai-plan-empty img { width: 52px; height: 52px; border-radius: 10px; }
+    .ai-plan-empty h4 { font-size: 16px; }
+    .ai-plan-empty p { margin: 0; line-height: 1.45; }
+    .ai-mode-card { grid-template: "icon title check" 26px "note note note" auto / 26px minmax(0, 1fr) 17px; gap: 5px 7px; min-height: 0; padding: 9px 10px; }
+    .ai-mode-card img { width: 26px; height: 26px; }
+    .ai-mode-card small { font-size: 10px; line-height: 14px; }
+    .ai-chip { min-height: 0; padding: 6px 2px; }
+    .ai-chip img { width: 28px; height: 28px; }
+    .ai-activity { padding: 10px 12px; }
+    #ai-status { height: auto; max-height: 54px; }
+    .ai-limit { height: auto; }
+
+    /* Options: the tab already says which page this is. */
+    .options-page-heading, .options-sidebar-note, .options-categories small { display: none; }
+    .options-categories { gap: 6px; }
+    .options-categories button { gap: 8px; min-height: 42px; padding: 6px 10px; }
+    .options-categories img { width: 26px; height: 26px; }
+    .options-categories strong { font-size: 11px; }
+    .options-page { gap: 10px; }
+    .options-game .option-toggle { height: auto; min-height: 60px; padding: 9px 10px; }
+    .options-game .option-toggle small { margin-top: 3px; font-size: 10px; line-height: 1.4; }
+    .options-game .option-row + .option-row { margin-top: 6px; }
+    .options-paper-note { padding: 12px; }
+    .options-paper-note p { margin-bottom: 6px; font-size: 16px; }
+    .options-help { margin-top: 8px; }
+    .era-picker-trigger { gap: 9px; padding: 5px 10px 5px 5px; }
+    .era-picker-trigger .era-picker-art { width: 48px; border-radius: 5px; }
+    .era-picker-trigger .era-picker-name { font-size: 12.5px; }
+
+    /* Happiness and City Needs: the dial beside its words. */
+    .civic-mood-score {
+      display: grid;
+      grid-template: "gauge kicker" auto "gauge people" auto / auto minmax(0, 1fr);
+      align-content: center;
+      gap: 3px 12px;
+      width: 100%;
+      max-width: none;
+      margin: 0;
+      padding: 9px 12px;
+      box-shadow: none;
+      text-align: left;
+    }
+    .civic-mood-gauge { grid-area: gauge; width: 84px; height: 84px; margin: 0; }
+    .civic-mood-gauge > div { gap: 0; }
+    .civic-mood-gauge strong { font-size: 20px; }
+    .civic-mood-gauge span { max-width: 56px; font-size: 8px; line-height: 9px; text-align: center; }
+    .civic-mood-kicker { grid-area: kicker; align-self: end; }
+    :is(.maslow-population, .advisor-population) { grid-area: people; height: auto; max-height: 48px; }
+    .civic-mood-caption { display: none; }
+    :is(.advisor-overview, .maslow-overview) { gap: 10px; }
+    .maslow-residents { padding: 9px 12px; }
+    .maslow-residents h3 { margin-bottom: 6px; }
+    .maslow-age-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .maslow-age-grid > span { font-size: 9px; }
+    .maslow-age-grid strong { margin-bottom: 1px; font-size: 14px; }
+    .maslow-needs-section > h3 { height: 24px; }
+    .maslow-body { gap: 6px; }
+    .maslow-row { grid-template: "icon words value" auto "icon track track" 5px / 28px minmax(0, 1fr) 37px; gap: 5px 10px; height: auto; min-height: 50px; padding: 6px 10px; }
+    .maslow-row > img { width: 28px; height: 28px; align-self: center; }
+    .maslow-row .maslow-label { margin-bottom: 1px; font-size: 12px; }
+    .maslow-need-words small { font-size: 10px; }
+    .maslow-migration { height: auto; min-height: 30px; padding: 6px 12px; font-size: 11px; }
+    .advisor-status { height: auto; max-height: 72px; padding: 0; }
+    .advisor-pause-slot { height: auto; }
+    .advisor-pause { padding: 7px 10px; }
+    .advisor-list-heading { min-height: 0; padding-bottom: 8px; }
+    .advisor-recommendations > li { grid-template-columns: 32px minmax(0, 1fr); gap: 8px 10px; min-height: 0; padding: 10px; }
+    .advisor-recommendations > li > img { width: 32px; height: 32px; }
+    .advisor-card-words h3 { min-height: 0; margin-bottom: 3px; }
+    .advisor-card-words p { height: auto; }
+    .advisor-recommendations .advisor-empty { min-height: 160px; }
+    .advisor-empty img { width: 52px !important; height: 52px !important; }
+
+    /* Finances. */
+    .finance-header-row .finance-cadence-toggle { order: 0; margin: 0 0 0 auto; padding: 3px; }
+    .finance-cadence-btn { min-width: 0; padding: 7px 9px; font-size: 11px; }
+    .finance-close { margin-left: 0; }
+    .finance-tile { gap: 8px; height: 56px; padding: 6px 10px; border-radius: 10px; }
+    .finance-tile:first-child { box-shadow: none; }
+    .finance-tile .finance-icon { width: 28px; height: 28px; }
+    .finance-tile .finance-tile-value { margin: 0; font-size: 16px; line-height: 19px; }
+    .finance-tile :is(.finance-tile-label, .finance-tile-note) { font-size: 9px; line-height: 12px; }
+    .finance-summary { gap: 8px; }
+    .finance-columns { gap: 10px; }
+    .finance-ledger { grid-template-rows: none; grid-auto-rows: auto; gap: 10px; }
+    .finance-jobs { grid-auto-rows: auto; gap: 10px; overflow: visible; }
+    .finance-ledger .finance-card { padding: 10px 12px; overflow: visible; }
+    .finance-card-header { position: static; min-height: 0; margin-top: 0; padding: 0 0 6px; }
+    .finance-card-total { font-size: 14px; }
+    .finance-ledger-row { height: 42px; padding: 4px 0; }
+    .finance-ledger-row .finance-icon { width: 24px; height: 24px; }
+    .finance-loan-list { height: auto; max-height: 96px; }
+    .finance-loan-empty { padding: 10px 12px; font-size: 13px; }
+
+    /* The game menu: names and small pictures, all in reach of one thumb. */
+    .game-menu-resume { min-height: 48px; gap: 10px; padding: 6px 12px; border-radius: 10px; }
+    .game-menu-resume > img { width: 32px; height: 32px; }
+    .game-menu-resume strong { font-size: 16px; }
+    .game-menu-resume small { margin-top: 1px; }
+    .game-menu-resume > b { font-size: 20px; line-height: 1; }
+    .game-menu-shortcuts { gap: 6px; }
+    .game-menu-shortcut { height: 46px; min-height: 46px; gap: 8px; padding: 6px 9px; }
+    .game-menu-shortcut > img { width: 28px; height: 28px; }
+    :is(.game-menu-shortcut, .game-menu-departures button) small { display: none; }
+    .game-menu-departures { gap: 6px; }
+    .game-menu-departures button { height: 38px; min-height: 0; padding: 4px; }
+    .game-menu-aside, .game-menu-panel .menu-hint { display: none; }
+    .game-menu-subtitle { padding: 8px 10px; }
+    .game-menu-subtitle img { width: 28px; height: 28px; }
+    .load-city-item { height: 54px; gap: 10px; padding: 8px 10px; }
+    .load-city-item > img { width: 32px; height: 32px; }
+    .load-city-words { gap: 2px; }
+    .game-menu-subfooter { padding-top: 10px; }
+    .game-menu-subfooter > button { min-width: 0; min-height: 36px; padding: 6px 12px; }
+    .game-menu-reset-body { padding: 0; }
+    .game-menu-reset-paper { margin-bottom: 10px; padding: 14px; box-shadow: none; }
+    .game-menu-reset-paper > img { width: 52px; height: 52px; margin-bottom: 6px; }
+    .game-menu-reset-paper h3 { font-size: 19px; }
+    .game-menu-reset-paper p { margin-top: 8px; line-height: 1.5; }
+
+    /* Town hall takes the floor; the tools behind it wait. */
+    .city-chat-game { z-index: 40; }
+    &:has(.city-chat:not([hidden])) :is(.build-dock, .secondary-dock, .compass-indicator) { display: none; }
+    .city-chat-game header { height: 50px; padding: 6px 10px; }
+    .city-chat-crest { width: 34px; height: 34px; }
+    .city-chat-heading > span { display: none; }
+    .city-chat-game h2 { margin: 0; font-size: 17px; }
+    .city-chat-game header button,
+    .city-chat-game header .city-chat-mayor { width: 36px; height: 36px; }
+    .city-chat-game .city-chat-people { height: 34px; padding-block: 3px; }
+    .city-chat-status { height: auto; min-height: 30px; padding-block: 5px; }
+    .city-chat-welcome { padding: 10px 12px; }
+    .city-chat-welcome > img { width: 46px; height: 46px; margin-bottom: 8px; border-radius: 10px; }
+    .city-chat-welcome > strong { font-size: 16px; }
+    .city-chat-game form { gap: 4px; padding: 7px 10px 8px; }
+    .city-chat-game textarea { height: 42px; min-height: 42px; max-height: 42px; }
+    .city-chat-game form > small { display: none; }
+
+    /* A small question should not hide under the rail. */
+    &:has(.territory-dialog:not([hidden])) .secondary-dock { display: none; }
+
+    /* What you tapped on. */
+    .building-card-header { gap: 10px; padding: 8px 10px; }
+    .building-card-icon { width: 34px; height: 34px; }
+    .building-card-footer { gap: 6px; padding: 8px 10px; }
+    .building-card-footer > .hud-button { min-height: 36px; padding: 4px 8px; font-size: 11px; }
+
+    /* Shops. */
+    .shop-header { padding: 8px 12px; }
+    .shop-icon { width: 34px; height: 34px; font-size: 20px; }
+    .shop-heading h2 { font-size: 16px; }
+    .shop-heading p { display: none; }
+    .shop-status { padding-block: 7px; }
+
+    /* Earth, and the eras. */
+    .worldmap-subtitle, .dlc-catalog-subtitle, .dlc-catalog-eyebrow { display: none; }
+    .worldmap-panel { padding: 12px; }
+    .worldmap-panel h2 { margin: 0; font-size: 19px; }
+    .worldmap-header-row { align-items: center; gap: 8px; }
+    .worldmap-header-actions { flex-wrap: nowrap; gap: 5px; }
+    .worldmap-header-actions > button { padding: 7px 8px; font-size: 10.5px; white-space: nowrap; }
+    .dlc-catalog-overlay { padding: var(--ui-top) var(--ui-right) var(--ui-bottom) var(--ui-left); }
+    .dlc-catalog-shell { height: 100%; max-height: none; }
+    .dlc-catalog-header { flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; }
+    .dlc-catalog-heading { min-width: 0; }
+    .dlc-catalog-heading h2 { font-size: 17px; }
+    .dlc-catalog-header-actions { flex-wrap: nowrap; gap: 6px; }
+    .dlc-catalog-header-actions .dlc-btn { padding: 7px 10px; font-size: 11px; }
+    .dlc-catalog-scroll { gap: 14px; padding: 12px; }
+    .dlc-hero-body { padding: 12px 14px; }
+    .dlc-hero-title { font-size: 19px; }
+
+    /* The lobby and the invitation. */
+    .lobby-panel { min-width: 0; padding: 18px; border-radius: 16px; }
+    .lobby-header { gap: 12px; margin-bottom: 10px; }
+    .lobby-crest { width: 44px; height: 44px; }
+    .lobby-panel h1 { font-size: 25px; }
+    .lobby-subtitle { margin-bottom: 12px; font-size: 13px; }
+    .share-panel { padding: 14px 16px; }
+    .share-header { margin-bottom: 4px; }
+    .share-header h2 { font-size: 17px; }
+    .share-subtitle { margin-bottom: 10px; font-size: 12px; }
+    .share-qr-box { width: 164px; height: 164px; padding: 8px; }
+
+    /* Street names. */
+    .atelier-header { box-sizing: content-box; padding: 8px 12px; }
+    .atelier-visual { padding: 10px 12px; }
+    .atelier-visual > .atelier-kicker { display: none; }
+    .atelier-sign-preview { height: 104px; padding-top: 8px; }
+    .atelier-workspace { padding: 12px; }
+    .atelier-themes { margin: 8px 0 12px; }
+    .atelier-themes button { min-height: 42px; gap: 8px; padding: 5px 8px; }
+    .atelier-themes img { width: 28px; height: 28px; }
+    .atelier-themes small { display: none; }
+    .atelier-footer { flex-direction: row; align-items: center; gap: 10px; height: auto; min-height: 0; padding: 8px 12px; }
+
+    /* The model gallery. */
+    .gallery-header { padding: 8px 12px; }
+    .gallery-header .gallery-eyebrow, .gallery-hint { display: none; }
+    .gallery-header h2 { margin: 0; font-size: 18px; }
+    .gallery-header .gallery-button { padding: 8px 10px; font-size: 11px; }
+    .gallery-stage-label { top: 10px; left: 12px; gap: 3px; }
+    .gallery-details { padding: 10px 12px; }
+    .gallery-details h3 { font-size: 16px; }
+    .gallery-navigation .gallery-button { padding: 7px 12px; }
+    .gallery-description { margin-top: 5px; font-size: 12px; line-height: 1.5; }
+  }
+}
+
+/* Upright: one column to scroll, with the heading and the buttons held at its ends. */
+@media (max-width: 600px) {
+  #ui-root {
+    :is(.town-planner-game, .options-game, .maslow-game, .advisor-game, .finance-game) { overflow: hidden auto; }
+    .town-planner-game > * { flex-shrink: 0; }
+    :is(.town-planner-header, .game-menu-header, .maslow-game > .civic-mood-header, .advisor-game > .civic-mood-header, .finance-header-row) {
+      position: sticky;
+      top: calc(-1 * var(--dialog-pad));
+      z-index: 3;
+      box-sizing: content-box;
+      margin: calc(-1 * var(--dialog-pad)) calc(-1 * var(--dialog-pad)) 0;
+      padding: 9px var(--dialog-pad);
+      background: #22332a;
+      box-shadow: 0 1px #81926840;
+    }
+    :is(.town-planner-footer, .civic-mood-footer, .finance-footer) {
+      position: sticky;
+      bottom: calc(-1 * var(--dialog-pad));
+      z-index: 2;
+      margin: auto calc(-1 * var(--dialog-pad)) calc(-1 * var(--dialog-pad));
+      padding: 10px var(--dialog-pad);
+    }
+    /* Three buttons and a hint: the hint goes above. */
+    .ai-footer { flex-wrap: wrap; gap: 6px; }
+    .ai-footer > p { flex-basis: 100%; max-height: 28px; }
+    .ai-footer .options-buttons { width: 100%; }
+    .ai-footer .options-buttons .menu-btn { flex: 1; }
+    #maintenance-cancel { display: none; }
+
+    .options-game { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+    .options-game-body { grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+    .options-sidebar { padding: 0; scrollbar-width: none; }
+    .options-categories button { flex: none; width: auto; }
+
+    .maslow-body, .advisor-recommendations { flex: none; height: auto; }
+    :is(.advisor-content, .maslow-content) { gap: 14px; }
+    .finance-header-row { gap: 8px; }
+    .finance-header-row h2 { font-size: 16px; }
+    .finance-cadence-btn { padding: 7px 6px; font-size: 10px; }
+    .finance-ledger { grid-template-columns: minmax(0, 1fr); }
+    .game-menu-sections { gap: 12px; }
+
+    .city-chat-game {
+      top: var(--ui-top);
+      right: var(--ui-right);
+      bottom: var(--ui-bottom);
+      left: var(--ui-left);
+      height: auto;
+    }
+    .building-card { bottom: calc(var(--ui-bottom) + 8px); }
+    .dlc-catalog-count { display: none; }
+    .worldmap-dlc-pill { display: none; }
+    .atelier-footer [data-action='close'] { display: none; }
+    .atelier-status { max-height: 42px; font-size: 10px; line-height: 14px; }
+  }
+}
+
+/* On its side: no height to spare, so the buttons share the heading's line and the
+   dialog's two halves scroll side by side below it. The close button does for "back". */
+@media (pointer: coarse) and (max-height: 500px) and (min-width: 601px) {
+  #ui-root {
+    --dialog-pad: 10px;
+    --dialog-halves: minmax(0, .42fr) minmax(0, .58fr);
+
+    :is(.town-planner-game, .options-game, .maslow-game, .advisor-game[open], .finance-game, .game-menu-main) {
+      display: grid;
+      grid-template: auto minmax(0, 1fr) / var(--dialog-halves);
+      gap: 8px 14px;
+      max-height: none;
+      overflow: hidden;
+    }
+    :is(.town-planner-game, .options-game, .maslow-game, .advisor-game, .finance-game, .game-menu-main) { position: relative; }
+    .advisor-game { position: fixed; }
+    :is(.town-planner-game, .options-game, .maslow-game, .advisor-game, .finance-game, .game-menu-main) > * { grid-area: auto / 1 / auto / -1; }
+    :is(.town-planner-header, .options-game-header, .civic-mood-header, .finance-header-row, .game-menu-main > .game-menu-header) {
+      position: static;
+      grid-area: 1 / 1;
+      margin: 0;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+    }
+    :is(.town-planner-close, .options-game-header .menu-close-btn, .game-menu-main .menu-close-btn, .civic-mood-header button, .finance-close) {
+      position: absolute;
+      top: var(--dialog-pad);
+      right: var(--dialog-pad);
+    }
+    :is(.town-planner-footer, .options-game-footer, .civic-mood-footer) {
+      position: static;
+      grid-area: 1 / 1 / auto / -1;
+      justify-content: flex-end;
+      height: 36px;
+      margin: 0;
+      /* Past the title on one side and the close button on the other. */
+      padding: 0 44px 0 176px;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    :is(.town-planner-footer, .options-game-footer, .civic-mood-footer) > p { max-height: 36px; line-height: 12px; text-align: right; }
+    :is(#town-cancel, #maintenance-cancel, #ai-close, #opt-back, .maslow-game .civic-mood-footer, .finance-footer) { display: none; }
+
+    /* Two halves, each with its own scroll. */
+    .town-planner-game > .town-planner-preview { grid-area: 2 / 1; }
+    .town-planner-game > .town-planner-settings { grid-area: 2 / 2; }
+    :is(.town-planner-preview, .town-planner-settings, .ai-mayor-column) { min-height: 0; max-height: none; overflow: hidden auto; }
+    .town-planner-settings { padding-right: 4px; }
+
+    .options-game-body { grid-area: 2 / 1 / auto / -1; grid-template: minmax(0, 1fr) / 168px minmax(0, 1fr); gap: 12px; }
+    .options-sidebar { overflow: hidden auto; padding: 0; scrollbar-gutter: auto; scrollbar-width: none; }
+    .options-categories { flex-direction: column; }
+    .options-categories button { flex: none; width: 100%; }
+
+    .maslow-panel.maslow-game { grid-template-rows: auto minmax(0, 1fr) auto; }
+    :is(.maslow-content, .advisor-content) { display: grid; grid-template-columns: var(--dialog-halves); gap: 14px; min-height: 0; overflow: hidden; }
+    :is(.advisor-overview, .maslow-overview) { overflow: hidden auto; }
+    .maslow-body, .advisor-recommendations { flex: 1; height: auto; min-height: 0; }
+
+    .finance-panel.finance-game { grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: 7px; }
+    .finance-game > .finance-header-row { padding-right: 46px; }
+    .finance-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .finance-columns { display: grid; grid-template-columns: var(--dialog-halves); overflow: hidden; }
+    .finance-ledger { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow: hidden auto; }
+    .finance-jobs { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; }
+    .finance-controls { min-height: 0; overflow: hidden auto; }
+
+    .menu-panel.game-menu-main { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+    .game-menu-resume { grid-area: 1 / 2; min-height: 36px; margin-right: 44px; padding: 2px 12px; box-shadow: none; }
+    .game-menu-resume > img { width: 26px; height: 26px; }
+    .game-menu-resume small { display: none; }
+    .game-menu-sections { grid-row: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; overflow: hidden; }
+    .game-menu-sections > section { overflow: hidden auto; }
+    .game-menu-sections h3 { height: 22px; }
+    .game-menu-departures { padding-top: 8px; }
+    .game-menu-main > .menu-status { grid-area: 4 / 2; height: 20px; padding: 2px 0; text-align: right; }
+    .game-menu-main > .menu-footer { grid-area: 4 / 1; height: 20px; padding: 0; border: 0; }
+    #menu-status:empty::before { font-size: 12px; line-height: 16px; }
+    .game-menu-subpanel { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+    .game-menu-panel.reset-panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+    .game-menu-subpanel .game-menu-header { position: static; margin: 0; padding: 0; background: none; box-shadow: none; }
+
+    .city-chat-game { top: var(--ui-top); bottom: var(--ui-bottom); left: var(--ui-left); right: auto; width: min(400px, 60vw); height: auto; }
+    &:has(.city-chat:not([hidden])) :is(.weather-control, .utility-layer-dock) { display: none; }
+
+    .building-card { top: calc(var(--ui-top) + 50px); right: calc(var(--ui-right) + 60px); width: 360px; max-height: calc(100dvh - var(--ui-top) - var(--ui-bottom) - 58px); }
+    .building-card-footer { display: flex; flex-wrap: wrap; gap: 4px; }
+    .building-card-footer > .hud-button { flex: 1 1 auto; padding: 4px 6px; font-size: 10.5px; white-space: nowrap; }
+
+    .share-panel {
+      display: grid;
+      grid-template-columns: 180px minmax(0, 1fr);
+      align-content: start;
+      gap: 8px 16px;
+      width: min(600px, 100%);
+      max-width: none;
+    }
+    .share-panel > * { grid-column: 2; margin: 0; }
+    .share-panel > .share-header { grid-column: 1 / -1; }
+    .share-panel > .share-qr-box { grid-area: 2 / 1 / span 5; align-self: start; margin: 0; }
+
+    .lobby-panel { padding: 14px 18px; }
+    .lobby-aside { display: none; }
+    .dlc-hero-card { grid-template-columns: 34% 1fr; }
+    .explore-map-hint { display: none; }
+    .explore-map-body { flex-direction: row; }
+    .explore-map-side { width: min(300px, 42%); height: auto; border-top: 0; border-left: 1px solid var(--hud-edge); }
+    .explore-map-chips { gap: 5px; padding: 8px; }
+    .explore-map-chip { padding: 4px 8px; font-size: 11px; }
+
+    .street-atelier .atelier-body { display: grid; grid-template-columns: var(--dialog-halves); overflow: hidden; }
+    .atelier-visual { display: flex; justify-content: flex-start; overflow: hidden auto; border-right: 1px solid #71806240; border-bottom: 0; }
+    .atelier-visual canvas { flex: none; width: auto; max-width: 100%; height: 150px; border-width: 4px; }
+    .atelier-map-note { display: none; }
+    .atelier-streets { flex: none; overflow: visible; height: auto; }
+
+    .gallery-body { grid-template: minmax(0, 1fr) / min(240px, 29%) minmax(0, 1fr); }
+    .gallery-exhibit { grid-area: auto; flex-direction: row; }
+    .gallery-browser { grid-area: auto; display: flex; gap: 6px; padding: 10px 10px 0; border-top: 0; border-right: 1px solid #ffffff14; }
+    .gallery-search-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .gallery-browser :is(input, select) { margin: 0; padding: 7px 9px; }
+    .gallery-count { margin: 0; }
+    .gallery-list { display: block; overflow: hidden auto; }
+    .gallery-model-card { width: 100%; margin: 0 0 6px; padding: 7px 9px; }
+    .gallery-viewport { min-width: 0; min-height: 0; }
+    .gallery-controls { bottom: 8px; gap: 5px; }
+    .gallery-controls .gallery-button { padding: 7px 9px; font-size: 11px; }
+    .gallery-detail-heading { flex-wrap: wrap; gap: 6px; }
+    .gallery-details { flex: 0 0 38%; max-height: none; border-top: 0; border-left: 1px solid #ffffff14; }
+  }
+}

@@ -1,6 +1,7 @@
 import { EXPLORE_MODES, type ExploreKind } from '../world/explore/ExploreMode.js';
 import { EXPLORE_ICONS } from './ToolbarIcons.js';
 import { applyToolbarIcon } from './cultureToolbar.js';
+import { attachScrollHint } from './scrollHint.js';
 import { EXPLORE_ART_ICONS, SECONDARY_ART_ICONS } from './secondaryToolbarIcons.js';
 
 export interface SecondaryToolbarCallbacks {
@@ -197,6 +198,8 @@ export class SecondaryToolbar {
     this.tooltip.hidden = true;
 
     this.dock.append(this.exploreRail, mainRail, this.tooltip);
+    attachScrollHint(this.exploreRail);
+    attachScrollHint(mainRail);
     parent.appendChild(this.dock);
 
     this.bindTooltips();

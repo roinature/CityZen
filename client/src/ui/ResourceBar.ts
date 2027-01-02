@@ -9,7 +9,8 @@ import {
   type ResourceState,
   type WorldState,
 } from '@cityzen/shared';
-import { LOW_DEMAND, type DemandKind } from './demandAdvice.js';
+import { DEMAND_NAMES, LOW_DEMAND, type DemandKind } from './demandAdvice.js';
+import { DEMAND_COLORS, DEMAND_KINDS, clampDemand, demandCircle, demandPercent } from './demandPie.js';
 import { LOW_HAPPINESS } from './happinessAdvice.js';
 import { resolveDlcCatalog } from './dlcCatalogData.js';
 import { svg } from './ToolbarIcons.js';
@@ -45,12 +46,13 @@ export class ResourceBar {
   private cityButton: HTMLButtonElement;
   private cityNameEl: HTMLSpanElement;
   readonly actions: HTMLDivElement;
+  /** The demand meters, for the build toolbar. */
   readonly demand: HTMLDivElement;
+  /** The same as one coloured circle, for a phone: a tap opens the meters beside it. */
+  readonly demandPie: HTMLDivElement;
+  private demandPieButton: HTMLButtonElement;
   private lastMoney: number | null = null;
   private lastTick: number | undefined;
-  private demandResEl: HTMLDivElement;
-  private demandComEl: HTMLDivElement;
-  private demandIndEl: HTMLDivElement;
   private clockEl: HTMLSpanElement;
   private speedButton: HTMLButtonElement;
   private speed = 1;
@@ -117,28 +119,22 @@ export class ResourceBar {
     `;
     this.actions = this.container.querySelector('.resource-actions')!;
     parent.appendChild(this.container);
-    this.demand = document.createElement('div');
-    this.demand.className = 'demand-bar';
-    this.demand.setAttribute('role', 'group');
-    this.demand.setAttribute('aria-label', 'Zone demand');
-    this.demand.innerHTML = `
-        <button type="button" class="demand-item" data-zone="residential" aria-haspopup="dialog" aria-controls="city-advisor" aria-label="Residential demand advice">
-          <span class="demand-label" style="color:#66BB6A">R</span>
-          <div class="demand-meter-track"><div class="demand-meter-fill" id="demand-res"></div></div>
-        </button>
-        <button type="button" class="demand-item" data-zone="commercial" aria-haspopup="dialog" aria-controls="city-advisor" aria-label="Commercial demand advice">
-          <span class="demand-label" style="color:#42A5F5">C</span>
-          <div class="demand-meter-track"><div class="demand-meter-fill" id="demand-com"></div></div>
-        </button>
-        <button type="button" class="demand-item" data-zone="industrial" aria-haspopup="dialog" aria-controls="city-advisor" aria-label="Industrial demand advice">
-          <span class="demand-label" style="color:#FFA726">I</span>
-          <div class="demand-meter-track"><div class="demand-meter-fill" id="demand-ind"></div></div>
-        </button>
-    `;
+    this.demand = this.createDemandMeters(kind => DEMAND_NAMES[kind][0]);
 
-    for (const button of this.demand.querySelectorAll<HTMLButtonElement>('[data-zone]')) {
-      button.addEventListener('click', () => this.onOpenDemandAdvisor?.(button.dataset.zone as DemandKind));
-    }
+    this.demandPie = document.createElement('div');
+    this.demandPie.className = 'demand-pie';
+    const meters = this.createDemandMeters(kind => DEMAND_NAMES[kind]);
+    meters.id = 'demand-pie-meters';
+    // The browser closes it on a tap elsewhere or on Escape.
+    meters.setAttribute('popover', 'auto');
+    meters.addEventListener('click', () => meters.hidePopover?.());
+    this.demandPieButton = document.createElement('button');
+    this.demandPieButton.type = 'button';
+    this.demandPieButton.className = 'demand-pie-btn';
+    this.demandPieButton.setAttribute('popovertarget', meters.id);
+    this.demandPieButton.setAttribute('aria-label', 'Zone demand');
+    this.demandPieButton.innerHTML = '<span class="demand-pie-circle"></span>';
+    this.demandPie.append(this.demandPieButton, meters);
 
     this.cityButton = this.container.querySelector('.resource-city')!;
     this.cityButton.addEventListener('click', () => this.onRenameCity?.());
@@ -159,9 +155,6 @@ export class ResourceBar {
     this.container.querySelector('.map-back')!.addEventListener('click', () => this.onBackToMap?.());
     this.happinessButton = this.container.querySelector('.happiness-advisor')!;
     this.happinessButton.addEventListener('click', () => this.onOpenAdvisor?.());
-    this.demandResEl = this.demand.querySelector('#demand-res')!;
-    this.demandComEl = this.demand.querySelector('#demand-com')!;
-    this.demandIndEl = this.demand.querySelector('#demand-ind')!;
 
     // One button for the tempo: each click goes faster, and from the fastest to a pause.
     this.speedButton = this.container.querySelector('.speed-cycle')!;
@@ -283,11 +276,12 @@ export class ResourceBar {
       if (state.clock) this.updateClock(state.clock);
     }
 
-    // Update demand bars
     if (resources.demand) {
-      this.updateDemandBar(this.demandResEl, resources.demand.residential, '#66BB6A', 'Residential');
-      this.updateDemandBar(this.demandComEl, resources.demand.commercial, '#42A5F5', 'Commercial');
-      this.updateDemandBar(this.demandIndEl, resources.demand.industrial, '#FFA726', 'Industrial');
+      for (const kind of DEMAND_KINDS) this.updateDemandMeters(kind, resources.demand[kind]);
+      const { background, text } = demandCircle(resources.demand);
+      this.demandPieButton.querySelector<HTMLElement>('.demand-pie-circle')!.style.background = background;
+      this.demandPieButton.title = `Zone demand: ${text}`;
+      this.demandPieButton.setAttribute('aria-label', this.demandPieButton.title);
     }
   }
 
@@ -299,23 +293,40 @@ export class ResourceBar {
     this.moneyEl.classList.add(cls);
   }
 
-  private updateDemandBar(el: HTMLDivElement, value: number, color: string, label: string): void {
+  /** A meter for each zone, which opens the advice on its demand. */
+  private createDemandMeters(label: (kind: DemandKind) => string): HTMLDivElement {
+    const bar = document.createElement('div');
+    bar.className = 'demand-bar';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Zone demand');
+    bar.innerHTML = DEMAND_KINDS.map(kind => `
+        <button type="button" class="demand-item" data-zone="${kind}" aria-haspopup="dialog" aria-controls="city-advisor" aria-label="${DEMAND_NAMES[kind]} demand advice">
+          <span class="demand-label" style="color:${DEMAND_COLORS[kind]}">${label(kind)}</span>
+          <div class="demand-meter-track"><div class="demand-meter-fill"></div></div>
+          <span class="demand-percent"></span>
+        </button>`).join('');
+    for (const button of bar.querySelectorAll<HTMLButtonElement>('[data-zone]')) {
+      button.addEventListener('click', () => this.onOpenDemandAdvisor?.(button.dataset.zone as DemandKind));
+    }
+    return bar;
+  }
+
+  private updateDemandMeters(kind: DemandKind, value: number): void {
     // Two-sided meter centred on 0: positive demand fills right in the zone colour
     // (zones develop), negative demand fills left in red (zones are held back).
-    const v = Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0));
+    const v = clampDemand(value);
     const half = Math.abs(v) * 50;
-    el.style.left = `${v >= 0 ? 50 : 50 - half}%`;
-    el.style.width = `${half}%`;
-    el.style.backgroundColor = v >= 0 ? color : '#E53935';
-    const item = el.closest<HTMLElement>('.demand-item');
-    if (item) {
-      const pct = Math.round(v * 100);
+    const pct = Math.round(v * 100);
+    const words = pct > 0 ? demandPercent(v) : pct < 0 ? `${demandPercent(v)} (zones won't grow)` : 'none';
+    for (const bar of [this.demand, this.demandPie]) {
+      const item = bar.querySelector<HTMLElement>(`[data-zone="${kind}"]`)!;
+      const fill = item.querySelector<HTMLElement>('.demand-meter-fill')!;
+      fill.style.left = `${v >= 0 ? 50 : 50 - half}%`;
+      fill.style.width = `${half}%`;
+      fill.style.backgroundColor = v >= 0 ? DEMAND_COLORS[kind] : '#E53935';
+      item.querySelector('.demand-percent')!.textContent = demandPercent(v);
       item.classList.toggle('demand-low', v <= LOW_DEMAND);
-      item.title = (pct > 0
-        ? `${label} demand: +${pct}%`
-        : pct < 0
-          ? `${label} demand: ${pct}% (zones won't grow)`
-          : `${label} demand: none`) + ' — Click for reasons and advice';
+      item.title = `${DEMAND_NAMES[kind]} demand: ${words} — Click for reasons and advice`;
       item.setAttribute('aria-label', item.title);
     }
   }

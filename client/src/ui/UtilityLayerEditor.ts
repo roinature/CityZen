@@ -1,3 +1,4 @@
+import { attachScrollHint } from './scrollHint.js';
 import {
   formatMoney, formatYearly,
   BUILDING_DEFS,
@@ -358,6 +359,8 @@ export class UtilityLayerEditor {
     this.tooltip.hidden = true;
 
     this.root.append(this.switcher, this.toolsRail, this.panel);
+    attachScrollHint(this.switcher);
+    attachScrollHint(this.toolsRail);
     parent.appendChild(this.root);
     // The HUD is its own stacking context (z-index 28), which would keep the tooltip under the
     // build rail; hang it off #ui-root instead, where the HUD colour variables still apply.
@@ -568,13 +571,19 @@ export class UtilityLayerEditor {
     if (!this.panel.hidden) this.shiftUnder(this.panel, this.panel, railLeft);
   }
 
-  /** Moves `el` right (by margin) until `anchor` starts at `targetLeft`, clamped to the viewport. Returns el's new left. */
+  /** Moves `el` right (by margin) until `anchor` starts at `targetLeft`, clamped to the room between the toolbars at the sides. Returns el's new left. */
   private shiftUnder(el: HTMLElement, anchor: HTMLElement, targetLeft: number): number {
     el.style.marginLeft = '0px';
     const rect = el.getBoundingClientRect();
     const wanted = targetLeft - anchor.getBoundingClientRect().left;
-    const room = window.innerWidth - 12 - rect.right;
-    const shift = Math.round(Math.max(0, Math.min(wanted, room)));
+    // The city's own toolbar stands along the right edge, over whatever reaches it.
+    const dock = document.querySelector('.secondary-dock')?.getBoundingClientRect();
+    const edge = dock?.width ? Math.min(window.innerWidth - 12, dock.left - 6) : window.innerWidth - 12;
+    const room = edge - rect.right;
+    // The build toolbar stands along the left one.
+    const rail = document.querySelector('.build-rail-main')?.getBoundingClientRect();
+    const clear = rail?.width ? rail.right + 6 - rect.left : 0;
+    const shift = Math.round(Math.max(0, clear, Math.min(wanted, room)));
     el.style.marginLeft = `${shift}px`;
     return rect.left + shift;
   }
