@@ -2935,6 +2935,19 @@ const worldMap = new WorldMap(uiRoot, {
   },
   ownedCityIds: () => gameClient.ownedTownIds?.() ?? [],
   onPlaceCity: (cityId, geo) => gameClient.setTownGeo?.(cityId, geo) ?? { success: false, error: 'Placing towns is not available here' },
+  onImportCity: async (importedCity) => {
+    if (!gameClient.importCity) return { success: false, error: 'Importing towns is not available here' };
+    beginCityLoad(`Opening ${importedCity.name}…`);
+    try {
+      const res = await gameClient.importCity(importedCity, currentPlayerName, playerId);
+      if (!res.success) abortCityLoad(res.error ?? 'Could not open imported town');
+      return res;
+    } catch (err) {
+      console.error('Import failed:', err);
+      abortCityLoad('Could not open imported town');
+      return { success: false, error: 'Could not open imported town' };
+    }
+  },
   onEnterCity: (cityId) => {
     const name = worldState?.cities.find(c => c.cityId === cityId)?.name ?? 'city';
     beginCityLoad(`Loading ${name}…`);
