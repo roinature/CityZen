@@ -9829,7 +9829,7 @@ body:has(:is(.terrain-editor-bar, .touch-confirm-bar):not([hidden])) .news-ticke
    under the left thumb and the actions round the right one.
    ============================================================================ */
 .hud-button.drive-camera,
-.hud-button:is(.drive-exit, .drive-build, .drive-camera) .toolbar-svg { display: none; }
+.hud-button:is(.drive-exit, .drive-build, .drive-camera) .touch-icon { display: none; }
 
 @media (pointer: coarse) {
   .drive-hud {
@@ -9843,17 +9843,20 @@ body:has(:is(.terrain-editor-bar, .touch-confirm-bar):not([hidden])) .news-ticke
 
   /* The weather and the alerts inbox wait in City view; news still pops up as it comes. */
   body.driving:not(.explore-building) :is(.weather-control, .message-history) { display: none; }
-  body.driving:not(.explore-building) .footer-toast { top: calc(max(8px, env(safe-area-inset-top)) + 156px); padding: 5px 12px; font-size: 12px; }
+  body.driving:not(.explore-building) .footer-toast { top: calc(max(8px, env(safe-area-inset-top)) + 156px); padding: 7px 14px; border: 1px solid #e7f9ec26; border-radius: 999px; background: #0f1a14d9; color: #f2f7f0; font-size: 12.5px; }
 
-  .drive-minimap { top: var(--row); bottom: auto; left: var(--edge-left); width: 72px; height: 72px; }
+  /* In the corner, over the stick's zone: a tap on it opens the map. */
+  .drive-minimap { z-index: 1; bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); width: 84px; height: 84px; border: 1px solid var(--touch-line); box-shadow: 0 0 0 3px #0f1a1499, 0 4px 14px #0007; }
 
   .explore-status-gauge {
     top: max(8px, env(safe-area-inset-top));
-    left: calc(max(8px, env(safe-area-inset-left)) + 80px);
+    left: max(8px, env(safe-area-inset-left));
     width: 72px;
     height: 72px;
     box-shadow: 0 2px 8px #0006;
   }
+  /* The way to the other weapons. */
+  .drive-hud[data-mode='walk'] .explore-status-gauge { pointer-events: auto; }
   .explore-status-center { inset: 27%; padding: 0; }
   .explore-status-label, .explore-status-ammo-reserve { display: none; }
   .explore-status-ammo-mag { font-size: 10px; }
@@ -9863,40 +9866,46 @@ body:has(:is(.terrain-editor-bar, .touch-confirm-bar):not([hidden])) .news-ticke
   .drive-wallet {
     top: var(--row);
     bottom: auto;
-    left: calc(var(--edge-left) + 160px);
+    left: calc(var(--edge-left) + 80px);
     width: auto;
-    max-width: calc(100vw - var(--edge-left) - var(--edge-right) - 290px);
+    max-width: calc(100vw - var(--edge-left) - var(--edge-right) - 215px);
     font-size: 11px;
     text-align: left;
   }
-  .drive-wallet { top: calc(var(--row) + 18px); padding: 1px 7px; white-space: nowrap; }
+  .drive-town { padding-top: 14px; font-size: 13px; }
+  .drive-wallet { top: calc(var(--row) + 32px); padding: 0; border: 0; background: none; font-size: 13px; text-shadow: 0 1px 3px #000c; white-space: nowrap; }
   .drive-wallet::before { content: none; }
 
+  /* One plate with three keys. */
   .hud-button:is(.drive-exit, .drive-build, .drive-camera) {
     display: grid;
     place-items: center;
     position: absolute;
     top: var(--row);
     bottom: auto;
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 40px;
     min-height: 0;
     padding: 0;
-    border: 1px solid var(--hud-edge);
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--hud-surface) 78%, transparent);
+    border: 1px solid var(--touch-line);
+    border-width: 1px 0;
+    border-radius: 0;
+    background: var(--touch-glass);
+    color: var(--touch-ink);
+    font-size: 19px;
     pointer-events: auto;
     touch-action: manipulation;
   }
-  .hud-button:is(.drive-exit, .drive-build, .drive-camera) .toolbar-svg { display: block; }
+  .hud-button:is(.drive-exit, .drive-build, .drive-camera):active { background: var(--hud-accent); color: #10201a; }
+  .hud-button:is(.drive-exit, .drive-build, .drive-camera) .touch-icon { display: block; }
   .hud-button:is(.drive-exit, .drive-build, .drive-camera) span { display: none; }
-  .hud-button.drive-exit { right: var(--edge-right); }
-  .hud-button.drive-build { right: calc(var(--edge-right) + 43px); }
-  .hud-button.drive-camera { right: calc(var(--edge-right) + 86px); }
+  .hud-button.drive-exit { right: var(--edge-right); border-right-width: 1px; border-radius: 0 13px 13px 0; }
+  .hud-button.drive-build { right: calc(var(--edge-right) + 44px); }
+  .hud-button.drive-camera { right: calc(var(--edge-right) + 88px); border-left-width: 1px; border-radius: 13px 0 0 13px; }
 
-  .drive-gauge { top: calc(var(--row) + 44px); right: var(--edge-right); bottom: auto; gap: 4px; padding: 2px 9px; border-radius: 999px; }
-  .drive-speed { min-width: 0; font-size: 17px; }
-  .drive-unit { font-size: 10px; white-space: nowrap; }
+  .drive-gauge { top: calc(var(--row) + 46px); right: calc(var(--edge-right) + 2px); bottom: auto; flex-direction: column; align-items: flex-end; gap: 0; padding: 0; border: 0; background: none; text-shadow: 0 1px 4px #000c; }
+  .drive-speed { min-width: 0; font-size: 30px; line-height: 1; letter-spacing: -0.03em; }
+  .drive-unit { color: var(--touch-ink); font-size: 10.5px; white-space: nowrap; }
 
   .drive-wanted { top: calc(max(8px, env(safe-area-inset-top)) + 76px); left: auto; right: max(8px, env(safe-area-inset-right)); transform: none; padding: 0 8px; font-size: 13px; letter-spacing: 1px; }
 
@@ -9934,72 +9943,119 @@ body:has(:is(.terrain-editor-bar, .touch-confirm-bar):not([hidden])) .news-ticke
   .drive-hud-building .hud-button.drive-build { top: auto; right: var(--ui-right); bottom: calc(var(--ui-bottom) + var(--dock-h) + 12px); width: 48px; height: 48px; background: var(--hud-accent); }
 }
 
-.touch-controls { position: absolute; inset: 0; pointer-events: none; }
+#ui-root {
+  --touch-glass: rgb(15 26 20 / 74%);
+  --touch-line: rgb(231 249 236 / 20%);
+  --touch-ink: #f2f7f0;
+  --touch-gold: #f0cf86;
+}
 
+.touch-icon { display: block; width: 1em; height: 1em; }
+
+.touch-controls { position: absolute; inset: 0; pointer-events: none; color: var(--touch-ink); }
+
+/* The stick: it waits beside the map, and comes to the thumb wherever that lands in its zone. */
 .touch-stick-zone {
+  --stick-x: 84px;
+  --stick-y: calc(max(12px, env(safe-area-inset-bottom)) + 174px);
   position: absolute;
   left: 0;
   bottom: 0;
   width: 50%;
-  height: min(52%, 360px);
+  height: min(64%, 400px);
   pointer-events: auto;
   touch-action: none;
 }
 .touch-stick-zone[hidden] { display: none; }
 
-/* Where the thumb may rest: the stick itself comes up wherever it lands. */
-.touch-stick-rest {
+.touch-stick {
   position: absolute;
-  left: calc(env(safe-area-inset-left) + 22px);
-  bottom: calc(env(safe-area-inset-bottom) + 30px);
-  width: 112px;
-  height: 112px;
-  border: 2px solid #e7f9ec66;
-  border-radius: 50%;
-  background: radial-gradient(circle, #e7f9ec59 0 27px, #14211a59 28px);
+  left: calc(max(0px, env(safe-area-inset-left)) + var(--stick-x));
+  bottom: var(--stick-y);
+  width: 160px;
+  height: 160px;
+  margin: 0 0 -80px -80px;
+  overflow: visible;
+  opacity: 0.82;
   pointer-events: none;
-  transition: opacity 0.12s;
+  transition: opacity 0.15s;
 }
-.touch-stick-zone.held .touch-stick-rest { opacity: 0; }
-.touch-stick-zone .back { box-shadow: 0 0 0 2px #e7f9ec66; }
-.touch-stick-zone.far .back { box-shadow: 0 0 0 3px var(--hud-accent), 0 0 16px var(--hud-accent); }
+.held .touch-stick { opacity: 1; }
+.touch-stick-plate { fill: rgb(15 26 20 / 46%); stroke: var(--touch-line); stroke-width: 1.5; }
+.touch-stick-ticks { fill: none; stroke: rgb(231 249 236 / 34%); stroke-width: 5; stroke-dasharray: 1.2 7.85; }
+.touch-stick-points { fill: rgb(231 249 236 / 55%); }
+.touch-stick-run { fill: none; stroke: var(--hud-accent); stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity 0.12s; }
+.far .touch-stick-run { opacity: 1; }
+.touch-stick-knob circle:first-child { fill: url(#touch-knob); stroke: rgb(231 249 236 / 62%); stroke-width: 1.5; }
+.touch-stick-knob circle:last-child { fill: none; stroke: rgb(231 249 236 / 22%); stroke-width: 1.5; }
+.held .touch-stick-knob circle:first-child { stroke: var(--hud-accent); }
 
-/* The middle of the large button; the rest are placed from it (TouchControls.ts). */
-.touch-actions {
-  position: absolute;
-  right: calc(max(14px, env(safe-area-inset-right)) + 37px);
-  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 37px);
+@media (orientation: landscape) {
+  .touch-stick-zone { --stick-x: 184px; --stick-y: calc(max(12px, env(safe-area-inset-bottom)) + 70px); }
 }
 
-.touch-action {
+/* The dial: cut like the weapon wheel, round one large button. */
+.touch-dial {
   position: absolute;
+  right: max(0px, calc(env(safe-area-inset-right) - 8px));
+  bottom: max(0px, calc(env(safe-area-inset-bottom) - 10px));
+  width: 216px;
+  height: 216px;
+  pointer-events: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-action { cursor: pointer; pointer-events: auto; outline: none; }
+.touch-action .face { fill: var(--touch-glass); stroke: var(--touch-line); stroke-width: 1; transition: fill 0.1s, stroke 0.1s; }
+.touch-action[data-ring='primary'] .face { fill: url(#touch-knob); stroke: var(--hud-accent); stroke-width: 2; }
+.touch-action .glyph { fill: currentColor; }
+.touch-action.lit { color: var(--hud-accent); }
+.touch-action.lit .face { fill: rgb(38 74 54 / 84%); stroke: var(--hud-accent); }
+.touch-action.down { color: #10201a; }
+.touch-action.down .face { fill: var(--hud-accent); stroke: var(--hud-accent); }
+
+.touch-action text {
+  fill: currentColor;
+  font-size: 9.5px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.touch-action .glyph { transform: translateY(-6px); }
+
+/* What there is to do right here. */
+.touch-offers {
+  position: absolute;
+  right: calc(max(0px, env(safe-area-inset-right) - 8px) + 14px);
+  bottom: calc(max(0px, env(safe-area-inset-bottom) - 10px) + var(--dial-top, 166px) + 10px);
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 8px;
+}
+.touch-offer {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1px;
-  width: 54px;
-  height: 54px;
-  padding: 0;
-  transform: translate(50%, 50%);
-  border: 1px solid #e7f9ec55;
-  border-radius: 50%;
-  background: #14211aa6;
-  color: var(--hud-text);
+  gap: 8px;
+  max-width: min(250px, 60vw);
+  height: 44px;
+  padding: 0 16px 0 13px;
+  border: 1px solid var(--touch-line);
+  border-radius: 14px;
+  background: var(--touch-glass);
+  color: var(--touch-ink);
   font-family: inherit;
-  font-size: 9px;
+  font-size: 14px;
   font-weight: 650;
-  line-height: 1.1;
   pointer-events: auto;
   touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+  animation: touch-offer 0.16s ease-out;
 }
-.touch-action[data-ring='primary'] { width: 74px; height: 74px; font-size: 11px; background: #2f4e3ccc; }
-.touch-action[data-ring='primary'] .toolbar-svg { width: 28px; height: 28px; }
-.touch-action[data-ring='outer'] { width: 48px; height: 48px; font-size: 8.5px; }
-.touch-action.lit { border-color: var(--hud-accent); background: #2f6b48e0; box-shadow: 0 0 10px #a7dfb866; }
-.touch-action.down { background: var(--hud-accent); color: var(--hud-surface); }
+.touch-offer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.touch-offer .touch-icon { flex: none; font-size: 20px; }
+.touch-offer[data-control='use'] { border-color: var(--touch-gold); background: var(--touch-gold); color: #2a2110; }
+.touch-offer.down { border-color: var(--hud-accent); background: var(--hud-accent); color: #10201a; }
+@keyframes touch-offer { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .touch-offer { animation: none; } }
 
 /* ============================================================================
    Building on a phone: the rails lie along the bottom as strips to swipe

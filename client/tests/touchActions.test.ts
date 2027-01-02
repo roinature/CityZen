@@ -6,7 +6,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   if (specifier.startsWith('.') && specifier.endsWith('.js') && context.parentURL?.includes('/client/src/')) return nextResolve(specifier.slice(0, -3) + '.ts', context);
   return nextResolve(specifier, context);
 } });
-const { promptedControls, readStick, STICK_FAR, stickInput, touchLayout, touchPrompt } = await import('../src/world/explore/TouchActions.ts');
+const { promptedControls, readStick, STICK_FAR, stickInput, touchLayout, touchOffers, touchPrompt } = await import('../src/world/explore/TouchActions.ts');
 const { CarDynamics } = await import('../src/world/explore/CarDynamics.ts');
 
 const KINDS: ExploreKind[] = ['drive', 'walk', 'fly', 'plane', 'boat', 'ride', 'train', 'swim', 'horse'];
@@ -43,21 +43,25 @@ test('a stick at rest leaves the keys in charge', () => {
   assert.equal(rest.ahead, undefined);
 });
 
-test('every trip has buttons that fit the arc, each control once', () => {
+test('every trip has a dial that fits, each control once', () => {
   for (const kind of KINDS) for (const gun of [false, true]) for (const sportbike of [false, true]) {
-    const { primary, inner, outer } = touchLayout({ kind, prompt: 'F: open door · E: drive this car', gun, sportbike });
+    const { primary, inner, outer } = touchLayout({ kind, gun, sportbike });
     assert.ok(primary, kind);
-    assert.ok(inner.length <= 3 && outer.length <= 5, kind);
+    assert.ok(inner.length <= 3 && outer.length <= 4, kind);
     const controls = [primary, ...inner, ...outer].map(a => a!.control);
     assert.equal(new Set(controls).size, controls.length, kind);
   }
 });
 
-test('the door button comes only with a door to open', () => {
-  const doors = (prompt: string) => touchLayout({ kind: 'walk', prompt }).outer.some(a => a.control === 'door');
-  assert.equal(doors(''), false);
-  assert.equal(doors('F: open door · E: drive this car'), true);
-  assert.deepEqual([...promptedControls('F: open door · E: drive this car')].sort(), ['door', 'use']);
+test('doors and cars are offered as they come up, and only once', () => {
+  const walking = touchLayout({ kind: 'walk' });
+  assert.deepEqual(touchOffers('', walking), []);
+  const prompt = 'F: open door · E: drive this car';
+  const offers = touchOffers(prompt, walking);
+  assert.deepEqual(offers.map(o => [o.control, o.label]), [['use', 'Drive this car'], ['door', 'Open door']]);
+  assert.equal(touchPrompt(prompt, offers), '');
+  assert.deepEqual(touchOffers('E: step out', touchLayout({ kind: 'plane' })), [], 'the dial has it already');
+  assert.deepEqual([...promptedControls(prompt)].sort(), ['door', 'use']);
 });
 
 test('prompts lose their keys on a touch screen', () => {

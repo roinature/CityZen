@@ -70,16 +70,13 @@ import { METRES_PER_CELL } from './types.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 
 import { TouchControls } from '../../ui/TouchControls.js';
-import { svg } from '../../ui/ToolbarIcons.js';
-import { hasStick, promptedControls, stickInput, touchLayout, touchPrompt, type HeldControl, type TouchAction } from './TouchActions.js';
+import { touchIcon } from '../../ui/touchIcons.js';
+import { hasStick, promptedControls, stickInput, stickRuns, touchLayout, touchOffers, touchPrompt, type HeldControl, type TouchAction } from './TouchActions.js';
 
 export type { ExploreKind } from './types.js';
 
 const HUD_ICONS = {
-  camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/>'),
-  build: svg('<path d="M14 4l6 6-3 3-6-6ZM12.5 8.5 4 17l3 3 8.5-8.5"/>'),
-  back: svg('<path d="M9 6l7 6-7 6Z" fill="currentColor"/>'),
-  exit: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  camera: touchIcon('camera'), build: touchIcon('build'), back: touchIcon('back'), exit: touchIcon('close'),
 };
 
 /** A HUD button reads as words on a wide screen and as its icon on a touch screen. */
@@ -362,6 +359,8 @@ export class ExploreMode {
   private cameraEl: HTMLButtonElement;
   /** The stick and buttons, on a touch screen only. */
   private touchControls: TouchControls | null = null;
+  /** What the prompt offers now as buttons of their own. */
+  private offers: TouchAction[] = [];
   /** Touch buttons pressed since the last frame: a tap shorter than a frame still counts for one. */
   private touchTaps = new Set<HeldControl>();
   private minimap: HTMLCanvasElement;
@@ -495,12 +494,6 @@ export class ExploreMode {
     setHudButton(this.cameraEl, HUD_ICONS.camera, 'Camera');
     this.cameraEl.addEventListener('click', () => this.cycleCamera());
 
-    if (window.matchMedia?.('(pointer: coarse)').matches) {
-      this.touchControls = new TouchControls({
-        onPress: (control, down) => this.pressTouch(control, down),
-        onLook: (dx, dy) => { this.look.x += dx; this.look.y += dy; },
-      });
-    }
 
     this.minimap = document.createElement('canvas');
     this.minimap.className = 'drive-minimap';
@@ -612,6 +605,8 @@ export class ExploreMode {
     this.wantedEl.hidden = true;
     this.gunfire.onVictim = () => this.wanted.crime();
     this.statusGauge = new ExploreStatusGauge();
+    // By touch the weapon in hand is the way to the others.
+    this.statusGauge.element.addEventListener('click', () => { if (this.touchControls) this.openWheel(); });
     this.hurtEl = document.createElement('div');
     this.hurtEl.className = 'drive-hurt';
     this.doorFadeEl = document.createElement('div');
@@ -727,8 +722,13 @@ export class ExploreMode {
       this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.keysTipEl, this.keysEl,
       this.exitEl, this.buildEl, this.cameraEl, this.aircraftPicker,
     );
-    if (this.touchControls) this.hud.append(this.touchControls.element);
     parent.appendChild(this.hud);
+    // A tablet may gain or lose its mouse, and a browser its device emulation, at any time.
+    const coarse = window.matchMedia?.('(pointer: coarse)');
+    if (coarse) {
+      this.setTouch(coarse.matches);
+      coarse.addEventListener?.('change', () => this.setTouch(coarse.matches));
+    }
 
     const mode = this;
     this.map = new ExploreMap(parent, {
@@ -1363,6 +1363,28 @@ export class ExploreMode {
     this.gunfire.onShot = listener;
   }
 
+  /** Brings out the stick and buttons for a touch screen, or puts them away. */
+  private setTouch(on: boolean): void {
+    if (on === !!this.touchControls) return;
+    if (this.traveller) this.releaseControls();
+    if (on) {
+      this.touchControls = new TouchControls({
+        onPress: (control, down) => this.pressTouch(control, down),
+        onLook: (dx, dy) => { this.look.x += dx; this.look.y += dy; },
+      });
+      this.hud.append(this.touchControls.element);
+    } else {
+      this.touchControls!.dispose();
+      this.touchControls = null;
+    }
+    if (this.traveller) this.labelExit(this.traveller.kind);
+  }
+
+  /** By touch the button ends the trip; otherwise it may only get the player out of the vehicle. */
+  private labelExit(kind: ExploreKind): void {
+    setHudButton(this.exitEl, HUD_ICONS.exit, this.touchControls ? 'End trip' : EXPLORE_MODES[kind].exit);
+  }
+
   /** A button of the touch controls went down or came up. */
   private pressTouch(control: TouchAction['control'], down: boolean): void {
     switch (control) {
@@ -1372,7 +1394,6 @@ export class ExploreMode {
       case 'crouch': if (down) this.crouchPending = true; break;
       case 'greet': if (down) this.greetPending = true; break;
       case 'stroke': if (down) this.changeStroke(); break;
-      case 'wheel': if (down) this.openWheel(); break;
       case 'sights': if (down) this.sightsUp = !this.sightsUp; break;
       case 'autoAim': if (down) this.toggleAutoAim(); break;
       case 'laser': if (down) this.toggleLaser(); break;
@@ -1390,14 +1411,16 @@ export class ExploreMode {
     const t = this.traveller;
     if (!this.touchControls || !t) return;
     const walker = t instanceof WalkTraveller ? t : null, car = t instanceof CarTraveller ? t : null;
-    this.touchControls.setLayout(touchLayout({
-      kind: t.kind, prompt,
+    const layout = touchLayout({
+      kind: t.kind,
       gun: !!walker?.gunInHand && !isMeleeWeapon(walker.gunInHand),
       jet: !!walker?.flying && !walker.parachuting,
       parachute: walker?.parachuting ? walker.parachuteDeployed ? 'open' : 'packed' : null,
       bay: !!walker?.drivingBayTruck,
       bicycle: !!car?.isBicycle, sportbike: !!car?.isSportbike, vehicleArmed: !!car?.armament,
-    }), hasStick(t.kind));
+    });
+    this.offers = touchOffers(prompt, layout);
+    this.touchControls.setLayout(layout, this.offers, hasStick(t.kind), stickRuns(t.kind));
     const lit = promptedControls(prompt);
     if (this.sightsUp) lit.add('sights');
     if (this.autoAimOn) lit.add('autoAim');
@@ -1588,9 +1611,8 @@ export class ExploreMode {
     this.aircraftPicker.hidden = traveller.kind !== 'fly';
     this.scene.add(traveller.object);
     if (traveller.environment) this.scene.add(traveller.environment);
-    const info = EXPLORE_MODES[traveller.kind];
     this.setPrompt('');
-    setHudButton(this.exitEl, HUD_ICONS.exit, this.touchControls ? 'End trip' : info.exit);
+    this.labelExit(traveller.kind);
     this.setView(0);
     this.hud.dataset.mode = traveller.kind;
     if (traveller.kind !== 'swim') this.setUnderwaterState(false, 0);
@@ -2351,7 +2373,7 @@ export class ExploreMode {
 
   /** Shows a context prompt above the controls tip, or hides it when there is none. */
   private setPrompt(text: string): void {
-    if (this.touchControls) text = touchPrompt(text);
+    if (this.touchControls) text = touchPrompt(text, this.offers);
     if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
     this.hintEl.hidden = !text;
   }

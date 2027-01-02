@@ -1,12 +1,10 @@
+import type { TouchIcon } from '../../ui/touchIcons.js';
 import type { ExploreInput, ExploreKind } from './types.js';
 
 /** Controls held for as long as the button is down. */
 export type HeldControl = 'forward' | 'back' | 'action' | 'shift' | 'fire' | 'dive' | 'wheelie' | 'stoppie' | 'throttleUp' | 'throttleDown';
 /** Controls that act once per tap. */
-export type TapControl = 'use' | 'door' | 'garage' | 'crouch' | 'greet' | 'stroke' | 'wheel' | 'reload' | 'sights' | 'autoAim' | 'laser';
-
-export type TouchIcon = 'fire' | 'punch' | 'jump' | 'enter' | 'exit' | 'run' | 'aim' | 'wheel' | 'reload' | 'crouch' | 'wave' | 'door'
-  | 'laser' | 'lock' | 'gas' | 'brake' | 'handbrake' | 'up' | 'down' | 'stroke' | 'chute' | 'stop' | 'hop' | 'wheelie' | 'stoppie';
+export type TapControl = 'use' | 'door' | 'garage' | 'crouch' | 'greet' | 'stroke' | 'reload' | 'sights' | 'autoAim' | 'laser';
 
 export interface TouchAction {
   control: HeldControl | TapControl;
@@ -14,7 +12,7 @@ export interface TouchAction {
   icon: TouchIcon;
 }
 
-/** The buttons round the right thumb: one large, up to three beside it, up to five beyond those. */
+/** The dial under the right thumb: a large middle, up to three parts round it, up to four round those. */
 export interface TouchLayout {
   primary: TouchAction | null;
   inner: TouchAction[];
@@ -23,8 +21,6 @@ export interface TouchLayout {
 
 export interface TouchContext {
   kind: ExploreKind;
-  /** What the trip prompts for now, in keyboard terms ("E: enter the bakery"). */
-  prompt: string;
   /** A firearm in hand. */
   gun?: boolean;
   /** On the jetpack. */
@@ -55,13 +51,12 @@ export function promptedControls(prompt: string): Set<TouchAction['control']> {
 }
 
 export function touchLayout(c: TouchContext): TouchLayout {
-  const asked = promptedControls(c.prompt);
   switch (c.kind) {
     case 'walk': {
       if (c.bay) return {
         primary: act('forward', 'Gas', 'gas'),
         inner: [act('back', 'Reverse', 'brake'), act('action', 'Stop', 'stop'), act('use', 'Climb out', 'exit')],
-        outer: [act('garage', 'Bay door', 'door')],
+        outer: [act('garage', 'Bay door', 'garage')],
       };
       if (c.parachute) return { primary: c.parachute === 'packed' ? act('action', 'Open', 'chute') : null, inner: [], outer: [] };
       if (c.jet) return {
@@ -69,17 +64,15 @@ export function touchLayout(c: TouchContext): TouchLayout {
         inner: [act('shift', 'Down', 'down'), ...(c.gun ? [act('fire', 'Fire', 'fire')] : [])],
         outer: [],
       };
-      const doors = [
-        ...(asked.has('door') ? [act('door', 'Car door', 'door')] : []),
-        ...(asked.has('garage') ? [act('garage', 'Bay door', 'door')] : []),
-      ];
-      const outer = c.gun
-        ? [...doors, act('reload', 'Reload', 'reload'), act('wheel', 'Weapons', 'wheel'), act('crouch', 'Crouch', 'crouch'), act('autoAim', 'Auto-aim', 'lock'), act('laser', 'Laser', 'laser')]
-        : [...doors, act('wheel', 'Weapons', 'wheel'), act('crouch', 'Crouch', 'crouch'), act('greet', 'Wave', 'wave')];
-      return {
-        primary: c.gun ? act('fire', 'Fire', 'fire') : act('fire', 'Punch', 'punch'),
-        inner: [act('action', 'Jump', 'jump'), act('use', 'Enter', 'enter'), c.gun ? act('sights', 'Aim', 'aim') : act('shift', 'Run', 'run')],
-        outer: outer.slice(0, 5),
+      // Going in and opening doors are offered as they come up (touchOffers); a run is the stick pulled past its ring.
+      return c.gun ? {
+        primary: act('fire', 'Fire', 'fire'),
+        inner: [act('sights', 'Aim', 'aim'), act('action', 'Jump', 'jump'), act('reload', 'Reload', 'reload')],
+        outer: [act('crouch', 'Crouch', 'crouch'), act('autoAim', 'Auto-aim', 'lock'), act('laser', 'Laser', 'laser')],
+      } : {
+        primary: act('fire', 'Punch', 'punch'),
+        inner: [act('crouch', 'Crouch', 'crouch'), act('action', 'Jump', 'jump'), act('greet', 'Wave', 'wave')],
+        outer: [],
       };
     }
     case 'drive': {
@@ -93,7 +86,7 @@ export function touchLayout(c: TouchContext): TouchLayout {
       };
     }
     case 'horse': return {
-      primary: act('shift', 'Gallop', 'run'), inner: [act('action', 'Jump', 'jump'), act('use', 'Get down', 'exit')], outer: [],
+      primary: act('shift', 'Gallop', 'gallop'), inner: [act('action', 'Jump', 'jump'), act('use', 'Get down', 'exit')], outer: [],
     };
     case 'fly': return { primary: act('action', 'Up', 'up'), inner: [act('shift', 'Down', 'down')], outer: [] };
     case 'plane': return {
@@ -113,16 +106,29 @@ export function touchLayout(c: TouchContext): TouchLayout {
   }
 }
 
+const OFFERS: ReadonlyArray<[key: string, control: TapControl, icon: TouchIcon]> = [['E', 'use', 'enter'], ['F', 'door', 'door'], ['O', 'garage', 'garage']];
+
+/** What the prompt offers that the dial has no part for: a button each, named as the prompt names it. */
+export function touchOffers(prompt: string, { primary, inner, outer }: TouchLayout): TouchAction[] {
+  const dial = new Set([primary, ...inner, ...outer].map(action => action?.control));
+  return OFFERS.flatMap(([key, control, icon]) => {
+    const part = prompt.split(' · ').find(p => p.startsWith(`${key}: `));
+    return part && !dial.has(control) ? [act(control, sentence(part.slice(3)), icon)] : [];
+  });
+}
+
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** Whether the trip is steered at all; a passenger only looks round. */
 export const hasStick = (kind: ExploreKind): boolean => kind !== 'ride' && kind !== 'train';
 
 /** Parts of a prompt that only name keys: the buttons on screen say the same. */
 const KEY_TALK = /^(?:\?|V camera|W\b|A\/D|↓|↑|Shift\b|Z\/F|C dive|X stroke|Q fire|Esc exit|Space (?:up|surface)|RMB|LMB)/;
 
-/** A keyboard prompt as a touch screen should read it: what can be done, without the keys. */
-export function touchPrompt(prompt: string): string {
+/** A keyboard prompt as a touch screen should read it: without the keys, or what has a button of its own (`offers`). */
+export function touchPrompt(prompt: string, offers: readonly TouchAction[] = []): string {
   return prompt.split(' · ')
-    .filter(part => !KEY_TALK.test(part))
+    .filter(part => !KEY_TALK.test(part) && !offers.some(offer => offer.label === sentence(part.slice(3))))
     .map(part => {
       const text = part
         .replace(/^(?:[EFO]|Space): /, '')
@@ -130,7 +136,7 @@ export function touchPrompt(prompt: string): string {
         .replace(/^E (?:get out)$/, 'get out')
         .replace(/^E at (?:the )?(.+) to (.+)$/, '$2 at the $1')
         .replace(/^Esc to /, 'tap ✕ to ');
-      return text.charAt(0).toUpperCase() + text.slice(1);
+      return sentence(text);
     })
     .join(' · ');
 }
@@ -142,7 +148,7 @@ const DEAD = 0.14;
 /** How far off centre the stick counts as a key held down, for what only knows on and off. */
 const PRESSED = 0.35;
 /** Past this many radii the thumb asks for a run. */
-export const STICK_FAR = 1.35;
+export const STICK_FAR = 1.25;
 
 /** Reads the stick from the thumb's offset in radii of its ring, x to the right and y up. */
 export function readStick(x: number, y: number): StickState {
@@ -151,6 +157,9 @@ export function readStick(x: number, y: number): StickState {
   const size = Math.min(1, (pull - DEAD) / (1 - DEAD));
   return { left: -x / pull * size || 0, ahead: y / pull * size || 0, far: pull > STICK_FAR };
 }
+
+/** Whether pulling the stick past its ring is a run. */
+export const stickRuns = (kind: ExploreKind): boolean => kind === 'walk' || kind === 'swim' || kind === 'horse';
 
 type StickInput = Pick<ExploreInput, 'forward' | 'back' | 'left' | 'right' | 'shift' | 'steer' | 'ahead'>;
 
@@ -161,7 +170,7 @@ export function stickInput(stick: StickState, kind: ExploreKind, pedal: boolean,
   const input: StickInput = {
     forward: ahead > PRESSED, back: ahead < -PRESSED, left: left > PRESSED, right: left < -PRESSED,
     // Up in the air Shift goes down instead, so the stick leaves it alone.
-    shift: far && !airborne && (kind === 'walk' || kind === 'swim' || kind === 'horse'),
+    shift: far && !airborne && stickRuns(kind),
   };
   if (left || ahead) {
     // Gentler about the middle for steering; on foot the angle has to stay true.

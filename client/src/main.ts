@@ -801,7 +801,7 @@ buildMode.onTouchPendingChange = (pending) => {
 };
 const isTouchScreen = window.matchMedia('(pointer: coarse)').matches;
 /** How to end a trip, for the toast that starts one. */
-const stopHint = isTouchScreen ? ' · ✕ to stop' : ' · Esc to stop';
+const stopHint = (): string => window.matchMedia('(pointer: coarse)').matches ? ' · ✕ to stop' : ' · Esc to stop';
 
 const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   onSelectLayer: (layer) => {
@@ -1452,7 +1452,7 @@ function returnToLastStreet(): void {
   if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
   mapInput.enabled = false;
   refreshExploreButton();
-  footerIndicator.toast(`Back on the street${stopHint}`);
+  footerIndicator.toast(`Back on the street${stopHint()}`);
   saveExploreSession();
 }
 
@@ -1487,7 +1487,7 @@ function pickExploreStart(clientX: number, clientY: number): void {
   newsTicker.clear();
   mapInput.enabled = false;
   refreshExploreButton();
-  footerIndicator.toast(`${EXPLORE_MODES[kind].label}${stopHint}`);
+  footerIndicator.toast(`${EXPLORE_MODES[kind].label}${stopHint()}`);
   saveExploreSession();
 }
 
@@ -1518,7 +1518,7 @@ function dropIntoExploreAt(clientX: number, clientY: number): void {
   newsTicker.clear();
   mapInput.enabled = false;
   refreshExploreButton();
-  footerIndicator.toast(`${EXPLORE_MODES[used].label}${stopHint}`);
+  footerIndicator.toast(`${EXPLORE_MODES[used].label}${stopHint()}`);
   saveExploreSession();
 }
 mapInput.onDoubleTap = dropIntoExploreAt;
