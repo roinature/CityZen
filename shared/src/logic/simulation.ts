@@ -3,6 +3,7 @@ import {
   calculateNetIncome, calculatePopulationGrowth, calculateHappiness, calculateTaxBreakdown,
   evaluateMilestones, clamp,
 } from './resources.js';
+import { startQueuedConstruction } from './builders.js';
 import { calculateDemand, processZoneGrowth } from './demand.js';
 import { MAX_DEBT } from '../constants/economy.js';
 import { applyLoanPayments } from './loans.js';
@@ -53,10 +54,13 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
     resources: { ...state.resources, demand: newDemand },
     buildings: state.buildings.map(b => {
       const copy = { ...b };
-      if (copy.construction && !copy.construction.crewPending && copy.construction.end <= state.clock.gameTimeMs) delete copy.construction;
+      if (copy.construction && !copy.construction.crewPending && !copy.construction.queued && copy.construction.end <= state.clock.gameTimeMs) delete copy.construction;
       return copy;
     }),
   };
+
+  // What the player placed gets the free building crews first; zones grow with what are left.
+  startQueuedConstruction(working);
 
   // Process zone growth (mutates building copies in place)
   const growth = processZoneGrowth(working);

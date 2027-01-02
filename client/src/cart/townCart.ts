@@ -131,6 +131,7 @@ function checkBuilding(raw: Loose): PlacedBuilding | null {
     building.construction = { start: construction.start, end: construction.end };
     if (isNumber(construction.dx)) building.construction.dx = construction.dx;
     if (isNumber(construction.dz)) building.construction.dz = construction.dz;
+    if (construction.queued === true) building.construction.queued = true;
   }
   return building;
 }

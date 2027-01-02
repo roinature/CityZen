@@ -1115,7 +1115,7 @@ export class RegionView {
       const work = b.construction;
       signature += `${b.developmentLevel ?? 0},${b.density ?? ''},${b.upgradeLevel ?? 0},${b.farm?.use ?? ''}`;
       signature += `:${b.blastDamage ?? 0},${Boolean(b.blastFire)},${Boolean(b.blastFire?.collapsing)}`;
-      if (work) signature += `:${work.start},${work.end},${work.crewPending ?? false}`;
+      if (work) signature += `:${work.start},${work.end},${work.crewPending ?? false},${work.queued ?? false}`;
       signature += ';';
     }
     signature += (state.emergencies ?? []).filter(e => e.source === 'blast').map(e => `${e.id}:${e.respondingAtTick ?? ''}`).join(',');

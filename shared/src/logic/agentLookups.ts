@@ -3,6 +3,7 @@ import { BUDGET_YEAR_TICKS, formatMoney } from '../constants/money.js';
 import { BuildingType, ZoneDensity, isRoadDrivable, isZone, type PlacedBuilding } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
+import { isUnderConstruction } from './construction.js';
 import { calculateLaborStats } from './labor.js';
 import { calculateCreditRating, calculateLoanPayments, getAvailableCredit } from './loans.js';
 import { calculateExpenseBreakdown, calculateTaxBreakdown, getEffectiveTaxRates } from './resources.js';
@@ -178,7 +179,7 @@ const CONDITIONS: ReadonlyArray<{ label: string; asks: (words: readonly string[]
   {
     label: 'buildings under construction',
     asks: w => w.includes('construction'),
-    keep: (b, city) => !!b.construction && b.construction.end > (city.clock?.gameTimeMs ?? 0),
+    keep: (b, city) => isUnderConstruction(b, city.clock?.gameTimeMs ?? 0),
   },
 ];
 

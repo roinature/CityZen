@@ -322,7 +322,9 @@ test('modern plants take over from sprawling old ones, which run until the new o
   const money = room.state.resources.money;
   const readyAt = Math.max(...room.state.buildings.map(b => b.retireAt ?? 0));
   assert.ok(readyAt > room.state.clock.gameTimeMs);
-  for (let tick = 0; room.state.clock.gameTimeMs < readyAt; tick++) {
+  // A town with few builders puts the new ones up a couple at a time, so the old ones may have to run for longer.
+  for (let tick = 0; room.state.buildings.some(b => b.retireAt !== undefined); tick++) {
+    assert.ok(tick < 500, 'the old plants go in the end');
     assert.equal(shortages(room.state), 0, `short of something at tick ${tick}`);
     room.worldTick({ ...room.state.clock, gameTimeMs: room.state.clock.gameTimeMs + GAME_MS_PER_TICK });
   }
@@ -536,6 +538,7 @@ test('without the utilities ticked, zones only use what the networks can spare',
   const plan = planMaintenance(room.state, { categories: ['zones'], budget: 5e9, modernize: false });
   assert.ok(plan.actions.every(a => a.kind === 'densify'));
   if (plan.actions.length) room.autoMaintain('p1', ['zones'], 5e9, false);
+  finishConstruction(room.state); // Its crews are free for more.
   assert.equal(shortages(room.state), 0);
 
   const all = planMaintenance(room.state, { categories: [...UTILITIES, 'zones'], budget: 5e9, modernize: false });

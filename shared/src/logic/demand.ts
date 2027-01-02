@@ -1,9 +1,10 @@
 import { parcelRoadAccess } from './roadParcels.js';
 import { getOperatingFarmEntrance } from './agriculture.js';
+import { countFreeCrews } from './builders.js';
 import { developZone, isUnderConstruction } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { DemandState } from '../types/resources.js';
-import { BuildingType, isZone, type ZoneType } from '../types/building.js';
+import { BuildingType, isZone, type PlacedBuilding, type ZoneType } from '../types/building.js';
 import { getBuildingZoneLevelDef, type ZoneLevelDef } from '../constants/buildings.js';
 import {
   DEMAND_GROWTH_RATE, MIN_DEMAND_TO_GROW, ZONE_GROWTH_MIN_CHANCE, ZONE_GROWTH_CHANCE,
@@ -151,9 +152,28 @@ export function calculateGrowthBudget(state: CityState): DemandState {
   };
 }
 
+type GrowthKind = keyof DemandState | 'farm';
+
+/** With fewer crews than lots ready to build on, every kind of zone has its turn, the most wanted first. */
+function shareCrews<T extends { kind: GrowthKind }>(ready: T[], crews: number, demand: DemandState): T[] {
+  if (ready.length <= crews) return ready;
+  const wanted = (kind: GrowthKind) => kind === 'farm' ? 0 : demand[kind];
+  const kinds = [...new Set(ready.map(r => r.kind))].sort((a, b) => wanted(b) - wanted(a));
+  const queues = kinds.map(kind => ready.filter(r => r.kind === kind));
+  const chosen: T[] = [];
+  for (let turn = 0; chosen.length < crews; turn++) {
+    for (const queue of queues) if (queue[turn] && chosen.length < crews) chosen.push(queue[turn]);
+  }
+  return chosen;
+}
+
+/** Starts work on zoned lots that are wanted, as far as the town has building crews free. */
 export function processZoneGrowth(state: CityState): ZoneGrowthResult {
   const demand = state.resources.demand;
   const result: ZoneGrowthResult = { upgradedBuildings: [] };
+  const crews = countFreeCrews(state);
+  if (!crews) return result;
+  const ready: Array<{ building: PlacedBuilding; level: number; kind: GrowthKind }> = [];
   const currentTick = state.tick;
   const budget = calculateGrowthBudget(state);
   const count = state.buildings.length;
@@ -170,8 +190,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
     if (building.type === BuildingType.ZONE_AGRICULTURE) {
       if (!building.farm || level || !farmAccess || currentTick - building.placedAt < 2
         || !getOperatingFarmEntrance(state, building, farmAccess)) continue;
-      developZone(building, 1, building.density, state);
-      result.upgradedBuildings.push(building.id);
+      ready.push({ building, level: 1, kind: 'farm' });
       continue;
     }
     if (building.parcel && !parcelRoadAccess(state, building.parcel)) continue;
@@ -214,8 +233,7 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
 
     // Random chance scaled monotonically by demand and utility readiness
     if (Math.random() < getZoneGrowthChance(zoneDemand) * utilityChanceFactor) {
-      developZone(building, level + 1, building.density, state);
-      result.upgradedBuildings.push(building.id);
+      ready.push({ building, level: level + 1, kind });
 
       // The upgrade that crosses the line still happens; the next one waits.
       const added = (def: ZoneLevelDef | undefined) =>
@@ -223,6 +241,11 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
       const previous = level > 0 ? getBuildingZoneLevelDef(building, level) : undefined;
       budget[kind] -= added(nextLevelDef) - added(previous);
     }
+  }
+
+  for (const { building, level } of shareCrews(ready, crews, demand)) {
+    developZone(building, level, building.density, state);
+    result.upgradedBuildings.push(building.id);
   }
 
   return result;

@@ -3,6 +3,7 @@ import {planTransportReshape} from '../logic/transportEdit.js';
 import { planLiveRoadLots, proposedFreeformRoads, planExistingRoadLots, quoteRoadParcels, surfacePolygons, type ParcelStroke } from '../logic/roadParcels.js';
 import { isValidFreeformPath, planFreeformTransport, supportsFreeformTransport } from '../logic/freeformTransport.js';
 import { isStuntPiece } from '../logic/stuntTrack.js';
+import { countFreeCrews } from '../logic/builders.js';
 import { crewClaimCheck, developZone, isUnderConstruction, operatingCity, scheduleConstruction } from '../logic/construction.js';
 import { BUILDING_COLLAPSE_SECONDS, BUILDING_BURN_SECONDS, BUILDING_FIRE_RESPONSE_SECONDS, GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { resolveRoundaboutPlacement } from '../logic/roundabouts.js';
@@ -314,7 +315,9 @@ export class CityRoom {
     }
 
     const prevMilestones = new Set(this.state.resources.claimedMilestones ?? []);
+    const queued = new Set(this.state.buildings.filter(b => b.construction?.queued).map(b => b.id));
     this.state = simulateCityTick(this.state, context);
+    if (queued.size) this.announceStarted(this.state.buildings.filter(b => queued.has(b.id) && !b.construction?.queued));
     this.removeRetired();
 
     // Notify players when a new population milestone charter grant is awarded
@@ -411,6 +414,15 @@ export class CityRoom {
       this.broadcast(S2C.ZONE_GROWTH, { buildings: changedZones });
       this.onMutated();
     }
+  }
+
+  /** Tells viewers that crews have begun on these buildings. Old plants wait for the ones replacing them. */
+  private announceStarted(started: PlacedBuilding[]): void {
+    if (!started.length) return;
+    const readyAt = Math.max(...started.map(b => b.construction?.end ?? 0));
+    for (const b of this.state.buildings) if (b.retireAt !== undefined) b.retireAt = Math.max(b.retireAt, readyAt);
+    this.broadcast(S2C.BUILDINGS_UPDATED, { buildings: started, resources: this.state.resources });
+    this.onMutated();
   }
 
   /** Advance active emergencies, fail expired ones, and occasionally trigger a new incident. */
@@ -667,11 +679,16 @@ export class CityRoom {
     this.broadcast(S2C.PLAYER_LEFT, { playerId });
   }
 
+  /** Starts work on what was just placed, which is already among the town's buildings: as much as there are crews for. */
+  private scheduleWork(placed: PlacedBuilding[]): void {
+    scheduleConstruction(placed, this.state.clock.gameTimeMs, countFreeCrews(this.state));
+  }
+
   placeBuilding(playerId: string, position: Position, type: BuildingType, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading, elevation?: number): { success: boolean; error?: string } {
     const result = this.addBuilding(playerId, position, type, density, orientation, heading, elevation);
     if (!result.success) return result;
 
-    scheduleConstruction([result.building], this.state.clock.gameTimeMs);
+    this.scheduleWork([result.building]);
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
     this.broadcast(S2C.BUILDING_PLACED, { building: result.building, resources: this.state.resources });
     this.onMutated();
@@ -741,7 +758,7 @@ export class CityRoom {
       }
     }
 
-    scheduleConstruction(placed, this.state.clock.gameTimeMs);
+    this.scheduleWork(placed);
     buildings.push(...placed);
     if (buildings.length) {
       this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
@@ -884,7 +901,7 @@ export class CityRoom {
       placed.push(result.building);
     }
     if (adapted.length) { normalizeGridSlots(this.state.grid,this.state.buildings); this.zoneSummary=null; }
-    scheduleConstruction(placed, this.state.clock.gameTimeMs);
+    this.scheduleWork(placed);
     this.state.updatedAt = Date.now();
     this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
     if (adapted.length || updated.length) this.broadcast(S2C.BUILDINGS_UPDATED, {buildings:[...updated,...adapted],resources:this.state.resources});
@@ -1838,7 +1855,7 @@ export class CityRoom {
       placed.push(result.building);
     }
     if (placed.length) {
-      scheduleConstruction(placed, this.state.clock.gameTimeMs);
+      this.scheduleWork(placed);
       this.state.resources.utilities = evaluateCityUtilities(this.state).summary;
       for (let start = 0; start < placed.length; start += PLAN_STEP_BUILDINGS) {
         if (start) yield;
@@ -1893,8 +1910,10 @@ export class CityRoom {
   private densifyZones(ids: readonly string[]): void {
     if (!ids.length) return;
     const wanted = new Set(ids);
+    let crews = countFreeCrews(this.state);
     const changed: import('../types/events.js').ZoneGrowthPayload['buildings'] = [];
     for (const b of this.state.buildings) {
+      if (!crews) break;
       const density = wanted.has(b.id) && !isUnderConstruction(b, this.state.clock.gameTimeMs) ? getNextZoneDensity(b) : null;
       if (!density) continue;
       const cost = getDensifyCost(b, density);
@@ -1903,6 +1922,7 @@ export class CityRoom {
         this.state.resources.money -= cost;
       }
       developZone(b, DENSIFIED_ZONE_LEVEL, density, this.state);
+      crews--;
       changed.push({ id: b.id, density, developmentLevel: DENSIFIED_ZONE_LEVEL, developedAt: this.state.tick, construction: b.construction });
     }
     if (!changed.length) return;
@@ -1934,6 +1954,8 @@ export class CityRoom {
 
   /** Takes down buildings whose replacements are now running. */
   private removeRetired(): void {
+    // What replaces them may still be waiting for a crew.
+    if (this.state.buildings.some(b => b.construction?.queued)) return;
     const now = this.state.clock.gameTimeMs;
     const retired = this.state.buildings.filter(x => x.retireAt !== undefined && x.retireAt <= now);
     for (const b of retired) this.demolishBuildingByEntity(b);

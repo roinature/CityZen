@@ -32,6 +32,12 @@ export const DAYS_PER_GAME_YEAR = 365;
 export const DEFAULT_GAME_SPEED = 1;
 export const MAX_GAME_SPEED = 3;
 
+// Builders: how many buildings a town can work on at once
+export const BUILDER_SHARE = 0.05;             // Share of a town's workers who are builders
+export const BUILDERS_PER_CREW = 5;            // One crew works on one building
+export const MIN_BUILDING_CREWS = 2;           // So that an empty town can get started
+export const MAX_BUILDING_CREWS = 24;          // As many sites as the game draws workers for (two each, 48 in a town)
+
 // Demand & zone growth
 export const DEMAND_GROWTH_RATE = 0.25;        // Per-tick lerp of each demand meter toward its target
 export const ZONE_GROWTH_MIN_CHANCE = 0.08;    // Base per-tick growth chance whenever demand > 0

@@ -610,7 +610,7 @@ export class CityRenderer {
     this.operating = operatingCity(withRules);
     this.nextOpening = Infinity;
     for (const b of state.buildings) {
-      if (b.construction && !b.construction.crewPending && isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) {
+      if (b.construction && !b.construction.crewPending && !b.construction.queued && isUnderConstruction(b, state.clock?.gameTimeMs ?? 0)) {
         this.nextOpening = Math.min(this.nextOpening, b.construction.end);
       }
     }

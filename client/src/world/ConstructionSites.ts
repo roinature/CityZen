@@ -1,5 +1,6 @@
 import { resolveTownCulture as resolveTownCultureSafe } from '../cart/cultureRegistry.js';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   CELL_SIZE, DEFAULT_GRID_SIZE, REGION_RADIUS, buildingFootprint, isRoad, isRailTrack,
   eraConstructionLook, resolveCultureScaffolding,
@@ -17,6 +18,8 @@ interface Site {
   rect: Footprint;
   start: number;
   end: number;
+  /** Waiting for one of the town's building crews: nothing stands here yet. */
+  queued: boolean;
   dx: number;
   dz: number;
   height: number;
@@ -25,6 +28,8 @@ interface Site {
   prop: THREE.Group;
   frame: THREE.Group;
   floors: THREE.Mesh[];
+  /** Marks out the plot while it waits for a building crew, in place of the scaffold. */
+  stakes?: THREE.Mesh;
 }
 
 interface SiteBounds {
@@ -453,6 +458,29 @@ function buildHoist(
 /* -------------------------------------------------------------------------- */
 /*  Era-specific structural scaffolding builders                              */
 /* -------------------------------------------------------------------------- */
+
+const stakeWood = new THREE.MeshLambertMaterial({ color: 0xc79a5b });
+const stakeGeometries = new Map<string, THREE.BufferGeometry>();
+
+/** A stake at each corner of a plot with a line strung between them. Plots of a size share one geometry. */
+function plotStakes({ w, d }: Footprint): THREE.Mesh {
+  const key = `${w},${d}`;
+  let geometry = stakeGeometries.get(key);
+  if (!geometry) {
+    const x = w * 0.44, z = d * 0.44;
+    const box = (sx: number, sy: number, sz: number, px: number, py: number, pz: number) =>
+      new THREE.BoxGeometry(sx, sy, sz).translate(px, py, pz);
+    geometry = mergeGeometries([
+      ...[-x, x].flatMap(px => [-z, z].map(pz => box(0.025, 0.12, 0.025, px, 0.06, pz))),
+      ...[-z, z].map(pz => box(x * 2, 0.008, 0.008, 0, 0.095, pz)),
+      ...[-x, x].map(px => box(0.008, 0.008, z * 2, px, 0.095, 0)),
+    ]);
+    stakeGeometries.set(key, geometry);
+  }
+  const mesh = new THREE.Mesh(geometry, stakeWood);
+  mesh.name = 'plot-stakes';
+  return mesh;
+}
 
 function scaffold(site: Site, spec: ResolvedScaffoldingConfig): void {
   const mats = materialsFor(spec);
@@ -961,7 +989,7 @@ export class ConstructionSites {
   getObstacles(): Obstacle[] {
     const out: Obstacle[] = [];
     for (const site of this.sites.values()) {
-      if (isRoad(site.building.type) || isRailTrack(site.building.type)) continue;
+      if (site.queued || isRoad(site.building.type) || isRailTrack(site.building.type)) continue;
       const { rect, height, base } = site;
       const w = rect.w * 0.92, d = rect.d * 0.92;
       const cx = rect.x + rect.w / 2, cz = rect.z + rect.d / 2;
@@ -982,6 +1010,11 @@ export class ConstructionSites {
   };
   private casters = new Set<THREE.Mesh>();
 
+  private removeSite({ prop, stakes }: Site): void {
+    this.group.remove(prop);
+    if (stakes) this.group.remove(stakes);
+  }
+
   /** Synchronize the active sites and pick one scaffold per rendered footprint. */
   start(buildings: readonly PlacedBuilding[],
     bounds: (b: PlacedBuilding) => SiteBounds): void {
@@ -1001,7 +1034,7 @@ export class ConstructionSites {
     let changed = false;
     for (const [key, site] of this.sites) {
       if (lots.has(key)) continue;
-      this.group.remove(site.prop);
+      this.removeSite(site);
       this.sites.delete(key);
       changed = true;
     }
@@ -1009,15 +1042,17 @@ export class ConstructionSites {
       const { building, bounds: { rect, height, base } } = lot;
       const standing = Math.min(height, lot.bounds.standing ?? 0);
       const { start, end, dx = 0, dz = 0 } = building.construction!;
+      const queued = !!building.construction!.queued;
       const old = this.sites.get(key);
       if (old && old.height === height && old.base === base && old.standing === standing) {
-        Object.assign(old, { building, start, end, dx, dz });
+        if (old.queued !== queued) changed = true; // Once its crew comes the plot is something to walk into.
+        Object.assign(old, { building, start, end, dx, dz, queued });
         continue;
       }
-      if (old) this.group.remove(old.prop);
+      if (old) this.removeSite(old);
       const rail = isRailTrack(building.type);
       const segment = rail || isRoad(building.type);
-      const site: Site = { building, rect, height, base, standing, dx, dz, start, end,
+      const site: Site = { building, rect, height, base, standing, dx, dz, start, end, queued,
         prop: rail ? trackLayer(this.siteStyle) : !segment ? new THREE.Group() : this.siteStyle === 'modern' ? modernRoller(rect.x, rect.z) : roller(this.siteStyle), frame: new THREE.Group(), floors: [] };
       if (!segment) scaffold(site, this.scaffoldingSpec);
       this.group.add(site.prop);
@@ -1076,9 +1111,11 @@ export class ConstructionSites {
     for (const [key, site] of this.sites) {
       const old = site.building, b = live.get(old.id);
       if (!b || b.position.x !== old.position.x || b.position.z !== old.position.z || b.orientation !== old.orientation) {
-        this.group.remove(site.prop);
+        this.removeSite(site);
         this.sites.delete(key);
       } else if (b.construction) {
+        if (site.queued !== !!b.construction.queued) this.rev++;
+        site.queued = !!b.construction.queued;
         site.building = b;
         site.start = b.construction.start;
         site.end = b.construction.end;
@@ -1092,10 +1129,10 @@ export class ConstructionSites {
     pixels.fill(0);
     for (const [id, site] of this.sites) {
       const { dx, dz, rect, prop, frame, height, standing, base } = site;
-      const pending = !!site.building.construction?.crewPending;
+      const pending = site.queued || !!site.building.construction?.crewPending;
       const p = pending ? 0 : THREE.MathUtils.clamp((now - site.start) / (site.end - site.start), 0, 0.999);
       if (!pending && confirmed >= site.end) {
-        this.group.remove(prop);
+        this.removeSite(site);
         this.sites.delete(id);
         continue;
       }
@@ -1106,7 +1143,12 @@ export class ConstructionSites {
       const cutoff = segment ? x * dx + z * dz
         : THREE.MathUtils.lerp(base + (standing || -0.02), base + height + 0.05, facade);
       // Rollers and track layers come with the crew: none waits on a segment the crew has not reached.
-      prop.visible = (!segment || confirmed >= site.start && !pending)
+      if (site.queued && !site.stakes) this.group.add(site.stakes = plotStakes(rect));
+      if (site.stakes) {
+        site.stakes.visible = site.queued && !this.transportOnly;
+        site.stakes.position.set(x, base, z);
+      }
+      prop.visible = !site.queued && (!segment || confirmed >= site.start && !pending)
         && (!this.transportOnly || isTransportType(site.building.type));
       prop.position.set(x, segment ? groundAt(x, z) + 0.04 : base, z);
       if (segment) {

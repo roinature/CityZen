@@ -609,7 +609,9 @@ export interface PlacedBuilding {
     /** The occupied part of a zone that stays open while it expands. */
     previousZone?: { developmentLevel: number; density?: ZoneDensity };
     /** A visual construction truck has claimed delivery; work begins when its crew arrives. */
-    crewPending?: boolean; crewDeadline?: number; crewStarted?: boolean };
+    crewPending?: boolean; crewDeadline?: number; crewStarted?: boolean;
+    /** Every building crew is busy: work has not begun, and `start` and `end` only give how long it will take. */
+    queued?: boolean };
   id: string;
   type: BuildingType;
   position: Position;

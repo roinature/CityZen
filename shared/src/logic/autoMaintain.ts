@@ -24,6 +24,7 @@ import {
 } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
+import { countFreeCrews } from './builders.js';
 import { isUnderConstruction } from './construction.js';
 import type { Grid, Position } from '../types/grid.js';
 import { UTILITY_CONTRACT_MAX_AMOUNT } from '../constants/economy.js';
@@ -2227,6 +2228,14 @@ class Planner {
         : 'Lots are ready, but there is no demand for more homes or jobs yet');
       return;
     }
+
+    // Only as many as there are crews to start on now; the others are found again next time.
+    const crews = countFreeCrews(draft.city);
+    if (!crews) {
+      this.note('zones', 'Every building crew is busy');
+      return;
+    }
+    if (crews < lots.length) lots.length = crews;
 
     let affordable = 0;
     for (let cost = 0; affordable < lots.length; affordable++) {

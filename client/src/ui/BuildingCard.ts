@@ -2,7 +2,7 @@ import { CELL_METRES } from '@cityzen/shared';
 import { getBuildingZoneLevelDef } from '@cityzen/shared';
 import {
   TERRAIN_SAMPLE_METRES, CROP_SEASONS, FARM_USES, getCropSeason, getFarmJobs, getFarmOutput, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel, type FarmUse,
-  formatMoney, formatYearly, isStuntPiece, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
+  formatMoney, formatYearly, getBuilderStats, isStuntPiece, isUnderConstruction, TICK_INTERVAL_MS } from '@cityzen/shared';
 import {
   AIR_TRAVELLERS_PER_DAY,
   SMALL_AIRPORT_TRAVELLERS_PER_DAY,
@@ -405,6 +405,14 @@ export function computeBuildingServiceReach(
  * Floating Building & Service Building Inspector Card.
  * Displays Card Data, Fleet Management, Occupancy, and Utility Usage with live telemetry.
  */
+/** Where a building stands in line for one of the town's building crews. */
+function describeQueue(building: PlacedBuilding, state: CityState): string {
+  const { crews, queue } = getBuilderStats(state);
+  const ahead = queue.findIndex(b => b.id === building.id);
+  const line = ahead > 0 ? `${ahead} ${ahead === 1 ? 'building is' : 'buildings are'} ahead of it.` : 'It is next in line.';
+  return `All ${crews} building crews are busy. ${line} A town with more workers has more crews.`;
+}
+
 export class BuildingCard {
   private readonly root: HTMLElement;
   private readonly iconEl: HTMLDivElement;
@@ -623,7 +631,7 @@ export class BuildingCard {
     if (onBridge) {
       // Nobody lives or works on a bridge.
     } else if (work && !work.previousZone) {
-      this.fleetEl.textContent = 'Opens when construction finishes.';
+      this.fleetEl.textContent = work.queued ? describeQueue(building, state) : 'Opens when construction finishes.';
       this.occupancyEl.textContent = 'Unoccupied during construction.';
       this.usageEl.textContent = 'Awaiting completion.';
     } else {
@@ -727,7 +735,8 @@ export class BuildingCard {
     let badgeTone: 'ok' | 'warn' | 'alert' | 'muted' = 'ok';
 
     if (isUnderConstruction(building, state.clock?.gameTimeMs ?? 0)) {
-      badgeText = building.construction?.crewPending ? 'Waiting for construction crew'
+      badgeText = building.construction?.queued ? 'Waiting for a crew'
+        : building.construction?.crewPending ? 'Waiting for construction crew'
         : building.construction?.previousZone ? 'Expansion underway' : 'Under construction';
       badgeTone = 'muted';
     } else if (activeEm) {

@@ -46,6 +46,14 @@ export function countTourists(state: CityState): number {
   return (state.resources.commuting ?? []).reduce((sum, l) => sum + (l.touristsIn ?? 0), 0);
 }
 
+/** Residents who want a job. */
+export function countWorkers({ resources }: CityState): number {
+  const summary = resources.populationSummary;
+  return summary
+    ? (summary.youngAdults + summary.adults) * WORKFORCE_PARTICIPATION
+    : resources.population * WORKFORCE_SHARE_FALLBACK;
+}
+
 /** Jobs, workers and housing of a city: the numbers demand and taxes are both built on. */
 export function calculateLaborStats(state: CityState, includeConstruction = false): LaborStats {
   if (!includeConstruction) state = operatingCity(state);
@@ -74,10 +82,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     else if (b.type === BuildingType.ZONE_INDUSTRIAL) industrialJobs += levelDef.jobs;
   }
 
-  const summary = state.resources.populationSummary;
-  const workers = summary
-    ? (summary.youngAdults + summary.adults) * WORKFORCE_PARTICIPATION
-    : state.resources.population * WORKFORCE_SHARE_FALLBACK;
+  const workers = countWorkers(state);
 
   const jobs = commercialJobs + industrialJobs + agricultureJobs + civicJobs;
   // Commuters were counted at the start of the tick; people and jobs may have gone since.

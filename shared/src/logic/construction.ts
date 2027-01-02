@@ -15,8 +15,11 @@ const EXPANSION_WORK_MS = 21 * GAME_MS_PER_TICK;
 
 const isSegment = (b: PlacedBuilding) => isRoad(b.type) || isRailTrack(b.type);
 
-/** Schedule accepted segments in stroke order, using the host's game clock. */
-export function scheduleConstruction(buildings: PlacedBuilding[], now: number): void {
+/**
+ * Schedule accepted segments in stroke order, using the host's game clock. Buildings beyond the
+ * town's `freeCrews` wait for one (see builders.ts).
+ */
+export function scheduleConstruction(buildings: PlacedBuilding[], now: number, freeCrews = Infinity): void {
   const segments = buildings.filter(isSegment);
   const first = segments[0]?.position;
   const last = segments.at(-1)?.position;
@@ -31,7 +34,7 @@ export function scheduleConstruction(buildings: PlacedBuilding[], now: number): 
       b.construction = { start: nextSegment, end: nextSegment + duration, ...direction };
       nextSegment += duration;
     } else if (isUpgradableBuilding(b.type) || (isZone(b.type) && b.developmentLevel)) {
-      b.construction = { start: now, end: now + BUILDING_WORK_MS };
+      b.construction = { start: now, end: now + BUILDING_WORK_MS, ...(freeCrews-- > 0 ? {} : { queued: true }) };
     }
   }
 }
@@ -77,7 +80,7 @@ export function crewClaimCheck(buildings: readonly PlacedBuilding[]): (b: Placed
   };
   return (b, now) => {
     const c = b.construction;
-    if (!c || c.crewStarted) return false;
+    if (!c || c.crewStarted || c.queued) return false;
     if (c.crewPending) return true;
     if (!isSegment(b)) return now < Math.min(c.start + BUILDING_SETUP_MS, c.end);
     return now < c.start && !continues(b);
@@ -85,7 +88,7 @@ export function crewClaimCheck(buildings: readonly PlacedBuilding[]): (b: Placed
 }
 
 export function isUnderConstruction(b: PlacedBuilding, now: number): boolean {
-  return !!b.construction && (!!b.construction.crewPending || now < b.construction.end);
+  return !!b.construction && (!!b.construction.crewPending || !!b.construction.queued || now < b.construction.end);
 }
 
 /** Simulation view. The full layout continues to reserve every occupied site for placement. */
