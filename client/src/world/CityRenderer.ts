@@ -52,6 +52,7 @@ import { gradeCityTerrain } from './terrainGrading.js';
 import { TunnelStructures } from './TunnelStructures.js';
 import { isTransportType } from './transportView.js';
 import { TownImpostor } from './TownImpostor.js';
+import { dlcModelOf, landmarkSilhouette, mergeLandmarks } from './LandmarkSilhouette.js';
 import { impostorPaletteKey, resolveImpostorPalette } from './eraWorld.js';
 import type { Massing } from './CityBuildings.js';
 import { resolveTownCulture } from '../cart/cultureRegistry.js';
@@ -539,6 +540,7 @@ export class CityRenderer {
     if (!massing) return;
     const solids = this.buildings.getFootprints().filter(o => o.walkable);
     const toLocal = this.scene.matrixWorld.clone().invert();
+    const landmarks: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = [];
     const box = new THREE.Box3();
     const addSolid = (object: THREE.Object3D) => {
       box.setFromObject(object);
@@ -551,11 +553,19 @@ export class CityRenderer {
     };
     for (const { group, type } of this.models.values()) {
       if (keepsModel(type)) continue;
+      // A pack's landmark keeps its outline; only the pad it stands on is boxed.
+      const model = dlcModelOf(group);
+      const silhouette = model && landmarkSilhouette(model);
+      if (silhouette) {
+        landmarks.push({ geometry: silhouette, matrix: toLocal.clone().multiply(model.matrixWorld) });
+        for (const part of group.children) if (part !== model.parent) addSolid(part);
+        continue;
+      }
       // One box would bury the line running through a station, depot or yard: box each of its parts.
       if (isRailStation(type)) group.traverse(part => { if (part instanceof THREE.Mesh) addSolid(part); });
       else addSolid(group);
     }
-    this.impostor = new TownImpostor(massing, solids, this.buildings.nightUniform, CITY_STYLES[this.look.style].concrete, era);
+    this.impostor = new TownImpostor(massing, solids, this.buildings.nightUniform, CITY_STYLES[this.look.style].concrete, era, mergeLandmarks(landmarks));
     this.scene.add(this.impostor.group);
     this.construction.bind(this.impostor.group);
   }

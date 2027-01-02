@@ -54,7 +54,7 @@ function geometryForGroup(source: THREE.BufferGeometry, start: number, count: nu
   return geometry;
 }
 
-function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proceduralTrunk: boolean, keepNormals = false, flora = false): TreeTemplate {
+function extractTemplate(root: THREE.Object3D, proceduralTrunk: boolean, keepNormals = false, flora = false): TreeTemplate {
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(root);
   const size = bounds.getSize(new THREE.Vector3());
@@ -88,14 +88,6 @@ function extractTemplate(root: THREE.Object3D, clearExternalMaps: boolean, proce
         parts.push({ geometry, material, foliage });
         continue;
       }
-      if (clearExternalMaps) {
-        const untextured = material as THREE.MeshStandardMaterial;
-        // The FBX references image files that were not supplied with the model.
-        untextured.map = null;
-        untextured.alphaMap = null;
-        untextured.normalMap = null;
-        untextured.bumpMap = null;
-      }
       if (foliage && 'color' in material) (material as THREE.MeshStandardMaterial).color.set(0xffffff);
       parts.push({ geometry, material, foliage });
     }
@@ -118,7 +110,7 @@ function floraTemplate(plant: FloraPlant): Promise<TreeTemplate> {
     pending = loadFlora(plant).then(model => {
       const root = new THREE.Group();
       for (const part of model.parts) root.add(new THREE.Mesh(part.geometry, part.material));
-      const template = extractTemplate(root, false, false, true, true);
+      const template = extractTemplate(root, false, true, true);
       // About 0.75 (a 5 m maple) to 1.2 (a 25 m plane) of the 1.1-cell street tree.
       template.height = THREE.MathUtils.clamp((plant.height / 12) ** 0.4, 0.75, 1.2);
       return template;
@@ -149,18 +141,28 @@ export async function templatesFor(style: CityStyleId): Promise<TreeTemplate[]> 
   return templates;
 }
 
+/** The tree converted from FBX keeps the Phong materials it came with, which glTF can only carry as extras. */
+function withPhong(root: THREE.Object3D): THREE.Object3D {
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const { name, userData: { phong } } = object.material as THREE.Material;
+    if (phong) object.material = new THREE.MeshPhongMaterial({ name, ...phong });
+  });
+  return root;
+}
+
 async function loadTreeTemplates(): Promise<TreeTemplate[]> {
-  const [{ FBXLoader }, { GLTFLoader }] = await Promise.all([
-    import('three/addons/loaders/FBXLoader.js'),
+  const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
     import('three/addons/loaders/GLTFLoader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js'),
   ]);
   const base = import.meta.env.BASE_URL;
+  const load = async (file: string) => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}models/tree/${file}`)).scene;
   const loads = [
-    new FBXLoader().loadAsync(`${base}models/tree/tree.fbx`).then(root => extractTemplate(root, true, false)),
-    ...MODEL_VARIANTS.map(file => new GLTFLoader().loadAsync(`${base}models/tree/${file}`)
-      .then(gltf => extractTemplate(gltf.scene, false, true))),
-    // The simplified English Oak keeps its own bark; its smooth normals are kept.
-    new GLTFLoader().loadAsync(`${base}models/tree/english-oak.glb`).then(gltf => extractTemplate(gltf.scene, false, false, true)),
+    load('tree.glb').then(root => extractTemplate(withPhong(root), false, true)),
+    ...MODEL_VARIANTS.map(file => load(file).then(root => extractTemplate(root, true, true))),
+    // The simplified English Oak keeps its own bark.
+    load('english-oak.glb').then(root => extractTemplate(root, false, true)),
   ];
   const results = await Promise.allSettled(loads);
   const templates = results.flatMap(result => {

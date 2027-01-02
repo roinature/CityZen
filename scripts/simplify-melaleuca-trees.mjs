@@ -96,6 +96,7 @@ for (let variant = 1; variant <= 6; variant++) {
   const data = readFileSync(file);
   const jsonLength = data.readUInt32LE(12);
   const gltf = JSON.parse(data.subarray(20, 20 + jsonLength).toString());
+  if (gltf.extensionsUsed?.includes('EXT_meshopt_compression')) { console.log(`melaleuca-${variant}: already thinned and compressed`); continue; }
   const binary = data.subarray(28 + jsonLength);
   const read = index => {
     const accessor = gltf.accessors[index], view = gltf.bufferViews[accessor.bufferView];

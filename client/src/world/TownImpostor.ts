@@ -14,7 +14,9 @@ const PLINTH_DEPTH = 1.5;
 /**
  * A town as seen from afar, in three draw calls: its buildings as plain
  * masses with the real facade shader (so windows still light up at night),
- * their roofs, and the hipped roofs of houses. It is built once from what
+ * their roofs, and the hipped roofs of houses. A DLC town follows its era:
+ * older eras have plain walls, those with pitched roofs have them on every
+ * building, and its landmarks, in a fourth call, keep their own outlines. It is built once from what
  * the full town drew, and does nothing per frame; CityRenderer shows it in
  * place of the buildings, models and street life while the town is distant.
  */
@@ -37,8 +39,11 @@ export class TownImpostor {
      * worlds show each neighbour's culture on the horizon.
      */
     palette?: ImpostorPalette | null,
+    /** The pack's landmarks, merged and in place (see mergeLandmarks). Disposed of with the town. */
+    landmarks?: THREE.BufferGeometry | null,
   ) {
     const era = palette && palette.tint > 0 ? palette : null;
+    if (era?.pitchedRoofs) massing = massing.map(pitchRoof);
     this.group.name = 'town-impostor';
     const matrix = new THREE.Matrix4();
     const color = new THREE.Color();
@@ -55,12 +60,12 @@ export class TownImpostor {
       const facade = new Float32Array(massing.length * 3);
       massing.forEach((m, i) => facade.set([m.kind, m.seed, m.facade], i * 3));
       geometry.setAttribute('facade', new THREE.InstancedBufferAttribute(facade, 3));
-      const facadeMaterial = createFacadeMaterial(night);
-      if (era) tintNightWindows(facadeMaterial, era.windowGlow);
+      const facadeMaterial = era?.plainWalls ? createPlainWallMaterial(night, era.windowGlow) : createFacadeMaterial(night);
+      if (era && !era.plainWalls) tintNightWindows(facadeMaterial, era.windowGlow);
       const walls = this.add('impostor-walls', geometry, facadeMaterial, massing.length);
       massing.forEach((m, i) => {
         walls.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base, m.wall, m.oriented));
-        walls.setColorAt(i, color.setHex(era ? tintImpostorColor(m.color, era.wall, era.tint) : m.color));
+        walls.setColorAt(i, color.setHex(era && !isField(m) ? tintImpostorColor(m.color, era.wall, era.tint) : m.color));
       });
       if (massing.some(m => m.parcelFrame)) setParcelFrontages(walls, massing.map(m => m.parcelFrame));
     }
@@ -71,7 +76,7 @@ export class TownImpostor {
       const mesh = this.add('impostor-boxes', flat.some(m=>m.parcelFrame) ? subdivideFrontage(unitBox()) : unitBox(), new THREE.MeshStandardMaterial({ roughness: 0.9 }), boxes);
       flat.forEach((m, i) => {
         mesh.setMatrixAt(i, place(m.x0, m.x1, m.z0, m.z1, m.base + m.wall, m.roof, m.oriented));
-        mesh.setColorAt(i, color.setHex(era ? tintImpostorColor(m.roofColor, era.roof, era.tint) : m.roofColor));
+        mesh.setColorAt(i, color.setHex(era && !isField(m) ? tintImpostorColor(m.roofColor, era.roof, era.tint) : m.roofColor));
       });
       solids.forEach((o, i) => {
         const base = o.walkable ? o.top - PLINTH_DEPTH : o.base ?? 0;
@@ -93,8 +98,15 @@ export class TownImpostor {
       if(hips.some(m=>m.parcelFrame)) setParcelFrontages(mesh, hips.map(m=>m.parcelFrame));
     }
 
-    for (const child of this.group.children) {
-      const mesh = child as THREE.InstancedMesh;
+    if (landmarks) {
+      const mesh = new THREE.Mesh(landmarks, new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true }));
+      mesh.name = 'impostor-landmarks';
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+
+    for (const mesh of this.group.children) {
+      if (!(mesh instanceof THREE.InstancedMesh)) continue;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -113,11 +125,11 @@ export class TownImpostor {
   dispose(): void {
     this.group.removeFromParent();
     for (const child of this.group.children) {
-      const mesh = child as THREE.InstancedMesh;
+      const mesh = child as THREE.Mesh;
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
       mesh.userData.parcelAtlas?.dispose(); mesh.customDepthMaterial?.dispose(); mesh.customDistanceMaterial?.dispose();
-      mesh.dispose();
+      if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
     }
     this.group.clear();
   }
@@ -143,6 +155,83 @@ function tintNightWindows(material: THREE.MeshStandardMaterial, glow: number): v
       );
   };
   material.customProgramCacheKey = () => `${baseKey()}|era-glow`;
+}
+
+/** A farm's field: coloured earth, which has neither walls nor a roof to take the era's colours. */
+function isField(m: Massing): boolean {
+  return m.wall + m.roof < 0.05;
+}
+
+/**
+ * A flat-topped block under a pitched roof, as an era with pitched roofs has it up
+ * close. It stands as tall as before, since an imported model's height counts its roof.
+ */
+function pitchRoof(m: Massing): Massing {
+  // Fields, and works parts such as chimneys and tanks, which are nearly all roof.
+  if (m.hip || m.wall <= 0.05) return m;
+  const top = m.wall + m.roof;
+  const [w, d] = m.oriented ? [m.oriented.hx * 2, m.oriented.hz * 2] : [m.x1 - m.x0, m.z1 - m.z0];
+  const roof = Math.max(m.roof, Math.min(0.28, Math.min(w, d) * 0.32, top * 0.4));
+  return { ...m, wall: top - roof, roof, hip: true };
+}
+
+/**
+ * Walls of an era before glass and electric light: masonry or timber with a door and
+ * a few small openings, some with lamplight in them at night.
+ */
+function createPlainWallMaterial(night: { value: number }, glow: number): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.92 });
+  material.customProgramCacheKey = () => 'cityzen-plain-walls-v1';
+  const varyings = `#include <common>
+    varying vec3 vWall;
+    varying vec3 vWallNormal;
+    varying vec3 vWallSize;
+    varying float vWallSeed;`;
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uNight: night, uEraGlow: { value: new THREE.Color(glow) } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `${varyings}\nattribute vec3 facade;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vWallSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+        vWall = position * vWallSize;
+        vWallNormal = normal;
+        vWallSeed = facade.y;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `${varyings}
+        uniform float uNight;
+        uniform vec3 uEraGlow;
+        float wallLamp;
+        float wallHash(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        wallLamp = 0.0;
+        if (abs(vWallNormal.y) < 0.5) {
+          bool side = abs(vWallNormal.x) > 0.5;
+          float span = side ? vWallSize.z : vWallSize.x;
+          float along = (side ? vWall.z : vWall.x) + span * 0.5;
+          float columns = max(1.0, floor(span / 0.3 + 0.25));
+          float floors = max(1.0, floor(vWallSize.y / 0.3 + 0.2));
+          vec2 at = vec2(along / span * columns, vWall.y / vWallSize.y * floors);
+          vec2 cell = floor(at), f = fract(at);
+          float roll = wallHash(cell + vWallSeed * 71.0 + (side ? 13.0 : 0.0));
+          bool door = cell.y < 0.5 && cell.x == floor(columns * 0.5);
+          bool opening = door
+            ? f.x > 0.33 && f.x < 0.67 && f.y < 0.62
+            : roll < 0.7 && f.x > 0.38 && f.x < 0.62 && f.y > 0.44 && f.y < 0.74;
+          if (opening) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.032, 0.024), 0.82);
+            if (fract(roll * 17.3) < 0.4) wallLamp = 0.34;
+          }
+          // Darker at the foot, as the facade shader has it.
+          diffuseColor.rgb *= mix(0.66, 1.0, smoothstep(0.0, 0.26, vWall.y));
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uEraGlow * wallLamp * uNight;`);
+  };
+  return material;
 }
 
 function unitBox(): THREE.BufferGeometry {

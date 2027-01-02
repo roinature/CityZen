@@ -87,6 +87,8 @@ export interface ImpostorPalette {
   /** Colour the lit windows glow at night. */
   windowGlow: number;
   pitchedRoofs: boolean;
+  /** Walls with a few small unglazed openings rather than rows of glass: eras from before electricity. */
+  plainWalls: boolean;
   /** Era height cap in cells, when the culture sets one. */
   maxBuildingHeight?: number;
   underwater: boolean;
@@ -126,6 +128,7 @@ export function resolveImpostorPalette(culture?: EraCulture | null): ImpostorPal
     concrete,
     windowGlow: underwater ? mixColor(accent, 0x66f0ff, 0.5) : neon ? accent : 0xffc27a,
     pitchedRoofs,
+    plainWalls: rules?.requiresPower === false,
     ...(typeof rules?.maxBuildingHeight === 'number' ? { maxBuildingHeight: rules.maxBuildingHeight } : {}),
     underwater,
     tint: isModern ? 0 : 0.78,
@@ -134,7 +137,7 @@ export function resolveImpostorPalette(culture?: EraCulture | null): ImpostorPal
 
 /** A short key that changes whenever the distant palette would look different. */
 export function impostorPaletteKey(palette: ImpostorPalette): string {
-  return [palette.wall, palette.roof, palette.accent, palette.concrete, palette.windowGlow, palette.tint, Number(palette.pitchedRoofs)].join(':');
+  return [palette.wall, palette.roof, palette.accent, palette.concrete, palette.windowGlow, palette.tint, Number(palette.pitchedRoofs), Number(palette.plainWalls)].join(':');
 }
 
 /**

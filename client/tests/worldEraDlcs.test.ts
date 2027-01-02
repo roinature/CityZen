@@ -38,7 +38,7 @@ for (const [id, countries] of Object.entries(PACKS)) {
   const DIR = fileURLToPath(new URL(`../../dlc/${id}/`, import.meta.url));
   const PACK = JSON.parse(readFileSync(path.join(DIR, 'pack.json'), 'utf8'));
   const CULTURE: CultureConfig = PACK.cultures[0];
-  const files = ['models', 'icons'].flatMap(folder => readdirSync(path.join(DIR, folder)).map(file => `${folder}/${file}`));
+  const files = ['models', 'icons', 'parts'].filter(folder => existsSync(path.join(DIR, folder))).flatMap(folder => readdirSync(path.join(DIR, folder)).map(file => `${folder}/${file}`));
   const load = async (file: string): Promise<THREE.Group> => {
     const bytes = readFileSync(path.join(DIR, file));
     const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, '');

@@ -161,10 +161,10 @@ const scenes = new Map<string, Promise<THREE.Group>>();
 
 export function loadAnimalModel(kind: AnimalModelKind): Promise<AnimalModel | null> {
   const { file, part, mesh, local } = MODELS[kind];
-  const url = part ? packPartUrl(part) : file && `${import.meta.env.BASE_URL}models/${file}`;
+  const partUrl = part && packPartUrl(part);
   // Not remembered: the pack may be mounted later.
-  if (part && !url) return Promise.resolve(null);
-  if (!url && !import.meta.env.DEV) return Promise.resolve(null);
+  if (part && !partUrl) return Promise.resolve(null);
+  if (!part && !file && !import.meta.env.DEV) return Promise.resolve(null);
   const existing = models.get(kind);
   if (existing) return existing;
   const pending = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
@@ -182,10 +182,10 @@ export function loadAnimalModel(kind: AnimalModelKind): Promise<AnimalModel | nu
         }
       }
     }
-    if (!url) return null;
+    if (!part && !file) return null;
     // The chickens share one file.
     let scene = scenes.get(part ?? file!);
-    if (!scene) scenes.set(part ?? file!, scene = loader.loadAsync(url).then(gltf => gltf.scene));
+    if (!scene) scenes.set(part ?? file!, scene = loader.loadAsync(partUrl ?? `${base}models/${file}`).then(gltf => gltf.scene));
     return readAnimalModel(await scene, mesh);
   }).catch(error => {
     console.warn(`Could not load the ${kind} model.`, error);

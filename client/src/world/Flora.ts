@@ -61,8 +61,11 @@ const loads = new Map<string, Promise<FloraModel>>();
 export function loadFlora(plant: FloraPlant): Promise<FloraModel> {
   let pending = loads.get(plant.id);
   if (!pending) {
-    pending = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-      const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${plant.file}`);
+    pending = Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+    ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
+      const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}${plant.file}`);
       scene.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(scene);
       const center = bounds.getCenter(new THREE.Vector3());
