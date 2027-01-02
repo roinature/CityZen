@@ -128,12 +128,24 @@ export function generatedStreetName(id: string, theme: StreetTheme, seed: number
 export function collectStreets(buildings: readonly PlacedBuilding[], naming?: StreetNaming): NamedStreet[] {
   const cells = new Set<string>();
   const wide = new Map<string, { id: string; axis: 'x' | 'z' }>();
+  const cellBuildingNames = new Map<string, string[]>();
+  const freeformNamed: Array<{ x: number; z: number; key: string; names: string[]; b: PlacedBuilding }> = [];
   for (const b of buildings) {
     if (!isRoadDrivable(b.type) || isRoundabout(b.type)) continue;
     const { w, d } = getEffectiveSize(b.type, b.orientation);
+    const bNames = b.streetNames?.filter(Boolean) ?? [];
     for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) {
-      const key = `${b.position.x + dx},${b.position.z + dz}`; cells.add(key);
+      const x = b.position.x + dx, z = b.position.z + dz;
+      const key = `${x},${z}`; cells.add(key);
       if (w > 1 || d > 1) wide.set(key, { id: b.id, axis: b.orientation === 'NS' ? 'z' : 'x' });
+      if (bNames.length) {
+        const list = cellBuildingNames.get(key) ?? [];
+        for (const nm of bNames) if (!list.includes(nm)) list.push(nm);
+        cellBuildingNames.set(key, list);
+      }
+      if (b.freeformSegments && bNames.length) {
+        freeformNamed.push({ x, z, key, names: bNames, b });
+      }
     }
   }
   const streets: NamedStreet[] = [];
@@ -154,7 +166,14 @@ export function collectStreets(buildings: readonly PlacedBuilding[], naming?: St
         if (keys.every(key => { const owner = wide.get(key.slice(2)); return owner && owner.axis !== axis; })) continue;
         const id = `${axis}:${fixed}:${start}`;
         const votes = new Map<string, number>();
-        for (const key of keys) { const n = naming?.names[key]; if (n) votes.set(n, (votes.get(n) ?? 0) + 1); }
+        for (const key of keys) {
+          const n = naming?.names[key];
+          if (n) { votes.set(n, (votes.get(n) ?? 0) + 1); continue; }
+          if (!naming) {
+            const bNames = cellBuildingNames.get(key.slice(2));
+            if (bNames?.length === 1) votes.set(bNames[0], (votes.get(bNames[0]) ?? 0) + 1);
+          }
+        }
         const name = [...votes].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0]
           ?? generatedStreetName(id, naming?.theme ?? 'garden', naming?.seed ?? 1, naming?.custom);
         streets.push({ id, axis, fixed, start, end, cells: keys, name });
@@ -184,7 +203,53 @@ export function collectStreets(buildings: readonly PlacedBuilding[], naming?: St
     for (const cell of street.cells) { const name = naming?.names[cell]; if (name) votes.set(name, (votes.get(name) ?? 0) + 1); }
     street.name = [...votes].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? street.name;
   }
-  return [...groups.values()];
+  const result = [...groups.values()];
+
+  // Cover named freeform road runs (e.g. diagonal streets) that weren't captured by axis-aligned runs
+  if (freeformNamed.length > 0) {
+    const coveredByName = new Map<string, Set<string>>();
+    for (const s of result) {
+      let set = coveredByName.get(s.name);
+      if (!set) { set = new Set(); coveredByName.set(s.name, set); }
+      for (const c of s.cells) set.add(c.slice(2));
+    }
+    const byName = new Map<string, Array<{ x: number; z: number; key: string }>>();
+    for (const item of freeformNamed) {
+      for (const nm of item.names) {
+        let arr = byName.get(nm);
+        if (!arr) { arr = []; byName.set(nm, arr); }
+        arr.push({ x: item.x, z: item.z, key: item.key });
+      }
+    }
+    for (const [nm, pts] of byName) {
+      const already = coveredByName.get(nm);
+      const missing = pts.filter(p => !already?.has(p.key));
+      if (missing.length === 0) continue;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.z < minZ) minZ = p.z;
+        if (p.z > maxZ) maxZ = p.z;
+      }
+      const primaryAxis: 'x' | 'z' = (maxX - minX) >= (maxZ - minZ) ? 'x' : 'z';
+      const altAxis: 'x' | 'z' = primaryAxis === 'x' ? 'z' : 'x';
+      const usedPrimary = new Set<string>();
+      for (const s of result) if (s.axis === primaryAxis) for (const c of s.cells) usedPrimary.add(c.slice(2));
+      const useAxis = missing.every(p => usedPrimary.has(p.key)) ? altAxis : primaryAxis;
+      const cellKeys = [...new Set(pts.map(p => `${useAxis}:${p.key}`))];
+      const fixed = useAxis === 'x' ? Math.round((minZ + maxZ) / 2) : Math.round((minX + maxX) / 2);
+      const start = useAxis === 'x' ? minX : minZ;
+      const end = useAxis === 'x' ? maxX : maxZ;
+      // Check if naming?.names explicitly renamed these cells
+      const renameVotes = new Map<string, number>();
+      for (const ck of cellKeys) { const n = naming?.names[ck]; if (n) renameVotes.set(n, (renameVotes.get(n) ?? 0) + 1); }
+      const finalName = [...renameVotes].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? nm;
+      result.push({ id: `ff:${useAxis}:${fixed}:${start}:${streetHash(nm)}`, axis: useAxis, fixed, start, end, cells: cellKeys, name: finalName });
+    }
+  }
+
+  return result;
 }
 export function streetNamesAt(streets: readonly NamedStreet[], x: number, z: number): [string, string] {
   return ['x', 'z'].map(axis => streets.find(s => s.axis === axis && s.cells.includes(`${axis}:${x},${z}`))?.name ?? '') as [string, string];

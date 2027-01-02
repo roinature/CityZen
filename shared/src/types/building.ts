@@ -604,6 +604,8 @@ export interface PlacedBuilding {
   parcel?: import('../logic/roadParcels.js').RoadParcel;
   /** Ground-level freeform road/rail ribbon, clipped to this building’s reserved footprint. */
   freeformSegments?: import('../logic/freeformTransport.js').FreeformSegment[];
+  /** Optional real-world street name(s) carried by an imported road piece (multiple at merged junctions). */
+  streetNames?: string[];
   /** Host game-time window. Older saves and starter layouts are already complete. */
   construction?: { start: number; end: number; dx?: number; dz?: number;
     /** The occupied part of a zone that stays open while it expands. */

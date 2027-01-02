@@ -1,6 +1,6 @@
 /**
  * Fetches elevation once from Mapzen Terrain Tiles (Terrarium PNG on AWS S3, free, no API key)
- * and samples it onto CityZen's terrain sculpt lattice.
+ * and samples it onto CityZen's terrain sculpt lattice (supporting rotated import frames).
  * Attribution: "Elevation: USGS and NOAA via Mapzen Terrain Tiles".
  */
 import { DEFAULT_GRID_SIZE, SCULPT_SUBDIVISIONS, sculptSideCount } from '@cityzen/shared';
@@ -11,6 +11,7 @@ export const MAPZEN_TERRARIUM_URL = 'https://s3.amazonaws.com/elevation-tiles-pr
 const ELEVATION_ZOOM = 14;
 const TILE_SIZE = 256;
 const TILE_TIMEOUT_MS = 12_000;
+const METRES_PER_DEG_LAT = 111_320;
 
 /** Decodes a Mapzen Terrarium RGB triplet into metres above sea level. */
 export function decodeTerrariumMetres(r: number, g: number, b: number): number {
@@ -84,35 +85,29 @@ async function fetchTileRgba(z: number, x: number, y: number, signal?: AbortSign
   }
 }
 
+export type ElevationTileMap = Map<string, Uint8ClampedArray>;
+
 /**
- * Samples Mapzen Terrarium elevation in metres onto the (64 * SCULPT_SUBDIVISIONS + 1)^2 lattice
- * matching osmToCity's equirectangular projection. Returns null if tiles cannot be fetched.
+ * Fetches Mapzen Terrarium tiles covering bounds (with enough margin for any ±45° rotation).
  */
-export async function fetchElevationLattice(
+export async function fetchElevationTiles(
   bounds: GeoBounds,
   signal?: AbortSignal,
-): Promise<Float32Array | null> {
-  const n = DEFAULT_GRID_SIZE;
-  const side = sculptSideCount(n, SCULPT_SUBDIVISIONS);
+): Promise<ElevationTileMap | null> {
   const m = measureBounds(bounds);
-  const spanM = Math.max(m.widthMetres, m.heightMetres, 1);
+  // Margin by sqrt(2) so a rotated square still lands inside the fetched tiles
+  const spanM = Math.max(m.widthMetres, m.heightMetres, 1) * Math.SQRT2;
   const cosLat = Math.max(0.05, Math.cos((m.centerLat * Math.PI) / 180));
-  const halfLat = spanM / (2 * 111_320);
-  const halfLon = spanM / (2 * 111_320 * cosLat);
+  const halfLat = spanM / (2 * METRES_PER_DEG_LAT);
+  const halfLon = spanM / (2 * METRES_PER_DEG_LAT * cosLat);
 
-  const minLat = m.centerLat - halfLat;
-  const maxLat = m.centerLat + halfLat;
-  const minLon = m.centerLon - halfLon;
-  const maxLon = m.centerLon + halfLon;
-
-  const tl = latLonToTileFrac(maxLat, minLon, ELEVATION_ZOOM);
-  const br = latLonToTileFrac(minLat, maxLon, ELEVATION_ZOOM);
+  const tl = latLonToTileFrac(m.centerLat + halfLat, m.centerLon - halfLon, ELEVATION_ZOOM);
+  const br = latLonToTileFrac(m.centerLat - halfLat, m.centerLon + halfLon, ELEVATION_ZOOM);
   const minTx = Math.floor(tl.tx);
   const maxTx = Math.floor(br.tx);
   const minTy = Math.floor(tl.ty);
   const maxTy = Math.floor(br.ty);
 
-  // Guard against fetching too many tiles (a <= 1.6 km area at z14 touches at most 2x2 tiles)
   if ((maxTx - minTx + 1) * (maxTy - minTy + 1) > 9) return null;
 
   const tileCoords: Array<{ x: number; y: number; key: string }> = [];
@@ -125,22 +120,48 @@ export async function fetchElevationLattice(
   const loaded = await Promise.all(
     tileCoords.map(async t => ({ key: t.key, rgba: await fetchTileRgba(ELEVATION_ZOOM, t.x, t.y, signal) })),
   );
-  const tiles = new Map<string, Uint8ClampedArray>();
+  const tiles: ElevationTileMap = new Map();
   for (const item of loaded) {
     if (item.rgba && item.rgba.length >= TILE_SIZE * TILE_SIZE * 4) {
       tiles.set(item.key, item.rgba);
     }
   }
-  if (tiles.size === 0) return null;
+  return tiles.size > 0 ? tiles : null;
+}
+
+/**
+ * Samples fetched Mapzen tiles onto CityZen's (64 * SCULPT_SUBDIVISIONS + 1)^2 lattice,
+ * rotated by rotationDeg to match osmToCity's dominant-bearing projection.
+ */
+export function sampleElevationLattice(
+  tiles: ElevationTileMap | null,
+  bounds: GeoBounds,
+  rotationDeg = 0,
+): Float32Array | null {
+  if (!tiles || tiles.size === 0) return null;
+  const n = DEFAULT_GRID_SIZE;
+  const side = sculptSideCount(n, SCULPT_SUBDIVISIONS);
+  const m = measureBounds(bounds);
+  const spanM = Math.max(m.widthMetres, m.heightMetres, 1);
+  const halfM = spanM / 2;
+  const cosLat = Math.max(0.05, Math.cos((m.centerLat * Math.PI) / 180));
+  const rad = (rotationDeg * Math.PI) / 180;
+  const cosR = Math.cos(rad);
+  const sinR = Math.sin(rad);
 
   const out = new Float32Array(side * side);
   out.fill(NaN);
 
   for (let iz = 0; iz < side; iz++) {
-    // iz = 0 is North (maxLat), iz = side - 1 is South (minLat)
-    const lat = maxLat - (iz / (side - 1)) * (maxLat - minLat);
+    // iz = 0 is -halfM (North in rotated grid), iz = side - 1 is +halfM (South in rotated grid)
+    const rz = -halfM + (iz / (side - 1)) * spanM;
     for (let ix = 0; ix < side; ix++) {
-      const lon = minLon + (ix / (side - 1)) * (maxLon - minLon);
+      const rx = -halfM + (ix / (side - 1)) * spanM;
+      // Inverse of projector rotation (-rad) is +rad:
+      const dxM = rx * cosR - rz * sinR;
+      const dzM = rx * sinR + rz * cosR;
+      const lat = m.centerLat - dzM / METRES_PER_DEG_LAT;
+      const lon = m.centerLon + dxM / (METRES_PER_DEG_LAT * cosLat);
       const { tx, ty } = latLonToTileFrac(lat, lon, ELEVATION_ZOOM);
       const tileX = Math.floor(tx);
       const tileY = Math.floor(ty);
@@ -154,4 +175,14 @@ export async function fetchElevationLattice(
   }
 
   return out;
+}
+
+/** Convenience wrapper that fetches and samples in one step. */
+export async function fetchElevationLattice(
+  bounds: GeoBounds,
+  signal?: AbortSignal,
+  rotationDeg = 0,
+): Promise<Float32Array | null> {
+  const tiles = await fetchElevationTiles(bounds, signal);
+  return sampleElevationLattice(tiles, bounds, rotationDeg);
 }

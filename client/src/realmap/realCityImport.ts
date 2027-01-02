@@ -7,6 +7,7 @@ import type { GeoBounds, RealMapHost, RealMapPlugin } from './realMapModel.js';
 import {
   IDEAL_IMPORT_SPAN_METRES,
   MAX_IMPORT_SPAN_METRES,
+  computeDominantBearingDeg,
   convertOsmToCityState,
   formatDistance,
   measureBounds,
@@ -15,7 +16,7 @@ import {
   type OsmImportSummary,
 } from './osmToCity.js';
 import { fetchOverpassArea } from './osmOverpass.js';
-import { fetchElevationLattice } from './osmElevation.js';
+import { fetchElevationTiles, sampleElevationLattice } from './osmElevation.js';
 
 export interface ImportProgress {
   step: 'validate' | 'overpass' | 'elevation' | 'convert' | 'save';
@@ -29,6 +30,7 @@ export interface RunRealCityImportOptions {
   ownerId: string;
   cityId?: string;
   onProgress?: (progress: ImportProgress) => void;
+  onBearingDetected?: (rotationDeg: number) => void;
   signal?: AbortSignal;
 }
 
@@ -74,18 +76,30 @@ export async function runRealCityImport(opts: RunRealCityImportOptions): Promise
   }
 
   opts.onProgress?.({ step: 'overpass', percent: 20, label: 'Fetching roads, buildings, parks & water from OpenStreetMap…' });
-  // Start elevation fetch in parallel with Overpass so both finish faster
-  const elevPromise = fetchElevationLattice(opts.bounds, opts.signal).catch(() => null);
+  // Start elevation tile fetch in parallel with Overpass so both finish faster
+  const tilesPromise = fetchElevationTiles(opts.bounds, opts.signal).catch(() => null);
   const overpass = await fetchOverpassArea(opts.bounds, { signal: opts.signal });
 
-  opts.onProgress?.({ step: 'elevation', percent: 65, label: 'Sampling terrain elevation (Mapzen)…' });
-  const elevationMetres = await elevPromise;
+  const rotationDeg = computeDominantBearingDeg(overpass, opts.bounds);
+  opts.onBearingDetected?.(rotationDeg);
+
+  opts.onProgress?.({
+    step: 'elevation',
+    percent: 65,
+    label: rotationDeg
+      ? `Aligning street grid (${rotationDeg > 0 ? '+' : ''}${rotationDeg}°) & sampling elevation…`
+      : 'Sampling terrain elevation (Mapzen)…',
+  });
+  const elevationTiles = await tilesPromise;
+  const elevationMetres = sampleElevationLattice(elevationTiles, opts.bounds, rotationDeg);
 
   opts.onProgress?.({ step: 'convert', percent: 82, label: 'Building CityZen town save…' });
   const result = convertOsmToCityState({
     bounds: opts.bounds,
     overpass,
     elevationMetres,
+    rotationDeg,
+    preferredLang: typeof navigator !== 'undefined' ? navigator.language : undefined,
     cityName: opts.cityName,
     cityId: opts.cityId ?? generateCityId(),
     ownerId: opts.ownerId,
@@ -259,6 +273,7 @@ export function createRealCityImportPlugin(opts: RealCityImportPluginOptions): R
           cityName,
           ownerId: opts.ownerId,
           signal: abortController.signal,
+          onBearingDetected: deg => hostRef?.setImportFrame?.(target, true, deg),
           onProgress: p => setProgress(p),
         });
         const res = await opts.onImportCity(city);
