@@ -1,3 +1,4 @@
+import { packPartUrl, type PackPart } from '../ExtraModels.js';
 import * as THREE from 'three';
 
 /**
@@ -144,6 +145,12 @@ export function loadPeople(height: number, pack: Pack = 'people'): Promise<Peopl
 interface ClipPackData { rows: number; bodies: Record<string, number>; clips: ClipData[]; low: Array<{ index: number; indexCount: number }> }
 const clipPacks = new Map<string, Promise<People>>();
 
+function partUrl(id: PackPart): string {
+  const found = packPartUrl(id);
+  if (!found) throw new Error(`${id} is not in any mounted pack`);
+  return found;
+}
+
 /** The Quaternius people with a pack's clips in place of their everyday ones, and light versions for a distance. */
 function loadClipPack(pack: 'festival' | 'river', height: number): Promise<People> {
   const loading = clipPacks.get(pack);
@@ -151,8 +158,8 @@ function loadClipPack(pack: 'festival' | 'river', height: number): Promise<Peopl
   const loaded = (async () => {
     const [people, data, bin] = await Promise.all([
       loadPeople(height),
-      fetch(url('people', `${pack}.json`)).then(r => { if (!r.ok) throw new Error(`${pack}.json: ${r.status}`); return r.json() as Promise<ClipPackData>; }),
-      fetch(url('people', `${pack}.bin`)).then(r => { if (!r.ok) throw new Error(`${pack}.bin: ${r.status}`); return r.arrayBuffer(); }),
+      fetch(partUrl(`${pack}.json`)).then(r => { if (!r.ok) throw new Error(`${pack}.json: ${r.status}`); return r.json() as Promise<ClipPackData>; }),
+      fetch(partUrl(`${pack}.bin`)).then(r => { if (!r.ok) throw new Error(`${pack}.bin: ${r.status}`); return r.arrayBuffer(); }),
     ]);
     const bones = Object.fromEntries(Object.entries(data.bodies).map(([name, at]) =>
       [name, boneTexture(new Uint16Array(bin, at, people.data.bones * 12 * data.rows), people.data.bones, data.rows)]));

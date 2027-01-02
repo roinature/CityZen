@@ -14,7 +14,7 @@ const TYPES = { 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready]);
 
 for (const id of ['canal-ward', 'crimson-relay']) {
-  const file = new URL(`../client/public/models/${id}/${id}.glb`, import.meta.url);
+  const file = new URL(`../dlc/modern-extras/models/${id}.glb`, import.meta.url);
   const data = readFileSync(file);
   const jsonLength = data.readUInt32LE(12);
   const gltf = JSON.parse(data.subarray(20, 20 + jsonLength).toString());

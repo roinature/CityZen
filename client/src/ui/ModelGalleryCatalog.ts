@@ -84,8 +84,6 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['renderpeople/nathan', 'Nathan · walking', 'People', 'Renderpeople animated citizen scan.'],
   ['renderpeople/sophia', 'Sophia · idling', 'People', 'Renderpeople animated citizen scan.'],
   ['renderpeople/manuel', 'Manuel · dancing', 'People', 'Renderpeople animated citizen scan.'],
-  ['canal-ward/canal-ward', 'Canal Ward · W043', 'Buildings', 'A white and olive canal neighborhood used as a medium-density residential variant.'],
-  ['crimson-relay/crimson-relay', 'Crimson Relay · W045', 'Buildings', 'A white and crimson landmark above a glazed podium, used as a medium-density residential variant.'],
   ['brick-block/brick-block', 'Brick corner block', 'Buildings', 'Four storeys of red brick over a row of shop windows with green awnings, meeting the street corner at a chamfered door. Stacked from the PolyPixel street kit and used as a medium-density residential variant.'],
   ['stone-stable/stone-stable', 'Stone stable', 'Buildings', 'A flat-roofed limestone stable with arched stalls under a reed awning, an upper room and stairs to the roof. It stands on the cattle and horse farms of the Egyptian, Israelite and Islamic packs.'],
   ['chevrolet-pickup/pickup', 'Chevrolet pickup', 'Vehicles', 'A classic pickup truck from the city traffic fleet, with an open cargo bed and vintage bodywork.'],
@@ -106,9 +104,6 @@ const imported: Array<[string, string, GalleryModel['category'], string]> = [
   ['combat-shotgun/combat-shotgun', 'Combat shotgun', 'Weapons', 'Sold in the gun shop: a black 12-gauge with a pistol grip, a skeleton stock, a top rail and ghost-ring sights.'],
   ['breacher-shotgun/breacher-shotgun', 'Breacher shotgun', 'Weapons', 'Sold in the gun shop: a short pump shotgun with a toothed muzzle and four red shells carried on the receiver.'],
   ['shotgun-shells/shotgun-shells', 'Shotgun shells', 'Weapons', 'The ammo pack on the gun shop turntable: a block of blue 12-gauge shells with brass heads.'],
-  ['knightly-longsword/knightly-longsword', 'Knightly longsword', 'Weapons', 'Carried by Footmen and Men-at-Arms in medieval warfare and sold by the medieval armourer: a long straight blade with an engraved base, a flared crossguard and a leather grip.'],
-  ['infantry-spear/infantry-spear', 'Infantry spear', 'Weapons', 'Carried by the Town Militia in medieval warfare and sold by the medieval armourer: a leaf-shaped iron head on an ash shaft.'],
-  ['field-ballista/field-ballista', 'Field ballista', 'Weapons', 'The wheeled siege engine built at the Blacksmith in medieval warfare: a great bow on a timber carriage, with a windlass to draw it.'],
   ['kawasaki-ninja/kawasaki-ninja', '2007 Kawasaki Ninja ZX-10R', 'Vehicles', 'A Kawasaki-green sport motorcycle with black trim, alloy details and a helmeted rider in matching riding gear.'],
 
   ['kawasaki-ninja/kawasaki-ninja', 'Kawasaki Ninja', 'Vehicles', 'A Kawasaki-green sport motorcycle with black seat and lower fairing, alloy wheels and forks, shown without a rider; in traffic an explorer rides it.'],

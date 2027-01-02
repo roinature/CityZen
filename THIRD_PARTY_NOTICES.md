@@ -229,7 +229,7 @@ are recorded in `client/public/models/boats/ATTRIBUTION.txt`.
 Canal Ward W043 and Crimson Relay W045 v0.3.0 are supplied GRANDWHIS
 environments used in medium-density residential zones. Original documentation
 and component attribution are preserved beside each model in
-`client/public/models/canal-ward/` and `client/public/models/crimson-relay/`.
+`dlc/modern-extras/credits/canal-ward/` and `dlc/modern-extras/credits/crimson-relay/`.
 The sedan component derives from gen-car-sedan-1 in the Almond generated asset
 library (https://github.com/liangjunglj-cpu/almond-mcp), under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/), rescaled, recoloured and placed

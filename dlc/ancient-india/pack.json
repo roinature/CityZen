@@ -1,4 +1,32 @@
 {
+  "version": "1.1.0",
+  "extras": {
+    "parts": [
+      {
+        "id": "festival-elephant",
+        "name": "Festival elephant",
+        "description": "An Asian elephant in festival cloth and howdah. It walks in the procession of the Festival Arena.",
+        "category": "Animals",
+        "file": "parts/elephant.glb"
+      },
+      {
+        "id": "festival.json",
+        "file": "parts/festival.json"
+      },
+      {
+        "id": "festival.bin",
+        "file": "parts/festival.bin"
+      },
+      {
+        "id": "river.json",
+        "file": "parts/river.json"
+      },
+      {
+        "id": "river.bin",
+        "file": "parts/river.bin"
+      }
+    ]
+  },
   "cultures": [
     {
       "id": "ancient-india",

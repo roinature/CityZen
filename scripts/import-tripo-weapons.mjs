@@ -40,11 +40,11 @@ const straighten = (yaw, pitch) => (x, y, z) => {
 const SETS = {
   longsword: {
     file: 'elegant longsword 3d model.glb', texture: 512,
-    parts: [{ id: 'knightly-longsword', name: 'Knightly longsword', tris: 7000, length: 1.08, orient: (x, y, z) => [-y, x, z], grip: [0.14, 0.5], out: [publicDir('knightly-longsword'), packFile('medieval-europe', 'knightly-longsword')] }],
+    parts: [{ id: 'knightly-longsword', name: 'Knightly longsword', tris: 7000, length: 1.08, orient: (x, y, z) => [-y, x, z], grip: [0.14, 0.5], out: [packFile('medieval-europe', 'knightly-longsword')] }],
   },
   spear: {
     file: 'spear weapon 3d model.glb', texture: 512,
-    parts: [{ id: 'infantry-spear', name: 'Infantry spear', tris: 1418, length: 1.9, orient: (x, y, z) => [y, x, -z], grip: [0.42, 0.5], out: [publicDir('infantry-spear'), packFile('medieval-europe', 'infantry-spear')] }],
+    parts: [{ id: 'infantry-spear', name: 'Infantry spear', tris: 1418, length: 1.9, orient: (x, y, z) => [y, x, -z], grip: [0.42, 0.5], out: [packFile('medieval-europe', 'infantry-spear')] }],
   },
   scifi: {
     file: 'sci-fi weapon 3d model.glb', texture: 1024,
@@ -106,7 +106,7 @@ const SETS = {
   ballista: {
     file: 'ballista weapon 3d model_Clone1.glb', texture: 1024,
     // A field engine, not a hand weapon: wheels on y = 0, centred, bolts pointing +Z (a unit's heading).
-    parts: [{ id: 'field-ballista', name: 'Field ballista', tris: 11229, length: 1, orient: (x, y, z) => [-x, y, -z], ground: true, out: [publicDir('field-ballista')] }],
+    parts: [{ id: 'field-ballista', name: 'Field ballista', tris: 11229, length: 1, orient: (x, y, z) => [-x, y, -z], ground: true, out: [packFile('medieval-europe', 'field-ballista')] }],
   },
 };
 

@@ -93,3 +93,25 @@ These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by
 | Gate over a one-cell road, without its wings | medieval gatehouse 3d model.glb |
 
 These are Tripo GLBs supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Army weapons
+
+The field ballista, longsword and spear are listed under `extras.parts`, and the game's armies carry them (`client/src/world/ArmyRenderer.ts`).
+
+```text
+Field ballista
+Source: "ballista weapon 3d model_Clone1.glb", generated with Tripo and supplied by the project owner.
+Changes: simplified from 11,229 to 11,229 triangles;
+turned, scaled and re-centred for the game; 1024 px WebP textures; Draco-compressed.
+Built by scripts/import-tripo-weapons.mjs.
+Knightly longsword
+Source: "elegant longsword 3d model.glb", generated with Tripo and supplied by the project owner.
+Changes: simplified from 123,308 to 7,000 triangles;
+turned, scaled and re-centred for the game; 512 px WebP textures; Draco-compressed.
+Built by scripts/import-tripo-weapons.mjs.
+Infantry spear
+Source: "spear weapon 3d model.glb", generated with Tripo and supplied by the project owner.
+Changes: simplified from 1,418 to 1,418 triangles;
+turned, scaled and re-centred for the game; 512 px WebP textures; Draco-compressed.
+Built by scripts/import-tripo-weapons.mjs.
+```

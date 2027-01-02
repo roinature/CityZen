@@ -1,8 +1,8 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "id": "modern-extras",
   "title": "Modern Extras",
-  "description": "70 more models for the modern city: classic cars, motorcycles and buses, ships, skyscrapers, temples and cathedrals, and a few oddities such as a ghost ship and a steampunk airship.",
+  "description": "72 more models for the modern city: classic cars, motorcycles and buses, ships, skyscrapers, temples and cathedrals, and a few oddities such as a ghost ship and a steampunk airship.",
   "extras": {
     "vehicles": [
       {
@@ -875,6 +875,36 @@
         "densities": [
           "medium",
           "high"
+        ]
+      },
+      {
+        "id": "canal-ward",
+        "name": "Canal Ward",
+        "description": "A white and olive canal neighbourhood among medium-density homes.",
+        "file": "models/canal-ward.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium"
+        ]
+      },
+      {
+        "id": "crimson-relay",
+        "name": "Crimson Relay",
+        "description": "A white and crimson landmark above a glazed podium, among medium-density homes.",
+        "file": "models/crimson-relay.glb",
+        "footprint": {
+          "w": 4,
+          "d": 4
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium"
         ]
       }
     ]

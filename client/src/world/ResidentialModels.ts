@@ -7,6 +7,10 @@ import { extraModelUrl, hasExtraModel, onExtraModelsChanged } from './ExtraModel
 import { MODERN_MODELS, MODERN_MODEL_FOLDER, modernModel } from './modernSites.js';
 
 export const RESIDENTIAL_MODELS = ['canal-ward', 'crimson-relay', 'brick-block'] as const;
+/** Of those, the ones in the Modern Extras pack. */
+export const PACK_RESIDENTIAL_MODELS: readonly string[] = ['canal-ward', 'crimson-relay'];
+/** The complexes that can be drawn now. */
+export const availableComplexes = (): ResidentialComplexId[] => RESIDENTIAL_MODELS.filter(id => !PACK_RESIDENTIAL_MODELS.includes(id) || hasExtraModel(id));
 export const PASCAL_COTTAGE_MODEL = 'pascal-cottage';
 export const ALL_RESIDENTIAL_MODELS = [...RESIDENTIAL_MODELS, PASCAL_COTTAGE_MODEL, JUNIPER_COURT_MODEL] as const;
 export type BuiltinResidentialModelId = typeof ALL_RESIDENTIAL_MODELS[number];
@@ -108,7 +112,7 @@ export function getAllDLCZoneModelIds(cultureId: string | undefined = activeCult
 }
 
 export function getAllResidentialModelIds(): ResidentialModelId[] {
-  return [...ALL_RESIDENTIAL_MODELS, ...MODERN_MODELS.map(model => model.id).filter(hasExtraModel), ...dlcResidentialModels.keys()];
+  return [...availableComplexes(), PASCAL_COTTAGE_MODEL, JUNIPER_COURT_MODEL, ...MODERN_MODELS.map(model => model.id).filter(hasExtraModel), ...dlcResidentialModels.keys()];
 }
 
 export function getResidentialModelFootprint(id: ResidentialModelId): { w: number; d: number } | undefined {
@@ -167,7 +171,7 @@ export function prepareResidentialModel(scene: THREE.Object3D, facing: number, e
 
 const pending = new Map<ResidentialModelId, Promise<ResidentialModel[]>>();
 onExtraModelsChanged(event => {
-  if (!modernModel(event.id)) return;
+  if (!modernModel(event.id) && !PACK_RESIDENTIAL_MODELS.includes(event.id)) return;
   pending.delete(event.id);
   for (const fn of residentialChangeListeners) fn(event);
 });
@@ -179,7 +183,7 @@ export function loadResidentialModel(id: ResidentialModelId): Promise<Residentia
       import('three/addons/libs/meshopt_decoder.module.js'),
     ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
       const dlcSpec = dlcResidentialModels.get(id);
-      const url = dlcSpec ? dlcSpec.url : modernModel(id) ? extraModelUrl(id, MODERN_MODEL_FOLDER) : `${import.meta.env.BASE_URL}models/${id}/${id}.glb`;
+      const url = dlcSpec ? dlcSpec.url : modernModel(id) ? extraModelUrl(id, MODERN_MODEL_FOLDER) : extraModelUrl(id, `models/${id}`);
       const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
       let entry: THREE.Vector3 | undefined;
       if (id === JUNIPER_COURT_MODEL) {

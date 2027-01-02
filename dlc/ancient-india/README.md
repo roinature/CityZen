@@ -63,3 +63,7 @@ These are Tripo GLBs supplied by the user in `Downloads/temples` and prepared by
 | Gate over a one-cell road, without its floor, doors and side walls | desert fortress gate 3d model.glb |
 
 These are Tripo GLBs supplied by the user in `Downloads/walls` and prepared by `scripts/build-wall-kits.mjs`, as listed in `scripts/lib/tripoWalls.mjs`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
+
+## Parts
+
+`parts/` holds what only the arena and the ghat use: the elephant (`npm run models:elephant`) and the festival and river clips of the crowd (`npm run models:crowd-people`). The clips belong to the people in `client/public/models/people`, so they are baked together. The crowd is by Quaternius, CC0 1.0.

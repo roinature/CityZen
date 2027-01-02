@@ -13,8 +13,8 @@ from PIL import Image
 MODELS = Path(__file__).resolve().parents[1] / "client/public/models"
 # model -> (largest side, image-name prefix to limit the cap to)
 TARGETS = {
-    "canal-ward/canal-ward.glb": (512, "T_Meshy_"),  # small props: tree and vending machine
-    "crimson-relay/crimson-relay.glb": (512, "T_Meshy_"),
+    "../../../dlc/modern-extras/models/canal-ward.glb": (512, "T_Meshy_"),  # small props: tree and vending machine
+    "../../../dlc/modern-extras/models/crimson-relay.glb": (512, "T_Meshy_"),
     "police-car/police-car.glb": (1024, ""),
     "fire-truck/fire-truck.glb": (1024, ""),
 }
@@ -35,11 +35,11 @@ def optimize(path, limit, prefix):
     compressed = "EXT_meshopt_compression" in gltf.get("extensionsUsed", [])
     for index, entry in enumerate(gltf.get("images", [])):
         name = entry.get("name", "")
-        if "bufferView" not in entry or not (name.startswith(prefix) or path.parent.name in JPEG_MODELS):
+        if "bufferView" not in entry or not (name.startswith(prefix) or path.stem in JPEG_MODELS):
             continue
         image = Image.open(io.BytesIO(chunks[entry["bufferView"]]))
         shrink = name.startswith(prefix) and max(image.size) > limit
-        large_png = (path.parent.name in JPEG_MODELS and entry["mimeType"] == "image/png"
+        large_png = (path.stem in JPEG_MODELS and entry["mimeType"] == "image/png"
                      and len(chunks[entry["bufferView"]]) > 1_000_000 and index not in normals)
         if not shrink and not large_png:
             continue

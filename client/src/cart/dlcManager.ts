@@ -31,10 +31,11 @@ import {
 } from '../world/DLCBoatModels.js';
 import { registerDLCTrain, unregisterDLCTrain } from '../world/DLCTrainModels.js';
 import {
+  PACK_RESIDENTIAL_MODELS,
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
 } from '../world/ResidentialModels.js';
-import { registerExtraModel, unregisterExtraModel } from '../world/ExtraModels.js';
+import { PACK_PARTS, registerExtraModel, unregisterExtraModel } from '../world/ExtraModels.js';
 import { MODERN_MODELS } from '../world/modernSites.js';
 import { TRIPO_VEHICLES } from '../world/TripoVehicles.js';
 import { TRIPO_VESSELS } from '../world/TripoVessels.js';
@@ -126,7 +127,10 @@ export interface DLCGallerySpec {
  * Models for the modern city that the game knows by id (TRIPO_VEHICLES, TRIPO_VESSELS and MODERN_MODELS) but does not
  * ship. The entries are written as a culture's are, so one can be moved into `cultures[0]` of an era's pack as it is.
  */
-export type DLCExtras = Pick<CultureConfig, 'vehicles' | 'boats' | 'buildings'>;
+export interface DLCExtras extends Pick<CultureConfig, 'vehicles' | 'boats' | 'buildings'> {
+  /** Files that the game's own code draws this pack's towns with (see PACK_PARTS). A model with a `name` joins the gallery. */
+  parts?: Array<{ id: string; file: string; name?: string; description?: string; category?: GalleryModel['category'] }>;
+}
 
 /** Optional pack.json manifest placed at the root of a CityZen DLC cart. */
 export interface CityZenDLCPack {
@@ -200,13 +204,14 @@ function titleFromFile(file: string): string {
 
 const VALID_BUILDING_TYPES: ReadonlySet<string> = new Set(Object.values(BuildingType));
 
-const KNOWN_EXTRAS: ReadonlySet<string> = new Set([...TRIPO_VEHICLES, ...TRIPO_VESSELS, ...MODERN_MODELS].map(spec => spec.id));
+const KNOWN_EXTRAS: ReadonlySet<string> = new Set([...[...TRIPO_VEHICLES, ...TRIPO_VESSELS, ...MODERN_MODELS].map(spec => spec.id), ...PACK_RESIDENTIAL_MODELS, ...PACK_PARTS]);
 
 function extraEntries({ extras }: CityZenDLCPack) {
   return [
     ...(extras?.vehicles ?? []).map(spec => ({ spec, category: 'Vehicles' as const })),
     ...(extras?.boats ?? []).map(spec => ({ spec, category: 'Boats' as const })),
     ...(extras?.buildings ?? []).map(spec => ({ spec, category: 'Buildings' as const })),
+    ...(extras?.parts ?? []).map(spec => ({ spec, category: spec.category ?? 'Props' as const, part: true })),
   ];
 }
 
@@ -380,11 +385,12 @@ export class DLCManager {
     }
 
     const extraIds: string[] = [];
-    for (const { spec, category } of extraEntries(pack)) {
+    for (const { spec, category, part } of extraEntries(pack).map(entry => ({ part: false, ...entry }))) {
       if (!spec.id || !spec.file || !KNOWN_EXTRAS.has(spec.id)) continue; // Reported by validateDLCPack.
       const url = resolveDLCUrl(dlc, spec.file);
       registerExtraModel(spec.id, dlc.id, url);
       extraIds.push(spec.id);
+      if (part && !spec.name) continue;
       galleryModels.push({
         id: `dlc/${dlc.id}:${spec.id}`,
         name: spec.name || titleFromFile(spec.file),

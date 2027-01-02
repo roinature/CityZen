@@ -30,12 +30,16 @@ const { MODERN_MODELS } = await import('../src/world/modernSites.ts');
 const { getAllResidentialModelIds } = await import('../src/world/ResidentialModels.ts');
 const { createServiceVehicleMesh } = await import('../src/world/ServiceVehicles.ts');
 
+const { PACK_RESIDENTIAL_MODELS } = await import('../src/world/ResidentialModels.ts');
+const { PACK_PARTS, packPartUrl } = await import('../src/world/ExtraModels.ts');
+
 const root = new URL('../../', import.meta.url), dir = new URL('dlc/modern-extras/', root);
 const pack = JSON.parse(readFileSync(new URL('pack.json', dir), 'utf8'));
 const entries: Array<{ id: string; file: string }> = [...pack.extras.vehicles, ...pack.extras.boats, ...pack.extras.buildings];
 const files = readdirSync(dir, { recursive: true }).map(String);
 const known = [
   ...TRIPO_VEHICLES.map(m => [m.id, 'tripo-vehicles']), ...TRIPO_VESSELS.map(m => [m.id, 'tripo-vessels']), ...MODERN_MODELS.map(m => [m.id, 'tripo-buildings']),
+  ...PACK_RESIDENTIAL_MODELS.map(id => [id, id]),
 ] as Array<[string, string]>;
 
 test('every import is in the game or in exactly one pack, where its list says', () => {
@@ -86,4 +90,31 @@ test('mounting the pack brings its models, and unmounting takes them away', asyn
   assert.ok([...buses()].every(isInBaseGame));
   assert.equal(events.length, entries.length * 2);
   stop();
+});
+
+test('every part the game draws with comes from one pack, whose cart carries it', async () => {
+  const from = new Map<string, string>();
+  for (const name of readdirSync(new URL('dlc/', root))) {
+    const packDir = new URL(`dlc/${name}/`, root);
+    if (!existsSync(new URL('pack.json', packDir))) continue;
+    const parts = (JSON.parse(readFileSync(new URL('pack.json', packDir), 'utf8')).extras?.parts ?? []) as Array<{ id: string; file: string }>;
+    if (!parts.length) continue;
+    const packFiles = readdirSync(packDir, { recursive: true }).map(String), gallery: GalleryModel[] = [];
+    const { files: inCart } = await readCartBundle(new Uint8Array(readFileSync(new URL(packFiles.find(f => f.endsWith('.cart.png'))!, packDir))));
+    const manager = new DLCManager({
+      addGalleryModels: models => gallery.push(...models),
+      fetchFn: (async (url: string) => new Response(readFileSync(new URL(url.replace('/p/', ''), packDir)))) as unknown as typeof fetch,
+    });
+    await manager.mount({ id: name, title: name, base: '/p/', files: packFiles });
+    for (const { id, file } of parts) {
+      assert.ok(!from.has(id), id);
+      from.set(id, name);
+      assert.ok(inCart[file], `${file} is in the ${name} cart`);
+      assert.equal(packPartUrl(id as typeof PACK_PARTS[number]), `/p/${file}`);
+    }
+    assert.ok(gallery.every(model => !model.dlcFile?.endsWith('.bin') && !model.dlcFile?.endsWith('.json')));
+    await manager.unmount(name);
+  }
+  assert.deepEqual([...from.keys()].sort(), [...PACK_PARTS].sort());
+  for (const id of PACK_PARTS) assert.equal(packPartUrl(id), undefined, id);
 });

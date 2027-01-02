@@ -1,6 +1,6 @@
 # Modern Extras — CityZen DLC pack
 
-70 more models for the modern city: 30 vehicles, 13 ships and boats, and 27 buildings. It starts no era of its own.
+72 more models for the modern city: 30 vehicles, 13 ships and boats, and 29 buildings. It starts no era of its own.
 While the pack is mounted its models join modern towns' traffic, bus depots, waters, skies and zones. Without it the
 game uses its own models. The few imports that ship with the game are listed in `client/src/world/ExtraModels.ts`.
 
@@ -25,6 +25,11 @@ Move its GLB into the other pack's `models/`, take its entry out of this `pack.j
 Then move its row below to that pack's README, raise the `version` of both packs, and pack both.
 To put a model back in the game itself, move its GLB to `client/public/models/tripo-vehicles`, `tripo-vessels` or
 `tripo-buildings` and add its id to `ExtraModels.ts`.
+
+## Canal Ward and Crimson Relay
+
+`canal-ward` and `crimson-relay` are GRANDWHIS environments, not Tripo models. Their credits, which include a CC BY 4.0
+component, are in `credits/` and go into the cart. Where they stand is in `complexCandidate` in `CityBuildings.ts`.
 
 ## Supplied models
 

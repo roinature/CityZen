@@ -30,7 +30,7 @@ async function glb(path: string) {
 
 test('imported hand weapons are small and sit in the gun frame', async () => {
   for (const [path, length] of [
-    [inPublic('knightly-longsword'), 1.08], [inPublic('infantry-spear'), 1.9], [inPublic('m4-carbine'), 1.09],
+    ['dlc/medieval-europe/models/knightly-longsword.glb', 1.08], ['dlc/medieval-europe/models/infantry-spear.glb', 1.9], [inPublic('m4-carbine'), 1.09],
     [inPublic('walnut-pump-shotgun'), 0.94], [inPublic('glock-19'), 0.187],
     [inPublic('combat-shotgun'), 0.95], [inPublic('breacher-shotgun'), 0.86],
     ['dlc/wild-west/models/peacemaker-revolver.glb', 0.26], ['dlc/wild-west/models/blued-navy-revolver.glb', 0.33],
@@ -57,7 +57,7 @@ test('the pulse carbine says where its foregrip and muzzle are', async () => {
 });
 
 test('the field ballista stands on its wheels', async () => {
-  const { min, max, size } = await glb(inPublic('field-ballista'));
+  const { min, max, size } = await glb('dlc/medieval-europe/models/field-ballista.glb');
   assert.ok(size < 420_000);
   assert.ok(Math.abs(min[1]) < 0.001);
   assert.ok(Math.abs(max[2] - min[2] - 1) < 0.01, 'one unit long');
@@ -79,7 +79,7 @@ test('the modern gun shop sells each imported gun under their own names', async 
 
 test('each imported weapon is in the gallery or sold in the pack of its era', async () => {
   const gallery = new Set(createGalleryCatalog().map(m => m.file));
-  for (const id of ['m4-carbine', 'walnut-pump-shotgun', 'glock-19', 'combat-shotgun', 'breacher-shotgun', 'shotgun-shells', 'knightly-longsword', 'infantry-spear', 'field-ballista'])
+  for (const id of ['m4-carbine', 'walnut-pump-shotgun', 'glock-19', 'combat-shotgun', 'breacher-shotgun', 'shotgun-shells'])
     assert.ok(gallery.has(`models/${id}/${id}.glb`), id);
   for (const [dlc, model] of [['edo-japan', 'katana'], ['cyberpunk-2099', 'pulse-carbine'], ['cyberpunk-2099', 'riot-shotgun'],
     ['wild-west', 'peacemaker-revolver'], ['wild-west', 'blued-navy-revolver'], ['wild-west', 'engraved-navy-revolver'], ['wild-west', 'lever-action-rifle'],

@@ -22,6 +22,8 @@ import { loadGltf } from './lib-gltf-node.mjs';
 
 const SRC = new URL('../client/assets-src/quaternius/', import.meta.url).pathname;
 const OUT = new URL('../client/public/models/people/', import.meta.url).pathname;
+/** The festival and river clips only serve the Ancient India pack: pack it again after a run. */
+const PARTS = new URL('../dlc/ancient-india/parts/', import.meta.url).pathname;
 const KIT = `${SRC}Universal Base Characters[Standard]/`;
 const BODY_DIR = `${KIT}Base Characters/Godot - UE/`;
 const HAIR_DIR = `${KIT}Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/`;
@@ -481,8 +483,8 @@ for (const [pack, { bones, rows, entries }] of Object.entries(extras)) {
   const packBin = Buffer.concat([...Object.values(bones), ...lowIndices].map(data => Buffer.from(data.buffer)));
   let bonesAt = 0;
   const place = data => { const at = bonesAt; bonesAt += data.byteLength; return at; };
-  writeFileSync(`${OUT}${pack}.bin`, packBin);
-  writeFileSync(`${OUT}${pack}.json`, JSON.stringify({
+  writeFileSync(`${PARTS}${pack}.bin`, packBin);
+  writeFileSync(`${PARTS}${pack}.json`, JSON.stringify({
     rows,
     bodies: Object.fromEntries(Object.entries(bones).map(([name, data]) => [name, place(data)])),
     clips: entries,

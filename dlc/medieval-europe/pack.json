@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cultures": [
     {
       "id": "medieval-europe",
@@ -1916,5 +1916,30 @@
         }
       }
     }
-  ]
+  ],
+  "extras": {
+    "parts": [
+      {
+        "id": "field-ballista",
+        "name": "Field ballista",
+        "description": "The wheeled siege engine built at the Blacksmith: a great bow on a timber carriage, with a windlass to draw it.",
+        "category": "Weapons",
+        "file": "models/field-ballista.glb"
+      },
+      {
+        "id": "knightly-longsword",
+        "name": "Knightly longsword",
+        "description": "Carried by Footmen and Men-at-Arms and sold by the armourer.",
+        "category": "Weapons",
+        "file": "models/knightly-longsword.glb"
+      },
+      {
+        "id": "infantry-spear",
+        "name": "Infantry spear",
+        "description": "Carried by the Town Militia and sold by the armourer.",
+        "category": "Weapons",
+        "file": "models/infantry-spear.glb"
+      }
+    ]
+  }
 }

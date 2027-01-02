@@ -58,6 +58,7 @@ import { planStuntRamp, stuntRampFacing, stuntRampHeading, stuntRampMesh, stuntR
 import { planStuntTrack, stuntTrackMesh, stuntTrackObstacles, StuntTrackMap } from './StuntTrack.js';
 import {
   RESIDENTIAL_MODELS,
+  availableComplexes,
   getAllDLCZoneModelIds,
   getAllResidentialModelIds,
   getDLCResidentialModelIds,
@@ -514,10 +515,12 @@ function complexCandidate(x: number, z: number, cultureId?: string): Residential
   if (dlcIds.length > 0) {
     const pool: ResidentialModelId[] = isExclusiveCultureResidentialMode()
       ? dlcIds
-      : [...RESIDENTIAL_MODELS, ...dlcIds];
+      : [...availableComplexes(), ...dlcIds];
     return pool[Math.floor(hash(x, z, 44) * pool.length)];
   }
-  return hash(x, z, 44) < 1 / 3 ? 'brick-block' : RESIDENTIAL_MODELS[pick];
+  const id = hash(x, z, 44) < 1 / 3 ? 'brick-block' : RESIDENTIAL_MODELS[pick];
+  // A complex whose pack is not mounted leaves its site to ordinary homes.
+  return availableComplexes().includes(id) ? id : undefined;
 }
 
 /** Height in cells of the tallest imported complex, the brick block. */
@@ -967,8 +970,8 @@ export class CityBuildings {
     if (typeof window === 'undefined') return;
     const dlcIds = getAllDLCZoneModelIds(cultureId);
     const ids: readonly ResidentialModelId[] = featuredApartment
-      ? [...RESIDENTIAL_MODELS, JUNIPER_COURT_MODEL, ...dlcIds]
-      : [...RESIDENTIAL_MODELS, ...dlcIds];
+      ? [...availableComplexes(), JUNIPER_COURT_MODEL, ...dlcIds]
+      : [...availableComplexes(), ...dlcIds];
     for (const id of ids) this.requestModel(id);
   }
 

@@ -1,4 +1,4 @@
-"""Sculpts client/public/models/livestock/elephant.glb: an Asian elephant and the caparison it wears to a festival.
+"""Sculpts dlc/ancient-india/parts/elephant.glb: an Asian elephant and the caparison it wears to a festival.
 
 Run npm run models:elephant. Nothing is imported: the body is built here from tubes and ellipsoids, wrapped in one
 surface, smoothed and simplified, then painted in vertex colours. Two meshes come out:
@@ -433,7 +433,7 @@ for o in list(bpy.context.scene.objects):
     if o not in (body, wear):
         bpy.data.objects.remove(o)
 wear.select_set(True)
-target = ROOT / 'client/public/models/livestock/elephant.glb'
+target = ROOT / 'dlc/ancient-india/parts/elephant.glb'
 bpy.ops.export_scene.gltf(filepath=str(target), export_format='GLB', use_selection=True, export_morph=True,
                           export_morph_normal=False, export_animations=False, export_yup=True)
 print(f'elephant: {len(body.data.polygons)} triangles, caparison {len(wear.data.polygons)} faces, {target.stat().st_size} bytes,'

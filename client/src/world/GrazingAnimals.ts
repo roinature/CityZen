@@ -1,3 +1,4 @@
+import { packPartUrl, type PackPart } from './ExtraModels.js';
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
 import { EXPLORE_HUMAN_HEIGHT, HUMAN_HEIGHT } from './HumanScale.js';
@@ -23,6 +24,8 @@ interface ModelSpec {
   height: number;
   /** A file under public/models, and the mesh to take from it when it holds several. */
   file?: string;
+  /** In place of `file`: a part of a culture pack. */
+  part?: PackPart;
   mesh?: string;
   /** A development-only override under assets-src. */
   local?: string;
@@ -104,7 +107,7 @@ const MODELS: Record<AnimalModelKind, ModelSpec> = {
   elephant: {
     title: 'Elephant',
     about: 'An Asian elephant that walks in the procession of the Festival Arena in the Ancient India pack, and raises its trunk when the line halts.',
-    name: 'festival-elephants', file: 'livestock/elephant.glb', mesh: 'elephant', height: ELEPHANT_HEIGHT, stride: 0.44,
+    name: 'festival-elephants', part: 'festival-elephant', mesh: 'elephant', height: ELEPHANT_HEIGHT, stride: 0.44,
     coats: ['#ffffff', '#ece5de', '#dcd6d2', '#f4ebe2'],
   },
 };
@@ -157,8 +160,11 @@ const models = new Map<AnimalModelKind, Promise<AnimalModel | null>>();
 const scenes = new Map<string, Promise<THREE.Group>>();
 
 export function loadAnimalModel(kind: AnimalModelKind): Promise<AnimalModel | null> {
-  const { file, mesh, local } = MODELS[kind];
-  if (!file && !import.meta.env.DEV) return Promise.resolve(null);
+  const { file, part, mesh, local } = MODELS[kind];
+  const url = part ? packPartUrl(part) : file && `${import.meta.env.BASE_URL}models/${file}`;
+  // Not remembered: the pack may be mounted later.
+  if (part && !url) return Promise.resolve(null);
+  if (!url && !import.meta.env.DEV) return Promise.resolve(null);
   const existing = models.get(kind);
   if (existing) return existing;
   const pending = import('three/addons/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
@@ -176,10 +182,10 @@ export function loadAnimalModel(kind: AnimalModelKind): Promise<AnimalModel | nu
         }
       }
     }
-    if (!file) return null;
+    if (!url) return null;
     // The chickens share one file.
-    let scene = scenes.get(file);
-    if (!scene) scenes.set(file, scene = loader.loadAsync(`${base}models/${file}`).then(gltf => gltf.scene));
+    let scene = scenes.get(part ?? file!);
+    if (!scene) scenes.set(part ?? file!, scene = loader.loadAsync(url).then(gltf => gltf.scene));
     return readAnimalModel(await scene, mesh);
   }).catch(error => {
     console.warn(`Could not load the ${kind} model.`, error);
@@ -192,7 +198,7 @@ export function loadAnimalModel(kind: AnimalModelKind): Promise<AnimalModel | nu
 /** What an animal wears: a second mesh of its file, in the animal's own space. */
 export async function loadAnimalTack(kind: AnimalModelKind, name: string): Promise<AnimalModel | null> {
   if (!await loadAnimalModel(kind)) return null;
-  const mesh = (await scenes.get(MODELS[kind].file ?? ''))?.getObjectByName(name);
+  const mesh = (await scenes.get(MODELS[kind].part ?? MODELS[kind].file ?? ''))?.getObjectByName(name);
   return mesh instanceof THREE.Mesh ? { geometry: mesh.geometry, material: mesh.material } : null;
 }
 

@@ -338,6 +338,12 @@ const wall = name => { const g = named(name); for (const s of [-1, 1]) { frustum
 
 const W = 'https://en.wikipedia.org/wiki/';
 export default {
+  version: '1.1.0',
+  // Drawn by the game's own code: see PACK_PARTS in client/src/world/ExtraModels.ts. Kept out of models/, which a rebuild clears.
+  extras: { parts: [
+    { id: 'festival-elephant', name: 'Festival elephant', description: 'An Asian elephant in festival cloth and howdah. It walks in the procession of the Festival Arena.', category: 'Animals', file: 'parts/elephant.glb' },
+    ...['festival.json', 'festival.bin', 'river.json', 'river.bin'].map(id => ({ id, file: `parts/${id}` })),
+  ] },
   id: 'ancient-india', prefix: 'india', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 1, pitchedRoofs: true,
   civic, homes, shops, workshops, vehicles, boats, lamp, wall,
   // Illustrated icons supplied as pictures: dlc:world-art keeps these instead of rendering the model.

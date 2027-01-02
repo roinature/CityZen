@@ -7,6 +7,12 @@ const IN_BASE_GAME: ReadonlySet<string> = new Set([
   'eighties-hatchback', 'seventies-station-wagon', 'white-pickup', 'blue-bus', 'city-bus', 'transit-bus',
 ]);
 
+/** Files that the game's own code draws with but only one pack's towns need. That pack lists them under `extras.parts`. */
+export const PACK_PARTS = [
+  'festival-elephant', 'festival.json', 'festival.bin', 'river.json', 'river.bin', 'field-ballista', 'knightly-longsword', 'infantry-spear',
+] as const;
+export type PackPart = typeof PACK_PARTS[number];
+
 /** For each model, its URL in every mounted pack that has it, by pack id. */
 const supplied = new Map<string, Map<string, string>>();
 const listeners = new Set<(event: { type: 'added' | 'removed'; id: string }) => void>();
@@ -34,6 +40,9 @@ export function unregisterExtraModel(id: string, packId: string): void {
 export function extraModelUrl(id: string, folder: string): string {
   return supplied.get(id)?.values().next().value ?? `${import.meta.env.BASE_URL}${folder}/${id}.glb`;
 }
+
+/** A part's URL, or undefined while no mounted pack brings it. */
+export const packPartUrl = (id: PackPart): string | undefined => supplied.get(id)?.values().next().value;
 
 export function onExtraModelsChanged(fn: (event: { type: 'added' | 'removed'; id: string }) => void): () => void {
   listeners.add(fn);

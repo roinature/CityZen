@@ -1,3 +1,4 @@
+import { packPartUrl, type PackPart } from './ExtraModels.js';
 import * as THREE from 'three';
 import {
   CELL_SIZE,
@@ -89,15 +90,17 @@ function mat(color: number, roughness = 0.75, metalness = 0.1): THREE.MeshStanda
   return new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
 }
 
-const SWORD_MODEL = 'models/knightly-longsword/knightly-longsword.glb';
-const SPEAR_MODEL = 'models/infantry-spear/infantry-spear.glb';
-const BALLISTA_MODEL = 'models/field-ballista/field-ballista.glb';
+/** Parts of the Medieval Europe pack; without it the stand-ins stay. */
+const SWORD_MODEL = 'knightly-longsword';
+const SPEAR_MODEL = 'infantry-spear';
+const BALLISTA_MODEL = 'field-ballista';
 /** Overall length of a ballista, in human heights. */
 const BALLISTA_LENGTH = 2.1;
 
 /** Puts a loaded model in place of what `holder` shows; the stand-in stays if it cannot be loaded. */
-function swapInModel(holder: THREE.Group, path: string, fit: (model: THREE.Group) => void): THREE.Group {
-  void loadWeaponModel(path).then(template => {
+function swapInModel(holder: THREE.Group, part: PackPart, fit: (model: THREE.Group) => void): THREE.Group {
+  const url = packPartUrl(part);
+  if (url) void loadWeaponModel(url).then(template => {
     if (!template) return;
     const model = template.clone(true);
     model.traverse(node => { if (node instanceof THREE.Mesh) node.castShadow = true; });
@@ -109,7 +112,7 @@ function swapInModel(holder: THREE.Group, path: string, fit: (model: THREE.Group
 }
 
 /** Hand weapons are modelled in metres with the blade along +X; the kit holds them upright, +Y. */
-const heldWeapon = (standIn: THREE.Group, path: string): THREE.Group => swapInModel(standIn.clone(), path, model => {
+const heldWeapon = (standIn: THREE.Group, part: PackPart): THREE.Group => swapInModel(standIn.clone(), part, model => {
   model.rotation.z = Math.PI / 2;
   model.scale.setScalar(H / 1.8);
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 
 for (const id of ['canal-ward', 'crimson-relay']) {
-  const file = new URL(`../client/public/models/${id}/${id}.glb`, import.meta.url);
+  const file = new URL(`../dlc/modern-extras/models/${id}.glb`, import.meta.url);
   const input = await readFile(file);
   assert.equal(input.readUInt32LE(0), 0x46546c67);
   assert.equal(input.readUInt32LE(4), 2);

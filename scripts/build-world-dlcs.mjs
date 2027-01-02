@@ -37,6 +37,6 @@ for (const id of only ? [only] : ERAS) {
     const wanted = new Set(models.map(([name]) => `${name}.glb`));
     for (const file of await readdir(out)) if (!wanted.has(file)) await rm(path.join(out, file));
   }
-  await writeFile(path.resolve('dlc', id, 'pack.json'), `${JSON.stringify({ cultures: [cultureOf(era, lengths)] }, null, 2)}\n`);
+  await writeFile(path.resolve('dlc', id, 'pack.json'), `${JSON.stringify({ ...(era.version && { version: era.version }), ...(era.extras && { extras: era.extras }), cultures: [cultureOf(era, lengths)] }, null, 2)}\n`);
   console.log(`${id}: ${models.length} models\n  ${rows.join('\n  ')}`);
 }

@@ -86,8 +86,9 @@ test('the built arena carries its mark, and its people and elephants are no long
 
 test('the festival clips and light figures fit the people they are for', async () => {
   const folder = new URL('client/public/models/people/', ROOT);
-  const [festival, people] = await Promise.all(['festival.json', 'people.json'].map(async f => JSON.parse(await readFile(new URL(f, folder), 'utf8'))));
-  const bin = await readFile(new URL('festival.bin', folder));
+  const parts = new URL('dlc/ancient-india/parts/', ROOT);
+  const [festival, people] = await Promise.all([new URL('festival.json', parts), new URL('people.json', folder)].map(async f => JSON.parse(await readFile(f, 'utf8'))));
+  const bin = await readFile(new URL('festival.bin', parts));
   const last = festival.clips.at(-1);
   assert.equal(last.row + last.frames, festival.rows);
   assert.deepEqual(Object.keys(festival.bodies).sort(), Object.keys(people.bodies).sort());

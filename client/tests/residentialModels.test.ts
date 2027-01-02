@@ -15,13 +15,16 @@ registerHooks({
   },
 });
 const { CityBuildings } = await import('../src/world/CityBuildings.ts');
-const { prepareResidentialModel, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS } = await import('../src/world/ResidentialModels.ts');
+const { PACK_RESIDENTIAL_MODELS, availableComplexes, prepareResidentialModel, RESIDENTIAL_MODELS, RESIDENTIAL_MODEL_FOOTPRINTS } = await import('../src/world/ResidentialModels.ts');
+const { registerExtraModel, unregisterExtraModel } = await import('../src/world/ExtraModels.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { indexRoads, SIDES } = await import('../src/world/RoadSurface.ts');
 const options = { style: CITY_STYLES.classic, skyline: 1 };
 
 for (const id of RESIDENTIAL_MODELS) test(`${id}: real geometry fits lots and participates in the building lifecycle`, async () => {
-  const bytes = await readFile(new URL(`../public/models/${id}/${id}.glb`, import.meta.url));
+  const packed = PACK_RESIDENTIAL_MODELS.includes(id);
+  for (const other of PACK_RESIDENTIAL_MODELS) registerExtraModel(other, 'test', `${other}.glb`);
+  const bytes = await readFile(new URL(packed ? `../../dlc/modern-extras/models/${id}.glb` : `../public/models/${id}/${id}.glb`, import.meta.url));
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // Geometry/material validation in Node; image decoding is provided by the browser in production.
   loader.register(parser => {
@@ -126,6 +129,14 @@ for (const id of RESIDENTIAL_MODELS) test(`${id}: real geometry fits lots and pa
     assert.equal(city.group.children.length, 0);
     assert.equal(city.getFootprints().length, 0);
   }
+});
+
+test('without the Modern Extras pack only the brick block is offered', () => {
+  for (const id of PACK_RESIDENTIAL_MODELS) unregisterExtraModel(id, 'test');
+  assert.deepEqual(availableComplexes(), ['brick-block']);
+  registerExtraModel('canal-ward', 'test', 'canal-ward.glb');
+  assert.deepEqual(availableComplexes(), ['canal-ward', 'brick-block']);
+  unregisterExtraModel('canal-ward', 'test');
 });
 
 test('homes whose model is on its way hold their site undrawn, then appear full-grown', async () => {
