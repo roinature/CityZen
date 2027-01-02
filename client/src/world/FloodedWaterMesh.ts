@@ -182,7 +182,7 @@ export class FloodedWaterMesh {
    * Newly flooded cells animate in progressively by BFS hop distance;
    * newly cut-off/drained cells recede smoothly.
    */
-  sync(flooding: WaterFloodingResult, field: HeightField | null, instant = false): void {
+  sync(flooding: WaterFloodingResult, field: HeightField | null, instant = false, includeNaturalWater = false): void {
     const n = flooding.gridSize;
     if (n !== this.gridSize) {
       this.gridSize = n;
@@ -201,7 +201,7 @@ export class FloodedWaterMesh {
     const total = n * n;
 
     for (let i = 0; i < total; i++) {
-      const nextIsFlooded = flooding.hopDistance[i] > 0;
+      const nextIsFlooded = includeNaturalWater ? flooding.waterMask[i] === 1 : flooding.hopDistance[i] > 0;
       const prevTarget = this.targetFill[i] > 0.5;
       if (nextIsFlooded && !prevTarget) {
         if (flooding.hopDistance[i] < minNewHop) minNewHop = flooding.hopDistance[i];
@@ -214,7 +214,7 @@ export class FloodedWaterMesh {
     let anyActive = false;
     for (let i = 0; i < total; i++) {
       const hop = flooding.hopDistance[i];
-      const nextIsFlooded = hop > 0;
+      const nextIsFlooded = includeNaturalWater ? flooding.waterMask[i] === 1 : hop > 0;
       const prevTarget = this.targetFill[i] > 0.5;
 
       if (nextIsFlooded) {

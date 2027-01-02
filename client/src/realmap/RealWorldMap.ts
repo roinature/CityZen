@@ -8,7 +8,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './realmap.css';
 // MapLibre 6 loads its worker from a separate file next to its own module, which a bundle moves.
 // Letting Vite emit the worker as an asset keeps it working on GitHub Pages and in the desktop build.
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import type { CityState } from '@cityzen/shared';
+import { createRealCityImportPlugin } from './realCityImport.js';
 import {
   NOMINATIM_MIN_INTERVAL_MS,
   REAL_MAP_STYLE_URL,
@@ -39,6 +41,10 @@ export interface RealWorldMapCallbacks {
   onBack(): void;
   /** The map broke after loading (tiles blocked, WebGL lost): fall back to the usual World Map. */
   onFailure(message: string): void;
+  /** Optional Step 2 callback: save and open a town imported from OpenStreetMap. */
+  onImportCity?(city: CityState): Promise<{ success: boolean; error?: string }>;
+  /** Current player id, used as ownerId on imported towns. */
+  ownerId?: string;
 }
 
 export interface RealWorldMapOptions {
@@ -47,6 +53,7 @@ export interface RealWorldMapOptions {
 }
 
 const SOURCE = 'cityzen-cities';
+const FRAME_SOURCE = 'cityzen-import-frame';
 const LOAD_TIMEOUT_MS = 15000;
 
 function escapeHtml(text: string): string {
@@ -77,6 +84,8 @@ export class RealWorldMapView {
   private loadTimer?: ReturnType<typeof setTimeout>;
   private cleanups: Array<() => void> = [];
   private fitted = false;
+  private suggestedPlaceName = '';
+  private pendingFrame: { bounds: GeoBounds | null; valid: boolean } | null = null;
 
   constructor(private callbacks: RealWorldMapCallbacks, private options: RealWorldMapOptions = {}) {
     this.element.className = 'realmap-view';
@@ -132,25 +141,22 @@ export class RealWorldMapView {
     this.map = map;
     map.addControl(new NavigationControl({ visualizePitch: false }), 'top-right');
     map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
-    try {
-      map.setProjection({ type: 'globe' });
-    } catch (error) {
-      console.warn('Globe projection unavailable, using mercator', error);
-    }
-    map.on('style.load', () => {
-      try { map.setProjection({ type: 'globe' }); } catch { /* mercator is fine */ }
-    });
     map.on('load', () => {
       this.loaded = true;
       clearTimeout(this.loadTimer);
+      try { map.setProjection({ type: 'globe' }); } catch { /* mercator is fine */ }
       this.installCityLayers();
       this.syncData();
     });
     map.on('error', event => {
       const message = String((event as { error?: { message?: string } }).error?.message ?? '');
-      // Before the style loads, a failure means the tiles or style can't be reached.
-      if (message) console.warn('Real-world map tile error', message);
-      this.fail('Real-world map unavailable (tiles failed to load). Showing the usual World Map.');
+      if (message) console.warn('Real-world map tile error', message, (event as { error?: { stack?: string } }).error?.stack ?? '');
+      // Only abort on network/HTTP/style load failures before the map loads; transient worker
+      // race messages during initial style setup resolve on their own (or hit loadTimer if fatal).
+      const isNetworkOrStyleFail = !this.loaded && /failed to fetch|network|status|404|403|500|502|503|cors|style/i.test(message);
+      if (isNetworkOrStyleFail) {
+        this.fail('Real-world map unavailable (tiles failed to load). Showing the usual World Map.');
+      }
     });
     map.on('click', event => this.onMapClick(event));
     this.loadTimer = setTimeout(() => {
@@ -160,8 +166,23 @@ export class RealWorldMapView {
     const host: RealMapHost = {
       getSelectedBounds: () => this.getSelectedBounds(),
       flyTo: (lat, lon, zoom) => map.flyTo({ center: [lon, lat], zoom: zoom ?? Math.max(map.getZoom(), 10) }),
+      onViewportChange: listener => {
+        map.on('move', listener);
+        map.on('zoom', listener);
+        map.on('load', listener);
+        return () => {
+          map.off('move', listener);
+          map.off('zoom', listener);
+          map.off('load', listener);
+        };
+      },
+      setImportFrame: (bounds, valid) => this.setImportFrame(bounds, valid),
+      getSuggestedPlaceName: () => this.suggestedPlaceName,
     };
-    for (const plugin of this.options.plugins ?? [comingSoonImportPlugin]) {
+    const defaultPlugins = this.callbacks.onImportCity
+      ? [createRealCityImportPlugin({ ownerId: this.callbacks.ownerId ?? 'local', onImportCity: this.callbacks.onImportCity })]
+      : [comingSoonImportPlugin];
+    for (const plugin of this.options.plugins ?? defaultPlugins) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'realmap-btn realmap-plugin-btn';
@@ -231,6 +252,55 @@ export class RealWorldMapView {
     });
     map.on('mouseenter', 'cityzen-cities-dot', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'cityzen-cities-dot', () => { map.getCanvas().style.cursor = this.placingId ? 'crosshair' : ''; });
+
+    if (!map.getSource(FRAME_SOURCE)) {
+      map.addSource(FRAME_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } as never });
+      map.addLayer({
+        id: 'cityzen-import-frame-fill',
+        type: 'fill',
+        source: FRAME_SOURCE,
+        paint: {
+          'fill-color': ['case', ['get', 'valid'], '#f2d38a', '#e57373'],
+          'fill-opacity': ['case', ['get', 'valid'], 0.14, 0.08],
+        },
+      });
+      map.addLayer({
+        id: 'cityzen-import-frame-line',
+        type: 'line',
+        source: FRAME_SOURCE,
+        paint: {
+          'line-color': ['case', ['get', 'valid'], '#f2d38a', '#e57373'],
+          'line-width': 2.5,
+          'line-dasharray': [4, 3],
+        },
+      });
+      if (this.pendingFrame) {
+        this.setImportFrame(this.pendingFrame.bounds, this.pendingFrame.valid);
+      }
+    }
+  }
+
+  private setImportFrame(bounds: GeoBounds | null, valid: boolean) {
+    this.pendingFrame = { bounds, valid };
+    const map = this.map;
+    if (!map || !this.loaded) return;
+    const src = map.getSource(FRAME_SOURCE) as GeoJSONSource | undefined;
+    if (!src) return;
+    if (!bounds) {
+      src.setData({ type: 'FeatureCollection', features: [] } as never);
+      return;
+    }
+    const ring = [
+      [bounds.west, bounds.south],
+      [bounds.east, bounds.south],
+      [bounds.east, bounds.north],
+      [bounds.west, bounds.north],
+      [bounds.west, bounds.south],
+    ];
+    src.setData({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', properties: { valid }, geometry: { type: 'Polygon', coordinates: [ring] } }],
+    } as never);
   }
 
   setData(data: RealWorldMapData) {
@@ -411,7 +481,8 @@ export class RealWorldMapView {
       button.className = 'realmap-result';
       button.textContent = result.name;
       button.onclick = () => {
-        this.map?.flyTo({ center: [result.lon, result.lat], zoom: 11 });
+        this.suggestedPlaceName = result.name.split(',')[0].trim().slice(0, 40);
+        this.map?.flyTo({ center: [result.lon, result.lat], zoom: this.placingId ? 11 : 15 });
         this.results.hidden = true;
         if (this.placingId) this.setNotice('Now click the exact spot on the map.');
       };

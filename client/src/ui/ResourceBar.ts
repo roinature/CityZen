@@ -57,6 +57,7 @@ export class ResourceBar {
   private eraImage: HTMLImageElement;
   private eraIcon: HTMLSpanElement;
   private eraNameEl: HTMLSpanElement;
+  private mapCreditEl: HTMLAnchorElement;
   private requestedSpeed: { speed: number; expiresAt: number } | null = null;
 
   onGameSpeedChange: ((speed: number) => void) | null = null;
@@ -86,6 +87,7 @@ export class ResourceBar {
           <div class="resource-title">
             <button type="button" class="resource-city" disabled><strong id="res-city-name"></strong></button>
             <span class="resource-era" id="res-era"></span>
+            <a class="resource-map-credit" id="res-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" hidden></a>
           </div>
         </div>
         <div class="resource-stats">
@@ -143,6 +145,7 @@ export class ResourceBar {
     this.cityButton = this.container.querySelector('.resource-city')!;
     this.cityButton.addEventListener('click', () => this.onRenameCity?.());
     this.cityNameEl = this.container.querySelector('#res-city-name')!;
+    this.mapCreditEl = this.container.querySelector('#res-map-credit')!;
     this.clockEl = this.container.querySelector('#res-clock')!;
     this.moneyEl = this.container.querySelector('#res-money')!;
     this.treasuryButton = this.container.querySelector('.treasury-btn')!;
@@ -280,6 +283,14 @@ export class ResourceBar {
     if (state) {
       this.cityNameEl.textContent = state.name;
       this.cityButton.title = this.cityButton.disabled ? state.name : `Rename ${state.name}`;
+      const attr = state.mapAttribution;
+      if (attr?.credit) {
+        this.mapCreditEl.textContent = attr.credit;
+        this.mapCreditEl.title = attr.elevationCredit ? `${attr.credit} · ${attr.elevationCredit}` : attr.credit;
+        this.mapCreditEl.hidden = false;
+      } else {
+        this.mapCreditEl.hidden = true;
+      }
       if (state.clock) this.updateClock(state.clock);
     }
 

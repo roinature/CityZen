@@ -39,3 +39,11 @@
 }
 .realmap-host { display: flex; flex: 1; min-height: 0; }
 .realmap-host[hidden], .earth-layout[hidden] { display: none; }
+
+.realmap-import-box { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
+.realmap-import-size { margin: 0; font-size: 0.8rem; color: #c8e6c9; }
+.realmap-import-size.realmap-size-warn { color: #f6b88b; }
+.realmap-progress { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.realmap-progress-bar { height: 100%; width: 0; background: #f2d38a; transition: width 180ms ease; }
+.realmap-import-status { margin: 0; font-size: 0.8rem; color: #d7dbe3; }
+.realmap-import-error { margin: 0; padding: 6px 8px; border-radius: 6px; background: rgba(229, 83, 83, 0.2); color: #ffb4b4; font-size: 0.82rem; }
