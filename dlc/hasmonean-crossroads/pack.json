@@ -72,7 +72,7 @@
         "roadMarkings": false,
         "trafficSignals": false,
         "maxBuildingHeight": 0.7,
-        "pitchedRoofs": true,
+        "pitchedRoofs": false,
         "streetFurniture": "lantern"
       },
       "disabledBuildings": [
@@ -175,6 +175,7 @@
         "pump": "models/well.glb",
         "tower": "models/well.glb"
       },
+      "exclusiveResidentialModels": true,
       "buildings": [
         {
           "id": "hasmonean-crossroads-hall",
@@ -207,6 +208,110 @@
           "file": "models/courtyard.glb",
           "kind": "building",
           "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "hasmonean-crossroads-pillared-house",
+          "name": "Pillared House",
+          "description": "Fieldstone house round a small court, with rows of stone pillars, a bread oven, mudbrick bedrooms upstairs and a shaded place to sleep on the roof.",
+          "file": "models/pillared-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-hill-farmstead",
+          "name": "Hill Farmstead",
+          "description": "Low farmhouse with a walled pen for the flock, a terrace of vines and young olives, and store jars by the door.",
+          "file": "models/hill-farmstead.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-upper-room-house",
+          "name": "House with an Upper Room",
+          "description": "An outside stair climbs to the roof, where a guest room stands beside a booth of branches and flax lies drying.",
+          "file": "models/upper-room-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-courtyard-mansion",
+          "name": "Courtyard House",
+          "description": "Large house of a leading family: four ranges round a paved court, a pillared porch and a stepped pool for ritual washing.",
+          "file": "models/courtyard-mansion.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-bazaar-shops",
+          "name": "Street Shops",
+          "description": "Three shops under linen awnings, selling wine, oil, dried figs and grain over stone counters.",
+          "file": "models/bazaar-shops.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-gate-market",
+          "name": "Gate Market",
+          "description": "Pillared storehouse open to a paved square, with traders' stalls, a water trough and a tree for shade.",
+          "file": "models/gate-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-olive-press",
+          "name": "Olive Press",
+          "description": "Crushing basin and two beam presses weighted with pierced stones, with jars of new oil waiting in the yard.",
+          "file": "models/olive-press.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "hasmonean-crossroads-dyers-potters-yard",
+          "name": "Dyers' and Potters' Yard",
+          "description": "A kiln and a wheel on one side; on the other, dye vats, a standing loom and wool hung out to dry.",
+          "file": "models/dyers-potters-yard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "buildingOverrides": {
@@ -248,6 +353,8 @@
           "icon": "icons/caravan-crossroads.webp"
         },
         "zone_residential": {
+          "label": "Judaean Town Houses",
+          "description": "Limewashed houses with roof rooms and courts, the largest with a stepped pool.",
           "icon": "icons/hellenistic-town.webp"
         },
         "tour_stadium": {
@@ -257,9 +364,13 @@
           "icon": "icons/hellenistic-town.webp"
         },
         "zone_commercial": {
+          "label": "Coin Market",
+          "description": "Shops under linen awnings and a pillared market square on the caravan road.",
           "icon": "icons/coin-market.webp"
         },
         "zone_industrial": {
+          "label": "Oil and Dye Works",
+          "description": "Olive presses, potters' kilns, looms and dye vats.",
           "icon": "icons/coin-market.webp"
         },
         "tour_museum": {

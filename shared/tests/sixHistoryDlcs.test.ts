@@ -24,8 +24,12 @@ for (const id of ids) {
     ];
     assert.equal(culture.id, id);
     assert.deepEqual(validateCultureConfig(culture, validTypes, files), []);
-    // The Islamic pack also has an imported landmark gate, ziggurat and shrine.
-    assert.equal(culture.buildings?.length, id === 'islamic-golden-age' ? 7 : 4);
+    // The Islamic pack also has an imported landmark gate, ziggurat and shrine, and the four Judea and Israel packs
+    // share eight homes, shops and workshops (scripts/build-judea-zones.mjs).
+    assert.equal(culture.buildings?.length, id === 'islamic-golden-age' ? 7 : id === 'early-israel-1933-1950' ? 4 : 12);
+    if (culture.buildings!.length === 12) for (const zone of ['commercial', 'industrial'] as const) for (const density of ['low', 'medium', 'high'] as const) {
+      assert.ok(culture.buildings!.some(b => b.zoneType === zone && (!b.densities || b.densities.includes(density))), `${zone} ${density} has a building`);
+    }
     assert.equal(culture.scenarios?.length, id === 'early-israel-1933-1950' ? 3 : 2);
     assert.ok((culture.missions?.length ?? 0) >= 5);
     assert.ok((culture.facts?.length ?? 0) >= 8);

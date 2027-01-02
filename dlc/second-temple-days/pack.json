@@ -72,7 +72,7 @@
         "roadMarkings": false,
         "trafficSignals": false,
         "maxBuildingHeight": 0.7,
-        "pitchedRoofs": true,
+        "pitchedRoofs": false,
         "streetFurniture": "lantern"
       },
       "disabledBuildings": [
@@ -175,6 +175,7 @@
         "pump": "models/well.glb",
         "tower": "models/well.glb"
       },
+      "exclusiveResidentialModels": true,
       "buildings": [
         {
           "id": "second-temple-days-temple",
@@ -207,6 +208,110 @@
           "file": "models/well.glb",
           "kind": "building",
           "buildingType": "water_pump_station"
+        },
+        {
+          "id": "second-temple-days-pillared-house",
+          "name": "Pillared House",
+          "description": "Fieldstone house round a small court, with rows of stone pillars, a bread oven, mudbrick bedrooms upstairs and a shaded place to sleep on the roof.",
+          "file": "models/pillared-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "second-temple-days-hill-farmstead",
+          "name": "Hill Farmstead",
+          "description": "Low farmhouse with a walled pen for the flock, a terrace of vines and young olives, and store jars by the door.",
+          "file": "models/hill-farmstead.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "second-temple-days-upper-room-house",
+          "name": "House with an Upper Room",
+          "description": "An outside stair climbs to the roof, where a guest room stands beside a booth of branches and flax lies drying.",
+          "file": "models/upper-room-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "second-temple-days-courtyard-mansion",
+          "name": "Courtyard House",
+          "description": "Large house of a leading family: four ranges round a paved court, a pillared porch and a cistern under the trees.",
+          "file": "models/courtyard-mansion.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          }
+        },
+        {
+          "id": "second-temple-days-bazaar-shops",
+          "name": "Street Shops",
+          "description": "Three shops under linen awnings, selling wine, oil, dried figs and grain over stone counters.",
+          "file": "models/bazaar-shops.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "second-temple-days-gate-market",
+          "name": "Gate Market",
+          "description": "Pillared storehouse open to a paved square, with traders' stalls, a water trough and a tree for shade.",
+          "file": "models/gate-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "second-temple-days-olive-press",
+          "name": "Olive Press",
+          "description": "Crushing basin and two beam presses weighted with pierced stones, with jars of new oil waiting in the yard.",
+          "file": "models/olive-press.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "second-temple-days-dyers-potters-yard",
+          "name": "Dyers' and Potters' Yard",
+          "description": "A kiln and a wheel on one side; on the other, dye vats, a standing loom and wool hung out to dry.",
+          "file": "models/dyers-potters-yard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "buildingOverrides": {
@@ -248,12 +353,18 @@
           "icon": "icons/stone-street.webp"
         },
         "zone_residential": {
+          "label": "Rebuilt Quarters",
+          "description": "Limestone houses with roof rooms and courts, rebuilt by the families who returned.",
           "icon": "icons/courtyard.webp"
         },
         "zone_commercial": {
+          "label": "Market Streets",
+          "description": "Shops under awnings and a market square for townspeople and pilgrims.",
           "icon": "icons/market.webp"
         },
         "zone_industrial": {
+          "label": "Craft Yards",
+          "description": "Olive presses, potters' kilns, looms and dye vats.",
           "icon": "icons/market.webp"
         },
         "tour_stadium": {

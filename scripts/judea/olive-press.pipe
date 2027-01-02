@@ -1,0 +1,34 @@
+# Oil press after those of Ekron: a crushing basin with a stone roller between two beam presses. Each beam is held in
+# the back wall and pulled down by four pierced stones, squeezing baskets of crushed olives over a vat.
+LOT = 10
+RS = [[0,3.6,9.4,1.5,B,3.5], [-4.25,1.4,0.9,3.2,B,3.5], [4.25,1.4,0.9,3.2,B,3.5]]
+RP = []
+YW = [[-4.3,-2.4,3.2,90,0.6]]
+W = [[-2.4,4.35,1.9,180], [2.4,4.35,1.9,180], [-4.7,1.6,1.9,-90], [4.7,1.6,1.9,90]]
+D = [[0,4.35,B,180]]
+PT = [[3.2,4.37,2.9,0], [-4.72,2.4,2.9,90]]
+J = [[4.3,-2.6,B,0,1.25], [4.2,-3.3,B,40,1.15], [3.6,-3.7,B,70,1.0], [4.4,-4.1,B,10,0.95], [2.9,-4.1,B,0,0.8], [-3.4,2.0,B,0,1.1], [3.4,2.0,B,30,1.1], [0.7,2.62,B+0.42,0,0.9], [-0.6,2.62,B+0.42,50,0.8]]
+PRX = [-2.25,2.25]
+_wl = [box(9.4,3.2,0.14,z0=3.35,at=(0,1.45,0)) | cut(box(7.6,2.7,1.0,z0=3.0,at=(0,1.45,0)))]
+_pl = [box(7.4,0.5,0.42,z0=B,at=(0,2.62,0))]
+def weight(x, y) = box(0.42,0.40,0.56) | cut(cyl(0.07,1.0,axis="x",segs=8,at=(0,0,0.12))) | move(x,y,B+0.50)
+_st = [weight(x+dx,-2.0+dy) for x in PRX for (dx,dy) in [(-0.27,0),(0.27,0),(-0.27,0.55),(0.27,0.55)]] + [cyl(0.62,0.62,segs=14,z0=B,at=[(x,1.1,0) for x in PRX])] + [box(1.8,1.3,0.55,z0=B,at=(0,0.3,0)) | cut(box(1.45,0.95,0.4,z0=B+0.33,at=(0,0.3,0)))] + flags(-2.9,-4.45,7,2,5,false)
+_sd = [cyl(0.27,0.8,axis="x",segs=12,at=(-0.15,0.3,B+0.64))] + flags(-2.9,-4.45,7,2,5,true)
+_cy = [box(0.8,2.9,0.05,z0=3.49,at=[(-4.25,1.4,0),(4.25,1.4,0)])]
+_dr = [cyl(0.44,0.10,segs=12,at=[(x,1.1,B+1.36) for x in PRX])]
+# the beams, slung ropes, rafters of the open shed
+_tm = ([cone(0.20,0.14,6.0,segs=9) | rot(95,0,0) | move(x,0.25,B+1.55) for x in PRX] + [cyl(0.022,1.0,segs=4,z0=B+0.72,at=[(x+dx,-2.0+dy,0) for x in PRX for dx in (-0.27,0.27) for dy in (0,0.55)])] + [cyl(0.035,0.62,axis="x",segs=5,at=[(x,-2.0+dy,B+1.62) for x in PRX for dy in (0,0.55)])]
+  + [cyl(0.12,3.0,segs=8,z0=B,at=[(-1.15,-0.1,0),(1.15,-0.1,0)])] + [cyl(0.10,8.4,axis="x",segs=7,at=(0,-0.1,3.24))] + [cyl(0.07,3.4,axis="y",segs=6) | move(-3.6+0.9*i,1.4,3.42) for i in range(9)] + [cyl(0.05,1.3,axis="x",segs=6,at=(0.85,0.3,B+0.64))] + logs(-4.0,-4.35,31,false))
+_sh = [cyl(0.46,0.03,segs=14,at=[(x,1.1,B+0.63) for x in PRX]), box(7.5,0.08,0.01,at=(0,2.8,B+0.05))]
+_po = [_bowl | move(1.25,-0.8,B), _bowl | move(-1.25,-0.9,B)]
+_pd = [_bowl | move(0.0,-1.0,B)]
+# brushwood and reeds over the shed
+_cl = [box(3.3,3.1,0.06) | rot(1.5,0,0) | move(-2.0,1.35,3.54)]
+_md = [box(0.8,0.45,0.16,z0=B+0.42,at=(2.0,2.62,0))]
+_in = [box(0.7,0.45,0.16,z0=B+0.42,at=(-2.1,2.62,0))]
+# stacked baskets of pulp on the vats
+_oc = [cyl(0.42,0.11,segs=12,at=[(x,1.1,B+0.74+0.14*i) for x in PRX for i in range(4)])] + [_bask | scale(1.6) | move(q[0],q[1],B) for q in ([-3.3,-1.4],[-3.4,-2.2],[-3.2,-3.0])] + [box(3.3,3.1,0.06) | rot(1.5,0,0) | move(2.0,1.35,3.54)]
+_tk = logs(-4.0,-4.35,31,true)
+_ld = [heap(i,4,0.36) | move(q[0],q[1],B+0.35) for (i,q) in [(0,[-3.3,-1.4]),(1,[-3.2,-3.0])]] + [box(1.4,0.9,0.05,at=(0,0.3,B+0.38))] + herbs(-4.2,-0.6,1,1,90,false)
+_ll = [heap(3,4,0.36) | move(-3.4,-2.2,B+0.35)]
+_wa = [_bowl | scale(0.8) | move(0.0,-1.0,B+0.03)]

@@ -16,6 +16,7 @@
     "dlc:attic-cottage": "bob eval --scene -q --out dlc/ancient-greece/models/attic-cottage.glb dlc/ancient-greece/models/attic-cottage.pipe",
     "dlc:greek-houses": "for m in attic-cottage courtyard-oikos artisan-stoa-house archon-villa; do bob eval --scene -q --out dlc/ancient-greece/models/$m.glb dlc/ancient-greece/models/$m.pipe || exit 1; done",
     "dlc:greek-shops": "for m in agora-shops market-stoa potters-yard bronze-smithy; do bob eval --scene -q --out dlc/ancient-greece/models/$m.glb dlc/ancient-greece/models/$m.pipe || exit 1; done",
+    "dlc:judea-zones": "node scripts/build-judea-zones.mjs",
     "dlc:wall-kits": "node scripts/build-wall-kits.mjs",
     "dlc:egypt-models": "node scripts/build-egypt-models.mjs",
     "dlc:egypt-carts": "node --experimental-transform-types --no-warnings scripts/build-egypt-carts.mjs",

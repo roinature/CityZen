@@ -72,7 +72,7 @@
         "roadMarkings": false,
         "trafficSignals": false,
         "maxBuildingHeight": 0.7,
-        "pitchedRoofs": true,
+        "pitchedRoofs": false,
         "streetFurniture": "lantern"
       },
       "disabledBuildings": [
@@ -175,6 +175,7 @@
         "pump": "models/well.glb",
         "tower": "models/well.glb"
       },
+      "exclusiveResidentialModels": true,
       "buildings": [
         {
           "id": "kingdom-of-israel-palace",
@@ -207,6 +208,110 @@
           "file": "models/hall.glb",
           "kind": "building",
           "buildingType": "gov_courthouse"
+        },
+        {
+          "id": "kingdom-of-israel-pillared-house",
+          "name": "Pillared House",
+          "description": "Fieldstone house round a small court, with rows of stone pillars, a bread oven, mudbrick bedrooms upstairs and a shaded place to sleep on the roof.",
+          "file": "models/pillared-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "kingdom-of-israel-hill-farmstead",
+          "name": "Hill Farmstead",
+          "description": "Low farmhouse with a walled pen for the flock, a terrace of vines and young olives, and store jars by the door.",
+          "file": "models/hill-farmstead.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "kingdom-of-israel-upper-room-house",
+          "name": "House with an Upper Room",
+          "description": "An outside stair climbs to the roof, where a guest room stands beside a booth of branches and flax lies drying.",
+          "file": "models/upper-room-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "kingdom-of-israel-courtyard-mansion",
+          "name": "Courtyard House",
+          "description": "Large house of a leading family: four ranges round a paved court, a pillared porch and a cistern under the trees.",
+          "file": "models/courtyard-mansion.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          }
+        },
+        {
+          "id": "kingdom-of-israel-bazaar-shops",
+          "name": "Street Shops",
+          "description": "Three shops under goat-hair awnings, selling wine, oil, dried figs and grain over stone counters.",
+          "file": "models/bazaar-shops.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "kingdom-of-israel-gate-market",
+          "name": "Gate Market",
+          "description": "Pillared storehouse open to a paved square, with traders' stalls, a water trough and a tree for shade.",
+          "file": "models/gate-market.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "kingdom-of-israel-olive-press",
+          "name": "Olive Press",
+          "description": "Crushing basin and two beam presses weighted with pierced stones, with jars of new oil waiting in the yard.",
+          "file": "models/olive-press.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "kingdom-of-israel-dyers-potters-yard",
+          "name": "Dyers' and Potters' Yard",
+          "description": "A kiln and a wheel on one side; on the other, dye vats, a standing loom and wool hung out to dry.",
+          "file": "models/dyers-potters-yard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "buildingOverrides": {
@@ -248,12 +353,18 @@
           "icon": "icons/royal-road.webp"
         },
         "zone_residential": {
+          "label": "Town Houses",
+          "description": "Pillared houses, hill farms and the courtyard houses of officials, all with flat clay roofs.",
           "icon": "icons/town-houses.webp"
         },
         "zone_commercial": {
+          "label": "Gate Market",
+          "description": "Shops and a pillared storehouse on the market square.",
           "icon": "icons/town-houses.webp"
         },
         "zone_industrial": {
+          "label": "Oil and Pottery Works",
+          "description": "Olive presses, potters' kilns, looms and dye vats.",
           "icon": "icons/town-houses.webp"
         },
         "zone_agriculture": {

@@ -213,6 +213,7 @@ async function main() {
   const cart = await exportCultureAsDLCCart({
     id: cartId,
     title: culture.name,
+    version: pack.version,
     culture,
     assets,
     coverPng,
