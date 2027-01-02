@@ -624,6 +624,7 @@ export interface PlacedBuilding {
   /** Combat seconds remaining in the burning or collapsing phase; persisted by the host. */
   blastFire?: { remaining: number; collapsing?: boolean; responseRemaining?: number };
   developmentLevel?: number;
+  /** Zones: the tick work last started here or, once the scaffolding is down, finished. */
   developedAt?: number;
   farm?: import('../constants/agriculture.js').FarmParcel;
   density?: ZoneDensity;

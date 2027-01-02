@@ -42,6 +42,10 @@ export const MAX_BUILDING_CREWS = 24;          // As many sites as the game draw
 export const DEMAND_GROWTH_RATE = 0.25;        // Per-tick lerp of each demand meter toward its target
 export const ZONE_GROWTH_MIN_CHANCE = 0.08;    // Base per-tick growth chance whenever demand > 0
 export const ZONE_GROWTH_CHANCE = 0.4;         // Max per-tick growth chance at full demand (1.0)
+/** Game hours a built-up lot stands, once its scaffolding is down, before it can grow another level. */
+export const ZONE_UPGRADE_WAIT_TICKS = 72;
+/** Game hours a fully grown lot stands before Auto maintain moves it up to the next density. */
+export const ZONE_DENSIFY_WAIT_TICKS = 240;
 export const MIN_DEMAND_TO_GROW = 0;           // Any strictly positive demand (> 0) can actualize
 /**
  * Job targets per worker. Zones develop while demand > 0, up to 100% of these

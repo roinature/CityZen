@@ -15,6 +15,7 @@
     "dlc:roman-insula": "bob eval --scene -q --out dlc/roman-times/models/insula.glb dlc/roman-times/models/insula.pipe",
     "dlc:attic-cottage": "bob eval --scene -q --out dlc/ancient-greece/models/attic-cottage.glb dlc/ancient-greece/models/attic-cottage.pipe",
     "dlc:greek-houses": "for m in attic-cottage courtyard-oikos artisan-stoa-house archon-villa; do bob eval --scene -q --out dlc/ancient-greece/models/$m.glb dlc/ancient-greece/models/$m.pipe || exit 1; done",
+    "dlc:greek-vehicles": "node scripts/build-greece-vehicles.mjs",
     "dlc:greek-shops": "for m in agora-shops market-stoa potters-yard bronze-smithy; do bob eval --scene -q --out dlc/ancient-greece/models/$m.glb dlc/ancient-greece/models/$m.pipe || exit 1; done",
     "dlc:abbasid-zones": "node scripts/build-abbasid-zones.mjs",
     "dlc:judea-zones": "node scripts/build-judea-zones.mjs",

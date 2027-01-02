@@ -25,11 +25,10 @@ import {
 import type { CityState } from '../types/city.js';
 import { isBuildingAllowedInEra, type CityEra } from '../types/culture.js';
 import { countFreeCrews } from './builders.js';
-import { isUnderConstruction } from './construction.js';
 import type { Grid, Position } from '../types/grid.js';
 import { UTILITY_CONTRACT_MAX_AMOUNT } from '../constants/economy.js';
 import type { WaterImport } from '../types/resources.js';
-import { MIN_DEMAND_TO_GROW } from '../constants/simulation.js';
+import { MIN_DEMAND_TO_GROW, ZONE_DENSIFY_WAIT_TICKS } from '../constants/simulation.js';
 import { calculateGrowthBudget, getZoneLevelHappinessRequirement } from './demand.js';
 import { EMERGENCY_MIN_DEVELOPED_ZONES } from './emergencies.js';
 import { CARDINAL, searchField, type Field, type Offset } from './gridSearch.js';
@@ -59,7 +58,7 @@ import {
   type UtilityGridReport,
   type UtilityNetworkInfo,
 } from './utilities.js';
-import { DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getDensifyCost, getNextZoneDensity, summarizeZoning } from './zoning.js';
+import { DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getDensifyCost, getNextZoneDensity, hasStoodFor, summarizeZoning } from './zoning.js';
 import { planZoneStreets } from './zoneStreets.js';
 import { waterCost, waterImportCost, type WaterSupplier } from './waterImports.js';
 
@@ -2186,11 +2185,14 @@ class Planner {
     const { draft } = this;
     const zones = draft.buildings.filter(b => isZone(b.type));
     if (!zones.length) return;
-    const now = draft.city.clock.gameTimeMs;
-    const buildingSites = new Set(draft.city.buildings.filter(b => isZone(b.type) && isUnderConstruction(b, now)).map(b => b.id));
-    const ready = zones.filter(b => !buildingSites.has(b.id) && getNextZoneDensity(b) !== null);
+    // New buildings are left standing for a good while: nobody wants their street under scaffolding for ever.
+    const settled = new Set(draft.city.buildings
+      .filter(b => isZone(b.type) && hasStoodFor(b, ZONE_DENSIFY_WAIT_TICKS, draft.city)).map(b => b.id));
+    const grown = zones.filter(b => getNextZoneDensity(b) !== null);
+    const ready = grown.filter(b => settled.has(b.id));
     if (!ready.length) {
-      if (!zones.some(b => (b.developmentLevel ?? 0) >= MATURE_ZONE_LEVEL)) this.note('zones', 'No lots are fully grown yet');
+      if (grown.length) this.note('zones', 'Fully grown lots stand for a while before they are rebuilt bigger');
+      else if (!zones.some(b => (b.developmentLevel ?? 0) >= MATURE_ZONE_LEVEL)) this.note('zones', 'No lots are fully grown yet');
       return;
     }
     const { demand, happiness } = draft.city.resources;
@@ -2201,7 +2203,16 @@ class Planner {
 
     const centrality = centralityOf(zones.map(b => b.position));
     const central = new Map(zones.map((b, i) => [b.id, centrality[i]]));
-    ready.sort((a, b) => central.get(b.id)! - central.get(a.id)!);
+    // Lots beside one that has moved up already go first. Neighbours of the same density share a
+    // building, so a block half way up is drawn as several small ones.
+    const densities = Object.values(ZoneDensity);
+    const at = new Map(zones.map(b => [`${b.position.x},${b.position.z}`, b]));
+    const begun = new Set(ready.filter(b => CARDINAL.some(([dx, dz]) => {
+      const beside = at.get(`${b.position.x + dx},${b.position.z + dz}`);
+      return beside?.type === b.type
+        && densities.indexOf(beside.density ?? ZoneDensity.MEDIUM) > densities.indexOf(b.density ?? ZoneDensity.MEDIUM);
+    })).map(b => b.id));
+    ready.sort((a, b) => Number(begun.has(b.id)) - Number(begun.has(a.id)) || central.get(b.id)! - central.get(a.id)!);
 
     const wanted = calculateGrowthBudget(draft.state());
     const { buildings: served } = draft.report();

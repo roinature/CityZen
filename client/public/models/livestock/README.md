@@ -21,4 +21,5 @@ festival cloth and howdah. It walks in the Festival Arena of the Ancient India p
 `npm run dlc:coach-models` (`scripts/build-coach.py`) builds the coaches.
 
 The horse also draws the carts and chariots of the Age of Pyramids pack (`npm run dlc:egypt-carts`), so its licence covers those too.
-The camel draws that pack's caravan wagon, and can be ridden: `client/src/world/explore/Mounts.ts` gives it bones and tack.
+The horse and the cow (with horns, as an ox) also draw the vehicles of the Ancient Greece pack (`npm run dlc:greek-vehicles`).
+The camel draws the Age of Pyramids pack's caravan wagon, and can be ridden: `client/src/world/explore/Mounts.ts` gives it bones and tack.

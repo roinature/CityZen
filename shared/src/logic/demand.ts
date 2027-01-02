@@ -8,12 +8,13 @@ import { BuildingType, isZone, type PlacedBuilding, type ZoneType } from '../typ
 import { getBuildingZoneLevelDef, type ZoneLevelDef } from '../constants/buildings.js';
 import {
   DEMAND_GROWTH_RATE, MIN_DEMAND_TO_GROW, ZONE_GROWTH_MIN_CHANCE, ZONE_GROWTH_CHANCE,
-  ZONE_LEVEL_MIN_HAPPINESS, DEMAND_UNHAPPY_BELOW,
+  ZONE_UPGRADE_WAIT_TICKS, ZONE_LEVEL_MIN_HAPPINESS, DEMAND_UNHAPPY_BELOW,
   COMMERCIAL_JOBS_PER_TOURIST, COMMERCIAL_JOBS_PER_WORKER, INDUSTRIAL_JOBS_PER_WORKER, MIN_JOBS_WANTED,
   HOUSING_BUFFER_RATIO, HOUSING_BUFFER_MIN,
 } from '../constants/simulation.js';
 import { clamp, getEffectiveTaxRates, calculateTaxDemandEffect } from './resources.js';
 import { calculateLaborStats, countTourists, type LaborStats } from './labor.js';
+import { hasStoodFor } from './zoning.js';
 import { evaluateCityUtilities, getCellUtilityCoverage } from './utilities.js';
 
 function housingTarget(population: number): number {
@@ -223,13 +224,10 @@ export function processZoneGrowth(state: CityState): ZoneGrowthResult {
       utilityChanceFactor = cov.power && cov.water ? 1.0 : (cov.power || cov.water ? 0.8 : 0.6);
     }
 
-    // Check time requirement (now using game ticks instead of Date.now())
+    // A building stands for a while before it is rebuilt bigger
     const nextLevelDef = getBuildingZoneLevelDef(building, level + 1);
-    const ticksRequired = nextLevelDef.ticksRequired;
-    const referenceTime = building.developedAt ?? building.placedAt;
-    const ticksSinceLast = currentTick - referenceTime;
-
-    if (ticksSinceLast < ticksRequired) continue;
+    const wait = level ? Math.max(nextLevelDef.ticksRequired, ZONE_UPGRADE_WAIT_TICKS) : nextLevelDef.ticksRequired;
+    if (!hasStoodFor(building, wait, state)) continue;
 
     // Random chance scaled monotonically by demand and utility readiness
     if (Math.random() < getZoneGrowthChance(zoneDemand) * utilityChanceFactor) {

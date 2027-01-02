@@ -34,7 +34,8 @@ const HEAD_TOP = .12;
 const MAX_WAGON_FIGURE_SCALE = 1.75 / FIGURE_HEIGHT;
 /** Draft vehicles whose GLB already carries a sculpted charioteer, rider or walker. */
 const BAKED_RIDER_VEHICLES = new Set([
-  'greek-chariot', 'hoplite-patrol-chariot', 'hire-chariot',
+  'greek-chariot', 'hoplite-patrol-chariot', 'hire-chariot', 'olive-ox-cart', 'marble-ox-wagon',
+  'water-amphora-wagon', 'asclepius-healer-wagon', 'agora-handcart-omnibus',
   'yak-caravan', 'noble-pony', 'mounted-guard', 'water-yak',
   'fuel-basket-yak', 'pilgrim-yaks', 'hired-pony', 'timber-yaks',
   // Ming China
@@ -64,12 +65,6 @@ const WAGON_SEATS: Record<string, readonly [number, number, number]> = {
   'nile-passenger-cart': [-0.35, 1.25, 0],
   'imhotep-litter': [-0.35, 1.25, 0],
   'camel-wagon': [-0.4, 1.35, 0],
-  // Ancient Greece
-  'olive-ox-cart': [-0.44, 1.25, 0],
-  'water-amphora-wagon': [-0.1, 1.35, 0],
-  'asclepius-healer-wagon': [-0.44, 1.25, 0],
-  'agora-handcart-omnibus': [-0.44, 1.25, 0],
-  'marble-ox-wagon': [-0.44, 1.25, 0],
   // Edo Japan
   'gissha-oxcart': [0.05, 1.15, 0],
   // Medieval Europe

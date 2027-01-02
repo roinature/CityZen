@@ -209,28 +209,7 @@ const VEHICLES = [
     name: 'Cisium Hire Cart', description: 'Light two-wheeled hired cart for a single fare.',
     decorate() {} },
 
-  // ---- Ancient Greece
-  { folder: 'ancient-greece', id: 'asclepius-healer-wagon', base: 'olive-ox-cart.glb', role: 'ambulance', lengthMeters: 5.6, speedFactor: 0.42,
-    name: "Asclepieion Healer's Wagon", description: "Ox wagon with a linen canopy and stretcher, carrying healers from the Asclepieion.",
-    decorate(g, { b }) {
-      const rear = b.min.x, y = 1.0;
-      stretcher(g, rear + 1.3, y, 0, 1.7, 0.62);
-      canopy(g, rear + 1.3, y, 0, 2.1, 1.5, 1.15, M.linen, M.turq);
-      // Staff of Asclepius on the canopy side: a rod with a coiled serpent (small spheres).
-      cyl(g, 0.025, 0.025, 0.6, M.woodDark, rear + 1.3, y + 1.2, 0.78, 6);
-    } },
-  { folder: 'ancient-greece', id: 'kopros-refuse-cart', base: 'amphora-handcart.glb', role: 'garbage', lengthMeters: 3.7, speedFactor: 0.36,
-    name: 'Koprologoi Refuse Cart', description: 'Handcart of the koprologoi dung-collectors, loaded with baskets of refuse.',
-    decorate(g, { b }) {
-      const rear = b.min.x, y = 0.75;
-      basket(g, rear + 0.7, y, 0.25, 0.32, 0.46, M.reed, M.refuse);
-      basket(g, rear + 0.7, y, -0.28, 0.3, 0.42, M.reedDark, M.ash);
-      basket(g, rear + 1.35, y, 0, 0.34, 0.5, M.reed, M.refuse);
-    } },
-  { folder: 'ancient-greece', id: 'agora-handcart-omnibus', base: 'olive-ox-cart.glb', role: 'bus', lengthMeters: 5.6, speedFactor: 0.4,
-    name: 'Agora Ox Wagon', description: 'Ox wagon carrying townsfolk to the agora.', decorate() {} },
-  { folder: 'ancient-greece', id: 'hire-chariot', base: 'greek-chariot.glb', role: 'taxi', lengthMeters: 5.4, speedFactor: 0.6,
-    name: 'Hired Chariot', description: 'Light chariot hired for a fare.', decorate() {} },
+  // ---- Ancient Greece: scripts/build-greece-vehicles.mjs
 
   // ---- Medieval Europe
   { folder: 'medieval-europe', id: 'infirmary-wagon', base: 'noble-carriage.glb', role: 'ambulance', lengthMeters: 6.8, speedFactor: 0.55,
@@ -425,14 +404,6 @@ const VEHICLES = [
       const coil = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.06, 6, 14), M.reed);
       coil.rotation.x = Math.PI / 2; coil.position.set(rear + 0.35, 1.25, 0.45); g.add(coil);
       logX(g, 0.05, 1.4, M.woodDark, rear + 0.6, 1.35, -0.5);
-    } },
-  { folder: 'ancient-greece', id: 'marble-ox-wagon', base: 'olive-ox-cart.glb', role: 'construction', lengthMeters: 5.6, speedFactor: 0.4, hasLights: false,
-    name: 'Marble Block Ox Wagon', description: 'Ox wagon carrying cut marble blocks, timber beams and a mason mallet to the building site.',
-    decorate(g, { b }) {
-      const rear = b.min.x, y = 1.0;
-      box(g, 0.9, 0.5, 0.7, M.white, rear + 0.75, y, 0.05);
-      box(g, 0.7, 0.42, 0.6, M.linenShade, rear + 1.65, y, -0.05);
-      logX(g, 0.09, 2.2, M.woodLight, rear + 1.2, y + 0.6, 0.55);
     } },
   { folder: 'roman-times', id: 'plaustrum-stone-cart', base: 'amphora-cart.glb', role: 'construction', lengthMeters: 4.6, speedFactor: 0.4, hasLights: false,
     name: 'Plaustrum Stone Cart', description: 'Heavy Roman plaustrum carrying travertine blocks, bricks and a lifting pulley for the fabri.',

@@ -309,7 +309,7 @@ export { DEFAULT_GRID_SIZE, CELL_SIZE, CELL_METRES, UNITS_PER_METRE } from './co
 export {
   TICK_INTERVAL_MS, INITIAL_RESOURCES, AUTO_SAVE_INTERVAL_MS,
   MIN_TAX_RATE, MAX_TAX_RATE, TAX_RATE_STEP,
-  DEMAND_GROWTH_RATE, ZONE_GROWTH_MIN_CHANCE, ZONE_GROWTH_CHANCE, MIN_DEMAND_TO_GROW,
+  DEMAND_GROWTH_RATE, ZONE_GROWTH_MIN_CHANCE, ZONE_GROWTH_CHANCE, ZONE_UPGRADE_WAIT_TICKS, ZONE_DENSIFY_WAIT_TICKS, MIN_DEMAND_TO_GROW,
   COMMERCIAL_JOBS_PER_WORKER, INDUSTRIAL_JOBS_PER_WORKER, MIN_JOBS_WANTED,
   HOUSING_BUFFER_RATIO, HOUSING_BUFFER_MIN,
   ZONE_LEVEL_MIN_HAPPINESS, DEMAND_UNHAPPY_BELOW,
@@ -431,7 +431,7 @@ export { collectWaterImports, findWaterSuppliers, waterCost, waterImportCost, wi
 export type { TownSource, WaterDeal, WaterSupplier } from './logic/waterImports.js';
 export { rebuildCityGrid } from './logic/cityGrid.js';
 export {
-  DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getAdjacentZone, getDensifyCost, getNextZoneDensity, summarizeZoning,
+  DENSIFIED_ZONE_LEVEL, MATURE_ZONE_LEVEL, getAdjacentZone, getDensifyCost, getNextZoneDensity, hasStoodFor, summarizeZoning,
 } from './logic/zoning.js';
 export { findUnconnectedRoadCells, roadCellKey } from './logic/unconnectedRoads.js';
 export { planZoneStreets } from './logic/zoneStreets.js';

@@ -3,7 +3,9 @@ import { surfacePolygons } from './roadParcels.js';
 import { polygonArea, polygonUnionArea } from './parcelGeometry.js';
 import { BuildingType, ZoneDensity, isZone, type PlacedBuilding, type ZoneType } from '../types/building.js';
 import { ZONE_DENSITY_COSTS } from '../constants/buildings.js';
+import { GAME_MS_PER_TICK } from '../constants/simulation.js';
 import { getBuildingTotalInvestedCost } from '../constants/upgrades.js';
+import { isUnderConstruction } from './construction.js';
 import type { CityState } from '../types/city.js';
 import type { Position } from '../types/grid.js';
 import type { ZoningSummary } from '../types/world.js';
@@ -84,11 +86,8 @@ export function getAdjacentZone(
 
 /** Development level at which a lot is fully grown. */
 export const MATURE_ZONE_LEVEL = 3;
-/**
- * Level a fully grown lot restarts from at the next density. Level 2 there always holds a little
- * more than level 3 of the density below, so nobody loses a home or a job.
- */
-export const DENSIFIED_ZONE_LEVEL = 2;
+/** Level a fully grown lot has at the next density: it stays fully grown, and never drops back a level. */
+export const DENSIFIED_ZONE_LEVEL = MATURE_ZONE_LEVEL;
 
 const NEXT_DENSITY: Record<ZoneDensity, ZoneDensity | null> = {
   [ZoneDensity.LOW]: ZoneDensity.MEDIUM,
@@ -100,6 +99,14 @@ const NEXT_DENSITY: Record<ZoneDensity, ZoneDensity | null> = {
 export function getNextZoneDensity(b: Pick<PlacedBuilding, 'type' | 'density' | 'developmentLevel'>): ZoneDensity | null {
   if (!isZone(b.type) || b.type === BuildingType.ZONE_AGRICULTURE || (b.developmentLevel ?? 0) < MATURE_ZONE_LEVEL) return null;
   return NEXT_DENSITY[b.density ?? ZoneDensity.MEDIUM];
+}
+
+/** Whether a lot has stood for `ticks` since the last work on it finished. */
+export function hasStoodFor(b: PlacedBuilding, ticks: number, { tick, clock }: Pick<CityState, 'tick' | 'clock'>): boolean {
+  const now = clock?.gameTimeMs ?? 0;
+  if (isUnderConstruction(b, now)) return false;
+  if (b.construction) return now - b.construction.end >= ticks * GAME_MS_PER_TICK;
+  return tick - (b.developedAt ?? b.placedAt) >= ticks;
 }
 
 /** Price of moving a lot up to `density`: what rezoning it by hand costs, less the half refunded for the old lot. */

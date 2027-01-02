@@ -230,3 +230,26 @@ test('custom third-party DLC scaffolding config works without core branches and 
   assert.ok(badErrors.some(e => e.includes('scaffolding.hoist')));
   assert.ok(badErrors.some(e => e.includes('scaffolding.propScale')));
 });
+
+test('a building waiting for a crew is staked out without a scaffold, and gets one when its crew comes', () => {
+  const sites = new ConstructionSites();
+  const b: PlacedBuilding = { id: 'waiting', type: BuildingType.FIRE_STATION, position: { x: 2, z: 2 },
+    placedBy: 'p', placedAt: 0, construction: { start: 0, end: 100, queued: true } };
+  const bounds = () => ({ rect: { x: 2, z: 2, w: 2, d: 2 }, height: 1, base: 0 });
+  const shown = () => sites.group.children.filter(child => child.visible).map(child => child.name);
+  sites.start([b], bounds);
+  sites.update(500, 500);
+  assert.deepEqual(shown(), ['plot-stakes'], 'it does not open at the end of work that never began');
+  assert.deepEqual(sites.getObstacles(), [], 'there is nothing to walk into yet');
+
+  const revision = sites.revision;
+  sites.start([{ ...b, construction: { start: 500, end: 600 } }], bounds);
+  sites.update(550, 550);
+  assert.equal(shown().length, 1);
+  assert.notDeepEqual(shown(), ['plot-stakes']);
+  assert.equal(sites.getObstacles().length, 1);
+  assert.notEqual(sites.revision, revision);
+  sites.update(600, 600);
+  assert.equal(sites.group.children.length, 0, 'the stakes go with the site');
+  sites.clear();
+});

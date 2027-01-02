@@ -92,7 +92,7 @@ const CATEGORY_META: Record<MaintenanceCategory, { label: string; color: string;
   },
   zones: {
     label: 'Denser zones', color: '#ff80ab',
-    about: 'Moves fully grown lots up to the next density where there is demand. Nobody has to move out.',
+    about: 'Moves lots that have stood fully grown for ten days up to the next density, where there is demand. Nobody has to move out.',
   },
 };
 

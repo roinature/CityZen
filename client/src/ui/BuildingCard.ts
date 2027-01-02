@@ -401,10 +401,6 @@ export function computeBuildingServiceReach(
   });
 }
 
-/**
- * Floating Building & Service Building Inspector Card.
- * Displays Card Data, Fleet Management, Occupancy, and Utility Usage with live telemetry.
- */
 /** Where a building stands in line for one of the town's building crews. */
 function describeQueue(building: PlacedBuilding, state: CityState): string {
   const { crews, queue } = getBuilderStats(state);
@@ -413,6 +409,10 @@ function describeQueue(building: PlacedBuilding, state: CityState): string {
   return `All ${crews} building crews are busy. ${line} A town with more workers has more crews.`;
 }
 
+/**
+ * Floating Building & Service Building Inspector Card.
+ * Displays Card Data, Fleet Management, Occupancy, and Utility Usage with live telemetry.
+ */
 export class BuildingCard {
   private readonly root: HTMLElement;
   private readonly iconEl: HTMLDivElement;

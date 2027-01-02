@@ -18,7 +18,8 @@ const { assembleVehicle, prepareVehicleJoints } = await import('../src/world/DLC
 const { draftSpecOf } = await import('@cityzen/shared');
 
 const BAKED_RIDER_IDS = new Set([
-  'greek-chariot', 'hoplite-patrol-chariot', 'hire-chariot',
+  'greek-chariot', 'hoplite-patrol-chariot', 'hire-chariot', 'olive-ox-cart', 'marble-ox-wagon',
+  'water-amphora-wagon', 'asclepius-healer-wagon', 'agora-handcart-omnibus',
   'yak-caravan', 'noble-pony', 'mounted-guard', 'water-yak',
   'fuel-basket-yak', 'pilgrim-yaks', 'hired-pony', 'timber-yaks',
   // Ming China

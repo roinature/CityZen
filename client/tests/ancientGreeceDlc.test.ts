@@ -230,6 +230,22 @@ describe('Ancient Greece (450 BCE) DLC Pack', () => {
     assert.equal(raw.cultures[0].exclusiveBoats, true);
   });
 
+  it('draws every road vehicle with walking animals or people, on wheels that roll', async () => {
+    for (const v of (await loadCulture()).cultures[0].vehicles) {
+      const bytes = await readFile(path.join(PACK_DIR, v.file));
+      const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+      const nodes: Array<{ name?: string; mesh?: number; children?: number[] }> = gltf.nodes;
+      const front = nodes.find(n => n.name === 'joint-horse');
+      assert.ok(front, `"${v.id}" has nobody ahead of its hitch`);
+      const walkers = (front.children ?? []).filter(i => {
+        const mesh = gltf.meshes[nodes[i].mesh ?? -1];
+        return mesh?.extras?.targetNames?.includes('walk7') && mesh.primitives[0].targets?.length === 8;
+      });
+      assert.ok(walkers.length >= (v.drawnBy === 'human' ? 1 : 2), `"${v.id}" is not drawn by a walking ${v.drawnBy}`);
+      assert.ok(nodes.some(n => n.name === 'axle-1'), `"${v.id}" has no rolling wheels`);
+    }
+  });
+
   it('generates Classical Greek street names from pack.json streetNames config', async () => {
     const custom = (await loadCulture()).cultures[0].streetNames;
     assert.ok(custom && Array.isArray(custom.roots) && custom.roots.length >= 15);

@@ -9,6 +9,8 @@ import {
   DEFAULT_TOWN,
   DENSIFIED_ZONE_LEVEL,
   GAME_MS_PER_TICK,
+  ZONE_DENSIFY_WAIT_TICKS,
+  hasStoodFor,
   MAINTENANCE_CATEGORIES,
   ZoneDensity,
   createEmptyGrid,
@@ -24,6 +26,7 @@ import {
   isZone,
   planMaintenance,
   type CityState,
+  type PlacedBuilding,
 } from '../dist/index.js';
 
 const UTILITIES = ['power', 'water', 'sewage'] as const;
@@ -468,7 +471,7 @@ test('a service is upgraded only for enough people to be worth its price', () =>
 /** A serviced town where every lot is fully grown and the homes are full, so people want more of everything. */
 function makeGrownTown(density: ZoneDensity): CityRoom {
   const room = makeTown();
-  for (const b of room.state.buildings) if (isZone(b.type)) Object.assign(b, { density, developmentLevel: 3 });
+  for (const b of room.state.buildings) if (isZone(b.type)) Object.assign(b, { density, developmentLevel: 3, developedAt: -1000 }); // Long since built.
   room.autoMaintain('p1', UTILITIES, 5e9);
   finishConstruction(room.state);
   const homes = room.state.buildings.filter(b => b.type === BuildingType.ZONE_RESIDENTIAL);
@@ -509,12 +512,42 @@ test('grown zones move up a density in place, only when asked, at the quoted pri
   for (const b of room.state.buildings) {
     if (!isZone(b.type)) continue;
     assert.equal(b.density, ids.has(b.id) ? ZoneDensity.MEDIUM : ZoneDensity.LOW);
-    assert.equal(b.developmentLevel, ids.has(b.id) ? 2 : 3);
+    assert.equal(b.developmentLevel, 3, 'a grown lot never drops back a level');
   }
   const left = new Set(room.state.buildings.map(b => b.id));
   assert.ok([...ids].every(id => left.has(id) && before.includes(id)));
   finishConstruction(room.state);
   assert.equal(shortages(room.state), 0);
+});
+
+test('a grown lot stands for a good while before it is moved up a density', () => {
+  const room = makeGrownTown(ZoneDensity.LOW);
+  const plan = () => planMaintenance(room.state, { categories: ['zones'], budget: 5e9, modernize: false });
+  for (const b of room.state.buildings) if (isZone(b.type)) b.developedAt = room.state.tick - ZONE_DENSIFY_WAIT_TICKS + 1;
+  assert.equal(plan().actions.length, 0);
+  assert.match(plan().notes.zones ?? '', /stand for a while/);
+  room.state.tick++;
+  assert.ok(densified(plan()).length > 0);
+
+  // The wait starts again once the work on a lot is over.
+  const { buildingId } = densified(plan())[0];
+  room.autoMaintain('p1', ['zones'], 5e9, false);
+  const lot = room.state.buildings.find(b => b.id === buildingId)!;
+  assert.equal(lot.density, ZoneDensity.MEDIUM);
+  const now = { ...room.state, tick: room.state.tick + 1000, clock: { ...room.state.clock, gameTimeMs: lot.construction!.end } };
+  assert.ok(!hasStoodFor(lot, 1, now));
+});
+
+test('lots beside one that has moved up already are next', () => {
+  const room = makeGrownTown(ZoneDensity.LOW);
+  const zones = room.state.buildings.filter(b => isZone(b.type));
+  const beside = (a: PlacedBuilding, b: PlacedBuilding) => a.type === b.type
+    && Math.abs(a.position.x - b.position.x) + Math.abs(a.position.z - b.position.z) === 1;
+  // One far out, where the middle of town would otherwise come first.
+  const first = zones.filter(b => zones.some(other => beside(b, other))).sort((a, b) => a.position.x - b.position.x)[0];
+  first.density = ZoneDensity.MEDIUM;
+  const [next] = densified(planMaintenance(room.state, { categories: ['zones'], budget: 5e9, modernize: false }));
+  assert.ok(beside(first, zones.find(b => b.id === next.buildingId)!));
 });
 
 test('grown zones wait for demand, happiness and utilities, and say so', () => {

@@ -7,6 +7,7 @@ import {
   CELL_FLAG_POWER,
   CityRoom,
   DEFAULT_TOWN,
+  GAME_MS_PER_TICK,
   ZoneDensity,
   canPlaceBuilding,
   computePowerCableSpans,
@@ -241,11 +242,13 @@ test('zone upgrades enforce Electricity + Water for Level 2 and Sewage for Level
     room.placeBuilding('p1', { x: 31, z: 31 }, BuildingType.WATER_PUMP_STATION);
     finishConstruction(room.state);
     room.state.tick = 200;
+    room.state.clock.gameTimeMs += 100 * GAME_MS_PER_TICK;
     assert.equal(processZoneGrowth(room.state).upgradedBuildings.length, 1);
     assert.equal(resZone.developmentLevel, 2);
 
     // Still no sewage -> L2 -> L3 is blocked
     room.state.tick = 300;
+    room.state.clock.gameTimeMs += 100 * GAME_MS_PER_TICK;
     assert.equal(processZoneGrowth(room.state).upgradedBuildings.length, 0);
     assert.equal(resZone.developmentLevel, 2);
 
@@ -253,6 +256,7 @@ test('zone upgrades enforce Electricity + Water for Level 2 and Sewage for Level
     room.placeBuilding('p1', { x: 28, z: 32 }, BuildingType.SEWAGE_PUMP_STATION);
     finishConstruction(room.state);
     room.state.tick = 400;
+    room.state.clock.gameTimeMs += 100 * GAME_MS_PER_TICK;
     assert.equal(processZoneGrowth(room.state).upgradedBuildings.length, 1);
     assert.equal(resZone.developmentLevel, 3);
   } finally {

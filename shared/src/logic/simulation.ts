@@ -1,3 +1,4 @@
+import { isZone } from '../types/building.js';
 import type { CityState } from '../types/city.js';
 import {
   calculateNetIncome, calculatePopulationGrowth, calculateHappiness, calculateTaxBreakdown,
@@ -54,7 +55,11 @@ export function simulateCityTick(state: CityState, context?: CityTickContext): C
     resources: { ...state.resources, demand: newDemand },
     buildings: state.buildings.map(b => {
       const copy = { ...b };
-      if (copy.construction && !copy.construction.crewPending && !copy.construction.queued && copy.construction.end <= state.clock.gameTimeMs) delete copy.construction;
+      if (copy.construction && !copy.construction.crewPending && !copy.construction.queued && copy.construction.end <= state.clock.gameTimeMs) {
+        delete copy.construction;
+        // A lot's wait for its next upgrade starts when this work ends.
+        if (isZone(copy.type)) copy.developedAt = state.tick;
+      }
       return copy;
     }),
   };

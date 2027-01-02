@@ -4,6 +4,7 @@ import {
   BUILDING_DEFS,
   BuildingType, CityRoom, GAME_MS_PER_TICK, SEGMENT_LEAD_MS, createEmptyGrid, operatingCity,
   evaluateCityUtilities, calculateHousingCapacity, calculateMaintenance, scheduleConstruction, ZoneDensity,
+  ZONE_UPGRADE_WAIT_TICKS, hasStoodFor, simulateCityTick,
 } from '../dist/index.js';
 import { developZone } from '../dist/logic/construction.js';
 
@@ -203,4 +204,23 @@ test('a crew that never arrives holds the road for a short while only', () => {
   room.claimConstructionCrew(buildings[0].id);
   room.worldTick({ ...room.state.clock, speed: 1, gameTimeMs: 30 * GAME_MS_PER_TICK });
   assert.equal(buildings[0].construction?.crewStarted, true);
+});
+
+test('a lot stands for a while after its scaffolding comes down before it grows again', () => {
+  const room = emptyRoom();
+  room.placeBuilding('owner', { x: 30, z: 30 }, BuildingType.ZONE_RESIDENTIAL);
+  const lot = room.state.buildings[0];
+  developZone(lot, 1, ZoneDensity.MEDIUM, room.state);
+  const end = lot.construction!.end;
+  const later = (ticks: number) => ({ tick: room.state.tick + 500, clock: { ...room.state.clock, gameTimeMs: end + ticks * GAME_MS_PER_TICK } });
+  assert.equal(hasStoodFor(lot, ZONE_UPGRADE_WAIT_TICKS, later(-1)), false);
+  assert.equal(hasStoodFor(lot, ZONE_UPGRADE_WAIT_TICKS, later(ZONE_UPGRADE_WAIT_TICKS - 1)), false);
+  assert.equal(hasStoodFor(lot, ZONE_UPGRADE_WAIT_TICKS, later(ZONE_UPGRADE_WAIT_TICKS)), true);
+
+  // Once the simulation has cleared the finished work away, the wait counts from then.
+  room.state.clock.gameTimeMs = end;
+  room.state.tick = 200;
+  const done = simulateCityTick(room.state).buildings.find(b => b.id === lot.id)!;
+  assert.equal(done.construction, undefined);
+  assert.equal(done.developedAt, 200);
 });

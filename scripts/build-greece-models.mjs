@@ -45,7 +45,6 @@ const MAT = {
   bronze: M(0xb0803a, 0.38, 0.75),
   bronzeDark: M(0x7a5a2a, 0.45, 0.7),
   gold: M(0xe6b93c, 0.3, 0.85),
-  ivory: M(0xf6efd8, 0.5, 0.05),
   wood: M(0x7a5230, 0.82, 0.02),
   woodDark: M(0x4a301c, 0.82, 0.02),
   woodLight: M(0xa87a48, 0.82, 0.02),
@@ -64,11 +63,6 @@ const MAT = {
   water: M(0x2aa6c8, 0.18, 0.2),
   flame: M(0xffa62b, 0.5, 0.0, { emissive: new THREE.Color(0xff8a1a), emissiveIntensity: 1.4 }),
   flameCore: M(0xffe08a, 0.4, 0.0, { emissive: new THREE.Color(0xffd060), emissiveIntensity: 1.8 }),
-  ox: M(0xb99a72, 0.9, 0.0),
-  oxDark: M(0x6b4e34, 0.9, 0.0),
-  horse: M(0x8a5a34, 0.85, 0.0),
-  horseDark: M(0x3a2618, 0.85, 0.0),
-  skin: M(0xd9a77a, 0.8, 0.0),
 };
 
 // ---------------------------------------------------------------------------
@@ -648,166 +642,6 @@ function buildOliveLaurelGrove() {
 }
 
 // ---------------------------------------------------------------------------
-// Vehicles (5): +X forward, wheels touch Y = 0
-// ---------------------------------------------------------------------------
-
-function addWheel(g, radius, width, x, z, rim = MAT.woodDark) {
-  const w = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 14), rim);
-  w.rotation.x = Math.PI / 2;
-  w.position.set(x, radius, z);
-  g.add(w);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.25, radius * 0.25, width + 0.06, 8), MAT.woodLight);
-  hub.rotation.x = Math.PI / 2;
-  hub.position.set(x, radius, z);
-  g.add(hub);
-  for (let i = 0; i < 4; i++) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(radius * 1.8, 0.06, width + 0.02), MAT.woodLight);
-    spoke.rotation.x = (i * Math.PI) / 4;
-    spoke.position.set(x, radius, z);
-    g.add(spoke);
-  }
-  return w;
-}
-
-function addOx(g, x, z, s = 1) {
-  addBox(g, 1.7 * s, 0.8 * s, 0.75 * s, MAT.ox, x, 0.75 * s, z);
-  addBox(g, 0.6 * s, 0.55 * s, 0.5 * s, MAT.ox, x + 1.05 * s, 1.0 * s, z);
-  for (const sz of [-1, 1]) {
-    const horn = addCone(g, 0.06 * s, 0.45 * s, MAT.ivory, x + 1.0 * s, 1.5 * s, z + sz * 0.28 * s, 5);
-    horn.rotation.x = sz * 0.9;
-  }
-  for (const [dx, dz] of [[-0.6, -0.25], [0.6, -0.25], [-0.6, 0.25], [0.6, 0.25]]) {
-    addBox(g, 0.18 * s, 0.78 * s, 0.18 * s, MAT.oxDark, x + dx * s, 0, z + dz * s);
-  }
-}
-
-function addHorse(g, x, z, s = 1, mat = MAT.horse) {
-  addBox(g, 1.6 * s, 0.7 * s, 0.6 * s, mat, x, 0.95 * s, z);
-  const neck = addBox(g, 0.4 * s, 0.9 * s, 0.4 * s, mat, x + 0.8 * s, 1.3 * s, z);
-  neck.rotation.z = -0.5;
-  addBox(g, 0.6 * s, 0.35 * s, 0.32 * s, mat, x + 1.2 * s, 1.9 * s, z);
-  for (const sz of [-1, 1]) addCone(g, 0.07 * s, 0.25 * s, mat, x + 1.0 * s, 2.2 * s, z + sz * 0.1 * s, 5);
-  for (const [dx, dz] of [[-0.55, -0.2], [0.55, -0.2], [-0.55, 0.2], [0.55, 0.2]]) {
-    addBox(g, 0.16 * s, 0.98 * s, 0.16 * s, mat, x + dx * s, 0, z + dz * s);
-  }
-  const tail = addBox(g, 0.5 * s, 0.12 * s, 0.12 * s, MAT.horseDark, x - 0.95 * s, 1.3 * s, z);
-  tail.rotation.z = 0.6;
-  addBox(g, 0.5 * s, 0.15 * s, 0.42 * s, MAT.horseDark, x + 0.75 * s, 2.05 * s, z); // mane
-}
-
-function buildAmphoraHandcart() {
-  const g = new THREE.Group();
-  g.name = 'greece-amphora-handcart';
-  addBox(g, 2.2, 0.18, 1.3, MAT.wood, -0.2, 0.62, 0);
-  addBox(g, 2.2, 0.4, 0.1, MAT.woodLight, -0.2, 0.8, 0.62);
-  addBox(g, 2.2, 0.4, 0.1, MAT.woodLight, -0.2, 0.8, -0.62);
-  addBox(g, 0.1, 0.4, 1.3, MAT.woodLight, -1.25, 0.8, 0);
-  addWheel(g, 0.62, 0.12, -0.2, 0.78);
-  addWheel(g, 0.62, 0.12, -0.2, -0.78);
-  // handles forward +X
-  for (const sz of [-0.45, 0.45]) {
-    const h = addBox(g, 1.6, 0.08, 0.08, MAT.wood, 1.6, 0.62, sz);
-    h.rotation.z = -0.05;
-  }
-  // legs
-  addBox(g, 0.1, 0.62, 0.1, MAT.woodDark, -1.1, 0, 0.4);
-  addBox(g, 0.1, 0.62, 0.1, MAT.woodDark, -1.1, 0, -0.4);
-  addAmphora(g, -0.6, 0.8, 0.25, 1.0);
-  addAmphora(g, 0.2, 0.8, -0.2, 1.1);
-  addAmphora(g, -0.5, 0.8, -0.3, 0.8);
-  return g;
-}
-
-function buildOliveOxCart() {
-  const g = new THREE.Group();
-  g.name = 'greece-olive-ox-cart';
-  addBox(g, 2.6, 0.2, 1.5, MAT.wood, -0.9, 0.8, 0);
-  for (const sz of [-0.72, 0.72]) addBox(g, 2.6, 0.55, 0.1, MAT.woodLight, -0.9, 1.0, sz);
-  addBox(g, 0.1, 0.55, 1.5, MAT.woodLight, -2.15, 1.0, 0);
-  addWheel(g, 0.85, 0.14, -0.9, 0.9);
-  addWheel(g, 0.85, 0.14, -0.9, -0.9);
-  // yoke pole
-  addBox(g, 2.4, 0.12, 0.12, MAT.wood, 1.4, 0.95, 0);
-  addOx(g, 2.3, 0, 0.95);
-  // olive baskets & jars
-  for (const [x, z] of [[-1.6, 0.3], [-0.6, -0.3], [-1.2, -0.35]]) {
-    addCyl(g, 0.42, 0.32, 0.55, MAT.woodLight, x, 1.0, z, 9);
-    addSphere(g, 0.38, MAT.olive, x, 1.6, z, 1, 0.4, 1);
-  }
-  addAmphora(g, -0.1, 1.0, 0.35, 0.9);
-  return g;
-}
-
-function addChariotBody(g, bodyMat, trim) {
-  // two large wheels
-  addWheel(g, 0.78, 0.1, -0.5, 0.85, MAT.bronze);
-  addWheel(g, 0.78, 0.1, -0.5, -0.85, MAT.bronze);
-  // basket: curved front
-  addBox(g, 1.3, 0.12, 1.3, MAT.wood, -0.45, 0.62, 0);
-  const front = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.85, 14, 1, true, -Math.PI / 2, Math.PI), bodyMat);
-  front.material = bodyMat;
-  front.position.set(-0.35, 0.62 + 0.425, 0);
-  g.add(front);
-  addBox(g, 0.08, 0.7, 1.3, bodyMat, -1.05, 0.74, 0);
-  addBox(g, 1.35, 0.08, 1.36, trim, -0.4, 1.45, 0);
-  // draft pole rising to the yoke
-  const pole = addBox(g, 2.6, 0.1, 0.1, MAT.wood, 1.0, 0.7, 0);
-  pole.rotation.z = 0.18;
-  addBox(g, 0.1, 0.1, 1.5, MAT.wood, 2.2, 1.15, 0);
-}
-
-function buildGreekChariot() {
-  const g = new THREE.Group();
-  g.name = 'greece-chariot';
-  addChariotBody(g, MAT.aegean, MAT.gold);
-  addHorse(g, 2.9, 0.42, 0.95);
-  addHorse(g, 2.9, -0.42, 0.95, MAT.oxDark);
-  // charioteer
-  addCyl(g, 0.22, 0.28, 0.9, MAT.lime, -0.6, 0.74, 0, 8);
-  addSphere(g, 0.18, MAT.skin, -0.6, 1.82, 0);
-  return g;
-}
-
-function buildHoplitePatrolChariot() {
-  const g = new THREE.Group();
-  g.name = 'greece-hoplite-patrol-chariot';
-  addChariotBody(g, MAT.red, MAT.bronze);
-  addHorse(g, 2.9, 0.42, 0.95, MAT.horseDark);
-  addHorse(g, 2.9, -0.42, 0.95);
-  // hoplite with crested helmet, shield and spear
-  addCyl(g, 0.24, 0.3, 0.95, MAT.bronze, -0.6, 0.74, -0.2, 8);
-  addSphere(g, 0.19, MAT.bronze, -0.6, 1.88, -0.2);
-  addBox(g, 0.08, 0.35, 0.5, MAT.red, -0.62, 2.0, -0.2);
-  const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.08, 16), MAT.bronze);
-  sh.rotation.x = Math.PI / 2;
-  sh.position.set(-0.6, 1.25, -0.72);
-  g.add(sh);
-  const spear = addCyl(g, 0.035, 0.035, 3.2, MAT.wood, -0.35, 0.8, 0.25, 5);
-  spear.rotation.z = -0.15;
-  return g;
-}
-
-function buildWaterAmphoraWagon() {
-  const g = new THREE.Group();
-  g.name = 'greece-water-amphora-wagon';
-  addBox(g, 3.0, 0.2, 1.6, MAT.wood, -0.6, 0.85, 0);
-  for (const sz of [-0.78, 0.78]) addBox(g, 3.0, 0.5, 0.1, MAT.red, -0.6, 1.05, sz);
-  addBox(g, 0.1, 0.5, 1.6, MAT.red, -2.05, 1.05, 0);
-  addBox(g, 0.1, 0.5, 1.6, MAT.red, 0.85, 1.05, 0);
-  // four wheels
-  for (const x of [-1.6, 0.4]) for (const z of [-0.95, 0.95]) addWheel(g, x < 0 ? 0.8 : 0.62, 0.14, x, z);
-  addBox(g, 2.2, 0.12, 0.12, MAT.wood, 1.9, 0.9, 0);
-  addOx(g, 2.6, 0.0, 0.95);
-  // big water amphorae / pithoi and buckets
-  addAmphora(g, -1.5, 1.05, 0.35, 1.35, MAT.terracottaDark);
-  addAmphora(g, -1.5, 1.05, -0.35, 1.35, MAT.terracottaDark);
-  addAmphora(g, -0.3, 1.05, 0.35, 1.25);
-  addAmphora(g, -0.3, 1.05, -0.35, 1.25);
-  addCyl(g, 0.35, 0.28, 0.5, MAT.wood, 0.5, 1.05, 0, 8);
-  return g;
-}
-
-// ---------------------------------------------------------------------------
 // Maritime vessels (2): bow +X, waterline Y = 0
 // ---------------------------------------------------------------------------
 
@@ -1047,6 +881,7 @@ async function exportGlb(group, filename) {
 
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
+  // The road vehicles: npm run dlc:greek-vehicles
   // The four houses have Bob sources of their own: npm run dlc:greek-houses
   await exportGlb(buildBouleuterionHall(), 'bouleuterion-hall.glb');
   await exportGlb(buildEpidaurusTheater(), 'epidaurus-theater.glb');
@@ -1058,11 +893,6 @@ async function main() {
   await exportGlb(buildPlatoAcademy(), 'plato-academy.glb');
   await exportGlb(buildMarbleFountainHouse(), 'marble-fountain-house.glb');
   await exportGlb(buildOliveLaurelGrove(), 'olive-laurel-grove.glb');
-  await exportGlb(buildAmphoraHandcart(), 'amphora-handcart.glb');
-  await exportGlb(buildOliveOxCart(), 'olive-ox-cart.glb');
-  await exportGlb(buildGreekChariot(), 'greek-chariot.glb');
-  await exportGlb(buildHoplitePatrolChariot(), 'hoplite-patrol-chariot.glb');
-  await exportGlb(buildWaterAmphoraWagon(), 'water-amphora-wagon.glb');
   await exportGlb(buildGreekTrireme(), 'greek-trireme.glb');
   await exportGlb(buildAegeanMerchantGalley(), 'aegean-merchant-galley.glb');
   await exportGlb(buildGreekTripodLamp(), 'greek-tripod-lamp.glb');
