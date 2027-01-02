@@ -2,11 +2,12 @@
  * Real-city import orchestrator & RealMapPlugin UI.
  * Lazy-loaded inside the optional real-world map chunk; never imported by the main bundle.
  */
-import type { CityState } from '@cityzen/shared';
+import { CELL_METRES, TOWN_GRID_SIZES, nearestTownGridSize, type CityState } from '@cityzen/shared';
 import type { GeoBounds, RealMapHost, RealMapPlugin } from './realMapModel.js';
 import {
   IDEAL_IMPORT_SPAN_METRES,
   MAX_IMPORT_SPAN_METRES,
+  idealSpanForGridSize,
   computeDominantBearingDeg,
   convertOsmToCityState,
   formatDistance,
@@ -29,6 +30,8 @@ export interface RunRealCityImportOptions {
   cityName: string;
   ownerId: string;
   cityId?: string;
+  /** Target town grid size (32..256). When omitted, auto-computed at true 12 m/cell scale from bounds. */
+  gridSize?: number;
   onProgress?: (progress: ImportProgress) => void;
   onBearingDetected?: (rotationDeg: number) => void;
   signal?: AbortSignal;
@@ -51,12 +54,15 @@ function generateCityId(): string {
  * If the viewport's smaller side exceeds MAX_IMPORT_SPAN_METRES, returns the viewport
  * unchanged so validateImportBounds() reports the exact oversized dimensions.
  */
-export function resolveImportBounds(viewport: GeoBounds): GeoBounds {
+export function resolveImportBounds(viewport: GeoBounds, fixedGridSize?: number | null): GeoBounds {
   const m = measureBounds(viewport);
+  if (fixedGridSize && fixedGridSize > 0) {
+    return squareBoundsAroundCenter(viewport, idealSpanForGridSize(fixedGridSize));
+  }
   if (m.minSpanMetres > MAX_IMPORT_SPAN_METRES) {
     return viewport;
   }
-  // Use the largest centered square inside the viewport (at most IDEAL or viewport minSpan, up to MAX).
+  // Use the largest centered square inside the viewport up to MAX_IMPORT_SPAN_METRES.
   const span = Math.min(m.minSpanMetres, MAX_IMPORT_SPAN_METRES);
   return squareBoundsAroundCenter(viewport, span);
 }
@@ -90,15 +96,17 @@ export async function runRealCityImport(opts: RunRealCityImportOptions): Promise
       ? `Aligning street grid (${rotationDeg > 0 ? '+' : ''}${rotationDeg}°) & sampling elevation…`
       : 'Sampling terrain elevation (Mapzen)…',
   });
+  const targetGridSize = opts.gridSize ?? nearestTownGridSize(check.metrics.maxSpanMetres / CELL_METRES);
   const elevationTiles = await tilesPromise;
-  const elevationMetres = sampleElevationLattice(elevationTiles, opts.bounds, rotationDeg);
+  const elevationMetres = sampleElevationLattice(elevationTiles, opts.bounds, rotationDeg, targetGridSize);
 
-  opts.onProgress?.({ step: 'convert', percent: 82, label: 'Building CityZen town save…' });
+  opts.onProgress?.({ step: 'convert', percent: 82, label: `Building ${targetGridSize}×${targetGridSize} CityZen town save…` });
   const result = convertOsmToCityState({
     bounds: opts.bounds,
     overpass,
     elevationMetres,
     rotationDeg,
+    gridSize: targetGridSize,
     preferredLang: typeof navigator !== 'undefined' ? navigator.language : undefined,
     cityName: opts.cityName,
     cityId: opts.cityId ?? generateCityId(),
@@ -127,7 +135,14 @@ export function createRealCityImportPlugin(opts: RealCityImportPluginOptions): R
   let progressWrap: HTMLElement | null = null;
   let progressBar: HTMLElement | null = null;
   let sizeEl: HTMLElement | null = null;
+  let sizeSelect: HTMLSelectElement | null = null;
   let zoomBtn: HTMLButtonElement | null = null;
+  const chosenGridSize = (): number | null => {
+    const raw = sizeSelect?.value;
+    if (!raw || raw === 'auto') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
   let importBtn: HTMLButtonElement | null = null;
   let hostRef: RealMapHost | null = null;
   let userEditedName = false;
@@ -160,11 +175,13 @@ export function createRealCityImportPlugin(opts: RealCityImportPluginOptions): R
       hostRef.setImportFrame?.(null, false);
       return;
     }
-    const target = resolveImportBounds(raw);
+    const fixedSize = chosenGridSize();
+    const target = resolveImportBounds(raw, fixedSize);
     const check = validateImportBounds(target);
     if (check.ok) {
       const m = check.metrics;
-      sizeEl.textContent = `Import square: ${formatDistance(m.widthMetres)} × ${formatDistance(m.heightMetres)} (1:1 town is ${IDEAL_IMPORT_SPAN_METRES} m)`;
+      const gridN = fixedSize ?? nearestTownGridSize(m.maxSpanMetres / CELL_METRES);
+      sizeEl.textContent = `Import square: ${formatDistance(m.widthMetres)} × ${formatDistance(m.heightMetres)} → ${gridN}×${gridN} town (12 m/cell)`;
       sizeEl.classList.remove('realmap-size-warn');
       if (zoomBtn) zoomBtn.hidden = true;
       hostRef.setImportFrame?.(target, true);
@@ -202,6 +219,14 @@ export function createRealCityImportPlugin(opts: RealCityImportPluginOptions): R
       box.innerHTML = `
         <p class="realmap-import-size"></p>
         <button type="button" class="realmap-btn realmap-zoom-ideal-btn" hidden>Zoom to town size (~768 m)</button>
+        <select class="realmap-search-input realmap-import-size" aria-label="Imported town grid size">
+          <option value="auto" selected>Size: Auto (12 m/cell from frame)</option>
+          ${TOWN_GRID_SIZES.map((s) => {
+            const m = s * CELL_METRES;
+            const label = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
+            return `<option value="${s}">${s}×${s} (${label} at 12 m/cell)</option>`;
+          }).join('')}
+        </select>
         <input type="text" class="realmap-search-input realmap-import-name" placeholder="Town name (optional)" maxlength="40" aria-label="Imported town name" />
         <div class="realmap-progress" hidden><div class="realmap-progress-bar"></div></div>
         <p class="realmap-import-status" role="status" hidden></p>
@@ -217,7 +242,9 @@ export function createRealCityImportPlugin(opts: RealCityImportPluginOptions): R
       }
 
       sizeEl = box.querySelector('.realmap-import-size');
+      sizeSelect = box.querySelector('select.realmap-import-size');
       zoomBtn = box.querySelector('.realmap-zoom-ideal-btn');
+      sizeSelect?.addEventListener('change', () => updateViewport());
       nameInput = box.querySelector('.realmap-import-name');
       progressWrap = box.querySelector('.realmap-progress');
       progressBar = box.querySelector('.realmap-progress-bar');
@@ -250,7 +277,8 @@ export function createRealCityImportPlugin(opts: RealCityImportPluginOptions): R
     async onImportArea(rawBounds) {
       if (busy) return;
       setError('');
-      const target = resolveImportBounds(rawBounds);
+      const fixedSize = chosenGridSize();
+      const target = resolveImportBounds(rawBounds, fixedSize);
       const check = validateImportBounds(target);
       if (!check.ok) {
         setError(check.message);
@@ -272,6 +300,7 @@ export function createRealCityImportPlugin(opts: RealCityImportPluginOptions): R
           bounds: target,
           cityName,
           ownerId: opts.ownerId,
+          gridSize: fixedSize ?? undefined,
           signal: abortController.signal,
           onBearingDetected: deg => hostRef?.setImportFrame?.(target, true, deg),
           onProgress: p => setProgress(p),

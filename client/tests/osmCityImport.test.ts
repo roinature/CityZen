@@ -436,3 +436,28 @@ describe('dominant bearing rotation, freeform roads & rail, road parcels, and re
     assert.ok(parcelZone?.parcel && parcelZone.parcel.boundary.length >= 4);
   });
 });
+
+it('128x128 true-scale import maps a ~1.54 km square onto a 128x128 CityState', () => {
+  const bounds = squareBoundsAroundCenter(
+    { west: 34.765, east: 34.795, south: 32.065, north: 32.095 },
+    1536,
+  );
+  const overpass = {
+    elements: [
+      { type: 'node' as const, id: 1, lat: bounds.south + 0.002, lon: bounds.west + 0.002 },
+      { type: 'node' as const, id: 2, lat: bounds.north - 0.002, lon: bounds.west + 0.002 },
+      { type: 'way' as const, id: 10, nodes: [1, 2], tags: { highway: 'primary', name: 'Dizengoff St' } },
+    ],
+  };
+  const res = convertOsmToCityState({
+    bounds,
+    overpass,
+    gridSize: 128,
+    cityName: 'Tel Aviv Large',
+    cityId: 'osm-128-test',
+    ownerId: 'owner-1',
+  });
+  assert.equal(res.city.grid.length, 128);
+  assert.equal(res.city.gridSize, 128);
+  assert.ok(res.city.buildings.some(b => b.position.z >= 80), '1.54 km road should extend well past cell 64 on a 128x128 grid');
+});
