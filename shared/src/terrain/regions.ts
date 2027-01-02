@@ -48,3 +48,55 @@ export function neighbourTile(tile: TilePosition | null | undefined, direction: 
     case 'west': return { tx: tx - 1, tz };
   }
 }
+
+import { DEFAULT_GRID_SIZE } from '../constants/grid.js';
+
+/**
+ * How many 64×64 region tiles a town of `gridSize` cells spans along each axis.
+ * Towns up to 64×64 occupy 1×1 tile; 96–128 occupy 2×2; 192 occupies 3×3; 256 occupies 4×4.
+ */
+export function tileSpanForGridSize(gridSize?: number | null): number {
+  const n = typeof gridSize === 'number' && Number.isFinite(gridSize) && gridSize > 0
+    ? gridSize
+    : DEFAULT_GRID_SIZE;
+  return Math.max(1, Math.ceil(n / DEFAULT_GRID_SIZE));
+}
+
+/**
+ * All region tiles covered by a town anchored at `tile` with side length `gridSize`.
+ * The town grows east (+tx) and south (+tz) from its anchor tile.
+ */
+export function tilesOccupiedByTown(tile?: TilePosition | null, gridSize?: number | null): TilePosition[] {
+  const { tx, tz } = tile ?? HOME_TILE;
+  const span = tileSpanForGridSize(gridSize);
+  const out: TilePosition[] = [];
+  for (let dz = 0; dz < span; dz++) {
+    for (let dx = 0; dx < span; dx++) {
+      out.push({ tx: tx + dx, tz: tz + dz });
+    }
+  }
+  return out;
+}
+
+/** True when two towns' occupied region-tile footprints overlap. */
+export function townsOverlapTiles(
+  aTile: TilePosition | null | undefined,
+  aGridSize: number | null | undefined,
+  bTile: TilePosition | null | undefined,
+  bGridSize: number | null | undefined,
+): boolean {
+  const a = aTile ?? HOME_TILE;
+  const b = bTile ?? HOME_TILE;
+  const aSpan = tileSpanForGridSize(aGridSize);
+  const bSpan = tileSpanForGridSize(bGridSize);
+  return a.tx < b.tx + bSpan && a.tx + aSpan > b.tx && a.tz < b.tz + bSpan && a.tz + aSpan > b.tz;
+}
+
+/** True when `targetTile` lies inside an existing town's occupied tile footprint. */
+export function isTileOccupiedByCity(
+  targetTile: TilePosition | null | undefined,
+  cityTile: TilePosition | null | undefined,
+  cityGridSize?: number | null,
+): boolean {
+  return townsOverlapTiles(targetTile, DEFAULT_GRID_SIZE, cityTile, cityGridSize);
+}

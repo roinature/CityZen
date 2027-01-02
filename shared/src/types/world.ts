@@ -92,6 +92,8 @@ export interface WorldCityEntry {
    * for towns last heard from before eras were shared.
    */
   cultureId?: string;
+  /** Town grid size in cells per side; absent for legacy saves/peers (defaults to 64). */
+  gridSize?: number;
   /** Optional real-world anchor placed on the real-world map; copied from the town's save. */
   geo?: GeoAnchor;
 }
