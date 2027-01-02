@@ -137,6 +137,11 @@
         "art_sculpture_park"
       ],
       "buildingOverrides": {
+        "energy_diesel_generator": {
+          "label": "Emergency Generator House",
+          "description": "Diesel engine set that keeps a district lit when the main grid is down.",
+          "icon": "icons/coal-powerhouse.webp"
+        },
         "energy_coal_plant": {
           "label": "Wartime Coal Powerhouse",
           "description": "Heavy brick coal-fired generating station powering munitions works and home-front districts.",
@@ -1041,6 +1046,7 @@
             "types": [
               "utility_power_line",
               "energy_substation",
+              "energy_diesel_generator",
               "energy_coal_plant"
             ]
           },

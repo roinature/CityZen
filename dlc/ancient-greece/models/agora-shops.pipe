@@ -1,0 +1,134 @@
+# CityZen original row of shops on the agora (about 450 BC). Metres, Z up; the street is at -Y.
+# Three one-room shops of mudbrick on a stone footing, one with a room above for the owner: counters across the
+# openings, striped cloth awnings on poles, baskets of olives and grain, and wine and oil jars along the front.
+# Build: npm run dlc:greek-shops
+# Same construction, real tile sizes, scale (5 m to a cell) and dusty colours as attic-cottage.pipe: see the notes there.
+# The lists that start with _ collect pieces by material; each becomes one part at the end, to keep draw calls few.
+
+B = 0.35          # top of the lot
+P = 17            # pitch of the big roofs
+LP = 12           # pitch of lean-to roofs
+KP = tan(radians(P)); KL = tan(radians(LP))
+
+# ---- toolkit ----
+def at4(ms, q) = [m | rot(0, 0, q[3]) | move(q[0], q[1], q[2]) for m in ms]
+def all4(ms, qs) = [m for q in qs for m in at4(ms, q)]
+def yz(pts, h) = extrude2d(pts, h) | rot(90, 0, 90)          # outline in (y, z), runs along +x
+def xz(pts, h) = extrude2d(pts, h) | rot(90, 0, 0)           # outline in (x, z), runs along -y
+# Roof slopes: [width, length, courses, covers, pitch, turn, x, y, z]; the top edge at x y z, falling towards -y before the turn
+def pans(w, l, n) = [box(w, l/n + 0.07, 0.09) | rot(-1.6, 0, 0) | move(0, -l*(i+0.5)/n, 0.07) for i in range(n)]
+def covers(w, l, n, k, tone, s) = [extrude2d([(-0.105,0),(0.105,0),(0.08,0.055),(0,0.085),(-0.08,0.055)], l/n + 0.03) | rot(90, 0, 0)
+    | rot(-1.6, 0, 0) | move(-w/2 + 0.12 + (w-0.24)*j/(k-1), -l*i/n, 0.10)
+    for i in range(n) for j in range(k) if (rand(i*97+j, seed=s) < 0.22) == tone]
+def lay(ms, s) = [m | rot(s[4], 0, 0) | rot(0, 0, s[5]) | move(s[6], s[7], s[8]) for m in ms]
+def ridge(l, n, x, y, z, a=0) = [box(l/n-0.03, 0.30, 0.15) | bevel(top_rim, 0.06) | move(-l/2+l*(i+0.5)/n, 0, 0) | rot(0,0,a) | move(x,y,z) for i in range(n)]
+# Tiles along a wall top: along +x with a=90, along -y with a=0
+def coping(x0, y0, x1, y1, n, a, z) = [extrude2d([(-0.30,0),(0.30,0),(0.05,0.17),(-0.05,0.17)], (abs(x1-x0)+abs(y1-y0))/n-0.03) | rot(90,0,0) | rot(0,0,a)
+    | move(x0+(x1-x0)*i/n, y0+(y1-y0)*i/n, z) for i in range(n)]
+# Footing stones: runs [x0, y0, x1, y1, turn, stones in a course]
+def rubble(q, s, tone) = [box((abs(q[2]-q[0])+abs(q[3]-q[1]))/q[5]*(0.80+0.18*rand(i,seed=s)), 0.14+0.07*rand(i,seed=s+1), 0.28+0.05*rand(i+k*50,seed=s+2))
+    | rot(0,0,q[4]) | move(q[0]+(q[2]-q[0])*(i+0.5+0.25*k)/(q[5]+0.25), q[1]+(q[3]-q[1])*(i+0.5+0.25*k)/(q[5]+0.25), B+0.15+0.31*k)
+    for k in range(2) for i in range(q[5]) if (rand(i+k*50, seed=s+3) < 0.35) == tone]
+def quoins(qs, t) = [box(0.46-0.10*((k+c)%2), 0.36+0.10*((k+c)%2), 0.30) | move(qs[c][0], qs[c][1], B+0.15+0.31*k) for c in range(len(qs)) for k in range(2) if ((k+c) % 3 == 0) == t]
+def flags(x0, y0, nx, ny, s, t) = [box(0.62+0.16*rand(i*9+j,seed=s), 0.56+0.14*rand(i*9+j,seed=s+1), 0.10) | rot(0,0,16*rand(i*9+j,seed=s+2)-8) | move(x0+0.84*j, y0+0.74*i, B+0.02)
+    for i in range(ny) for j in range(nx) if (rand(i*9+j,seed=s+3) < 0.4) == t]
+# Mudbrick where the plaster has fallen
+def patch(q, s) = [box(0.43,0.05,0.115) | move(0.47*i + 0.235*(k%2) - 0.8, 0, 0.145*k - 0.36) | rot(0,0,q[3]) | move(q[0],q[1],q[2])
+  for k in range(6) for i in range(4) if (0.47*i+0.235*(k%2)-0.8)**2/0.75 + (0.145*k-0.36)**2/0.17 < 0.75 + 0.5*rand(k*9+i,seed=s)]
+# Jars: [x, y, z, turn, height]
+_amph = revolve([(0,0),(0.09,0),(0.10,0.06),(0.25,0.36),(0.28,0.56),(0.20,0.74),(0.09,0.82),(0.085,0.94),(0.13,0.97),(0.13,1.0),(0,1.0)], segs=8) | smooth(50)
+_ears = join([tube([(s*0.09,0,0.93),(s*0.24,0,0.90),(s*0.22,0,0.70)], r=0.028, segs=4) for s in (-1,1)])
+_band = revolve([(0.262,0.42),(0.29,0.42),(0.298,0.56),(0.27,0.60),(0.25,0.60),(0.262,0.42)], segs=8)
+# Openings, looking towards -y before the turn
+_shut = join([box(0.44,0.06,0.84,at=(0,0,0.42)), box(0.40,0.04,0.09,at=[(0,-0.045,0.17),(0,-0.045,0.67)])])
+_win = [box(1.10,0.16,0.11,at=(0,-0.05,-0.05)), box(1.14,0.18,0.12,at=(0,-0.06,0.88)), box(0.10,0.14,0.84,at=[(-0.44,-0.05,0.42),(0.44,-0.05,0.42)]),
+  _shut | rot(0,0,-12) | move(-0.74,-0.10,0), _shut | rot(0,0,12) | move(0.74,-0.10,0)]
+_leaf = join([box(0.68,0.08,2.3,z0=0), box(0.60,0.05,0.13,at=[(0,-0.05,0.38),(0,-0.05,1.15),(0,-0.05,1.95)])])
+_door = [_leaf | move(-0.35,-0.07,0), _leaf | move(0.35,-0.07,0)]
+_jamb = [box(0.18,0.20,2.34,z0=0,at=[(-0.8,-0.06,0),(0.8,-0.06,0)]), box(2.0,0.26,0.2,z0=2.32,at=(0,-0.08,0))]
+_gate = [_leaf | move(0.34,0,0) | rot(0,0,62) | move(-0.76,0,0), _leaf | move(-0.34,0,0) | rot(0,0,-28) | move(0.76,0,0)]
+def post(h) = join([cone(0.15,0.12,h-0.14,segs=8,z0=0.10), box(0.80,0.20,0.14,z0=h-0.14)])
+_base = box(0.44,0.44,0.12,z0=0)
+def ladder(n) = join([box(0.08,0.08,0.42*n+0.15,z0=0,at=[(-0.26,0,0),(0.26,0,0)]), box(0.5,0.06,0.06,at=[(0,0,0.4+0.42*i) for i in range(n)])])
+def logs(px, py, s, t) = [cyl(0.125, 0.55+0.12*rand(i*7+j,seed=s), axis=y, segs=6) | move(px+0.25*i+0.125*(j%2), py, B+0.13+0.215*j) for j in range(4) for i in range(7-j) if (rand(i*7+j,seed=s+1) < 0.4) == t]
+# Plants
+def blob(i, s, x, y, z, r, n=1) = icosphere(r*(0.85+0.3*rand(i,seed=s)),n) | scale(1.1,1.05,0.72) | rot(25*rand(i,seed=s+1),20*rand(i,seed=s+2),360*rand(i,seed=s+3)) | move(x,y,z)
+def crown(x, y, z, k, n, s, t) = [blob(i,s, x+k*(0.35+0.75*rand(i,seed=s+5))*cos(2.4*i), y+k*(0.35+0.65*rand(i,seed=s+6))*sin(2.4*i), z+k*0.95*rand(i,seed=s+7), 0.56*k) for i in range(n) if (i % 3 == 0) == t]
+def stem(x, y, k) = [tube([(x,y,B-0.05),(x+0.14*k,y+0.05,B+0.65*k),(x,y+0.1,B+1.35*k)],[0.30*k,0.20*k,0.17*k],segs=7),
+  tube([(x,y+0.1,B+1.25*k),(x-0.45*k,y-0.1,B+1.95*k),(x-0.7*k,y,B+2.6*k)],[0.15*k,0.11*k,0.06*k],segs=6), tube([(x,y+0.1,B+1.25*k),(x+0.45*k,y+0.2,B+1.9*k),(x+0.7*k,y+0.1,B+2.6*k)],[0.15*k,0.11*k,0.06*k],segs=6)]
+def herbs(x, y, nx, ny, s, t) = [icosphere(0.22+0.06*rand(i*5+j,seed=s),0) | rot(0,0,70*rand(i*5+j,seed=s+1)) | scale(1,1,0.8) | move(x+0.52*i, y+0.55*j, B+0.12) for i in range(nx) for j in range(ny) if (j % 2 == 1) == t]
+# Market and workshop things, each list for one material
+def counters(qs) = [box(2.5,0.42,0.92,z0=0,at=(0,-0.36,0)) | move(q[0],q[1],q[2]) for q in qs]
+def counter_tops(qs) = [box(2.7,0.62,0.09,z0=0.92,at=(q[0],q[1]-0.36,q[2])) for q in qs]
+def shop_frames(qs) = [box(0.18,0.2,2.45,z0=0,at=[(q[0]-1.3,q[1]-0.06,q[2]),(q[0]+1.3,q[1]-0.06,q[2])]) for q in qs] + [box(3.0,0.26,0.22,z0=2.42,at=(q[0],q[1]-0.08,q[2])) for q in qs]
+def shop_dark(qs) = [box(2.5,0.06,2.4,z0=0,at=(q[0],q[1]-0.02,q[2])) for q in qs]
+# Awnings of undyed linen with a dyed hem: [x, y of the middle, z of the middle, width, depth]
+def tilt(m, a) = m | rot(16,0,0) | move(a[0],a[1],a[2])
+def sail(a) = tilt(box(a[3],a[4],0.05), a)
+def hem(a) = [tilt(box(a[3]+0.02,0.20,0.064) | move(0,-a[4]/2+0.11,0), a), tilt(box(a[3]+0.02,0.06,0.064) | move(0,-a[4]/2+0.34,0), a)]
+# Stalls on the square: [x, y, turn]
+_stposts = [cyl(0.06,2.25,segs=6,z0=0,at=[(-1.25,-0.8,0),(1.25,-0.8,0)]), cyl(0.06,2.75,segs=6,z0=0,at=[(-1.25,0.9,0),(1.25,0.9,0)]), cyl(0.05,2.7,axis=x,segs=6,at=[(0,-0.8,2.22),(0,0.9,2.72)])]
+_sttable = [box(2.3,0.8,0.09,z0=0.78), box(0.1,0.7,0.78,z0=0,at=[(-1.0,0,0),(1.0,0,0)])]
+_bask = cone(0.17,0.25,0.22,segs=8,z0=0)
+def heap(i, s, r) = icosphere(r,1) | scale(1,1,0.55) | rot(0,0,70*rand(i,seed=s))
+
+# ---- the shops ----
+SL = [[6.5, 2.6/cos(radians(P)), 3, 14, P, 0, -1.62, 1.5, 3.7+2.1*KP+0.02], [6.5, 2.6/cos(radians(P)), 3, 14, P, 180, -1.62, 1.5, 3.7+2.1*KP+0.02],
+      [3.7, 2.6/cos(radians(P)), 3, 8, P, 0, 3.1, 1.5, 6.1+2.1*KP+0.02], [3.7, 2.6/cos(radians(P)), 3, 8, P, 180, 3.1, 1.5, 6.1+2.1*KP+0.02]]
+W = [[3.1,-0.6,4.35,0], [4.7,1.5,4.35,90], [4.7,1.5,1.7,90], [-4.7,1.5,1.9,-90], [-3.1,3.6,1.9,180], [3.1,3.6,4.35,180]]
+D = [[-0.2,3.6,B,180]]
+SHOP = [[-3.15,-0.6,0.55], [0,-0.6,0.55], [3.15,-0.6,0.55]]
+AW = [[-3.15,-1.75,2.92,2.7,2.3], [0,-1.75,2.92,2.7,2.3], [3.15,-1.75,2.92,2.7,2.3]]
+J = [[-4.45,-3.0,B,0,1.15], [-3.9,-3.35,B,40,0.95], [-4.5,-3.75,B,80,0.85], [1.55,-3.0,B,10,1.1], [1.55,-3.6,B,60,0.8], [4.45,-3.2,B,20,1.1],
+     [-3.9,-0.95,1.56,0,0.5], [-3.3,-0.95,1.56,40,0.42], [-2.5,-0.95,1.56,10,0.5], [2.4,-0.95,1.56,0,0.4], [2.85,-0.95,1.56,30,0.46], [3.9,4.2,B,0,1.0], [3.3,4.35,B,50,0.8]]
+RUB = [[-4.7,3.6,4.7,3.6,0,10], [4.7,-0.6,4.7,3.6,90,5], [-4.7,-0.6,-4.7,3.6,90,5]]
+QU = [[-4.58,-0.48], [4.58,-0.48], [4.58,3.48], [-4.58,3.48]]
+PT = [[-4.7,1.6,3.35,90], [4.7,1.9,3.0,90], [-2.6,3.6,3.1,0], [3.0,3.6,2.7,0]]
+
+lot = box(10.0, 10.0, B-0.06, z0=0) | bevel(top_rim, 0.08) | mat("limestone", color="#cbbd9f", roughness=0.93)
+earth = box(9.6, 9.6, 0.07, z0=B-0.08) | mat("earth", color="#bfa277", roughness=0.97)
+_pl = [yz([(-0.6,B),(3.6,B),(3.6,3.7),(1.5,3.7+2.1*KP),(-0.6,3.7)], 6.3) | move(-4.7,0,0),
+  yz([(-0.6,B),(3.6,B),(3.6,6.1),(1.5,6.1+2.1*KP),(-0.6,6.1)], 3.2) | move(1.5,0,0)]
+_cy = [heap(3,4,0.24) | move(-0.55,-2.3,1.48), heap(4,4,0.26) | move(3.6,-0.95,1.62)]
+_st = flags(-4.35,-4.45,11,2,5,false) + [box(9.5,1.9,0.2,z0=B,at=(0,-1.5,0))] + counters(SHOP)
+_sd = flags(-4.35,-4.45,11,2,5,true)
+# the public measures: a stone table with hollows, where buyers could check what they were sold
+_mb = [box(1.5,0.6,0.14,z0=1.05,at=(3.2,-4.1,0)), box(0.18,0.5,0.72,z0=B,at=[(2.7,-4.1,0),(3.7,-4.1,0)])]
+_dr = counter_tops(SHOP)
+_fr = (shop_frames(SHOP) + [m | move(0,-2.35,0.55) for m in [box(2.3,0.7,0.09,z0=0.72), box(0.1,0.6,0.72,z0=0,at=[(-1.0,0,0),(1.0,0,0)])]]
+  + [_bask | scale(1.15) | move(x,-2.35,1.36) for x in (-0.55,0.1,0.72)] + [_bask | scale(1.5) | move(q[0],q[1],B) for q in ([-2.5,-3.3],[-1.9,-3.55],[2.7,-3.2])] + [_bask | move(3.6,-0.95,1.56)])
+_tm = ([cyl(0.06,2.25,segs=6,z0=0.35) | move(a[0]+s*1.3,a[1]-1.05,0) for a in AW for s in (-1,1)] + [cyl(0.05,2.75,axis=x,segs=6) | move(a[0],a[1]-1.05,2.57) for a in AW]
+  + [box(0.13,0.42,0.13,at=[(-4.5+0.94*i,-0.78,3.63) for i in range(7)]), box(0.13,0.42,0.13,at=[(1.75+0.9*i,-0.78,6.03) for i in range(4)])] + logs(-4.3,4.25,31,false))
+_sh = shop_dark(SHOP) + [cyl(0.13,0.02,segs=10,at=[(2.85,-4.1,1.195),(3.3,-4.1,1.195)]), cyl(0.09,0.02,segs=10,at=(3.68,-4.1,1.195))]
+_tl = [cone(0.07,0.17,0.10,segs=8) | move(-0.9+0.38*i,-0.95,1.62) for i in range(6)]
+_td = ridge(6.4,7,-1.62,1.5,3.7+2.1*KP+0.18) + ridge(3.7,4,3.1,1.5,6.1+2.1*KP+0.18)
+_md = [m for a in AW for m in hem(a)]
+linen = join([sail(a) for a in AW]) | mat("linen", clearcoat=0, sheen=0, color="#d9ccb0", roughness=0.95)
+_oc = [heap(i,9,0.34) | move(q[0],q[1],B+0.33) for (i,q) in [(0,[-1.9,-3.55]),(1,[2.7,-3.2])]]
+# a balance for weighing, hung over the middle counter
+_bz = [cyl(0.02,0.9,axis=x,segs=5,at=(0.1,-1.15,2.15)), cyl(0.012,0.5,segs=4,at=(0.1,-1.15,2.4)), cone(0.05,0.15,0.07,segs=8,at=[(-0.33,-1.15,1.75),(0.53,-1.15,1.75)]), cyl(0.008,0.4,segs=4,at=[(-0.33,-1.15,1.96),(0.53,-1.15,1.96)])]
+_tk = logs(-4.3,4.25,31,true)
+_ld = [heap(7,4,0.35) | move(-2.5,-3.3,B+0.33), heap(8,4,0.27) | move(0.72,-2.35,1.6)] + herbs(1.2,4.2,2,1,90,false)
+_ll = [heap(9,4,0.27) | move(0.1,-2.35,1.6)] + herbs(1.2,4.2,2,2,90,true)
+
+# ---- parts, one for each material ----
+plaster = join(_pl) | mat("limewash", color="#e8dcc4", roughness=0.93)
+def found(t) = [m for i in range(len(RUB)) for m in rubble(RUB[i], 1+10*i, t)] + quoins(QU, t)
+stone = join(found(false) + _st) | mat("stone_light", color="#cdbf9f", roughness=0.94)
+stone_dark = join(found(true) + _sd) | mat("stone_dark", color="#a4967b", roughness=0.95)
+marble = join(_mb) | mat("marble", clearcoat=0, sheen=0, color="#d9cfba", roughness=0.75)
+mudbrick = join([m for i in range(len(PT)) for m in patch(PT[i], i+1)]) | mat("mudbrick", color="#a98560", roughness=0.97)
+clay_roof = join(_cy) | mat("packed_clay", color="#b09a78", roughness=0.98)
+doors = join(all4(_door, D) + _dr) | mat("door_boards", clearcoat=0, sheen=0, color="#957a58", roughness=0.85)
+frames = join(all4(_win, W) + all4(_jamb, D) + _fr) | mat("weathered_wood", color="#8f7355", roughness=0.92)
+timber = join(_tm) | mat("timber", color="#7a5332", roughness=0.88)
+shade = join(all4([box(0.80,0.08,0.84,at=(0,-0.02,0.42))], W) + all4([box(1.5,0.06,2.33,z0=0,at=(0,-0.02,0))], D) + _sh) | mat("shade", color="#2c211a", roughness=0.9)
+tiles = join([m for s in SL for m in lay(pans(s[0],s[1],s[2]), s)]) | mat("terracotta", color="#a78468", roughness=0.86)
+tiles_light = join([m for s in SL for m in lay(covers(s[0],s[1],s[2],s[3],false,int(200+s[5]+s[0])), s)] + [m|scale(j[4])|rot(0,0,j[3])|move(j[0],j[1],j[2]) for j in J for m in (_amph,_ears)] + _tl) | mat("terracotta_light", color="#b69a80", roughness=0.84)
+tiles_dark = join([m for s in SL for m in lay(covers(s[0],s[1],s[2],s[3],true,int(200+s[5]+s[0])), s)] + [_band|scale(j[4])|move(j[0],j[1],j[2]) for j in J] + _td) | mat("terracotta_dark", color="#98735b", roughness=0.86)
+madder = join(_md) | mat("madder_cloth", clearcoat=0, sheen=0, color="#85433a", roughness=0.95)
+ochre = join(_oc) | mat("ochre_wool", clearcoat=0, sheen=0, color="#c2a064", roughness=0.95)
+bronze = join(all4([cyl(0.045,0.05,axis=y,segs=6,at=[(dx,-0.17,z) for dx in (-0.55,-0.1,0.1,0.55) for z in (0.38,1.15,1.95)])], D) + _bz) | mat("bronze", color="#b0803a", metallic=0.7, roughness=0.42)
+bark = join(_tk) | mat("bark", color="#75614a", roughness=0.95)
+leaves_dark = join(_ld) | smooth(80) | mat("olive_leaf", color="#74884d", roughness=0.94)
+leaves_light = join(_ll) | smooth(80) | mat("olive_leaf_light", color="#9bad69", roughness=0.94)

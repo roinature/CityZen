@@ -6,6 +6,8 @@ import { createReichstag, hasReichstag } from './Reichstag.js';
 import { createGasStation, hasGasStation } from './GasStation.js';
 import { createAirport, hasAirport, type AirportCollisionPart } from './Airport.js';
 import { createStadium, STADIUM_FLOOR_Y, type StadiumCollisionPart } from './Stadium.js';
+import { festivalArenaParts, festivalGround } from './FestivalArena.js';
+import { ghatSteps, riverGhatParts } from './RiverGhat.js';
 import { createSculpturePark } from './SculpturePark.js';
 import { FREIGHT_CONTAINER_20 } from './FreightContainers.js';
 import { buildMaritimeModel } from './MaritimeModels.js';
@@ -79,6 +81,8 @@ class Kit {
 const WHITE = 0xe9eaea;
 const METAL = 0x8d949b;
 const GLASS = 0x39566b;
+const BRICK = 0x9a5c45;
+const PINE_BOARD = 0x94693f;
 
 /** The blocks of a building that has a floor plan, with windows and the public door. */
 function planWings(kit: Kit, type: BuildingType, wall: number): void {
@@ -170,6 +174,49 @@ const MODELS: Partial<Record<BuildingType, Build>> = {
         kit.box(0.03, 0.12, 0.03, METAL, (i - 1.5) * w * 0.22, 0.02, (row - 1.5) * d * 0.23);
       }
     }
+  },
+  [BuildingType.ENERGY_STEAM_DYNAMO]: (kit, w, d) => {
+    // Board engine shed with a pitched shingle roof and wide doors
+    kit.box(w * 0.5, 0.3, d * 0.5, PINE_BOARD, -w * 0.18, 0.03, -d * 0.1);
+    for (const side of [-1, 1]) {
+      const slope = kit.add(new THREE.BoxGeometry(w * 0.33, 0.025, d * 0.58), 0x5b4636, -w * 0.18 + side * w * 0.135, 0.437, -d * 0.1);
+      slope.rotation.z = -side * 0.68;
+    }
+    const gable = new THREE.Shape([new THREE.Vector2(-w * 0.25, 0), new THREE.Vector2(w * 0.25, 0), new THREE.Vector2(0, 0.2)]);
+    kit.add(new THREE.ExtrudeGeometry(gable, { depth: d * 0.5, bevelEnabled: false }), PINE_BOARD, -w * 0.18, 0.33, -d * 0.35);
+    kit.box(w * 0.2, 0.22, 0.014, 0x3f2e20, -w * 0.18, 0.03, d * 0.153);
+    for (const x of [-0.37, 0.01]) kit.box(w * 0.07, 0.1, 0.012, GLASS, x * w, 0.16, d * 0.153);
+    // Riveted boiler on a brick setting, with its firebox and smokestack
+    kit.box(w * 0.2, 0.08, d * 0.46, BRICK, w * 0.27, 0.03, -d * 0.13);
+    kit.pipe(d * 0.44, 0.1, 0x3a3d40, w * 0.27, 0.19, -d * 0.13, 'z');
+    for (const z of [-0.28, -0.13, 0.02]) kit.pipe(0.014, 0.104, 0xb08a3c, w * 0.27, 0.19, z * d, 'z');
+    kit.box(0.08, 0.07, 0.014, 0xd8742a, w * 0.27, 0.13, d * 0.096);
+    kit.cylinder(0.035, 0.04, 0.55, 0x2d3034, w * 0.27, 0.27, -d * 0.28);
+    kit.cylinder(0.06, 0.035, 0.07, 0x2d3034, w * 0.27, 0.82, -d * 0.28);
+    kit.pipe(w * 0.14, 0.014, 0xb08a3c, w * 0.12, 0.25, -d * 0.05, 'x');
+    // Cordwood for the fire, and the pole that carries the first wire
+    for (const [x, y] of [[0.2, 0.055], [0.26, 0.055], [0.32, 0.055], [0.23, 0.1], [0.29, 0.1]]) kit.pipe(d * 0.14, 0.026, 0x8a6238, x * w, y, d * 0.33, 'z');
+    kit.cylinder(0.012, 0.016, 0.75, 0x6b4a30, -w * 0.4, 0.03, d * 0.36);
+    kit.box(0.2, 0.018, 0.018, 0x6b4a30, -w * 0.4, 0.7, d * 0.36);
+    for (const x of [-0.08, 0.08]) kit.cylinder(0.008, 0.01, 0.03, 0xd9d4c7, -w * 0.4 + x, 0.718, d * 0.36);
+  },
+  [BuildingType.ENERGY_DIESEL_GENERATOR]: (kit, w, d) => {
+    // Brick engine hall under a curved iron roof
+    kit.box(w * 0.56, 0.32, d * 0.46, BRICK, -w * 0.14, 0.03, -d * 0.1);
+    const roof = kit.pipe(w * 0.6, d * 0.25, 0x6f7a80, -w * 0.14, 0.35, -d * 0.1, 'x');
+    roof.scale.y = 0.5;
+    for (const x of [-0.34, 0.06]) kit.box(w * 0.1, 0.15, 0.012, GLASS, x * w, 0.13, d * 0.133);
+    kit.box(w * 0.16, 0.23, 0.014, 0x3d5a45, -w * 0.14, 0.03, d * 0.134);
+    // Exhaust stack with its silencer
+    kit.cylinder(0.045, 0.045, 0.2, DARK_METAL, -w * 0.32, 0.44, -d * 0.16);
+    kit.cylinder(0.022, 0.022, 0.42, METAL, -w * 0.32, 0.6, -d * 0.16);
+    // Fuel tank on cradles
+    for (const z of [-0.24, 0.02]) kit.box(w * 0.16, 0.1, 0.04, kit.style.concrete, w * 0.33, 0.03, z * d);
+    kit.add(new THREE.CapsuleGeometry(0.095, d * 0.3, 6, 14).rotateX(Math.PI / 2), 0xa8432f, w * 0.33, 0.2, -d * 0.11);
+    kit.pipe(w * 0.1, 0.012, METAL, w * 0.19, 0.12, -d * 0.02, 'x');
+    // Transformer that feeds the lines
+    kit.box(0.17, 0.17, 0.13, 0x5f7169, w * 0.3, 0.03, d * 0.32);
+    for (const x of [-0.05, 0, 0.05]) kit.cylinder(0.01, 0.014, 0.08, 0xd9d4c7, w * 0.3 + x, 0.2, d * 0.32);
   },
   [BuildingType.ENERGY_COAL_PLANT]: plant,
   [BuildingType.ENERGY_NUCLEAR_PLANT]: (kit, _w, _d, level) => {
@@ -663,6 +710,41 @@ const TIERS: Partial<Record<BuildingType, (kit: Kit, w: number, d: number, level
       }
     }
   },
+  [BuildingType.ENERGY_STEAM_DYNAMO]: (kit, w, d, level) => {
+    if (level >= 1) {
+      // Taller smokestack: another length of pipe over the first
+      kit.cylinder(0.032, 0.035, 0.28, 0x2d3034, w * 0.27, 0.88, -d * 0.28);
+      kit.cylinder(0.06, 0.032, 0.07, 0x2d3034, w * 0.27, 1.16, -d * 0.28);
+    }
+    if (level >= 2) {
+      // Boiler feed tank: a hooped barrel by the doors
+      kit.cylinder(0.085, 0.085, 0.2, 0x8a6238, 0, 0.03, d * 0.34);
+      for (const y of [0.07, 0.17]) kit.cylinder(0.088, 0.088, 0.016, DARK_METAL, 0, y, d * 0.34);
+    }
+    if (level >= 3) {
+      // Second boiler, standing upright behind the first
+      kit.cylinder(0.075, 0.075, 0.34, 0x3a3d40, w * 0.4, 0.03, -d * 0.42);
+      kit.cylinder(0.022, 0.025, 0.5, 0x2d3034, w * 0.4, 0.37, -d * 0.42);
+    }
+  },
+  [BuildingType.ENERGY_DIESEL_GENERATOR]: (kit, w, d, level) => {
+    if (level >= 1) {
+      // Supercharged engine: air intake on the roof
+      kit.box(0.14, 0.1, 0.14, METAL, w * 0.02, 0.45, -d * 0.1);
+      kit.cylinder(0.05, 0.05, 0.04, DARK_METAL, w * 0.02, 0.55, -d * 0.1);
+    }
+    if (level >= 2) {
+      // Bulk fuel tank in the front corner
+      kit.cylinder(0.12, 0.12, 0.34, 0xdad5c8, -w * 0.32, 0.03, d * 0.32);
+      kit.cylinder(0.123, 0.123, 0.03, 0xa8432f, -w * 0.32, 0.3, d * 0.32);
+    }
+    if (level >= 3) {
+      // Second engine set: a lean-to along the back with its own stack
+      kit.box(w * 0.52, 0.24, d * 0.13, BRICK, -w * 0.14, 0.03, -d * 0.395);
+      kit.box(w * 0.55, 0.025, d * 0.15, 0x6f7a80, -w * 0.14, 0.27, -d * 0.395);
+      kit.cylinder(0.022, 0.022, 0.72, METAL, w * 0.02, 0.28, -d * 0.4);
+    }
+  },
   [BuildingType.ENERGY_COAL_PLANT]: (kit, w, d, level) => {
     if (level >= 1) {
       // Pulverized coal injectors: mill and conveyor from the coal pile to the boiler hall
@@ -1005,7 +1087,11 @@ export function buildServiceModelMesh(
   } else if (!waterfront && (!OWN_GROUND.has(type) || useRomanWaterWheel || hasDlcOverride)) {
     kit.box(w, 0.03, d, GREEN.has(type) ? style.lawn : style.concrete);
   }
-  if (dlcModel) kit.group.add(dlcModel);
+  if (dlcModel) {
+    // Pack models front +Z, so a dock's steps and jetties do too, while the sea is at local -Z.
+    if (waterfront) dlcModel.rotation.y = Math.PI;
+    kit.group.add(dlcModel);
+  }
   else if (hasDlcOverride) {
     // Wait for the DLC GLB to finish loading rather than flashing the modern fallback model.
   }
@@ -1141,6 +1227,22 @@ export function modelObstacles(model: THREE.Group): Obstacle[] {
       }
       return boxes;
     }
+  }
+  const festival = festivalGround(model), laidOut = festival ?? ghatSteps(model);
+  if (laidOut) {
+    for (const part of festival ? festivalArenaParts() : riverGhatParts()) {
+      box.min.fromArray(part.min);
+      box.max.fromArray(part.max);
+      box.applyMatrix4(laidOut.matrixWorld);
+      boxes.push({
+        x0: box.min.x / CELL_SIZE, z0: box.min.z / CELL_SIZE,
+        x1: box.max.x / CELL_SIZE, z1: box.max.z / CELL_SIZE,
+        bottom: part.min[1] > 0 ? box.min.y / CELL_SIZE : undefined,
+        top: box.max.y / CELL_SIZE - base, base,
+        walkable: part.walkable,
+      });
+    }
+    return boxes;
   }
   const stadium = model.getObjectByName('stadium');
   if (stadium) {

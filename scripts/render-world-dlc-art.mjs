@@ -2,6 +2,7 @@
 /**
  * Renders the toolbar icons of the DLCs in scripts/eras from their own models. Their covers are illustrations, so a
  * rendered town replaces the cover and catalog preview only with --render-cover.
+ * An era's `suppliedIcons` are pictures too, and are redrawn only when named after --icons.
  *
  * Usage: npm run dlc:world-art -- ming-china             (needs Google Chrome and cwebp; run dlc:world-build first)
  *        npm run dlc:world-art -- ming-china --render-cover   (also replaces the cover and preview with a rendered town)
@@ -10,7 +11,7 @@
  *        node scripts/render-world-dlc-art.mjs ming-china --town out.png              (only the town, for review)
  */
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
@@ -117,9 +118,10 @@ try {
     if (mode !== 'town') {
       const { cultures: [culture] } = JSON.parse(await readFile(path.join(DLC, 'pack.json'), 'utf8'));
       const named = mode === 'icons' ? args.slice(2) : null;
-      const names = named ?? [...new Set([...Object.values(culture.buildingOverrides), ...Object.values(culture.toolbar.categories), ...culture.toolbar.services].map(e => path.basename(e.icon, '.webp')))];
-      if (!named) await rm(path.join(DLC, 'icons'), { recursive: true, force: true });
+      const supplied = new Set(era.suppliedIcons);
+      const names = named ?? [...new Set([...Object.values(culture.buildingOverrides), ...Object.values(culture.toolbar.categories), ...culture.toolbar.services].map(e => path.basename(e.icon, '.webp')))].filter(name => !supplied.has(name));
       await mkdir(path.join(DLC, 'icons'), { recursive: true });
+      if (!named) for (const file of await readdir(path.join(DLC, 'icons'))) if (!supplied.has(path.basename(file, '.webp'))) await rm(path.join(DLC, 'icons', file), { recursive: true });
       for (const name of names) {
         const png = path.join(temp, `${name}.png`);
         await save(png, await icon(name));

@@ -1,9 +1,11 @@
 /** Ancient India, 415 AD: a trading city of the Deccan in the age of the Guptas. */
 import {
-  CELL, COMMON, HATS, THREE, addBox, addCone, addCyl, addSphere, at, axle, bar, carried, corners, dome, doorway, drawn, elephant, flag, frustum,
+  CELL, COMMON, HATS, THREE, addBox, addCone, addCyl, addSphere, at, bar, carried, corners, dome, doorway, drawn, elephant, flag, frustum,
   gable, hipRoof, horse, hull, jar, jetty, lathe, lot, mat, named, ox, person, pond, porch, put, ridden, rider, rod, sacks,
   sitter, spread, stall, steps, still, thatchCone, tiers, train, tree, vault, windows, yardWall,
 } from '../lib/eraModelKit.mjs';
+import GHAT from '../../client/src/world/riverGhatLayout.json' with { type: 'json' };
+import ARENA from '../../client/src/world/festivalArenaLayout.json' with { type: 'json' };
 
 const M = {
   ...COMMON,
@@ -63,6 +65,50 @@ function shikhara(g, x, y, z, w, h, m = M.sand, trim = M.sandRed) {
   const top = y + h * 0.8, r = w * 0.25; addCyl(g, r * 0.8, r * 0.8, h * 0.04, m, x, top, z, 12); put(g, new THREE.SphereGeometry(r * 1.25, 16, 8).scale(1, 0.36, 1), trim, x, top + h * 0.075, z); lathe(g, [[0, 0], [r * 0.3, 0], [r * 0.5, h * 0.03], [r * 0.15, h * 0.07], [0, h * 0.13]], M.gold, x, top + h * 0.11, z, 10);
 }
 
+/**
+ * The river ghat: stairs up from the street, a terrace with a shrine and a pavilion, and broad steps down into the
+ * water. Built at GHAT.cell units to a lot's cell and to the height of the game's people (about 0.8 here). Everyone on it
+ * is the game's own: client/src/world/RiverGhat.ts places them, and what can be walked on, by the same layout.
+ */
+function riverGhat(g) {
+  const { half, back, base, terrace, rise, street, steps: s, wet, shrine, pavilion: p, umbrellas } = GHAT;
+  // Tells the game that nobody is painted on, and how large to draw it: the steps run on past the lot into the water.
+  Object.assign(g.userData, { riverGhat: true, unitsPerCell: GHAT.cell, keepOrigin: true });
+  const n = Math.round((terrace - base) / rise), recess = back + (n - 1) * street.run, W = half * 2, side = half - street.half;
+  addBox(g, W, terrace, s.z - recess, M.sand, 0, 0, (s.z + recess) / 2);
+  for (const k of [-1, 1]) addBox(g, side, terrace, recess - back, M.sand, k * (street.half + side / 2), 0, (recess + back) / 2);
+  for (let i = 1; i < n; i++) addBox(g, street.half * 2, base + i * rise, recess - back - (i - 1) * street.run, i % 2 ? M.sandPale : M.sand, 0, 0, (recess + back + (i - 1) * street.run) / 2);
+  // Paving, with a red border along the edge of the terrace.
+  addBox(g, W, 0.02, 0.3, M.sandRed, 0, terrace, s.z - 0.15);
+  for (const k of [-1, 1]) addBox(g, 0.2, 0.3, recess - back, M.sandRed, k * (street.half + 0.1), terrace, (recess + back) / 2);
+  for (const k of [-1, 1]) addBox(g, side - 0.2, 0.34, 0.16, M.ochre, k * (street.half + 0.2 + (side - 0.2) / 2), terrace, back + 0.08);
+  // The dry steps, and the wet ones that the river covers.
+  for (let i = 1; i <= s.count; i++) {
+    const top = terrace - i * rise, z = s.z + (i - 1) * s.run;
+    addBox(g, W, top + 1, s.run, i % 2 ? M.sandPale : M.sand, 0, -1, z + s.run / 2);
+    addBox(g, W, 0.012, 0.07, M.sandRed, 0, top, z + s.run - 0.05);
+  }
+  const shore = s.z + s.count * s.run;
+  for (let i = 1; i <= wet.count; i++) addBox(g, wet.half * 2, 1, wet.run, i % 2 ? M.sand : M.sandPale, 0, base - i * wet.rise - 1, shore + (i - 0.5) * wet.run);
+  // Mooring posts at the corners, where the boats land.
+  for (const x of [-5.1, -3.2, 3.2, 5.1]) { addCyl(g, 0.045, 0.06, 1.35, M.teak, x, -1, shore + 0.1, 8); addCyl(g, 0.065, 0.065, 0.05, M.madder, x, 0.22, shore + 0.1, 8); }
+  // The shrine, its door to the river.
+  const w = shrine.size;
+  addBox(g, w + 0.3, 0.14, w + 0.3, M.sandRed, shrine.x, terrace, shrine.z); addBox(g, w, 1.5, w, M.sandPale, shrine.x, terrace + 0.14, shrine.z); addBox(g, w + 0.24, 0.12, w + 0.24, M.sandRed, shrine.x, terrace + 1.64, shrine.z);
+  shikhara(g, shrine.x, terrace + 1.76, shrine.z, w * 0.94, 3.1); addBox(g, 0.84, 1.16, 0.06, M.ochre, shrine.x, terrace + 0.14, shrine.z + w / 2); addBox(g, 0.62, 1.02, 0.08, M.black, shrine.x, terrace + 0.14, shrine.z + w / 2 + 0.01);
+  for (const k of [-1, 1]) { addCyl(g, 0.03, 0.09, 0.5, M.gold, shrine.x + k * 0.75, terrace, shrine.z + w / 2 + 0.45, 10); addCyl(g, 0.13, 0.05, 0.07, M.gold, shrine.x + k * 0.75, terrace + 0.5, shrine.z + w / 2 + 0.45, 12); addCone(g, 0.035, 0.12, M.turmeric, shrine.x + k * 0.75, terrace + 0.57, shrine.z + w / 2 + 0.45, 6); }
+  // The pavilion, open on all sides, with a bench along its back.
+  const d = p.half * 2;
+  for (const a of [-1, 1]) for (const b of [-1, 1]) pillar(g, p.x + a * (p.half - 0.15), terrace, p.z + b * (p.half - 0.15), p.height, 0.09, M.sandRed);
+  addBox(g, d + 0.3, 0.16, d + 0.3, M.sandRed, p.x, terrace + p.height + 0.1, p.z); dome(g, p.half * 0.86, M.plaster, p.x, terrace + p.height + 0.26, p.z, 0.8, 24); lathe(g, [[0, 0], [0.1, 0.03], [0.04, 0.12], [0, 0.34]], M.gold, p.x, terrace + p.height + 0.24 + p.half * 0.68, p.z, 10);
+  addBox(g, d - 0.7, 0.22, 0.4, M.sandPale, p.x, terrace, p.z - p.half + 0.35);
+  // Umbrellas of palm leaf, pots, washing spread to dry, and flags.
+  umbrellas.forEach(([x, z], i) => { const y = terrace - Math.ceil((z - s.z) / s.run) * rise; addCyl(g, 0.03, 0.035, 1.35, M.teak, x, y, z, 6); thatchCone(g, 0.95, 0.32, M.thatch, x, y + 1.25, z, 18); addCyl(g, 0.1, 0.13, 0.08, i % 2 ? M.basalt : M.sandRed, x, y, z, 10); });
+  [[-1.75, -2.1], [-1.95, -1.8], [-1.7, -1.55], [2.0, 0.1], [2.25, 0.2]].forEach(([x, z], i) => jar(g, x, terrace, z, 0.42, i % 2 ? M.clay : M.copper));
+  [[-4.6, 3, M.saffron], [-3.7, 3, M.indigo], [4.3, 4, M.madder], [3.5, 4, M.turmeric], [4.6, 2, M.peacock], [-4.7, 5, M.lotus]].forEach(([x, row, m]) => addBox(g, 0.7, 0.014, 0.78, m, x, terrace - row * rise, s.z + (row - 0.5) * s.run));
+  for (const k of [-1, 1]) flag(g, k * (half - 0.25), terrace, back + 0.4, 2.3, k > 0 ? M.saffron : M.madder, { w: 0.7, tall: 0.42 });
+}
+
 /** A stupa: drum, dome, railed box and a mast of parasols. */
 function stupa(g, x, y, z, r, m = M.plaster, rail = true) {
   addCyl(g, r * 1.16, r * 1.2, r * 0.3, M.sand, x, y, z, 32); dome(g, r, m, x, y + r * 0.28, z, 0.86, 28); addBox(g, r * 0.56, r * 0.24, r * 0.56, M.sand, x, y + r * 1.1, z); addCyl(g, r * 0.03, r * 0.04, r * 0.85, M.teak, x, y + r * 1.3, z, 6);
@@ -87,6 +133,42 @@ function house(g, { w, h, d, x = 0, y = 0.3, z = 0, rows = 1, wall = M.plaster, 
   else if (roof === 'barrel') { vault(g, d / 2 + 0.35, w + 0.5, M.tile, x, y + h, z, 0.72); for (const s of [-1, 1]) at(g, x + s * (w / 2 + 0.2), y + h, z, s * Math.PI / 2, q => chaitya(q, 0, 0, 0, d * 0.62, M.ochre, M.teak, 0.12)); spread(4, w * 0.8, p => addCone(g, 0.12, 0.5, M.gold, x + p, y + h + d * 0.36 + 0.2, z, 7)); }
   else { addBox(g, w + 0.36, 0.2, d + 0.36, M.sandRed, x, y + h, z); for (const s of [-1, 1]) { addBox(g, w + 0.2, 0.55, 0.22, wall, x, y + h + 0.2, z + s * d / 2); addBox(g, 0.22, 0.55, d + 0.2, wall, x + s * w / 2, y + h + 0.2, z); } }
   return b;
+}
+
+/**
+ * The festival ground: stands a person can climb round a sand arena, a royal pavilion and a gate. Built to the height of
+ * the game's people (about 0.86 here), not of this file's `person`. Everyone on it, the elephants and the chariots are
+ * the game's own: client/src/world/FestivalArena.ts places them, and what can be walked on, by the same layout.
+ */
+function festivalGround(g) {
+  const { floor, ring, tiers, stands, pavilion: p, gate } = ARENA;
+  // Tells the game that this ground is empty and laid out as it expects.
+  g.userData.festivalGround = true;
+  addBox(g, 66.4, floor - 0.3, 55.2, M.sand, 0, 0.3, 0);
+  for (const [r, top, m] of [[ring.radius + 0.5, ring.top - 0.1, M.sandRed], [ring.radius, ring.top, M.earth]]) addCyl(g, r, r, top - floor, m, 0, floor, 0, 48);
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; addSphere(g, 0.11, [M.saffron, M.turmeric, M.lotus][i % 3], Math.cos(a) * (ring.radius + 0.24), ring.top - 0.06, Math.sin(a) * (ring.radius + 0.24), 6); }
+  const { rows, rise, run, aisle, wall, parapet } = tiers, deep = rows * run;
+  for (const { x, z, turn, half, aisles } of stands) at(g, x, floor, z, turn * Math.PI / 2, q => {
+    for (let i = 0; i < rows; i++) addBox(q, half * 2, rise, deep - i * run, i % 2 ? M.sandPale : M.sand, 0, i * rise, (deep + i * run) / 2);
+    // Aisles: a runner of red stone with a half step before every row.
+    for (const ax of aisles) for (let i = 0; i < rows; i++) { addBox(q, aisle, rise / 2, run / 2, M.sandRed, ax, i * rise, i * run - run / 4); addBox(q, aisle, 0.015, run / 2, M.sandRed, ax, (i + 1) * rise, (i + 0.25) * run); }
+    addBox(q, half * 2 + 0.3, rows * rise + parapet, wall, M.ochre, 0, 0, deep + wall / 2); addBox(q, half * 2 + 0.5, 0.12, wall + 0.16, M.sandRed, 0, rows * rise + parapet, deep + wall / 2);
+    // Buttresses behind, and a string of pennants along the top.
+    spread(Math.round(half / 2.2), half * 2 - 1, dx => { addBox(q, 0.5, rows * rise * 0.8, 0.28, M.sandRed, dx, 0, deep + wall + 0.1); });
+    spread(Math.round(half / 1.6), half * 2 - 0.6, (dx, i) => flag(q, dx, rows * rise + parapet + 0.1, deep + wall / 2, 2.1, [M.saffron, M.madder, M.indigo, M.peacock][i % 4], { w: 0.8, tall: 0.5 }));
+  });
+  // The royal pavilion, open on every side but the back.
+  const mid = (p.front + p.back) / 2, depth = p.front - p.back, rp = p.top - floor;
+  addBox(g, p.half * 2, rp, depth, M.sandPale, 0, floor, mid); addBox(g, p.half * 2 + 0.2, 0.14, depth + 0.2, M.sandRed, 0, p.top - 0.14, mid);
+  for (let i = 1; i < p.steps; i++) addBox(g, p.stepHalf * 2, rp - i * rise, run, M.sand, 0, floor, p.front + (i - 0.5) * run);
+  for (const s of [-1, 1]) addBox(g, 0.4, rp * 0.7, (p.steps - 1) * run, M.sandRed, s * (p.stepHalf + 0.2), floor, p.front + (p.steps - 1) * run / 2);
+  addBox(g, 4.8, 0.03, depth - 1.6, M.madder, 0, p.top, mid + 0.4);
+  const w = p.half * 2 - 1; addBox(g, w, p.columns, 0.3, M.ochre, 0, p.top, p.back + 0.5);
+  for (const dx of [-5, -2.5, 2.5, 5]) addBox(g, 1.3, 1.7, 0.08, [M.madder, M.indigo, M.peacock][Math.abs(Math.round(dx)) % 3], dx, p.top + 0.5, p.back + 0.7);
+  colonnade(g, 0, p.top, p.front - 0.6, w, p.columns, 6, M.sandRed, 0.15); for (const s of [-1, 1]) for (const z of [mid - 0.9, mid + 1]) pillar(g, s * (w / 2 - 0.3), p.top, z, p.columns, 0.15, M.sandRed);
+  addBox(g, w + 1, 0.3, depth, M.sandRed, 0, p.top + p.columns + 0.3, mid); hipRoof(g, w + 1.6, 1.9, depth + 0.7, M.tile, 0, p.top + p.columns + 0.6, mid, { cap: M.tileDark }); spread(5, 7, dx => addCone(g, 0.14, 0.7, M.gold, dx, p.top + p.columns + 2.35, mid, 8));
+  for (const s of [-1, 1]) { at(g, s * 0.75, p.top, p.back + 1.9, 0, q => { addBox(q, 0.95, 0.25, 0.7, M.gold, 0, 0, -0.12); addBox(q, 0.95, 1.2, 0.12, M.madder, 0, 0, -0.5); addSphere(q, 0.12, M.gold, 0, 1.3, -0.5, 8); }); }
+  torana(g, 0, 0.3, gate.z, gate.width, gate.height);
 }
 
 /** A stone-pillared hall on a plinth, for courts, schools and hospitals. */
@@ -119,11 +201,7 @@ const civic = {
   tour_landmark: { id: 'great-stupa', name: 'Great Stupa', description: 'Vast white dome over relics, ringed by a stone rail with carved gateways.', build: lot(2, 2, g => {
     stupa(g, 0, 0.3, -0.4, 3.3); for (let i = 0; i < 4; i++) at(g, 0, 0.3, -0.4, i * Math.PI / 2, q => torana(q, 0, 0, i ? 4.85 : 5.2, 2.4, 3.2));
   }) },
-  tour_stadium: { id: 'festival-arena', name: 'Festival Arena', description: 'Ground for wrestling, chariot races and the autumn procession of elephants.', build: lot(12, 10, g => {
-    addBox(g, 62, 0.15, 50, M.sand, 0, 0.3, 0); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { addBox(g, 56, 0.8 * (i + 1), 1.4, i % 2 ? M.sandPale : M.sand, 0, 0.3, s * (18.4 + i * 1.4)); addBox(g, 1.4, 0.8 * (i + 1), 34, i % 2 ? M.sandPale : M.sand, s * (27 + i * 1.4), 0.3, 0); }
-    hall(g, { w: 15, d: 5, h: 3.6, y: 3.6, z: -24, plinth: 0.8, wall: M.ochre, n: 9 }); put(g, new THREE.CylinderGeometry(6.4, 6.6, 0.7, 40), M.earth, 0, 0.7, 0); for (const s of [-1, 1]) { at(g, s * 0.6, 1.05, 0, s > 0 ? Math.PI : 0, q => still(q, person(q, 0, 0, { ...farmer, hat: HATS.bun(M.black) }))); for (let i = 0; i < 3; i++) at(g, s * (13 + i * 4.6), 0.45, 9 - i * 1.4, s > 0 ? 0 : Math.PI, q => { still(q, elephant(q, 0, 0, { skin: M.elephant, cloth: [M.madder, M.indigo, M.peacock][i] })); rider(q, 0.4, 2.65, 0, porter, 0.5); }); for (let i = 0; i < 3; i++) at(g, s * (12 + i * 5), 0.45, -9 - i, s > 0 ? Math.PI : 0, q => { still(q, horse(q, 1.4, 0, { coat: M.chestnut, cloth: M.madder })); addBox(q, 1.1, 0.8, 1.1, M.gold, -0.6, 0.6, 0); axle(q, 1, -0.6, 0.55, 1.4); at(q, -0.6, 0.7, 0, 0, p => still(p, person(p, 0, 0, guard))); }); for (let i = 0; i < 6; i++) flag(g, s * 33, 4.3, -20 + i * 8, 5, [M.saffron, M.madder, M.indigo][i % 3], { w: 1.8, tall: 1.2 }); }
-    torana(g, 0, 0.3, 26, 9, 8);
-  }, M.earth) },
+  tour_stadium: { id: 'festival-arena', name: 'Festival Arena', description: 'Walk in among the crowd for wrestling, chariot races and the autumn procession of elephants.', build: lot(12, 10, festivalGround, M.earth) },
   art_theater: { id: 'natya-stage', name: 'Natya Theatre', description: 'Open hall on carved pillars, where plays by Kalidasa are acted to the rules of the old book of drama.', supplied: true },
   art_gallery: { id: 'painted-cave', name: 'Painted Cave Hall', description: 'Cave cut from a cliff and painted wall to ceiling with stories of the Buddha.', build: lot(2, 2, g => {
     for (let i = 0; i < 9; i++) put(g, new THREE.DodecahedronGeometry(2.4 + (i % 3) * 0.4).scale(1, 1.1, 0.8), i % 2 ? M.basalt : M.basaltPale, -4 + i, 2.4 + (i % 3) * 0.8, -3.4 - (i % 2) * 0.6).rotation.set(i, i * 1.3, 0); addBox(g, 10.6, 5.6, 4.4, M.basalt, 0, 0.3, -3); addBox(g, 8.4, 3, 0.5, M.black, 0, 0.6, -0.95); spread(5, 7.6, x => pillar(g, x, 0.6, -0.5, 2.6, 0.26, M.basaltPale)); addBox(g, 9, 0.5, 1.2, M.basaltPale, 0, 3.2, -0.5); chaitya(g, 0, 3.7, -0.8, 2.8, M.ochre); for (const s of [-1, 1]) { chaitya(g, s * 3.2, 3.8, -0.8, 1.2, M.sandRed); addBox(g, 1.1, 1.5, 0.1, s < 0 ? M.madder : M.peacock, s * 3, 1.2, -0.62); } addBox(g, 9, 0.25, 2.6, M.basaltPale, 0, 0.3, 0.6); for (const s of [-1, 1]) tree(g, s * 4.4, 0.3, 3.4, 0.9); addBox(g, 2, 0.08, 4, M.sand, 0, 0.3, 3.4);
@@ -165,9 +243,11 @@ const civic = {
   trans_harbor: { id: 'spice-port', name: 'Spice Port', description: 'Pepper, cotton and ivory going out, and Roman gold coming in.', build: name => {
     const g = named(name), W = 4 * CELL, D = 3 * CELL; addBox(g, W, 0.7, D * 0.44, M.sand, 0, 0, -D * 0.28); at(g, 0, 0.4, 0, 0, q => { house(q, { w: 8, h: 3.4, d: 4, x: -6, z: -5.6, roof: 'barrel' }); house(q, { w: 8, h: 5, d: 4, x: 5.6, z: -5.6, rows: 2, roof: 'tile' }); }); for (const x of [-6, 0.4, 7]) jetty(g, x, -1.2, 7.8, 2.6, 0.75, M.teak); at(g, -2.9, 0.3, 4, Math.PI / 2, q => ship(q, 0.72)); at(g, 3.8, 0.3, 4.2, Math.PI / 2, q => ship(q, 0.6)); [M.spice, M.turmeric, M.madder, M.black].forEach((m, i) => { addCyl(g, 0.55, 0.45, 0.4, M.sack, -2.4 + i * 1.5, 0.7, -2.4, 12); addCone(g, 0.5, 0.5, m, -2.4 + i * 1.5, 1.08, -2.4, 12); }); for (let i = 0; i < 6; i++) jar(g, 6 + (i % 3) * 0.9, 0.7, -2.8 + Math.floor(i / 3) * 0.9, 1, M.clay); return g;
   } },
-  waterfront_dock: { id: 'bathing-ghat', name: 'River Ghat', description: 'Broad steps to the water, for bathing, washing and small boats.', build: name => {
-    const g = named(name); addBox(g, 11.2, 1.8, 3.4, M.sand, 0, 0, -3.9); for (let i = 0; i < 6; i++) addBox(g, 11.2, 0.3 * (6 - i), 0.8, i % 2 ? M.sandPale : M.sand, 0, 0, -1.8 + i * 0.8); for (const s of [-1, 1]) { addCyl(g, 0.9, 1, 1.9, M.sandRed, s * 4.4, 0, 1.4, 8); addCyl(g, 0.05, 0.06, 2, M.teak, s * 4.4, 1.9, 1.4, 6); addCone(g, 1.4, 0.6, M.thatch, s * 4.4, 3.6, 1.4, 14); } addBox(g, 2, 1.7, 2, M.sandPale, 0, 1.8, -4); shikhara(g, 0, 3.5, -4, 1.9, 3); addBox(g, 0.7, 1.1, 0.1, M.black, 0, 1.8, -2.96); at(g, 0.6, 0.15, 4.4, 0.1, q => riverboat(q, 0.8)); at(g, -1.6, 0.9, 0.7, -1.2, q => still(q, person(q, 0, 0, farmer))); return g;
-  } },
+  waterfront_dock: { id: 'bathing-ghat', name: 'River Ghat', description: 'Walk down the broad steps among bathers, washers and pilgrims, to where the river boats land.', upgrades: [
+    { name: 'Washing Stones & Shade', description: 'Flat stones for the washers and wide umbrellas for the bathers.' },
+    { name: 'Boat Landing', description: 'Mooring posts bring in ferrymen and fishers with the morning catch.' },
+    { name: 'Lamp Terrace', description: 'A broad upper terrace, where food is shared and lamps are lit at dusk.' },
+  ], landing: 'steps', mapIcon: '🪔', build: name => { const g = named(name); riverGhat(g); return g; } },
   waterfront_ferry: { id: 'river-ferry', name: 'River Ferry', description: 'Crossing for traders, pilgrims and their bullocks.', build: name => {
     const g = named(name); addBox(g, 16.8, 0.7, 4.4, M.sand, 0, 0, -3.4); at(g, 0, 0.4, 0, 0, q => house(q, { w: 6, h: 2.8, d: 3, x: -4.6, z: -3.8 })); porch(g, 4, 0.7, -2, 7, 2.3, 5, M.teak); porch(g, 4, 0.7, -4.6, 7, 2.3, 5, M.teak); hipRoof(g, 8, 1.5, 4, M.thatch, 4, 3.25, -3.3, { cap: M.teak }); jetty(g, -5, -1.2, 5.4, 3, 0.75, M.teak); jetty(g, 5, -1.2, 5.4, 3, 0.75, M.teak); at(g, 0, 0.2, 2.8, 0, q => riverboat(q, 1.15)); return g;
   } },
@@ -225,11 +305,32 @@ const vehicles = [
 
 /** A two-masted trader like the one painted at Ajanta. */
 function ship(g, s = 1) { at(g, 0, 0, 0, 0, q => { hull(q, 10, 3, 1.7, M.teak, { rise: 1.4, bow: 0.12, stern: 0.4 }); addBox(q, 7, 0.1, 2.2, M.timber, 0, 1, 0); addBox(q, 1.8, 1, 1.8, M.madder, -3.4, 1.1, 0); vault(q, 0.95, 2, M.thatch, -3.4, 2.1, 0, 0.7); for (const [x, h, w] of [[2.4, 4.4, 2], [0.2, 5.2, 2.4], [-1.9, 4.2, 1.8]]) { addCyl(q, 0.07, 0.1, h + 0.6, M.timberDark, x, 1, 0, 7); addBox(q, 0.07, h * 0.66, w, M.cotton, x + 0.12, 1.7, 0); rod(q, 0.05, w + 0.3, M.timberDark, x + 0.1, 1.7 + h * 0.66, 0, 'z'); addBox(q, 0.09, 0.3, w, M.saffron, x + 0.13, 1.9, 0); } for (let i = 0; i < 4; i++) jar(q, -0.9 + i * 0.6, 1.1, 0.8, 0.7); for (const k of [-1, 1]) { addSphere(q, 0.2, M.cotton, 4.45, 1.7, k * 0.35, 8); addSphere(q, 0.09, M.black, 4.6, 1.72, k * 0.42, 6); bar(q, [-4.2, 1.8, k * 0.9], [-5, -0.6, k * 1.1], 0.09, M.timber); } }, s); }
+/** The boat the game's own people travel in, 7.4 long with its waterline at 0. */
+function emptyRiverboat(g) {
+  g.userData.keepOrigin = true;
+  hull(g, 7.4, 1.75, 0.85, M.teak, { rise: 0.75, bow: 0.08, stern: 0.12 });
+  // The hull is solid to its deck, 0.6 up amidships and higher towards the ends.
+  addBox(g, 2.9, 0.03, 1.3, M.timber, 0, 0.6, 0);
+  // Benches: a sitter's hips are half a metre up and 0.3 behind their feet.
+  for (const [x, y, w] of [[2.62, 1.14, 0.8], [0.2, 1, 1.3], [-1.1, 1, 1.3]]) { addBox(g, 0.32, 0.06, w, M.timber, x, y, 0); for (const s of [-1, 1]) addBox(g, 0.2, 0.42, 0.06, M.timberDark, x, y - 0.42, s * (w / 2 - 0.12)); }
+  // The hood, an arch of mats open at both ends, for the passengers to sit in.
+  const arch = k => [Math.cos(k / 12 * Math.PI) * 0.84, 0.66 + Math.sin(k / 12 * Math.PI) * 1.55];
+  for (let k = 0; k < 12; k++) {
+    const [z0, y0] = arch(k), [z1, y1] = arch(k + 1);
+    put(g, new THREE.BoxGeometry(2.3, 0.05, Math.hypot(z1 - z0, y1 - y0) + 0.03).rotateX(-Math.atan2(y1 - y0, z1 - z0)), M.thatch, -0.35, (y0 + y1) / 2, (z0 + z1) / 2);
+    for (const x of [-1.5, -0.35, 0.8]) bar(g, [x, y0 + 0.03, z0 * 1.03], [x, y1 + 0.03, z1 * 1.03], 0.03, M.timberDark, 5);
+  }
+  bar(g, [-2.1, 2.5, 0.4], [-3.0, -0.3, 1.0], 0.035, M.timber);
+  jar(g, 1.55, 0.66, -0.35, 0.6, M.clay); jar(g, 1.6, 0.66, 0.35, 0.5, M.copper);
+}
 function riverboat(g, s = 1) { at(g, 0, 0, 0, 0, q => { hull(q, 5.6, 1.5, 0.7, M.teak, { rise: 0.8, bow: 0.08, stern: 0.1 }); addBox(q, 3.4, 0.06, 1, M.timber, 0, 0.38, 0); vault(q, 0.62, 1.7, M.thatch, -0.3, 0.45, 0, 1.2); at(q, 1.6, 0.35, 0, 0, p => still(p, person(p, 0, 0, farmer))); at(q, -1.8, 0.35, 0, 0, p => still(p, person(p, 0, 0, porter))); bar(q, [-1.7, 2.6, 0.3], [-2.6, -0.4, 0.6], 0.035, M.timber); }, s); }
 const boats = [
-  { id: 'ocean-trader', name: 'Ocean Trader', description: 'Three-masted ship with painted eyes, bound for Ceylon, Arabia or Java.', roles: ['cargo', 'superyacht'], build: name => { const g = named(name); ship(g, 1.6); return g; } },
-  { id: 'river-boat', name: 'River Boat', description: 'Poled boat with a mat hood.', roles: ['fishing', 'sailboat'], build: name => { const g = named(name); riverboat(g); return g; } },
-  { id: 'peacock-barge', name: 'Peacock Barge', description: 'Pleasure barge with a peacock’s head at the bow and a canopy amidships.', roles: ['ferry', 'yacht'], build: name => { const g = named(name); hull(g, 9, 2.4, 1, M.peacock, { rise: 0.9, bow: 0.15, stern: 0.3, rim: M.gold }); addBox(g, 6, 0.1, 1.8, M.timber, 0, 0.6, 0); bar(g, [4, 1.1, 0], [4.7, 2.5, 0], 0.17, M.peacock); addSphere(g, 0.27, M.indigo, 4.8, 2.65, 0, 9); addCone(g, 0.1, 0.4, M.gold, 5.12, 2.45, 0, 7).rotation.z = -Math.PI / 2; for (let i = 0; i < 7; i++) { const f = put(g, new THREE.BoxGeometry(0.06, 1.9, 0.3).translate(0, 0.95, 0), i % 2 ? M.peacock : M.leaf, -4, 1.1, 0); f.rotation.x = (i - 3) * 0.24; f.rotation.z = 0.35; } canopy(g, -0.4, 0.7, 2.8, 1.5, M.madder); sitter(g, -0.6, 1.1, 0, noble); for (const s of [-1, 1]) for (const x of [-2.4, 1.6, 2.6]) { at(g, x, 0.6, s * 0.55, 0, q => torso2(q, porter)); bar(g, [x, 1.4, s * 0.6], [x - 0.5, -0.3, s * 2.2], 0.03, M.timber); } return g; } },
+  { id: 'ocean-trader', name: 'Ocean Trader', description: 'Three-masted ship with painted eyes, bound for Ceylon, Arabia or Java.', roles: ['cargo', 'superyacht'], draft: 0.08, build: name => { const g = named(name); ship(g, 1.6); return g; } },
+  // In metres, for the game's own people, who are 1.7 tall and come aboard by `crew`.
+  { id: 'river-boat', name: 'River Boat', description: 'Poled boat with a mat hood.', roles: ['fishing', 'sailboat'], length: 0.62, draft: 0.045,
+    crew: [{ at: [-2.45, 0.85, 0], pose: 'pole' }, { at: [2.3, 0.77, 0], turn: 180, pose: 'talk' }, { at: [0.5, 0.63, 0.12], pose: 'sit' }, { at: [-0.8, 0.63, -0.12], pose: 'talk' }],
+    build: name => { const g = named(name); emptyRiverboat(g); return g; } },
+  { id: 'peacock-barge', name: 'Peacock Barge', description: 'Pleasure barge with a peacock’s head at the bow and a canopy amidships.', roles: ['ferry', 'yacht'], draft: 0.05, build: name => { const g = named(name); hull(g, 9, 2.4, 1, M.peacock, { rise: 0.9, bow: 0.15, stern: 0.3, rim: M.gold }); addBox(g, 6, 0.1, 1.8, M.timber, 0, 0.6, 0); bar(g, [4, 1.1, 0], [4.7, 2.5, 0], 0.17, M.peacock); addSphere(g, 0.27, M.indigo, 4.8, 2.65, 0, 9); addCone(g, 0.1, 0.4, M.gold, 5.12, 2.45, 0, 7).rotation.z = -Math.PI / 2; for (let i = 0; i < 7; i++) { const f = put(g, new THREE.BoxGeometry(0.06, 1.9, 0.3).translate(0, 0.95, 0), i % 2 ? M.peacock : M.leaf, -4, 1.1, 0); f.rotation.x = (i - 3) * 0.24; f.rotation.z = 0.35; } canopy(g, -0.4, 0.7, 2.8, 1.5, M.madder); sitter(g, -0.6, 1.1, 0, noble); for (const s of [-1, 1]) for (const x of [-2.4, 1.6, 2.6]) { at(g, x, 0.6, s * 0.55, 0, q => torso2(q, porter)); bar(g, [x, 1.4, s * 0.6], [x - 0.5, -0.3, s * 2.2], 0.03, M.timber); } return g; } },
 ];
 
 const lamp = { id: 'temple-lamp', build: name => { const g = named(name); addCyl(g, 0.42, 0.48, 0.25, M.sand, 0, 0, 0, 12); addCyl(g, 0.11, 0.15, 1.9, M.sandPale, 0, 0.25, 0, 10); lathe(g, [[0, 0], [0.12, 0], [0.24, 0.14], [0.14, 0.26], [0, 0.26]], M.sandRed, 0, 2.1, 0, 12); addCyl(g, 0.42, 0.16, 0.2, M.copper, 0, 2.36, 0, 14); addSphere(g, 0.18, M.glow, 0, 2.68, 0, 8); for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; addSphere(g, 0.07, M.glow, Math.cos(a) * 0.32, 2.62, Math.sin(a) * 0.32, 6); } return g; } };
@@ -237,8 +338,13 @@ const wall = name => { const g = named(name); for (const s of [-1, 1]) { frustum
 
 const W = 'https://en.wikipedia.org/wiki/';
 export default {
-  id: 'ancient-india', prefix: 'india', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 3, pitchedRoofs: true,
+  id: 'ancient-india', prefix: 'india', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 1, pitchedRoofs: true,
   civic, homes, shops, workshops, vehicles, boats, lamp, wall,
+  // Illustrated icons supplied as pictures: dlc:world-art keeps these instead of rendering the model.
+  suppliedIcons: [
+    'city-wall', 'bullock-cart', 'temple-lamp', 'royal-elephant', 'merchant-house', 'grand-bazaar', 'iron-forge', 'farm-huts', 'banyan-green',
+    'river-boat', 'bathing-ghat', 'river-ferry', 'spice-port', 'gupta-palace', 'city-council', 'justice-hall', 'iron-pillar',
+  ],
   views: { 'festival-arena': [15, 1.35], 'bullock-cart': [42, 1.1], 'palanquin': [48, 1.1], 'royal-elephant': [50, 1.05], 'river-boat': [40, 1.1], 'temple-lamp': [30, 1.05], 'spice-port': [20, 1.15] },
   town: {
     sky: '#a9d0e8', haze: '#d9dcc8', dry: '#c0a765', lush: '#8fa050', rock: '#a5764c', water: '#3f8c97', road: '#c2a478', hills: 24, sun: '#ffe2b0',

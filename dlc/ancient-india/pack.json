@@ -146,7 +146,7 @@
           "lampModel": "models/temple-lamp.glb",
           "hideModernProps": true
         },
-        "maxBuildingHeight": 3,
+        "maxBuildingHeight": 1,
         "pitchedRoofs": true
       },
       "wallModel": "models/city-wall.glb",
@@ -235,7 +235,7 @@
         },
         "tour_stadium": {
           "label": "Festival Arena",
-          "description": "Ground for wrestling, chariot races and the autumn procession of elephants.",
+          "description": "Walk in among the crowd for wrestling, chariot races and the autumn procession of elephants.",
           "icon": "icons/festival-arena.webp"
         },
         "art_theater": {
@@ -315,8 +315,24 @@
         },
         "waterfront_dock": {
           "label": "River Ghat",
-          "description": "Broad steps to the water, for bathing, washing and small boats.",
-          "icon": "icons/bathing-ghat.webp"
+          "description": "Walk down the broad steps among bathers, washers and pilgrims, to where the river boats land.",
+          "icon": "icons/bathing-ghat.webp",
+          "upgrades": [
+            {
+              "name": "Washing Stones & Shade",
+              "description": "Flat stones for the washers and wide umbrellas for the bathers."
+            },
+            {
+              "name": "Boat Landing",
+              "description": "Mooring posts bring in ferrymen and fishers with the morning catch."
+            },
+            {
+              "name": "Lamp Terrace",
+              "description": "A broad upper terrace, where food is shared and lamps are lit at dusk."
+            }
+          ],
+          "landing": "steps",
+          "mapIcon": "🪔"
         },
         "waterfront_ferry": {
           "label": "River Ferry",
@@ -591,7 +607,7 @@
         {
           "id": "festival-arena",
           "name": "Festival Arena",
-          "description": "Ground for wrestling, chariot races and the autumn procession of elephants.",
+          "description": "Walk in among the crowd for wrestling, chariot races and the autumn procession of elephants.",
           "file": "models/festival-arena.glb",
           "kind": "building",
           "buildingType": "tour_stadium"
@@ -719,7 +735,7 @@
         {
           "id": "bathing-ghat",
           "name": "River Ghat",
-          "description": "Broad steps to the water, for bathing, washing and small boats.",
+          "description": "Walk down the broad steps among bathers, washers and pilgrims, to where the river boats land.",
           "file": "models/bathing-ghat.glb",
           "kind": "building",
           "buildingType": "waterfront_dock"
@@ -934,7 +950,8 @@
           "roles": [
             "cargo",
             "superyacht"
-          ]
+          ],
+          "draft": 0.08
         },
         {
           "id": "river-boat",
@@ -944,6 +961,43 @@
           "roles": [
             "fishing",
             "sailboat"
+          ],
+          "length": 0.62,
+          "draft": 0.045,
+          "crew": [
+            {
+              "at": [
+                -2.45,
+                0.85,
+                0
+              ],
+              "pose": "pole"
+            },
+            {
+              "at": [
+                2.3,
+                0.77,
+                0
+              ],
+              "turn": 180,
+              "pose": "talk"
+            },
+            {
+              "at": [
+                0.5,
+                0.63,
+                0.12
+              ],
+              "pose": "sit"
+            },
+            {
+              "at": [
+                -0.8,
+                0.63,
+                -0.12
+              ],
+              "pose": "talk"
+            }
           ]
         },
         {
@@ -954,7 +1008,8 @@
           "roles": [
             "ferry",
             "yacht"
-          ]
+          ],
+          "draft": 0.05
         }
       ],
       "farmAnimals": {

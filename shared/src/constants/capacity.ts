@@ -22,6 +22,10 @@ const est = (value: number, unit: string, why: string): Estimate => ({ value, un
 /** Judgement calls. Replace one with a sourced figure in realWorld.ts whenever a source turns up. */
 export const CAPACITY_ESTIMATES = {
   solarRating: est(22, 'MW', 'Design choice: a mid-sized solar farm.'),
+  dynamoRating: est(0.5, 'MW', 'Design choice: about the size of the first public lighting stations of the 1880s.'),
+  dynamoCapacityFactor: est(0.5, 'average output as a share of rated output', 'Busiest in the evening, when the lamps are lit.'),
+  dieselRating: est(2, 'MW', 'Design choice: one engine house, as early town power stations had.'),
+  dieselCapacityFactor: est(0.6, 'average output as a share of rated output', 'Run as the main supply of a small town, not as a backup.'),
   coalRating: est(80, 'MW', 'Design choice: a small, older coal unit.'),
   nuclearRating: est(280, 'MW', 'Design choice: one small modern reactor.'),
 
@@ -125,6 +129,8 @@ export const SEWAGE_SHARE = {
 export const PLANT_OUTPUT_MW = {
   wind: tidy(power.windTurbineSize.value * power.windCapacityFactor.value, 3),
   solar: tidy(E.solarRating.value * power.solarCapacityFactor.value, 3),
+  dynamo: tidy(E.dynamoRating.value * E.dynamoCapacityFactor.value, 3),
+  diesel: tidy(E.dieselRating.value * E.dieselCapacityFactor.value, 3),
   coal: tidy(E.coalRating.value * power.coalCapacityFactor.value, 3),
   nuclear: tidy(E.nuclearRating.value * power.nuclearCapacityFactor.value, 3),
 } as const;
@@ -184,6 +190,8 @@ export const RESIDENTS_SERVED = {
   // Utilities: residents whose homes it could supply, with no industry on the network.
   [BuildingType.ENERGY_WIND_TURBINE]: homesPowered(PLANT_OUTPUT_MW.wind),
   [BuildingType.ENERGY_SOLAR_FARM]: homesPowered(PLANT_OUTPUT_MW.solar),
+  [BuildingType.ENERGY_STEAM_DYNAMO]: homesPowered(PLANT_OUTPUT_MW.dynamo),
+  [BuildingType.ENERGY_DIESEL_GENERATOR]: homesPowered(PLANT_OUTPUT_MW.diesel),
   [BuildingType.ENERGY_COAL_PLANT]: homesPowered(PLANT_OUTPUT_MW.coal),
   [BuildingType.ENERGY_NUCLEAR_PLANT]: homesPowered(PLANT_OUTPUT_MW.nuclear),
   [BuildingType.WATER_TOWER]: homesWatered(WATERWORKS_M3.tower),

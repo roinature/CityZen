@@ -1,0 +1,14 @@
+{
+  "cell": 5.6,
+  "half": 5.3,
+  "back": -5.3,
+  "base": 0.04,
+  "terrace": 1.24,
+  "rise": 0.2,
+  "street": { "half": 1.5, "run": 0.42 },
+  "steps": { "z": 0.5, "count": 6, "run": 0.95 },
+  "wet": { "half": 3.1, "count": 4, "rise": 0.17, "run": 0.45 },
+  "shrine": { "x": -3.5, "z": -2.6, "size": 2 },
+  "pavilion": { "x": 3.5, "z": -2.6, "half": 1.35, "height": 1.35 },
+  "umbrellas": [[-4.4, 1.9], [4.4, 1.9], [-2.3, 4.0], [2.5, 3.0]]
+}

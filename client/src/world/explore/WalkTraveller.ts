@@ -1613,11 +1613,11 @@ export class WalkTraveller implements Traveller {
         vehicleDoorOpenness(target.mesh, side, row), !!vehicleCabin(target.mesh)?.lift, stand);
       return { x: stand.position.x / CELL_SIZE, z: stand.position.z / CELL_SIZE };
     }
-    const [{ halfLength, halfWidth }] = vehicleBoxes(target);
+    const [{ x, z, halfLength, halfWidth }] = vehicleBoxes(target);
     const along = isMotorcycleModel(target.mesh.userData.vehicleModel) ? 0 : halfLength * .35;
     const across = side * (halfWidth + VEHICLE_CLEARANCE + .004);
     const c = Math.cos(target.yaw), s = Math.sin(target.yaw);
-    return { x: target.x + along * c + across * s, z: target.z - along * s + across * c };
+    return { x: x + along * c + across * s, z: z - along * s + across * c };
   }
 
   private beginDoorInteraction(target: Rideable, side: DoorSide, row: DoorRow, drive: boolean, heldMovement = 0): void {

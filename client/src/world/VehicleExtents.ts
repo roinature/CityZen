@@ -14,6 +14,7 @@ export interface Extents {
 }
 const extentsCache = new WeakMap<THREE.Object3D, Extents>();
 const heightCache = new WeakMap<THREE.Object3D, number>();
+const walkingBoundsCache = new WeakMap<THREE.Object3D, THREE.Box3>();
 /** Roof height assumed until a model is measured, in world units (approx. a passenger car). */
 export const BODY_HEIGHT = 0.16;
 
@@ -21,6 +22,7 @@ export const BODY_HEIGHT = 0.16;
 export function forgetExtents(mesh: THREE.Object3D): void {
   extentsCache.delete(mesh);
   heightCache.delete(mesh);
+  walkingBoundsCache.delete(mesh);
 }
 
 /** Half length and width of a vehicle's body in cells, ignoring its contact shadow. */
@@ -83,4 +85,30 @@ export function bodyHeight(mesh: THREE.Object3D): number {
   const h = box.isEmpty() ? BODY_HEIGHT : Math.max(0.10, box.max.y * mesh.scale.y);
   heightCache.set(mesh, h);
   return h;
+}
+
+
+/** Ground-level tank body for pedestrians. Turrets and barrels must not turn into solid yard-wide boxes. */
+export function walkingTankBody(mesh: THREE.Object3D): Extents & { offsetX: number; offsetZ: number } {
+  let bounds = walkingBoundsCache.get(mesh);
+  if (!bounds) {
+    mesh.updateWorldMatrix(true, true);
+    const inverse = mesh.matrixWorld.clone().invert(), relative = new THREE.Matrix4(), part = new THREE.Box3();
+    bounds = new THREE.Box3();
+    mesh.traverse(node => {
+      if (!(node instanceof THREE.Mesh) || node.name === 'contact-shadow' || node.userData.occupant || node.userData.damageSmoke) return;
+      for (let parent: THREE.Object3D | null = node; parent && parent !== mesh; parent = parent.parent) {
+        if (parent.name === 'weapon-turret' || parent.name === 'weapon-barrel' || parent.name === 'vehicle-mounted-gun'
+          || parent.name === 'player-figure' || parent.userData.occupant || parent.userData.damageSmoke) return;
+      }
+      node.geometry.boundingBox ?? node.geometry.computeBoundingBox();
+      if (node.geometry.boundingBox) bounds!.union(part.copy(node.geometry.boundingBox).applyMatrix4(relative.multiplyMatrices(inverse, node.matrixWorld)));
+    });
+    walkingBoundsCache.set(mesh, bounds);
+  }
+  if (bounds.isEmpty()) return { ...bodyExtents(mesh), offsetX: 0, offsetZ: 0 };
+  const sx = Math.abs(mesh.scale.x) / CELL_SIZE, sz = Math.abs(mesh.scale.z) / CELL_SIZE;
+  return { halfLength: (bounds.max.x - bounds.min.x) * sx / 2, halfWidth: (bounds.max.z - bounds.min.z) * sz / 2,
+    offsetX: (bounds.min.x + bounds.max.x) * mesh.scale.x / CELL_SIZE / 2,
+    offsetZ: (bounds.min.z + bounds.max.z) * mesh.scale.z / CELL_SIZE / 2 };
 }

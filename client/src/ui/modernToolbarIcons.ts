@@ -83,6 +83,8 @@ export const MODERN_BUILDING_ICONS: Readonly<Partial<Record<BuildingType, string
   [BuildingType.ENERGY_SUBSTATION]: icon('substation'),
   [BuildingType.ENERGY_WIND_TURBINE]: icon('wind-power'),
   [BuildingType.ENERGY_SOLAR_FARM]: icon('solar-power'),
+  [BuildingType.ENERGY_STEAM_DYNAMO]: icon('steam-dynamo'),
+  [BuildingType.ENERGY_DIESEL_GENERATOR]: icon('diesel-generator'),
   [BuildingType.ENERGY_COAL_PLANT]: icon('coal-power'),
   [BuildingType.ENERGY_NUCLEAR_PLANT]: icon('nuclear-power'),
   [BuildingType.UTILITY_WATER_PIPE]: icon('water-pipe'),

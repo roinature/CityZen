@@ -467,6 +467,8 @@ export class BuildingFactory {
       return `${base}textures/buildings/${this.INFRASTRUCTURE_TEXTURES[type]}`;
     }
 
+    if (type === BuildingType.ENERGY_STEAM_DYNAMO) return `${base}toolbar/modern/steam-dynamo.webp`;
+    if (type === BuildingType.ENERGY_DIESEL_GENERATOR) return `${base}toolbar/modern/diesel-generator.webp`;
     if (type === BuildingType.ZONE_RESIDENTIAL) return `${base}textures/buildings/residential_facade.webp`;
     if (type === BuildingType.ZONE_COMMERCIAL) return `${base}textures/buildings/commercial_facade.webp`;
     if (type === BuildingType.ZONE_INDUSTRIAL) return `${base}textures/buildings/industrial_facade.webp`;

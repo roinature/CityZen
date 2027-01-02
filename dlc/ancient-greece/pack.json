@@ -146,7 +146,7 @@
         "billboards": false,
         "roadMarkings": false,
         "trafficSignals": false,
-        "maxBuildingHeight": 3,
+        "maxBuildingHeight": 0.7,
         "pitchedRoofs": true,
         "streetFurniture": {
           "style": "lantern",
@@ -350,17 +350,17 @@
         },
         "zone_residential": {
           "label": "Attic Houses",
-          "description": "Whitewashed Attic cottages, peristyle courtyard oikoi, artisan stoa houses, and archon villas.",
+          "description": "Attic farmhouses, courtyard houses, potters' shops and archon villas of plastered mudbrick under clay tiles.",
           "icon": "icons/attic-houses.webp"
         },
         "zone_commercial": {
           "label": "Agora Market",
-          "description": "Potters, olive-oil merchants, and agora stalls.",
+          "description": "Rows of shops under linen awnings and a colonnaded stoa on the market square.",
           "icon": "icons/agora-market.webp"
         },
         "zone_industrial": {
           "label": "Kerameikos Workshops",
-          "description": "Pottery kilns, bronze foundries, and shipwright yards.",
+          "description": "Potters' yards with their kilns, and bronze foundries.",
           "icon": "icons/kerameikos-workshops.webp"
         },
         "park": {
@@ -482,7 +482,7 @@
         {
           "id": "attic-cottage",
           "name": "Attic Cottage",
-          "description": "Whitewashed lime-plaster home with a terracotta tile roof, blue door, and stacked amphorae.",
+          "description": "Mudbrick farmhouse under worn lime plaster, with a low tiled roof, a flat-roofed wing, a porch on wooden posts, and a walled courtyard with a well, an old olive and a vine pergola.",
           "file": "models/attic-cottage.glb",
           "footprint": {
             "w": 3,
@@ -493,7 +493,7 @@
         {
           "id": "courtyard-oikos",
           "name": "Courtyard Oikos",
-          "description": "Classic Greek oikos built around a central peristyle courtyard with blue shutters.",
+          "description": "Two-storey family house round a closed court, with a tiled wing, a roof terrace, a loom under the porch and an altar to Zeus.",
           "file": "models/courtyard-oikos.glb",
           "footprint": {
             "w": 3,
@@ -504,7 +504,7 @@
         {
           "id": "artisan-stoa-house",
           "name": "Artisan Stoa House",
-          "description": "Two-story merchant house with a colonnaded portico and workshop openings.",
+          "description": "Potter's house with two shops behind a timber portico, rooms above, cloth drying on the terrace and a kiln in the yard.",
           "file": "models/artisan-stoa-house.glb",
           "footprint": {
             "w": 3,
@@ -515,13 +515,73 @@
         {
           "id": "archon-villa",
           "name": "Archon Villa",
-          "description": "Grand marble and Aegean-blue noble residence with an Ionic portico and cypresses.",
+          "description": "Large house of a leading citizen: a gatehouse, two wings and a stone colonnade round a garden court with cypresses and a statue.",
           "file": "models/archon-villa.glb",
           "footprint": {
             "w": 4,
             "d": 4
           },
           "kind": "residential"
+        },
+        {
+          "id": "agora-shops",
+          "name": "Agora Shops",
+          "description": "Three mudbrick shops in a row, one with a room above, selling wine, oil, olives and grain from counters under linen awnings.",
+          "file": "models/agora-shops.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "market-stoa",
+          "name": "Market Stoa",
+          "description": "Doric colonnade with shops behind it, on a paved square with traders' stalls, a herm and a plane tree.",
+          "file": "models/market-stoa.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "bronze-smithy",
+          "name": "Bronze Smithy",
+          "description": "Casting shop with a shaft furnace, bellows, an anvil and shields on the wall, and a life-size bronze being finished in the yard.",
+          "file": "models/bronze-smithy.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "potters-yard",
+          "name": "Potters' Yard",
+          "description": "Two kilns, clay basins and a wheel shed, with pots drying on racks and jars lined up at the street.",
+          "file": "models/potters-yard.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         },
         {
           "id": "bouleuterion-hall",

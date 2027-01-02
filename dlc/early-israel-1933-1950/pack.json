@@ -332,6 +332,11 @@
         "trans_small_airport": {
           "icon": "icons/port.webp"
         },
+        "energy_diesel_generator": {
+          "label": "Diesel Powerhouse",
+          "description": "Oil-engine power station, like those that first lit Tel Aviv, Haifa and Tiberias in the 1920s.",
+          "icon": "icons/port.webp"
+        },
         "energy_coal_plant": {
           "icon": "icons/port.webp"
         },
@@ -439,6 +444,7 @@
             "types": [
               "utility_power_line",
               "energy_substation",
+              "energy_diesel_generator",
               "energy_coal_plant"
             ]
           },

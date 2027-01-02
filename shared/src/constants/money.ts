@@ -23,6 +23,8 @@ const est = (value: number, unit: string, why: string): Estimate => ({ value, un
 
 /** Judgement calls. Replace one with a sourced figure in realWorld.ts whenever a source turns up. */
 export const MONEY_ESTIMATES = {
+  dynamoFuel: est(4, 'times the coal a modern plant burns', 'Early steam engines turned under a tenth of their fuel into power.'),
+  dieselHeatRate: est(10, 'million Btu per MWh', 'A small engine turning about a third of its fuel into power.'),
   generalServices: est(2_200, '$ per resident per year', 'Administration, courts, welfare, health and pensions: what real local governments have left after the departments priced here, construction, and utilities.'),
   businessShare: est(0.3, 'share of local taxes paid by businesses', 'Property and sales taxes fall on both; homes pay most.'),
   waterOperating: est(0.9, '$ per m³', 'Same as sewage treatment. Plant studies give $0.6 and up.'),
@@ -123,6 +125,8 @@ const perMW = (dollarsPerMWh: number): number => dollarsPerMWh * HOURS_PER_TICK;
 export const POWER_DELIVERY_COST = perMW(power.deliveryShare.value * dollars2025(power.averagePrice) * 1000);
 export const FUEL_COST = {
   coal: perMW(dollars2025(power.coalFuel) + dollars2025(power.coalVariableOperating)),
+  dynamo: perMW(dollars2025(power.coalFuel) * E.dynamoFuel.value),
+  diesel: perMW(dollars2025(power.petroleumFuel) * E.dieselHeatRate.value),
   nuclear: perMW(dollars2025(power.nuclearFuel) + dollars2025(power.nuclearVariableOperating)),
 } as const;
 /** $ per tick for each m³ per hour treated. */

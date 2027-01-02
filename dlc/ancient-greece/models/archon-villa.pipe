@@ -1,0 +1,134 @@
+# CityZen original house of an archon (about 450 BC). Metres, Z up; the street is at -Y.
+# A two-storey range and two wings round a colonnaded court, behind a garden wall with a gatehouse. Stone columns,
+# dressed plaster and a red dado are the signs of wealth here; the outside stays plain, as Greek houses did.
+# Build: npm run dlc:greek-houses
+# Same construction, real tile sizes, scale (5 m to a cell) and dusty colours as attic-cottage.pipe: see the notes there.
+# The lists that start with _ collect pieces by material; each becomes one part at the end, to keep draw calls few.
+
+B = 0.35          # top of the lot
+P = 17            # pitch of the big roofs
+LP = 12           # pitch of lean-to roofs
+KP = tan(radians(P)); KL = tan(radians(LP))
+
+# ---- toolkit ----
+def at4(ms, q) = [m | rot(0, 0, q[3]) | move(q[0], q[1], q[2]) for m in ms]
+def all4(ms, qs) = [m for q in qs for m in at4(ms, q)]
+def yz(pts, h) = extrude2d(pts, h) | rot(90, 0, 90)          # outline in (y, z), runs along +x
+def xz(pts, h) = extrude2d(pts, h) | rot(90, 0, 0)           # outline in (x, z), runs along -y
+# Roof slopes: [width, length, courses, covers, pitch, turn, x, y, z]; the top edge at x y z, falling towards -y before the turn
+def pans(w, l, n) = [box(w, l/n + 0.07, 0.09) | rot(-1.6, 0, 0) | move(0, -l*(i+0.5)/n, 0.07) for i in range(n)]
+def covers(w, l, n, k, tone, s) = [extrude2d([(-0.105,0),(0.105,0),(0.08,0.055),(0,0.085),(-0.08,0.055)], l/n + 0.03) | rot(90, 0, 0)
+    | rot(-1.6, 0, 0) | move(-w/2 + 0.12 + (w-0.24)*j/(k-1), -l*i/n, 0.10)
+    for i in range(n) for j in range(k) if (rand(i*97+j, seed=s) < 0.22) == tone]
+def lay(ms, s) = [m | rot(s[4], 0, 0) | rot(0, 0, s[5]) | move(s[6], s[7], s[8]) for m in ms]
+def ridge(l, n, x, y, z, a=0) = [box(l/n-0.03, 0.30, 0.15) | bevel(top_rim, 0.06) | move(-l/2+l*(i+0.5)/n, 0, 0) | rot(0,0,a) | move(x,y,z) for i in range(n)]
+# Tiles along a wall top: along +x with a=90, along -y with a=0
+def coping(x0, y0, x1, y1, n, a, z) = [extrude2d([(-0.30,0),(0.30,0),(0.05,0.17),(-0.05,0.17)], (abs(x1-x0)+abs(y1-y0))/n-0.03) | rot(90,0,0) | rot(0,0,a)
+    | move(x0+(x1-x0)*i/n, y0+(y1-y0)*i/n, z) for i in range(n)]
+# Footing stones: runs [x0, y0, x1, y1, turn, stones in a course]
+def rubble(q, s, tone) = [box((abs(q[2]-q[0])+abs(q[3]-q[1]))/q[5]*(0.80+0.18*rand(i,seed=s)), 0.14+0.07*rand(i,seed=s+1), 0.28+0.05*rand(i+k*50,seed=s+2))
+    | rot(0,0,q[4]) | move(q[0]+(q[2]-q[0])*(i+0.5+0.25*k)/(q[5]+0.25), q[1]+(q[3]-q[1])*(i+0.5+0.25*k)/(q[5]+0.25), B+0.15+0.31*k)
+    for k in range(2) for i in range(q[5]) if (rand(i+k*50, seed=s+3) < 0.35) == tone]
+def quoins(qs, t) = [box(0.46-0.10*((k+c)%2), 0.36+0.10*((k+c)%2), 0.30) | move(qs[c][0], qs[c][1], B+0.15+0.31*k) for c in range(len(qs)) for k in range(2) if ((k+c) % 3 == 0) == t]
+def flags(x0, y0, nx, ny, s, t) = [box(0.62+0.16*rand(i*9+j,seed=s), 0.56+0.14*rand(i*9+j,seed=s+1), 0.10) | rot(0,0,16*rand(i*9+j,seed=s+2)-8) | move(x0+0.84*j, y0+0.74*i, B+0.02)
+    for i in range(ny) for j in range(nx) if (rand(i*9+j,seed=s+3) < 0.4) == t]
+# Mudbrick where the plaster has fallen
+def patch(q, s) = [box(0.43,0.05,0.115) | move(0.47*i + 0.235*(k%2) - 0.8, 0, 0.145*k - 0.36) | rot(0,0,q[3]) | move(q[0],q[1],q[2])
+  for k in range(6) for i in range(4) if (0.47*i+0.235*(k%2)-0.8)**2/0.75 + (0.145*k-0.36)**2/0.17 < 0.75 + 0.5*rand(k*9+i,seed=s)]
+# Jars: [x, y, z, turn, height]
+_amph = revolve([(0,0),(0.09,0),(0.10,0.06),(0.25,0.36),(0.28,0.56),(0.20,0.74),(0.09,0.82),(0.085,0.94),(0.13,0.97),(0.13,1.0),(0,1.0)], segs=8) | smooth(50)
+_ears = join([tube([(s*0.09,0,0.93),(s*0.24,0,0.90),(s*0.22,0,0.70)], r=0.028, segs=4) for s in (-1,1)])
+_band = revolve([(0.262,0.42),(0.29,0.42),(0.298,0.56),(0.27,0.60),(0.25,0.60),(0.262,0.42)], segs=8)
+# Openings, looking towards -y before the turn
+_shut = join([box(0.44,0.06,0.84,at=(0,0,0.42)), box(0.40,0.04,0.09,at=[(0,-0.045,0.17),(0,-0.045,0.67)])])
+_win = [box(1.10,0.16,0.11,at=(0,-0.05,-0.05)), box(1.14,0.18,0.12,at=(0,-0.06,0.88)), box(0.10,0.14,0.84,at=[(-0.44,-0.05,0.42),(0.44,-0.05,0.42)]),
+  _shut | rot(0,0,-12) | move(-0.74,-0.10,0), _shut | rot(0,0,12) | move(0.74,-0.10,0)]
+_leaf = join([box(0.68,0.08,2.3,z0=0), box(0.60,0.05,0.13,at=[(0,-0.05,0.38),(0,-0.05,1.15),(0,-0.05,1.95)])])
+_door = [_leaf | move(-0.35,-0.07,0), _leaf | move(0.35,-0.07,0)]
+_jamb = [box(0.18,0.20,2.34,z0=0,at=[(-0.8,-0.06,0),(0.8,-0.06,0)]), box(2.0,0.26,0.2,z0=2.32,at=(0,-0.08,0))]
+_gate = [_leaf | move(0.34,0,0) | rot(0,0,62) | move(-0.76,0,0), _leaf | move(-0.34,0,0) | rot(0,0,-28) | move(0.76,0,0)]
+def post(h) = join([cone(0.15,0.12,h-0.14,segs=8,z0=0.10), box(0.80,0.20,0.14,z0=h-0.14)])
+_base = box(0.44,0.44,0.12,z0=0)
+def ladder(n) = join([box(0.08,0.08,0.42*n+0.15,z0=0,at=[(-0.26,0,0),(0.26,0,0)]), box(0.5,0.06,0.06,at=[(0,0,0.4+0.42*i) for i in range(n)])])
+def logs(px, py, s, t) = [cyl(0.125, 0.55+0.12*rand(i*7+j,seed=s), axis=y, segs=6) | move(px+0.25*i+0.125*(j%2), py, B+0.13+0.215*j) for j in range(4) for i in range(7-j) if (rand(i*7+j,seed=s+1) < 0.4) == t]
+# Plants
+def blob(i, s, x, y, z, r, n=1) = icosphere(r*(0.85+0.3*rand(i,seed=s)),n) | scale(1.1,1.05,0.72) | rot(25*rand(i,seed=s+1),20*rand(i,seed=s+2),360*rand(i,seed=s+3)) | move(x,y,z)
+def crown(x, y, z, k, n, s, t) = [blob(i,s, x+k*(0.35+0.75*rand(i,seed=s+5))*cos(2.4*i), y+k*(0.35+0.65*rand(i,seed=s+6))*sin(2.4*i), z+k*0.95*rand(i,seed=s+7), 0.56*k) for i in range(n) if (i % 3 == 0) == t]
+def stem(x, y, k) = [tube([(x,y,B-0.05),(x+0.14*k,y+0.05,B+0.65*k),(x,y+0.1,B+1.35*k)],[0.30*k,0.20*k,0.17*k],segs=7),
+  tube([(x,y+0.1,B+1.25*k),(x-0.45*k,y-0.1,B+1.95*k),(x-0.7*k,y,B+2.6*k)],[0.15*k,0.11*k,0.06*k],segs=6), tube([(x,y+0.1,B+1.25*k),(x+0.45*k,y+0.2,B+1.9*k),(x+0.7*k,y+0.1,B+2.6*k)],[0.15*k,0.11*k,0.06*k],segs=6)]
+def herbs(x, y, nx, ny, s, t) = [icosphere(0.22+0.06*rand(i*5+j,seed=s),0) | rot(0,0,70*rand(i*5+j,seed=s+1)) | scale(1,1,0.8) | move(x+0.52*i, y+0.55*j, B+0.12) for i in range(nx) for j in range(ny) if (j % 2 == 1) == t]
+
+# ---- the house ----
+WL = 6.5/cos(radians(LP))
+SL = [[19.6, 2.9/cos(radians(P)), 3, 40, P, 0, 0, 6.9, 6.3+2.5*KP+0.02], [19.6, 2.9/cos(radians(P)), 3, 40, P, 180, 0, 6.9, 6.3+2.5*KP+0.02],
+      [14.0, WL, 5, 28, LP, 90, -9.65, -2.65, 4.57], [14.0, WL, 5, 28, LP, -90, 9.65, -2.65, 4.57],
+      [6.5, 2.35/cos(radians(LP)), 2, 14, LP, 0, 0, 4.42, 4.0],
+      [3.9, 1.15/cos(radians(P)), 1, 8, P, 0, 0, -8.75, 4.05], [3.9, 1.15/cos(radians(P)), 1, 8, P, 180, 0, -8.75, 4.05]]
+W = [[-7.3,-9.4,2.4,0], [7.3,-9.4,2.4,0], [-9.4,-5.5,2.7,-90], [-9.4,0,2.7,-90], [9.4,-5.5,2.7,90], [9.4,0,2.7,90], [-9.4,6.9,4.7,-90], [9.4,6.9,4.7,90],
+     [-6.8,9.4,4.7,180], [-2.3,9.4,4.7,180], [2.3,9.4,4.7,180], [6.8,9.4,4.7,180], [-6.6,4.4,4.95,0], [-2.4,4.4,4.75,0], [0,4.4,4.75,0], [2.4,4.4,4.75,0], [6.6,4.4,4.95,0]]
+D = [[0,4.4,0.6,0], [-5.2,-1.5,0.6,90], [5.2,-1.5,0.6,-90], [4.2,9.4,B,180]]
+J = [[-4.4,3.7,0.6,0,1.25], [4.4,3.7,0.6,40,1.25], [-4.6,-8.2,0.6,0,1.1], [4.6,-8.2,0.6,70,1.1], [-5.4,9.65,B,0,1.0], [-4.8,9.6,B,0,0.8]]
+RUB = [[-9.4,-9.4,-5.2,-9.4,0,5], [5.2,-9.4,9.4,-9.4,0,5], [-5.2,-9.1,-1.9,-9.1,0,4], [1.9,-9.1,5.2,-9.1,0,4], [9.4,-9.4,9.4,9.4,90,21], [-9.4,-9.4,-9.4,9.4,90,21], [-9.4,9.4,9.4,9.4,0,21]]
+QU = [[-9.28,-9.28], [9.28,-9.28], [9.28,9.28], [-9.28,9.28], [-5.32,-9.28], [5.32,-9.28]]
+PT = [[9.4,3.2,1.8,90], [-9.4,-8.0,1.7,90], [0,9.4,3.2,0]]
+CY = [-7.9, -5.2, -2.5, 0.2]
+C = [[x,y,0.6] for x in (-3.45,3.45) for y in CY]
+CB = [[x,2.45,0.6] for x in (-3.3,-1.2,1.2,3.3)]
+
+lot = box(20.0, 20.0, B-0.06, z0=0) | bevel(top_rim, 0.08) | mat("limestone", color="#cbbd9f", roughness=0.93)
+earth = box(19.6, 19.6, 0.07, z0=B-0.08) | mat("earth", color="#bfa277", roughness=0.97)
+_pl = [yz([(4.4,B),(9.4,B),(9.4,6.3),(6.9,6.3+2.5*KP),(4.4,6.3)], 18.8) | move(-9.4,0,0),
+  xz([(-9.4,B),(-5.2,B),(-5.2,4.5-4.2*KL),(-9.4,4.5)], 13.9) | move(0,4.5,0), xz([(5.2,B),(9.4,B),(9.4,4.5),(5.2,4.5-4.2*KL)], 13.9) | move(0,4.5,0),
+  box(3.5,0.4,1.9,z0=B,at=[(-3.5,-8.95,0),(3.5,-8.95,0)]), box(0.5,1.5,3.1,z0=B,at=[(-1.5,-8.75,0),(1.5,-8.75,0)]),
+  yz([(-9.55,3.62),(-7.95,3.62),(-8.75,3.62+0.8*KP+0.14)],3.4) | move(-1.7,0,0)]
+_cy = [box(1.6,3.4,0.09,z0=B-0.02,at=[(-1.95,-5.2,0),(1.95,-5.2,0)])]
+# Doric columns of local stone
+def col(h) = [cone(0.25,0.19,h-0.24,segs=12,z0=0), cone(0.19,0.30,0.13,segs=12,z0=h-0.24), box(0.64,0.64,0.11,z0=h-0.11)]
+_mb = ([m | move(c[0],c[1],c[2]) for c in C for m in col(2.28)] + [m | move(c[0],c[1],c[2]) for c in CB for m in col(2.72)]
+  + [m | move(x,-9.68,B) for x in (-1.5,1.5) for m in col(3.0)] + [box(0.22,0.24,2.45,z0=0.6,at=[(-0.95,4.28,0),(0.95,4.28,0)]), box(2.4,0.3,0.26,z0=3.05,at=(0,4.26,0))]
+  + [box(1.0,1.0,0.3,z0=B,at=(0,-3.0,0)), box(0.74,0.74,0.7,z0=B+0.3,at=(0,-3.0,0)), box(0.9,0.9,0.1,z0=B+1.0,at=(0,-3.0,0)),
+     revolve([(0,0),(0.27,0),(0.24,0.5),(0.2,0.85),(0.27,1.15),(0.25,1.38),(0.09,1.48),(0.08,1.58),(0,1.58)],segs=10) | smooth(50) | move(0,-3.0,B+1.1),
+     icosphere(0.14,1) | scale(0.9,1,1.2) | move(0,-3.02,B+2.78), tube([(0.24,-3.0,B+2.4),(0.42,-3.1,B+2.05),(0.34,-3.35,B+1.95)],[0.08,0.065,0.05],segs=6), tube([(-0.24,-3.0,B+2.4),(-0.36,-3.02,B+2.0),(-0.3,-3.1,B+1.65)],[0.08,0.065,0.05],segs=6)])
+_st = (flags(-0.84,-8.0,3,7,5,false) + [box(2.3,12.2,0.25,z0=B,at=[(-4.2,-2.6,0),(4.2,-2.6,0)]), box(10.4,2.6,0.25,z0=B,at=(0,3.2,0)), box(3.8,1.5,0.14,z0=B,at=(0,-9.2,0))]
+  + [box(0.12,3.6,0.2,z0=B,at=[(-2.8,-5.2,0),(-1.1,-5.2,0),(1.1,-5.2,0),(2.8,-5.2,0)])])
+_sd = flags(-0.84,-8.0,3,7,5,true) + [box(1.9,0.45,0.12,z0=B,at=(0,1.7,0))] + [box(1.5,0.42,0.1,z0=1.0,at=(-2.2,4.05,0)), box(0.18,0.36,0.4,z0=0.6,at=[(-2.8,4.05,0),(-1.6,4.05,0)])]
+_dr = at4(_gate, [0,-8.6,B+0.14,0])
+_fr = [box(0.18,0.3,2.5,z0=B+0.12,at=[(-1.0,-8.6,0),(1.0,-8.6,0)]), box(2.6,0.34,0.22,z0=2.95,at=(0,-8.6,0)), box(0.3,0.3,2.6,z0=B+0.1,at=[(-1.18,-8.6,0),(1.18,-8.6,0)])]
+_tm = ([box(0.3,11.0,0.22,z0=2.88,at=[(-3.45,-3.5,0),(3.45,-3.5,0)]), box(7.2,0.3,0.24,z0=3.32,at=(0,2.45,0)), box(3.6,1.9,0.2,z0=3.44,at=(0,-8.85,0))]
+  + [box(0.42,0.13,0.13,at=[(s*3.35,-9.0+0.95*i,3.16) for i in range(12) for s in (-1,1)])] + [box(0.13,0.42,0.13,at=[(-9.0+1.0*i,4.22,6.23) for i in range(19)])]
+  + logs(-1.9,9.66,31,false))
+_sh = [box(2.06,0.05,0.5,z0=2.95,at=(0,-8.4,0))]
+_tl = coping(-5.2,-8.95,-1.75,-8.95,5,90,B+1.9) + coping(1.75,-8.95,5.2,-8.95,5,90,B+1.9)
+_td = (ridge(19.6,20,0,6.9,6.3+2.5*KP+0.18) + ridge(13.9,15,-9.6,-2.65,4.72,90) + ridge(13.9,15,9.6,-2.65,4.72,90) + ridge(3.9,5,0,-8.75,4.2)
+  + [box(0.8,0.7,0.45) | move(x,5.7,6.86) for x in (-5,5)] + [yz([(-0.48,0),(0.48,0),(0,0.26)],1.0) | move(x-0.5,5.7,7.08) for x in (-5,5)])
+# red dado under the colonnades, cushions
+_md = [box(3.7,0.05,0.85,z0=0.6,at=[(-3.1,4.39,0),(3.1,4.39,0)]), box(0.05,5.0,0.85,z0=0.6,at=[(-5.19,-5.3,0),(5.19,-5.3,0)]), box(0.05,4.0,0.85,z0=0.6,at=[(-5.19,1.6,0),(5.19,1.6,0)]), box(1.35,0.38,0.09,z0=1.1,at=(-2.2,4.05,0))]
+_oc = [box(3.7,0.06,0.07,z0=1.45,at=[(-3.1,4.39,0),(3.1,4.39,0)]), box(0.06,5.0,0.07,z0=1.45,at=[(-5.19,-5.3,0),(5.19,-5.3,0)]), box(0.06,4.0,0.07,z0=1.45,at=[(-5.19,1.6,0),(5.19,1.6,0)])]
+_bz = [cone(0.06,0.19,0.1,segs=8,at=[(0,3.3,2.95),(-4.3,-3.8,2.75),(4.3,-3.8,2.75)]), cyl(0.014,0.7,segs=4,at=[(0,3.3,3.33),(-4.3,-3.8,3.1),(4.3,-3.8,3.1)])]
+_tk = logs(-1.9,9.66,31,true) + [cyl(0.12,0.8,segs=6,at=[(-2.3,-7.6,B+0.3),(2.3,-7.6,B+0.3)])] + stem(-2.0,-0.6,0.8)
+def spire(t) = [revolve([(0,0),(0.36,0.25),(0.50,1.2),(0.42,2.8),(0.24,4.2),(0,5.2)],segs=9) | move(-2.3,-7.6,B+0.45)] if t else [revolve([(0,0),(0.34,0.25),(0.48,1.1),(0.40,2.6),(0.22,3.9),(0,4.8)],segs=9) | move(2.3,-7.6,B+0.45)]
+cypress = join(spire(true) + spire(false)) | smooth(80) | mat("cypress_leaf", color="#4f6643", roughness=0.95)
+_ld = crown(-2.0,-0.5,B+2.0,0.8,12,70,false) + herbs(-2.45,-6.5,3,6,90,false) + herbs(1.45,-6.5,3,6,92,false)
+_ll = crown(-2.0,-0.5,B+2.0,0.8,12,70,true) + herbs(-2.45,-6.5,3,6,90,true) + herbs(1.45,-6.5,3,6,92,true)
+
+# ---- parts, one for each material ----
+plaster = join(_pl) | mat("limewash", color="#e8dcc4", roughness=0.93)
+def found(t) = [m for i in range(len(RUB)) for m in rubble(RUB[i], 1+10*i, t)] + quoins(QU, t)
+stone = join(found(false) + _st) | mat("stone_light", color="#cdbf9f", roughness=0.94)
+stone_dark = join(found(true) + _sd) | mat("stone_dark", color="#a4967b", roughness=0.95)
+marble = join(_mb) | mat("marble", clearcoat=0, sheen=0, color="#d9cfba", roughness=0.75)
+mudbrick = join([m for i in range(len(PT)) for m in patch(PT[i], i+1)]) | mat("mudbrick", color="#a98560", roughness=0.97)
+clay_roof = join(_cy) | mat("packed_clay", color="#b09a78", roughness=0.98)
+doors = join(all4(_door, D) + _dr) | mat("door_boards", clearcoat=0, sheen=0, color="#957a58", roughness=0.85)
+frames = join(all4(_win, W) + all4(_jamb, D) + _fr) | mat("weathered_wood", color="#8f7355", roughness=0.92)
+timber = join(_tm) | mat("timber", color="#7a5332", roughness=0.88)
+shade = join(all4([box(0.80,0.08,0.84,at=(0,-0.02,0.42))], W) + all4([box(1.5,0.06,2.33,z0=0,at=(0,-0.02,0))], D) + _sh) | mat("shade", color="#2c211a", roughness=0.9)
+tiles = join([m for s in SL for m in lay(pans(s[0],s[1],s[2]), s)]) | mat("terracotta", color="#a78468", roughness=0.86)
+tiles_light = join([m for s in SL for m in lay(covers(s[0],s[1],s[2],s[3],false,int(200+s[5]+s[0])), s)] + [m|scale(j[4])|rot(0,0,j[3])|move(j[0],j[1],j[2]) for j in J for m in (_amph,_ears)] + _tl) | mat("terracotta_light", color="#b69a80", roughness=0.84)
+tiles_dark = join([m for s in SL for m in lay(covers(s[0],s[1],s[2],s[3],true,int(200+s[5]+s[0])), s)] + [_band|scale(j[4])|move(j[0],j[1],j[2]) for j in J] + _td) | mat("terracotta_dark", color="#98735b", roughness=0.86)
+madder = join(_md) | mat("madder_cloth", clearcoat=0, sheen=0, color="#85433a", roughness=0.95)
+ochre = join(_oc) | mat("ochre_wool", clearcoat=0, sheen=0, color="#c2a064", roughness=0.95)
+bronze = join(all4([cyl(0.045,0.05,axis=y,segs=6,at=[(dx,-0.17,z) for dx in (-0.55,-0.1,0.1,0.55) for z in (0.38,1.15,1.95)])], D) + _bz) | mat("bronze", color="#b0803a", metallic=0.7, roughness=0.42)
+bark = join(_tk) | mat("bark", color="#75614a", roughness=0.95)
+leaves_dark = join(_ld) | smooth(80) | mat("olive_leaf", color="#74884d", roughness=0.94)
+leaves_light = join(_ll) | smooth(80) | mat("olive_leaf_light", color="#9bad69", roughness=0.94)

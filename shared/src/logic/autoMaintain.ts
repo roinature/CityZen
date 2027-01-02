@@ -200,7 +200,7 @@ const MAX_POWER_STEPS = 250;
 /** Clean power plants, then dirty ones, which are only for what the clean ones can't supply. */
 const GENERATOR_TIERS: ReadonlyArray<readonly BuildingType[]> = [
   [BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_NUCLEAR_PLANT],
-  [BuildingType.ENERGY_COAL_PLANT],
+  [BuildingType.ENERGY_DIESEL_GENERATOR, BuildingType.ENERGY_COAL_PLANT],
 ];
 
 /** Plants that a modern one can take over from, the first to go listed first. */
@@ -211,12 +211,12 @@ const MODERN_TECH: ReadonlyArray<{
 }> = [
   {
     category: 'power',
-    old: [BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM],
+    old: [BuildingType.ENERGY_DIESEL_GENERATOR, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM],
     modern: [BuildingType.ENERGY_NUCLEAR_PLANT],
   },
   {
     category: 'power',
-    old: [BuildingType.ENERGY_COAL_PLANT],
+    old: [BuildingType.ENERGY_DIESEL_GENERATOR, BuildingType.ENERGY_COAL_PLANT],
     modern: [BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_WIND_TURBINE],
     several: true,
   },
@@ -905,7 +905,9 @@ function ownershipPrice(type: BuildingType): number {
 
 /** Fuel a plant burns over the same while, running at the load networks are built for. */
 function fuelPrice(type: BuildingType): number {
-  const perMW = type === BuildingType.ENERGY_COAL_PLANT ? FUEL_COST.coal : type === BuildingType.ENERGY_NUCLEAR_PLANT ? FUEL_COST.nuclear : 0;
+  const perMW = type === BuildingType.ENERGY_DIESEL_GENERATOR ? FUEL_COST.diesel
+    : type === BuildingType.ENERGY_COAL_PLANT ? FUEL_COST.coal
+    : type === BuildingType.ENERGY_NUCLEAR_PLANT ? FUEL_COST.nuclear : 0;
   return UPKEEP_HORIZON * perMW * LOAD_TARGET * (BUILDING_DEFS[type].effects.powerGenerationMW ?? 0);
 }
 
@@ -962,8 +964,9 @@ class Planner {
       const enough = Math.ceil((this.budget + this.bigPlantShortfall) / 1e8) / 10;
       this.note('power', `With ${getCurrencySymbol()}${enough} billion or more to spend, this could start on a ${BUILDING_DEFS[BIG_PLANT].label} instead of small plants`);
     }
-    const coal = this.draft.actions.find(a => a.kind !== 'retire' && a.type === BuildingType.ENERGY_COAL_PLANT);
-    if (coal) this.note(coal.category, 'Cleaner power did not fit the budget or the land, so this uses coal');
+    const dirty = this.draft.actions.find(a => a.kind !== 'retire'
+      && (a.type === BuildingType.ENERGY_COAL_PLANT || a.type === BuildingType.ENERGY_DIESEL_GENERATOR));
+    if (dirty && GENERATOR_TIERS[0].some(type => this.draft.allowed(type))) this.note(dirty.category, `Cleaner power did not fit the budget or the land, so this uses ${dirty.type === BuildingType.ENERGY_COAL_PLANT ? 'coal' : 'diesel'}`);
   }
 
   /**

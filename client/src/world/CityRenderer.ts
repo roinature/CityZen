@@ -23,6 +23,9 @@ import { indexRoads, RoadSurface, type RoadMap } from './RoadSurface.js';
 import { RailSurface } from './RailSurface.js';
 import { BridgeStructures } from './BridgeStructures.js';
 import { freightPortOperations } from './FreightPortOperations.js';
+import { FestivalArenas, festivalGround } from './FestivalArena.js';
+import { RiverLife, ghatSteps } from './RiverGhat.js';
+import type { CrewedBoat } from './BoatManager.js';
 import { createServiceModel, facesDriveway, hasServiceModel, modelObstacles, serviceFront } from './ServiceModels.js';
 import { buildCivicGarageBayMesh, findDepotDriveway, isFleetBuilding } from './DepotDriveway.js';
 import { StreetFurniture } from './StreetFurniture.js';
@@ -108,6 +111,8 @@ export class CityRenderer {
   private emergencies = new EmergencyEffects();
   private workers = new WorkerFigures(true);
   private serviceReactions = new ServiceReactionEffects();
+  private festivals = new FestivalArenas();
+  private river = new RiverLife();
   private surface: THREE.Mesh | null = null;
   private roadSurface = new RoadSurface();
   private blastDamage = new BuildingDamageEffects();
@@ -172,6 +177,8 @@ export class CityRenderer {
       this.emergencies.group,
       this.workers.group,
       this.serviceReactions.group,
+      this.festivals.group,
+      this.river.group,
       this.airTraffic.group,
     );
   }
@@ -420,7 +427,8 @@ export class CityRenderer {
 
   /** Soft radial separation between the walking player and nearby crowd pedestrians. */
   separateCrowd(x: number, z: number, radius: number): { dx: number; dz: number } {
-    return this.furniture.crowd.separateFrom(x, z, radius);
+    const street = this.furniture.crowd.separateFrom(x, z, radius), arena = this.festivals.separateFrom(x, z, radius), ghat = this.river.separateFrom(x, z, radius);
+    return { dx: street.dx + arena.dx + ghat.dx, dz: street.dz + arena.dz + ghat.dz };
   }
 
   /** One of `walkers()` is shot, by a bullet going the way of the unit vector (dx, dz). */
@@ -473,7 +481,18 @@ export class CityRenderer {
     if (hideGrass !== this.overviewGrassHidden) {
       this.overviewGrassHidden = hideGrass;
       this.wildGrass.group.visible = !this.distant && !hideGrass;
+      this.showFestivals();
     }
+  }
+
+  /** Boats whose crews and passengers are drawn with the people of the ghats. */
+  setCrewedBoats(boats: () => readonly CrewedBoat[]): void {
+    this.river.boats = boats;
+  }
+
+  /** The people of the festival arenas and ghats are too small to see where the grass is. */
+  private showFestivals(): void {
+    this.river.group.visible = this.festivals.group.visible = !this.distant && !this.transportView && !this.overviewGrassHidden;
   }
 
   /** Call last before drawing each frame, paused or not: draws plants and houses as detailed as they look. */
@@ -481,6 +500,8 @@ export class CityRenderer {
     if (!this.distant) this.buildings.prepareDraw(camera);
     this.roadSurface.prepareDraw(camera, this.distant);
     this.furniture.prepareDraw(camera);
+    this.festivals.prepareDraw(camera);
+    this.river.prepareDraw(camera);
     this.utilities.prepareDraw(camera);
     if (!this.distant && !this.overviewGrassHidden) this.wildGrass.prepareDraw(camera);
   }
@@ -506,6 +527,7 @@ export class CityRenderer {
     this.serviceReactions.group.visible = !transport;
     this.airTraffic.group.visible = !transport;
     this.workers.group.visible = !this.distant;
+    this.showFestivals();
     for (const { group, type } of this.models.values()) group.visible = (!massing || keepsModel(type)) && (!transport || isTransportType(type));
     // Each town is drawn from afar in its own era's colours, not the era of the town on screen.
     const era = resolveImpostorPalette(resolveTownCulture(this.state?.cultureId));
@@ -607,6 +629,7 @@ export class CityRenderer {
       this.refreshOperatingCity(state);
       this.onGround(() => {
         this.syncAirTraffic();
+        this.syncFestivals();
         this.refreshSeriesFocus();
         this.utilities.rebuild(this.operating!);
         if (this.serviceCoverage.isActive()) this.serviceCoverage.rebuild(this.operating!);
@@ -821,6 +844,8 @@ export class CityRenderer {
         this.furniture.update(deltaTime);
         this.emergencies.update(deltaTime, this.state);
         this.serviceReactions.update(deltaTime);
+        this.festivals.update(deltaTime);
+        this.river.update(deltaTime);
         this.airTraffic.update(clock?.speed === 0 ? 0 : deltaTime);
       }
       for (const rotor of this.rotors) rotor.rotation.z -= deltaTime * 1.1;
@@ -1023,6 +1048,7 @@ export class CityRenderer {
     }
     this.syncModels(state.buildings, style, state.grid, roads);
     this.syncAirTraffic();
+    this.syncFestivals();
     this.syncConstruction(state, roads);
     const opacity = this.layerOpacity();
     if (opacity < 1) this.applyModelsOpacity(opacity);
@@ -1162,6 +1188,19 @@ export class CityRenderer {
     this.rotors = [...this.models.values()].flatMap(({ group: model }) => model.getObjectByName('rotor') ?? []);
   }
 
+  /** Crowds and elephants fill every finished Festival Arena, and bathers, washers and pilgrims every river ghat. */
+  private syncFestivals(): void {
+    const colours = resolveTownCulture(this.townCultureId).citizenColors;
+    this.festivals.sync((this.operating?.buildings ?? []).flatMap(b => {
+      const model = b.type === BuildingType.TOUR_STADIUM && !b.blastFire?.collapsing && this.models.get(b.id)?.group;
+      return model && festivalGround(model) ? [{ id: b.id, model }] : [];
+    }), colours);
+    this.river.sync((this.operating?.buildings ?? []).flatMap(b => {
+      const model = b.type === BuildingType.WATERFRONT_DOCK && !b.blastFire?.collapsing && this.models.get(b.id)?.group;
+      return model && ghatSteps(model) ? [{ id: b.id, model }] : [];
+    }), colours);
+  }
+
   /** Planes fly from every finished airport unless disabled by the active era. */
   private syncAirTraffic(): void {
     if (this.townEraRules?.airTraffic === false) {
@@ -1216,6 +1255,8 @@ export class CityRenderer {
     this.emergencies.clear();
     this.workers.clear();
     this.serviceReactions.clear();
+    this.festivals.clear();
+    this.river.clear();
     this.clearSelectionHighlight();
     this.seriesFocus.clear();
     this.syncModels([], CITY_STYLES[this.look.style]);

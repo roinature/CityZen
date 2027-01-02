@@ -316,6 +316,9 @@
         "energy_substation": {
           "label": "Brick Power Substation"
         },
+        "energy_diesel_generator": {
+          "label": "Diesel Engine House"
+        },
         "energy_coal_plant": {
           "label": "Powerhouse Coal Station"
         },

@@ -71,7 +71,7 @@
         "billboards": false,
         "roadMarkings": false,
         "trafficSignals": false,
-        "maxBuildingHeight": 2.4,
+        "maxBuildingHeight": 0.7,
         "pitchedRoofs": true,
         "streetFurniture": "lantern"
       },

@@ -151,7 +151,7 @@
           "lampModel": "models/toro-lantern.glb",
           "hideModernProps": true
         },
-        "maxBuildingHeight": 3,
+        "maxBuildingHeight": 0.7,
         "pitchedRoofs": true
       },
       "wallModel": "models/city-wall.glb",

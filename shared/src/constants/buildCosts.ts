@@ -43,6 +43,10 @@ export const BUILD_ESTIMATES = {
   parkCell: est(25_000, '$', 'About $1M an acre for lawns, paths and planting.'),
 
   powerPole: est(7_500, '$', 'One span of overhead line.'),
+  dynamoPlant: est(3_000, '$ per kW', 'Boiler, steam engine, dynamo and a timber shed. Small and early, so dear for its size.'),
+  dynamoCare: est(80, '$ per kW per year', 'Stokers and an engineer. Excludes fuel.'),
+  dieselPlant: est(1_400, '$ per kW', 'Engine, generator, fuel tank and a plain hall.'),
+  dieselCare: est(35, '$ per kW per year', 'A small crew and regular engine overhauls. Excludes fuel.'),
   substation: est(3e6, '$', 'A small distribution substation.'),
   waterMain: est(200, '$ per foot', 'An 8-inch main in a street trench. Guides give $100-350.'),
   sewer: est(250, '$ per foot', 'Deeper than a water main, with manholes.'),
@@ -142,6 +146,8 @@ const UNROUNDED_BUILD_COST: Record<BuildingType, number> = {
   [T.ENERGY_SUBSTATION]: B.substation.value,
   [T.ENERGY_WIND_TURBINE]: ratedKw(power.windTurbineSize.value) * dollars2025(power.windBuild),
   [T.ENERGY_SOLAR_FARM]: ratedKw(E.solarRating.value) * dollars2025(power.solarBuild),
+  [T.ENERGY_STEAM_DYNAMO]: ratedKw(E.dynamoRating.value) * B.dynamoPlant.value,
+  [T.ENERGY_DIESEL_GENERATOR]: ratedKw(E.dieselRating.value) * B.dieselPlant.value,
   [T.ENERGY_COAL_PLANT]: ratedKw(E.coalRating.value) * dollars2025(power.coalBuild),
   [T.ENERGY_NUCLEAR_PLANT]: ratedKw(E.nuclearRating.value) * dollars2025(power.smallNuclearBuild),
 
@@ -244,6 +250,8 @@ const YEARLY_UPKEEP: Partial<Record<BuildingType, number>> = {
   // Standing cost of a plant. Fuel is charged by what it generates.
   [T.ENERGY_WIND_TURBINE]: plantCare(power.windTurbineSize.value, dollars2025(power.windFixedOperating)),
   [T.ENERGY_SOLAR_FARM]: plantCare(E.solarRating.value, dollars2025(power.solarFixedOperating)),
+  [T.ENERGY_STEAM_DYNAMO]: plantCare(E.dynamoRating.value, B.dynamoCare.value),
+  [T.ENERGY_DIESEL_GENERATOR]: plantCare(E.dieselRating.value, B.dieselCare.value),
   [T.ENERGY_COAL_PLANT]: plantCare(E.coalRating.value, dollars2025(power.coalFixedOperating)),
   [T.ENERGY_NUCLEAR_PLANT]: plantCare(E.nuclearRating.value, dollars2025(power.nuclearFixedOperating)),
 };

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the 24 low-poly GLB models for the Ancient Greece (Classical Polis, 450 BCE) culture DLC.
+// Builds the code-built low-poly GLB models for the Ancient Greece (Classical Polis, 450 BCE) culture DLC.
 // Conventions: ground contact Y = 0, vehicles face +X, vessels bow +X with waterline Y = 0 (keel below 0).
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -257,13 +257,6 @@ function addDoor(g, x, y, z, w = 1.6, h = 2.8, mat = MAT.aegean) {
   addBox(g, w, h, 0.22, mat, x, y, z + 0.02);
 }
 
-function addWindow(g, x, y, z, w = 1.1, h = 1.3, shutter = MAT.aegean) {
-  addBox(g, w + 0.3, h + 0.3, 0.14, MAT.marbleShade, x, y, z);
-  addBox(g, w, h, 0.18, MAT.woodDark, x, y + 0.15, z + 0.02);
-  addBox(g, w * 0.42, h, 0.2, shutter, x - w * 0.3, y + 0.15, z + 0.04);
-  addBox(g, w * 0.42, h, 0.2, shutter, x + w * 0.3, y + 0.15, z + 0.04);
-}
-
 /** Painted meander / frieze band. */
 function addFrieze(g, w, d, y, h = 0.6, band = MAT.aegean, triglyph = MAT.aegeanLight) {
   addBox(g, w, h, d, band, 0, y, 0);
@@ -273,137 +266,6 @@ function addFrieze(g, w, d, y, h = 0.6, band = MAT.aegean, triglyph = MAT.aegean
     addBox(g, 0.45, h * 0.8, 0.08, triglyph, x, y + h * 0.1, d / 2 + 0.02);
     addBox(g, 0.45, h * 0.8, 0.08, triglyph, x, y + h * 0.1, -d / 2 - 0.02);
   }
-}
-
-// ---------------------------------------------------------------------------
-// Residential (4)
-// ---------------------------------------------------------------------------
-
-function buildAtticCottage() {
-  const g = new THREE.Group();
-  g.name = 'greece-attic-cottage';
-  addBox(g, 13, 0.4, 12, MAT.stone, 0, 0, 0);
-  addBox(g, 11, 4.2, 9.5, MAT.lime, 0, 0.4, -0.4);
-  addBox(g, 11.2, 0.5, 9.7, MAT.aegean, 0, 0.4, -0.4); // blue dado
-  addTileRoof(g, 12.2, 2.6, 10.8, 0, 4.6, -0.4);
-  addDoor(g, -1.5, 0.4, 4.4, 1.6, 2.8);
-  addWindow(g, 2.6, 1.8, 4.4);
-  addWindow(g, -4.0, 1.8, 4.4);
-  // small courtyard wall
-  addBox(g, 0.5, 1.6, 5.5, MAT.limeShade, 6.2, 0.4, 6.2);
-  addBox(g, 6.5, 1.6, 0.5, MAT.limeShade, 3.2, 0.4, 8.7);
-  addAmphora(g, 4.2, 0.4, 5.4, 1.3);
-  addAmphora(g, 5.2, 0.4, 6.4, 1.0);
-  addAmphora(g, -4.6, 0.4, 5.3, 1.2);
-  addOliveTree(g, -5.2, 0.4, 7.2, 0.8);
-  return g;
-}
-
-function buildCourtyardOikos() {
-  const g = new THREE.Group();
-  g.name = 'greece-courtyard-oikos';
-  addBox(g, 19, 0.4, 19, MAT.stone, 0, 0, 0);
-  // U-shaped house around a central peristyle courtyard, opening to +Z front with a wall & gate
-  addBox(g, 18, 4.6, 5.5, MAT.lime, 0, 0.4, -6.2); // back wing
-  addBox(g, 5, 4.2, 12, MAT.lime, -6.5, 0.4, 2.4); // left wing
-  addBox(g, 5, 4.2, 12, MAT.lime, 6.5, 0.4, 2.4); // right wing
-  addTileRoof(g, 19, 2.2, 6.4, 0, 5.0, -6.2);
-  addGableRoof(g, 12.6, 1.8, 5.8, MAT.terracotta, 0, 4.6, 0); // placeholder replaced below
-  g.remove(g.children[g.children.length - 1]);
-  // side wing roofs: ridge along Z -> rotate gable
-  for (const sx of [-6.5, 6.5]) {
-    const r = addGableRoof(g, 12.6, 1.8, 5.8, MAT.terracotta, sx, 4.6, 2.4);
-    r.rotation.y = Math.PI / 2;
-    addBox(g, 0.4, 0.2, 12.8, MAT.terracottaDark, sx, 6.3, 2.4);
-  }
-  // courtyard paving
-  addBox(g, 8, 0.1, 11.5, MAT.paving, 0, 0.4, 2.4);
-  // peristyle columns around courtyard
-  rowX(g, 4, -3.2, 3.2, 0.5, -2.9, 3.4, 0.26, 'doric');
-  rowZ(g, 3, -0.5, 5.5, 0.5, -3.5, 3.4, 0.26, 'doric');
-  rowZ(g, 3, -0.5, 5.5, 0.5, 3.5, 3.4, 0.26, 'doric');
-  addBox(g, 8.2, 0.45, 0.9, MAT.marble, 0, 3.9, -2.9);
-  addBox(g, 0.9, 0.45, 8.4, MAT.marble, -3.5, 3.9, 1.6);
-  addBox(g, 0.9, 0.45, 8.4, MAT.marble, 3.5, 3.9, 1.6);
-  // courtyard altar & olive
-  addBox(g, 1.4, 1.0, 1.0, MAT.marbleShade, 0, 0.5, 1.5);
-  addOliveTree(g, 1.8, 0.5, 4.2, 0.7);
-  // front wall with gate
-  addBox(g, 6.2, 3.4, 0.6, MAT.lime, -5.9, 0.4, 8.4);
-  addBox(g, 6.2, 3.4, 0.6, MAT.lime, 5.9, 0.4, 8.4);
-  addBox(g, 5.6, 0.9, 0.7, MAT.lime, 0, 3.3, 8.4);
-  addBox(g, 2.6, 2.9, 0.3, MAT.aegean, 0, 0.4, 8.4);
-  // blue shutters on wings facing courtyard
-  for (const sz of [0.5, 4.5]) {
-    addBox(g, 0.16, 1.4, 1.1, MAT.aegean, -3.95, 1.8, sz);
-    addBox(g, 0.16, 1.4, 1.1, MAT.aegean, 3.95, 1.8, sz);
-  }
-  addWindow(g, -6.5, 1.8, 8.45);
-  addWindow(g, 6.5, 1.8, 8.45);
-  addAmphora(g, -2.2, 0.5, 7.2, 1.1);
-  return g;
-}
-
-function buildArtisanStoaHouse() {
-  const g = new THREE.Group();
-  g.name = 'greece-artisan-stoa-house';
-  addBox(g, 17, 0.4, 15, MAT.stone, 0, 0, 0);
-  // ground floor workshop with colonnaded portico
-  addBox(g, 15.5, 4.0, 10, MAT.lime, 0, 0.4, -1.8);
-  addBox(g, 15.7, 0.6, 10.2, MAT.aegean, 0, 0.4, -1.8);
-  // upper storey, slightly set back, ochre plaster
-  addBox(g, 14.5, 3.6, 9.4, MAT.plasterOchre, 0, 4.4, -2.0);
-  addTileRoof(g, 16, 2.4, 10.6, 0, 8.0, -2.0);
-  // portico
-  addBox(g, 15.5, 0.25, 4.2, MAT.paving, 0, 0.4, 5.2);
-  rowX(g, 6, -6.8, 6.8, 0.65, 6.6, 3.6, 0.3, 'doric');
-  addBox(g, 15.8, 0.55, 1.0, MAT.marble, 0, 4.25, 6.6);
-  addBox(g, 16.0, 0.3, 1.2, MAT.aegean, 0, 4.8, 6.6);
-  // shop openings
-  addDoor(g, -4.5, 0.4, 3.25, 2.2, 3.0, MAT.woodDark);
-  addDoor(g, 4.5, 0.4, 3.25, 2.2, 3.0, MAT.woodDark);
-  addBox(g, 2.4, 1.2, 0.2, MAT.woodDark, 0, 1.4, 3.25);
-  // upper windows
-  for (const x of [-5, -1.7, 1.7, 5]) addWindow(g, x, 5.4, 2.75, 1.0, 1.4, MAT.aegean);
-  // goods under portico
-  addAmphora(g, -6.2, 0.65, 5.0, 1.2);
-  addAmphora(g, -5.2, 0.65, 5.4, 1.0);
-  addBox(g, 1.6, 0.9, 1.0, MAT.woodLight, 6.0, 0.65, 5.2);
-  return g;
-}
-
-function buildArchonVilla() {
-  const g = new THREE.Group();
-  g.name = 'greece-archon-villa';
-  const top = addSteps3(g, 25, 25, 0.35, 0.5, MAT.marbleShade, 0, 0, 0, 2);
-  addBox(g, 22, 0.15, 22, MAT.paving, 0, top, 0);
-  const y0 = top + 0.15;
-  // main block
-  addBox(g, 16, 6.2, 11, MAT.marble, 0, y0, -3.5);
-  addBox(g, 16.2, 0.9, 11.2, MAT.aegean, 0, y0, -3.5);
-  addBox(g, 16.2, 0.5, 11.2, MAT.aegean, 0, y0 + 5.7, -3.5);
-  addTileRoof(g, 17.4, 3.0, 12.4, 0, y0 + 6.2, -3.5);
-  // Ionic portico facing +Z
-  addBox(g, 12, 0.3, 4.2, MAT.marble, 0, y0, 4.0);
-  rowX(g, 6, -5.2, 5.2, y0 + 0.3, 5.4, 5.6, 0.38, 'ionic');
-  addBox(g, 12.6, 0.7, 1.2, MAT.marble, 0, y0 + 5.9, 5.4);
-  addBox(g, 12.8, 0.45, 1.3, MAT.aegean, 0, y0 + 6.6, 5.4);
-  addPedimentZ(g, 12.8, 2.0, 1.3, MAT.marble, 0, y0 + 7.05, 5.4);
-  addPedimentZ(g, 10.4, 1.4, 1.4, MAT.aegeanLight, 0, y0 + 7.2, 5.42);
-  addDoor(g, 0, y0, 2.05, 2.2, 3.8, MAT.bronze);
-  for (const x of [-5.5, 5.5]) addWindow(g, x, y0 + 2.2, 2.05, 1.2, 1.8);
-  // side wings
-  for (const sx of [-9.6, 9.6]) {
-    addBox(g, 3.6, 4.2, 12, MAT.lime, sx, y0, 2.5);
-    const r = addGableRoof(g, 3.9, 1.5, 12.6, MAT.terracotta, sx, y0 + 4.2, 2.5);
-    r.rotation.y = Math.PI / 2;
-  }
-  addCypress(g, -10.4, y0, -9.5, 1.0);
-  addCypress(g, 10.4, y0, -9.5, 1.1);
-  addCypress(g, -10.6, y0, 9.6, 0.9);
-  addOliveTree(g, 10.2, y0, 9.4, 0.9);
-  addStatue(g, 0, y0, 9.6, 0.8);
-  return g;
 }
 
 // ---------------------------------------------------------------------------
@@ -1185,10 +1047,7 @@ async function exportGlb(group, filename) {
 
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
-  await exportGlb(buildAtticCottage(), 'attic-cottage.glb');
-  await exportGlb(buildCourtyardOikos(), 'courtyard-oikos.glb');
-  await exportGlb(buildArtisanStoaHouse(), 'artisan-stoa-house.glb');
-  await exportGlb(buildArchonVilla(), 'archon-villa.glb');
+  // The four houses have Bob sources of their own: npm run dlc:greek-houses
   await exportGlb(buildBouleuterionHall(), 'bouleuterion-hall.glb');
   await exportGlb(buildEpidaurusTheater(), 'epidaurus-theater.glb');
   await exportGlb(buildAgoraStoaMuseum(), 'agora-stoa-museum.glb');

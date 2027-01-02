@@ -45,7 +45,7 @@ export function cultureOf(era, lengths) {
     densities: e.densities ?? (i ? ['medium', 'high'] : ['low', 'medium']), footprint: { w: e.lot ?? (i ? 3 : 2), d: e.lot ?? (i ? 3 : 2) },
   });
   const overrides = {};
-  for (const [type, e] of Object.entries(era.civic)) overrides[type] = { label: e.name, description: e.description, icon: icon(e.id) };
+  for (const [type, e] of Object.entries(era.civic)) overrides[type] = { label: e.name, description: e.description, icon: icon(e.id), ...(e.upgrades && { upgrades: e.upgrades }), ...(e.landing && { landing: e.landing }), ...(e.mapIcon && { mapIcon: e.mapIcon }) };
   for (const [type, [label, description, picture]] of Object.entries(era.labels)) overrides[type] = { label, description, icon: icon(picture) };
   const waterworks = Object.fromEntries(Object.entries(era.civic).filter(([type]) => WATERWORKS[type]).map(([type, e]) => [WATERWORKS[type], model(e.id)]));
   return {
@@ -77,7 +77,7 @@ export function cultureOf(era, lengths) {
       ...era.workshops.map((e, i) => zone(e, 'industrial', i)),
     ],
     vehicles: era.vehicles.map(({ build, id, name, description, ...rest }) => ({ id, name, description, file: model(id), lengthMeters: lengths[id], hasLights: false, ...rest })),
-    boats: era.boats.map(({ id, name, description, roles }) => ({ id, name, description, file: model(id), roles })),
+    boats: era.boats.map(({ id, name, description, roles, build: _, ...rest }) => ({ id, name, description, file: model(id), roles, ...rest })),
     ...era.life,
     facts: era.facts.map(([id, title, yearLabel, category, summary, body, sourceUrl, relatedBuildings, start]) => {
       const relatedMissionIds = era.missions.filter(m => m.factIds.includes(id)).map(m => m.id);

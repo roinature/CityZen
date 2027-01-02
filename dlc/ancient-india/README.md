@@ -7,7 +7,7 @@ The pack is limited to India and sets the **tropical** climate.
 ## Contents
 
 - **50 models** (`models/`): homes, shops, workshops, civic buildings, 11 kinds of street traffic, 3 boats and a street lamp
-- **35 icons** (`icons/`), rendered from the models
+- **35 icons** (`icons/`): 17 supplied illustrations and 18 rendered from the models
 - **16 history facts** with sources, **5 missions**, 6 story events, one with a choice, and one scenario
 
 Bullock carts and the chariot have rolling wheels, and the animals and people walk.
@@ -29,6 +29,20 @@ npm run dlc:pack -- dlc/ancient-india
 ```
 
 The cover (`cover.png`) and the catalog preview (`client/public/dlc-previews/ancient-india.jpg`) are an AI-generated illustration. To replace both with a rendered model town, add `--render-cover` to the art command.
+
+## Festival Arena
+
+The arena model is an empty ground that an explorer can walk into by the gate or the corners. The game fills it: about 900 spectators, two wrestlers, a procession of eight elephants with riders and attendants, and two racing chariots (`client/src/world/FestivalArena.ts`). The model and the game share `client/src/world/festivalArenaLayout.json`, so rebuild the model after editing it. `node scripts/check-festival-arena.mjs` renders the result with a dev server running.
+
+## River Ghat
+
+The ghat model is empty stairs, a terrace and steps that run on into the water, and an explorer can walk from the street down to the river and swim. The game fills it: bathers, washers, pilgrims, a priest, people sitting and talking, and water carriers who come and go (`client/src/world/RiverGhat.ts`). The model and the game share `client/src/world/riverGhatLayout.json`, so rebuild the model after editing it. The explore map marks it with 🪔.
+
+`landing: 'steps'` on the building gives it two berths where river boats run up bow first. The river boat's `crew` in the era file lists where its boatman and passengers go; they are the game's own people too. `node scripts/check-river-ghat.mjs` renders the result with a dev server running.
+
+## Supplied icons
+
+17 of the toolbar icons are illustrations supplied by the user in `Downloads/india icons`, scaled to 160 × 160 WebP. They are listed in `suppliedIcons` in the era file, and the art command keeps them. To replace one with a render of its model, remove it from that list and run the art command with `--icons <name>`. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.
 
 ## Supplied temples
 

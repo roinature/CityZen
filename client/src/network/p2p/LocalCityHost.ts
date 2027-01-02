@@ -333,7 +333,7 @@ export class LocalCityHost {
   setCulture(culture: CultureConfig, cityId?: string): void {
     this.culture = culture;
     this.fillClimates(culture);
-    this.fillWallRules(culture);
+    this.fillEraRules(culture);
     if (cityId) {
       const room = this.rooms.get(cityId);
       if (room) {
@@ -717,14 +717,24 @@ export class LocalCityHost {
     }
   }
 
-  /** Towns founded before their era had walls saved its rules without them. */
-  private fillWallRules(culture: CultureConfig): void {
-    const cityWalls = culture.rules?.cityWalls;
-    if (!cityWalls) return;
+  /** Towns founded before their era had walls or electric light saved its rules without them. */
+  private fillEraRules(culture: CultureConfig): void {
+    const { cityWalls, optionalPower } = culture.rules ?? {};
     for (const room of this.rooms.values()) {
-      if (room.state.eraRules?.cityWalls || normalizeCultureId(room.state.cultureId) !== normalizeCultureId(culture.id)) continue;
-      room.state.eraRules = { ...room.state.eraRules, cityWalls };
-      this.markDirty();
+      const { state } = room;
+      if (normalizeCultureId(state.cultureId) !== normalizeCultureId(culture.id)) continue;
+      if (cityWalls && !state.eraRules?.cityWalls) {
+        state.eraRules = { ...state.eraRules, cityWalls };
+        this.markDirty();
+      }
+      if (optionalPower && !state.eraRules?.optionalPower) {
+        state.eraRules = { ...state.eraRules, optionalPower };
+        // The wires were off limits too.
+        if (!culture.disabledBuildings?.includes(BuildingType.UTILITY_POWER_LINE)) {
+          state.disabledBuildings = state.disabledBuildings?.filter(type => type !== BuildingType.UTILITY_POWER_LINE);
+        }
+        this.markDirty();
+      }
     }
   }
 

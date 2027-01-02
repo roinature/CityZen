@@ -85,7 +85,7 @@ test('the model gallery shows every animal, standing on the ground, in its coat 
   const THREE = await import('three');
   const entries = createGalleryCatalog().filter(model => model.category === 'Animals');
   assert.deepEqual(entries.map(model => model.id.replace('animals/', '')).sort(), ['brown-cow', 'camel', 'cattle', 'chick',
-    'donkey', 'guardian', 'hen', 'horse', 'pig', 'retriever', 'rooster', 'sheep']);
+    'donkey', 'elephant', 'guardian', 'hen', 'horse', 'pig', 'retriever', 'rooster', 'sheep']);
   for (const entry of entries) {
     await readFile(new URL(`client/public/${entry.file}`, ROOT));
     await readFile(new URL(`client/public/${entry.credit}`, ROOT));

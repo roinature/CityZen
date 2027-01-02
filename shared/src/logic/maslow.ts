@@ -11,6 +11,7 @@ import { BuildingType, getPumpCapacityMultiplier, isRailStation, isRailTrack, is
 import {
   SERVICE_BASE_SATISFACTION, SERVICE_QUALITY_FACTOR,
   SMALL_TOWN_SATISFACTION, SMALL_TOWN_POPULATION, SMALL_TOWN_FADE_POPULATION,
+  HOMELESS_SHELTER_PENALTY, INITIAL_CITY_SEED,
 } from '../constants/simulation.js';
 import {
   evaluateCityUtilities,
@@ -56,6 +57,7 @@ export function calculateCityMaslowCapacity(state: CityState, utilityReport?: Ut
   const busReport = evaluateBusNetwork(state);
   const { summary } = utilities;
   const totalConsumers = summary.poweredBuildings + summary.unpoweredBuildings;
+  const lit = summary.electrifiedBuildings ?? summary.poweredBuildings;
 
   for (const building of state.buildings) {
     // Skip zones, rail tracks, and utility conduits — only active buildings contribute
@@ -69,10 +71,10 @@ export function calculateCityMaslowCapacity(state: CityState, utilityReport?: Ut
 
     if (isGeneratorBuilding(building.type)) {
       // Generators must be wired to consumers once the city has developed buildings
-      if (totalConsumers > 0 && summary.poweredBuildings === 0) {
+      if (totalConsumers > 0 && lit === 0) {
         operationalFactor = 0;
       } else if (totalConsumers > 0) {
-        const connectedShare = summary.poweredBuildings / totalConsumers;
+        const connectedShare = lit / totalConsumers;
         const overloadPenalty = summary.powerDemandMW > summary.powerGenerationMW && summary.powerGenerationMW > 0
           ? summary.powerGenerationMW / summary.powerDemandMW
           : 1;
@@ -242,10 +244,14 @@ export function calculateLocalMaslowTargets(
       byZone.get(housed[i].zoneId)![need] = Math.max(floor, score[i] / pop);
       total += score[i];
     }
-    unhoused[need] = Math.max(floor, unhousedPop > 0 ? score[housed.length] / unhousedPop : 0);
-    total += score[housed.length];
+    const rawUnhoused = Math.max(floor, unhousedPop > 0 ? score[housed.length] / unhousedPop : 0);
+    // Residents without housing lack shelter and household utilities, reducing basic needs.
+    const lacksShelter = unhousedPop > 0 && (housedTotal > 0 || population > INITIAL_CITY_SEED)
+      && (need === MaslowNeed.PHYSIOLOGICAL || need === MaslowNeed.SAFETY);
+    unhoused[need] = lacksShelter ? rawUnhoused * HOMELESS_SHELTER_PENALTY : rawUnhoused;
+    total += unhousedPop > 0 ? unhoused[need] * unhousedPop : 0;
     cityAverage[need] = population > 0
-      ? Math.max(floor, total / Math.max(population, housedTotal))
+      ? Math.max(lacksShelter ? floor * HOMELESS_SHELTER_PENALTY : floor, total / Math.max(population, housedTotal))
       : floor;
   }
 

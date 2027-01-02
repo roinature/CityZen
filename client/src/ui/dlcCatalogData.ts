@@ -195,6 +195,7 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
       'Grand Saloon & Hotel, Frontier Bank, Sheriff’s Office, Gold Mine & Stamp Mill & Little Red Schoolhouse',
       'Conestoga Covered Wagons, Concord Stagecoaches, Buckboards & Sheriff Patrol Buggies',
       'Mississippi Sternwheel Paddle Steamers & Frontier River Flatboats',
+      'A Steam Dynamo House to bring electric light to Main Street',
     ],
     previewImage: 'dlc-previews/wild-west.jpg',
     emblem: 'custom',

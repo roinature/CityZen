@@ -689,6 +689,7 @@ function buildingInputs(state: CityState, inputs: unknown[]): unknown[] {
     inputs[n++] = i.amount;
   }
   inputs[n++] = state.eraRules?.requiresPower ?? true;
+  inputs[n++] = Boolean(state.eraRules?.optionalPower);
   inputs[n++] = state.eraRules?.requiresWater ?? true;
   inputs[n++] = state.eraRules?.requiresSewage ?? true;
   inputs[n++] = Boolean(state.eraRules?.aqueducts);
@@ -709,6 +710,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   const cellFlags = new Uint8Array(totalCells);
   const waterRichness = new Uint8Array(totalCells);
   const requiresPower = state.eraRules?.requiresPower ?? true;
+  const optionalPower = !requiresPower && Boolean(state.eraRules?.optionalPower);
   const requiresWater = state.eraRules?.requiresWater ?? true;
   const requiresSewage = state.eraRules?.requiresSewage ?? true;
   const isAqueductEra = Boolean(state.eraRules?.aqueducts);
@@ -1080,13 +1082,25 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   const subgridConsumers: Array<Array<{ b: PlacedBuilding; profile: UtilityResourceProfile; dist: number }>> =
     Array.from({ length: powerComps.compMembers.length }, () => []);
 
+  // Where electricity is optional, only what stands on a live grid uses any. Pumps there run on wind and steam.
+  const choosesPower = (b: PlacedBuilding): boolean => {
+    if (!optionalPower || isWaterFacilityBuilding(b.type) || isSewageFacilityBuilding(b.type)) return false;
+    const { w, d } = effectiveFootprint(b);
+    for (let x = b.position.x; x < b.position.x + w; x++) {
+      for (let z = b.position.z; z < b.position.z + d; z++) {
+        if (x >= 0 && x < size && z >= 0 && z < size && powerCoverage[x * size + z] !== -1) return true;
+      }
+    }
+    return false;
+  };
+
   for (const b of state.buildings) {
     const rawProfile = getBuildingUtilityProfile(b);
     const profile: UtilityResourceProfile = (requiresPower && requiresWater && requiresSewage)
       ? rawProfile
       : {
           ...rawProfile,
-          powerDemandMW: requiresPower ? rawProfile.powerDemandMW : 0,
+          powerDemandMW: requiresPower || choosesPower(b) ? rawProfile.powerDemandMW : 0,
           waterDemandM3: requiresWater ? rawProfile.waterDemandM3 : 0,
           sewageOutputM3: requiresSewage ? rawProfile.sewageOutputM3 : 0,
         };
@@ -1169,6 +1183,12 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
         st.powerRatio = 1;
         st.powered = true;
         st.powerState = 'powered';
+      } else if (optionalPower) {
+        // No current left for these, so they keep their oil lamps and are none the worse for it.
+        st.powerDemandMW = 0;
+        st.powerRatio = 1;
+        st.powered = true;
+        st.powerState = 'not_needed';
       } else if (usedMW <= brownoutCeiling) {
         st.powerRatio = Math.max(0.35, Math.round((genMW / demandMW) * 100) / 100);
         st.powered = true;
@@ -1592,6 +1612,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
   let poweredBuildings = 0;
   let unpoweredBuildings = 0;
   let brownoutBuildings = 0;
+  let electrifiedBuildings = 0;
   let wateredBuildings = 0;
   let unwateredBuildings = 0;
   let drainedBuildings = 0;
@@ -1614,6 +1635,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
       if (st.powered) {
         poweredBuildings++;
         if (st.powerState === 'brownout') brownoutBuildings++;
+        if (st.powerState === 'powered') electrifiedBuildings++;
       } else {
         unpoweredBuildings++;
       }
@@ -1641,6 +1663,7 @@ function computeCityUtilities(state: CityState, sameTerrain?: UtilityGridReport)
     poweredBuildings,
     unpoweredBuildings,
     brownoutBuildings,
+    ...(optionalPower && { electrifiedBuildings }),
     powerSubgrids: subgrids.filter(g => g.generationMW > 0).length,
 
     waterSupplyM3: round3(totalWaterSupply),

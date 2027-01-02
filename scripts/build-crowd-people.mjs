@@ -4,6 +4,10 @@
 //   people.json  figures, clips and where their data sits in people.bin
 //   people.bin   per figure: rest-pose vertices, skin weights and garment regions;
 //                per body: every clip frame's bone matrices, for skinning on the GPU
+//   festival.json, festival.bin
+//                more clips for the same bodies, fetched only by towns that hold a festival (FestivalArena.ts)
+//   river.json, river.bin
+//                the same for life at a river ghat and aboard its boats (RiverGhat.ts)
 //   *.jpg        skin and hair textures, shrunk for street scale
 //
 // A figure is a body with its hair merged in (hair rides the head bone). The
@@ -27,6 +31,8 @@ const UAL2 = `${SRC}Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_St
 
 const BODY_TRIANGLES = 2200;
 const HAIR_TRIANGLES = 380;
+/** A figure on a distant stand. */
+const LOW_TRIANGLES = 520;
 const WALK_FPS = 30;
 const IDLE_FPS = 15;
 
@@ -60,6 +66,28 @@ const CLIPS = [
   { name: 'Jog_Fwd_Loop', walk: true, act: 'flee', file: UAL1 },
   // Played once, never looped: someone knocked down by a car.
   { name: 'Death01', oneShot: true, file: UAL1 },
+];
+/** What people do at a festival: sit and watch, cheer, walk in the procession and wrestle. */
+const FESTIVAL_CLIPS = [
+  { name: 'Sitting_Idle_Loop', file: UAL1 },
+  { name: 'Sitting_Talking_Loop', file: UAL1 },
+  { name: 'Dance_Loop', file: UAL1 },
+  { name: 'Idle_Loop', file: UAL1 },
+  { name: 'Walk_Loop', walk: true, file: UAL1 },
+  { name: 'Crouch_Fwd_Loop', file: UAL1 },
+  { name: 'Push_Loop', file: UAL1 },
+];
+/** What people do at the river: sit on the steps, talk, wash clothes, pray, fetch water and pole a boat. */
+const RIVER_CLIPS = [
+  { name: 'Sitting_Idle_Loop', file: UAL1 },
+  { name: 'Sitting_Talking_Loop', file: UAL1 },
+  { name: 'Idle_Loop', file: UAL1 },
+  { name: 'Idle_Talking_Loop', file: UAL1 },
+  { name: 'Walk_Loop', walk: true, file: UAL1 },
+  { name: 'Walk_Carry_Loop', file: UAL2 },
+  { name: 'Fixing_Kneeling', file: UAL1 },
+  { name: 'Spell_Simple_Idle_Loop', file: UAL1 },
+  { name: 'Idle_Torch_Loop', file: UAL1 },
 ];
 
 /** Garment regions, as the game's shader reads them. */
@@ -208,22 +236,30 @@ function put(array) {
 }
 
 const manifest = { height: 0, bones: 0, bodies: {}, clips: [], figures: [], textures: {} };
-const clipRows = [];
-let rows = 0;
-for (const spec of CLIPS) {
-  const lib = await library(spec.file);
-  const clip = lib.animations.find(a => a.name === spec.name);
-  if (!clip) throw new Error(`No ${spec.name} in ${spec.file}`);
-  const fps = spec.walk ? WALK_FPS : IDLE_FPS;
-  const frames = Math.max(8, Math.round(clip.duration * fps));
-  const entry = { name: spec.name, walk: Boolean(spec.walk), duration: clip.duration, frames, row: rows };
-  if (spec.walk) entry.stride = await strideOf(spec.name);
-  if (spec.oneShot) entry.oneShot = true;
-  if (spec.act) entry.act = spec.act;
-  manifest.clips.push(entry);
-  clipRows.push({ spec, clip, lib, frames });
-  rows += frames;
+/** Lays clips out in rows of a bone texture: their entries in the manifest, and what to bake. */
+async function layOut(specs) {
+  const entries = [], sources = [];
+  let rows = 0;
+  for (const spec of specs) {
+    const lib = await library(spec.file);
+    const clip = lib.animations.find(a => a.name === spec.name);
+    if (!clip) throw new Error(`No ${spec.name} in ${spec.file}`);
+    const fps = spec.walk ? WALK_FPS : IDLE_FPS;
+    const frames = Math.max(8, Math.round(clip.duration * fps));
+    const entry = { name: spec.name, walk: Boolean(spec.walk), duration: clip.duration, frames, row: rows };
+    if (spec.walk) entry.stride = await strideOf(spec.name);
+    if (spec.oneShot) entry.oneShot = true;
+    if (spec.act) entry.act = spec.act;
+    entries.push(entry);
+    sources.push({ clip, lib, entry });
+    rows += frames;
+  }
+  return { entries, sources, rows };
 }
+const everyday = await layOut(CLIPS);
+/** Packs of clips beside the everyday ones, and each body's bones for them. */
+const extras = { festival: { ...await layOut(FESTIVAL_CLIPS), bones: {} }, river: { ...await layOut(RIVER_CLIPS), bones: {} } };
+manifest.clips = everyday.entries;
 
 const bodies = {};
 for (const [name, spec] of Object.entries(BODIES)) {
@@ -267,42 +303,45 @@ for (const [name, spec] of Object.entries(BODIES)) {
     drift = Math.max(drift, q.distanceTo(rest[k]));
   });
   if (drift > 1e-3) throw new Error(`${name}: rest pose is not the bind pose (${drift.toFixed(4)} m)`);
-  const data = new Uint16Array(manifest.bones * 3 * 4 * rows);
-  const point = new THREE.Vector3();
-  let row = 0;
-  for (const { clip: source, lib } of clipRows) {
-    const clip = clipFor(source, lib.scene, scene);
-    const mixer = new THREE.AnimationMixer(scene);
-    mixer.clipAction(clip).play();
-    const posed = [];
-    const meshIndex = simplified.order;
-    let lowest = Infinity;
-    const entry = manifest.clips.find(c => c.name === clip.name);
-    for (let f = 0; f < entry.frames; f++) {
-      mixer.setTime(clip.duration * f / entry.frames);
-      scene.updateMatrixWorld(true);
-      posed.push(skinMatrices(mesh));
-      for (let v = 0; v < meshIndex.length; v += 7) {
-        point.fromBufferAttribute(mesh.geometry.getAttribute('position'), meshIndex[v]);
-        lowest = Math.min(lowest, mesh.applyBoneTransform(meshIndex[v], point).applyMatrix4(mesh.matrixWorld).y);
+  const bake = ({ sources, rows }) => {
+    const data = new Uint16Array(manifest.bones * 3 * 4 * rows);
+    const point = new THREE.Vector3();
+    let row = 0;
+    for (const { clip: source, lib, entry } of sources) {
+      const clip = clipFor(source, lib.scene, scene);
+      const mixer = new THREE.AnimationMixer(scene);
+      mixer.clipAction(clip).play();
+      const posed = [];
+      const meshIndex = simplified.order;
+      let lowest = Infinity;
+      for (let f = 0; f < entry.frames; f++) {
+        mixer.setTime(clip.duration * f / entry.frames);
+        scene.updateMatrixWorld(true);
+        posed.push(skinMatrices(mesh));
+        for (let v = 0; v < meshIndex.length; v += 7) {
+          point.fromBufferAttribute(mesh.geometry.getAttribute('position'), meshIndex[v]);
+          lowest = Math.min(lowest, mesh.applyBoneTransform(meshIndex[v], point).applyMatrix4(mesh.matrixWorld).y);
+        }
+      }
+      mixer.uncacheRoot(scene);
+      const lift = new THREE.Matrix4().makeTranslation(0, -lowest, 0);
+      for (const matrices of posed) {
+        matrices.forEach((m, b) => {
+          const e = new THREE.Matrix4().multiplyMatrices(lift, m).elements; // column-major
+          const o = (row * manifest.bones * 3 + b * 3) * 4;
+          for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 4; c++) data[o + r * 4 + c] = THREE.DataUtils.toHalfFloat(e[c * 4 + r]);
+          }
+        });
+        row++;
       }
     }
-    mixer.uncacheRoot(scene);
-    const lift = new THREE.Matrix4().makeTranslation(0, -lowest, 0);
-    for (const matrices of posed) {
-      matrices.forEach((m, b) => {
-        const e = new THREE.Matrix4().multiplyMatrices(lift, m).elements; // column-major
-        const o = (row * manifest.bones * 3 + b * 3) * 4;
-        for (let r = 0; r < 3; r++) {
-          for (let c = 0; c < 4; c++) data[o + r * 4 + c] = THREE.DataUtils.toHalfFloat(e[c * 4 + r]);
-        }
-      });
-      row++;
-    }
-  }
+    return data;
+  };
+  for (const extra of Object.values(extras)) extra.bones[name] = bake(extra);
   const { shoulder, wrist, neck, waist, hip, ankle } = bodies[name].joints;
   manifest.bodies[name] = {
-    bones: put(data), rows, texture: `${name}.jpg`, height,
+    bones: put(bake(everyday)), rows: everyday.rows, texture: `${name}.jpg`, height,
     // Rest-pose landmarks the game's shader cuts clothes along, in metres.
     landmarks: { shoulder, wrist, neck, waist, hip, ankle },
   };
@@ -326,6 +365,7 @@ async function hairOf(name) {
   return hairs.get(name);
 }
 
+const drawn = [];
 for (const figure of FIGURES) {
   const body = bodies[figure.body];
   const parts = [];
@@ -377,6 +417,7 @@ for (const figure of FIGURES) {
     base += part.vertices.length;
   }
   const count = vertices.length;
+  drawn.push({ vertices, indices });
   const position = new Float32Array(count * 3);
   const normal = new Int8Array(count * 4);
   const uv = new Float32Array(count * 2);
@@ -406,6 +447,19 @@ for (const figure of FIGURES) {
   console.log(`${figure.name}: ${indices.length / 3} triangles, ${count} vertices`);
 }
 
+/** Each figure's light triangles, over the same vertices. After the rest: the simplifier's results depend on its earlier work. */
+const lowIndices = drawn.map(({ vertices, indices }) => {
+  // Welded across texture seams, which would otherwise hold the triangles.
+  const first = new Map();
+  const welded = vertices.map((v, i) => {
+    const key = `${v.p.x.toFixed(5)},${v.p.y.toFixed(5)},${v.p.z.toFixed(5)}`;
+    if (!first.has(key)) first.set(key, i);
+    return first.get(key);
+  });
+  const [low] = MeshoptSimplifier.simplify(Uint32Array.from(indices, i => welded[i]), new Float32Array(vertices.flatMap(v => [v.p.x, v.p.y, v.p.z])), 3, LOW_TRIANGLES * 3, 1, ['Prune']);
+  return Uint16Array.from(low);
+});
+
 // ---- Textures -------------------------------------------------------------
 
 function jpeg(from, to, size) {
@@ -422,6 +476,20 @@ let at = 0;
 for (const chunk of chunks) { bin.set(chunk, at); at += chunk.length; }
 writeFileSync(OUT + 'people.bin', bin);
 writeFileSync(OUT + 'people.json', JSON.stringify(manifest, null, 2) + '\n');
+// Bones alone: the people of these packs are the figures above.
+for (const [pack, { bones, rows, entries }] of Object.entries(extras)) {
+  const packBin = Buffer.concat([...Object.values(bones), ...lowIndices].map(data => Buffer.from(data.buffer)));
+  let bonesAt = 0;
+  const place = data => { const at = bonesAt; bonesAt += data.byteLength; return at; };
+  writeFileSync(`${OUT}${pack}.bin`, packBin);
+  writeFileSync(`${OUT}${pack}.json`, JSON.stringify({
+    rows,
+    bodies: Object.fromEntries(Object.entries(bones).map(([name, data]) => [name, place(data)])),
+    clips: entries,
+    low: lowIndices.map(data => ({ index: place(data), indexCount: data.length })),
+  }, null, 2) + '\n');
+  console.log(`${pack}.bin: ${(packBin.length / 1024).toFixed(0)} KB`);
+}
 writeFileSync(OUT + 'ATTRIBUTION.txt', `Sidewalk crowd figures
 Models: Universal Base Characters (Standard) by Quaternius, CC0 1.0
 Animations: Universal Animation Library 1 and 2 (Standard) by Quaternius, CC0 1.0

@@ -132,7 +132,8 @@ export function normalizeToGround(group) {
 const exporter = new GLTFExporter();
 
 export async function exportGLB(group, outPath) {
-  normalizeToGround(group);
+  // A model whose parts are placed by its own coordinates (steps under water, seats for a crew) keeps them.
+  if (!group.userData.keepOrigin) normalizeToGround(group);
   await mkdir(path.dirname(outPath), { recursive: true });
   const glb = await new Promise((resolve, reject) => {
     exporter.parse(group, resolve, reject, { binary: true });

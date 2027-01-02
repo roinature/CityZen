@@ -519,6 +519,9 @@ function complexCandidate(x: number, z: number, cultureId?: string): Residential
   return hash(x, z, 44) < 1 / 3 ? 'brick-block' : RESIDENTIAL_MODELS[pick];
 }
 
+/** Height in cells of the tallest imported complex, the brick block. */
+const COMPLEX_HEIGHT = 1.5;
+
 /** The pack models that stand in for every building of a zone, if the active culture has any (see planEraSites). */
 function eraModelIds(type: BuildingType, density: ZoneDensity, cultureId?: string): string[] {
   if (type === BuildingType.ZONE_RESIDENTIAL) {
@@ -952,6 +955,10 @@ export class CityBuildings {
   /** Counts rebuilds, after which some meshes are new. */
   revision = 0;
   private streetFits = new Map<string, RoadFit>();
+  /** The most a building laid out from code may rise, in cells: the town's maxBuildingHeight. */
+  private heightCap = Infinity;
+  /** A town capped below three modern storeys has no silos, tall chimneys or rooftop plant either. */
+  private get lowRise(): boolean { return this.heightCap < COMPLEX_HEIGHT; }
   private latestBuild?: { buildings: readonly PlacedBuilding[]; roads: RoadMap; options: CityBuildingsOptions };
 
   private requestResidentialModels(featuredApartment = false, cultureId?: string): void {
@@ -1656,6 +1663,10 @@ export class CityBuildings {
 
   /** Neighbouring dense lots of the same kind and level share one building. */
   private layOut(buildings: readonly PlacedBuilding[], roads: RoadMap, { style, skyline, featuredApartment, modelFront, cultureId, grid, assumeModels, eraRules }: CityBuildingsOptions): Unit[] {
+    const rules = eraRules ?? resolveTownCulture(cultureId ?? getActiveCulture().id).rules;
+    this.heightCap = rules?.maxBuildingHeight || Infinity;
+    // Buildings of a fixed design are left out of a town where they would grow past the cap.
+    const fits = (height: number) => height <= this.heightCap;
     const lots = new Map<string, PlacedBuilding>();
     for (const b of buildings) {
       if (!b.parcel && isZone(b.type) && b.type !== BuildingType.ZONE_AGRICULTURE && (b.developmentLevel ?? 0) > 0) lots.set(`${b.position.x},${b.position.z}`, b);
@@ -1712,7 +1723,6 @@ export class CityBuildings {
     }
 
     // A modern town has imported buildings here and there among its own.
-    const rules = eraRules ?? resolveTownCulture(cultureId ?? getActiveCulture().id).rules;
     if ((cultureId ?? getActiveCulture().id) === DEFAULT_CULTURE_ID && !rules?.maxBuildingHeight) {
       const zones = buildings.filter(b => !b.parcel && !b.farm && isZone(b.type));
       for (const site of planModernSites(zones, {
@@ -1755,7 +1765,9 @@ export class CityBuildings {
         lotId: lot.id, kind: TOWER, seed: hash(x, z), x: x + 1, z: z + 1, w: size, d: size,
         cells: { x, z, w: 2, d: 2 },
       };
-      if (hash(x, z, 181) >= 0.5) {
+      const chinese = hash(x, z, 181) >= 0.5;
+      if (!fits(chinese ? chineseCornerHeight(3) : cornerHeight(3))) continue;
+      if (chinese) {
         const design = planChineseCorner(channel => hash(x, z, 189 + channel));
         const key = `${lot.id}:chinese-corner`;
         units.push({
@@ -1781,7 +1793,7 @@ export class CityBuildings {
       && getDLCResidentialModelIds(cultureId, 'residential', ZoneDensity.MEDIUM).length > 0;
     // Claim 2×2 courtyard sites before same-level apartment merging. A single
     // tile upgrading can never change the site's anchor, footprint or seed.
-    const candidates = skipModernCourtyard ? [] : [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL
+    const candidates = skipModernCourtyard || !fits(4 * COURTYARD_FLOOR_HEIGHT + 0.05) ? [] : [...lots.values()].filter(lot => lot.type === BuildingType.ZONE_RESIDENTIAL
       && (lot.density ?? ZoneDensity.MEDIUM) === ZoneDensity.MEDIUM)
       .sort((a, b) => a.position.z - b.position.z || a.position.x - b.position.x);
     const medium = new Map(candidates.map(lot => [`${lot.position.x},${lot.position.z}`, lot]));
@@ -1838,21 +1850,21 @@ export class CityBuildings {
           ? (roll < 0.5 ? [[2, 1], [1, 2]] : [[1, 2], [2, 1]]) : [];
       const candidate = lot.type === BuildingType.ZONE_RESIDENTIAL && density === ZoneDensity.MEDIUM
         ? complexCandidate(x, z, cultureId) : undefined;
-      const candidateReady = candidate !== undefined && (this.residentialModels.has(candidate) || this.loading.has(candidate));
+      const candidateReady = candidate !== undefined && (fits(COMPLEX_HEIGHT) || bringsOwnFront(candidate)) && (this.residentialModels.has(candidate) || this.loading.has(candidate));
       const footprint = candidateReady ? getResidentialModelFootprint(candidate) : undefined;
       const fitsFullFootprint = Boolean(footprint && matches(footprint.w, footprint.d));
       const imported = candidateReady && fitsFullFootprint ? candidate : undefined;
       const [w, d] = fitsFullFootprint && imported ? [footprint!.w, footprint!.d]
         : shapes.find(([sw, sd]) => matches(sw, sd)) ?? [1, 1];
       for (let dx = 0; dx < w; dx++) for (let dz = 0; dz < d; dz++) taken.add(`${x + dx},${z + dz}`);
-      const rowFacing = lowLots.has(key) ? SIDES.findIndex(([fx, fz]) =>
+      const rowFacing = lowLots.has(key) && fits(rowhouseHeight(3)) ? SIDES.findIndex(([fx, fz]) =>
         isPaved(roads.get(`${x + fx},${z + fz}`)?.type) && [-1, 1].some(sign => {
           const nx = x + sign * fz, nz = z - sign * fx;
           return lowLots.has(`${nx},${nz}`) && isPaved(roads.get(`${nx + fx},${nz + fz}`)?.type);
         })) : -1;
       units.push(this.unit(lot, w, d, density, roll, roads, style, skyline, imported, false, rowFacing));
     }
-    if (featuredApartment) {
+    if (featuredApartment && fits(COMPLEX_HEIGHT)) {
       let selected: { index: number; lot: PlacedBuilding } | undefined;
       units.forEach((unit, index) => {
         if (!unit.cells || unit.importedResidential || unit.awaitingModel || unit.courtyard) return;
@@ -2070,9 +2082,10 @@ export class CityBuildings {
     const suburban = isResidential && density === ZoneDensity.LOW;
     const office = lot.type === BuildingType.ZONE_COMMERCIAL && density === ZoneDensity.HIGH;
     let liveDesign = isResidential || office ? this.liveDesigns.get(lot.id) : undefined;
+    const parisian = haussmannHeight(2) <= this.heightCap;
     const awaitingModel = !liveDesign && ((juniperCourt && this.loading.has(JUNIPER_COURT_MODEL))
       || (imported !== undefined && this.loading.has(imported))
-      || (isResidential && density === ZoneDensity.HIGH && this.loading.has('haussmann')));
+      || (isResidential && density === ZoneDensity.HIGH && parisian && this.loading.has('haussmann')));
     if (juniperCourt && !liveDesign && !awaitingModel) {
       const models = this.residentialModels.get(JUNIPER_COURT_MODEL)
         ?? (this.juniperPreview ??= buildPascalExterior(JUNIPER_COURT_BUILDING));
@@ -2109,7 +2122,7 @@ export class CityBuildings {
     } else if (lot.type === BuildingType.ZONE_INDUSTRIAL) {
       kind = WORKS;
       wall = pick(style.industry, roll2);
-      h = 0.45 + base * 0.1;
+      h = Math.min(0.45 + base * 0.1, this.heightCap);
     } else if (lot.type === BuildingType.ZONE_COMMERCIAL && density !== ZoneDensity.HIGH) {
       kind = SHOP;
       wall = pick(style.shops, roll2);
@@ -2122,15 +2135,15 @@ export class CityBuildings {
       h = base * (w * d > 1 ? 0.5 : 0.36) * (0.7 + roll * 0.45 + (roll2 > 0.9 ? 0.35 : 0));
     }
     if (kind === TOWER || kind === SHOP) {
-      h = Math.max(0.45, h * skyline);
-      const maxH = (this.latestBuild?.options.eraRules ?? getActiveCulture().rules)?.maxBuildingHeight;
-      if (maxH !== undefined && maxH > 0) h = Math.min(h, maxH);
+      h = Math.min(Math.max(0.45, h * skyline), this.heightCap);
     }
     // Low-density shops start out as one modelled shop, the same height in every city.
-    const cornerShop = !imported && kind === SHOP && density === ZoneDensity.LOW && level === 1;
+    const cornerShop = !imported && kind === SHOP && density === ZoneDensity.LOW && level === 1
+      && CORNER_SHOP_HEIGHT <= this.heightCap;
     if (cornerShop) h = CORNER_SHOP_HEIGHT;
     // Likewise the three-storey block that medium-density commerce starts out as.
-    const commercialBlock = !imported && lot.type === BuildingType.ZONE_COMMERCIAL && density === ZoneDensity.MEDIUM && level === 1;
+    const commercialBlock = !imported && lot.type === BuildingType.ZONE_COMMERCIAL && density === ZoneDensity.MEDIUM && level === 1
+      && COMMERCIAL_BLOCK_HEIGHT <= this.heightCap;
     if (commercialBlock) h = COMMERCIAL_BLOCK_HEIGHT;
 
     let residential: ResidentialDesign | undefined;
@@ -2204,10 +2217,10 @@ export class CityBuildings {
 
     // High-density homes are Paris blocks: ground floor, a few storeys and a mansard.
     let haussmann: Unit['haussmann'];
-    if (isResidential && density === ZoneDensity.HIGH && !liveDesign && !imported && this.haussmannKit) {
+    if (isResidential && density === ZoneDensity.HIGH && !liveDesign && !imported && parisian && this.haussmannKit) {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
-      const maxH = (this.latestBuild?.options.eraRules ?? getActiveCulture().rules)?.maxBuildingHeight;
-      const floorCap = maxH !== undefined && maxH > 0 ? Math.max(2, Math.min(9, Math.round(maxH * 3.4))) : 9;
+      let floorCap = 9;
+      while (haussmannHeight(floorCap) > this.heightCap) floorCap--;
       const floors = Math.min(floorCap, Math.max(2, Math.round((2 + level + (roll < 0.5 ? 0 : 1)) * skyline)));
       const detail = hash(x, z, 61);
       haussmann = {
@@ -2241,7 +2254,7 @@ export class CityBuildings {
     let works: WorksPart[] | undefined;
     let frontFacing: number | undefined;
     let sawmill: SawmillDesign | undefined;
-    const family = !imported && kind === WORKS ? worksFamily(x, z) : 'classic';
+    const family = !imported && kind === WORKS && !this.lowRise ? worksFamily(x, z) : 'classic';
     if (family !== 'classic') {
       const streets = front.flatMap((onStreet, side) => onStreet ? [side] : []);
       const side = streets.length ? streets[Math.floor(hash(x, z, 32) * streets.length)] : 1;
@@ -2400,12 +2413,12 @@ export class CityBuildings {
           for (let i = 0; i < bays; i++) {
             part(slabs, top, w / bays * 0.6, 0.09, d * 0.82, style.industry[0], shell.x - w / 2 + (i + 0.5) * w / bays, shell.z);
           }
-          if (u.seed > 0.45) part(stacks, top, 0.1, 0.5 + u.seed * 0.5, 0.1, 0x9b7a66, shell.x + w * 0.36, shell.z - d * 0.36);
+          if (u.seed > 0.45 && !this.lowRise) part(stacks, top, 0.1, 0.5 + u.seed * 0.5, 0.1, 0x9b7a66, shell.x + w * 0.36, shell.z - d * 0.36);
         } else {
           part(slabs, top, w * 0.3, 0.1 + u.seed * 0.08, d * 0.28, style.kerb, shell.x + (u.seed - 0.5) * w * 0.4, shell.z + (0.5 - u.seed) * d * 0.4);
           if (u.kind === TOWER && u.h > 5 && u.seed > 0.4) part(stacks, top, 0.035, 0.7, 0.035, 0xd8dadc, shell.x, shell.z);
         }
-        this.roofPlant(shell, top, w, d, {
+        if (!this.lowRise) this.roofPlant(shell, top, w, d, {
           part: (list, y, pw, ph, pd, color, px = shell.x, pz = shell.z) => part(list, y, pw, ph, pd, color, px, pz),
           slabs, stacks, kit, drums, caps,
         });

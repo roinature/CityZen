@@ -419,6 +419,7 @@ export class DLCManager {
           cultureId: fullCultureId,
           length: b.length,
           draft: b.draft,
+          crew: b.crew,
         });
         boatIds.push(fullBoatId);
         galleryModels.push({

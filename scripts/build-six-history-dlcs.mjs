@@ -285,7 +285,7 @@ function makePack(s) {
     flatRoof:dark,houseRoofs:[roof,dark,stone],leaves:[green],pines:[green]};
   const rules={requiresPower:!old,requiresWater:true,requiresSewage:!old,roadVehicles:!old,boats:!old || s.id==='islamic-golden-age',
     railTraffic:!old,airTraffic:false,billboards:false,roadMarkings:!old,trafficSignals:!old,
-    maxBuildingHeight:old?2.4:3.2,pitchedRoofs:true,streetFurniture:old?'lantern':'modern'};
+    maxBuildingHeight:old?(s.id==='islamic-golden-age'?1:0.7):3.2,pitchedRoofs:true,streetFurniture:old?'lantern':'modern'};
   const disabled=old?ANCIENT_DISABLED:[
     'energy_nuclear_plant','energy_solar_farm','energy_wind_turbine','fire_helicopter','trans_airport',
     'stunt_ramp','stunt_straight','stunt_climb','stunt_landing','stunt_turn_left','stunt_turn_right','stunt_loop','stunt_corkscrew','stunt_wall_ride',

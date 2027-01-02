@@ -6,9 +6,9 @@ import { createPassengerFerry, loadPassengerFerry, PASSENGER_FERRY_MODEL, setFer
 import { createSailboat, loadSailboat, SAILBOAT_MODEL } from './Sailboat.js';
 import { buildYacht } from './YachtModel.js';
 import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
-import { createDLCBoatMesh, hasPackBoatForRole, isExclusiveCultureBoatMode } from './DLCBoatModels.js';
+import { type BoatCrewPlace, createDLCBoatMesh, hasPackBoatForRole, isExclusiveCultureBoatMode } from './DLCBoatModels.js';
 import { createTripoVessel, hasTripoVessel, loadTripoVessel, TRIPO_VESSELS, tripoVessel, type TripoVessel } from './TripoVessels.js';
-import { getActiveCulture } from '../cart/cultureRegistry.js';
+import { getActiveCulture, getCulture } from '../cart/cultureRegistry.js';
 import type { Rideable } from './CarManager.js';
 import type { Ocean } from './Ocean.js';
 import { createDockedYachtAccess, yachtGangwayLanding } from './SuperyachtDecks.js';
@@ -30,6 +30,7 @@ import {
   isRailTrack,
   isRoad,
   type CityState,
+  type CultureConfig,
   type Grid,
   type PlacedBuilding,
   type WaterfrontFacing,
@@ -97,6 +98,8 @@ export interface Berth {
   approachCellZ: number;
   /** True when the docking lane is aligned with the moored hull. */
   straightSlip?: boolean;
+  /** Seconds a boat lies here at least, where that is longer than usual. */
+  stay?: number;
   boardSide?: number;
   /** Yaw while moored at the berth. */
   dockYaw: number;
@@ -167,6 +170,8 @@ interface Boat {
 }
 
 /** A vessel's footprint for collisions: an oriented box with its motion and mass. */
+export interface CrewedBoat { id: number; mesh: THREE.Object3D; crew: readonly BoatCrewPlace[] }
+
 export interface VesselHull {
   id: number;
   kind: BoatKind;
@@ -270,7 +275,7 @@ export class WaterNetwork {
   readonly openWaypoints: Array<{ x: number; z: number; comp: number }> = [];
   readonly berths: Berth[] = [];
 
-  constructor(grid: Grid, buildings: readonly PlacedBuilding[]) {
+  constructor(grid: Grid, buildings: readonly PlacedBuilding[], private readonly landings: CultureConfig['buildingOverrides'] = undefined) {
     const n = grid.length;
     this.size = n;
     this.navigable = new Uint8Array(n * n);
@@ -454,7 +459,7 @@ export class WaterNetwork {
       const centerZ = b.position.z + d / 2;
       const halfOut = (facing === 'N' || facing === 'S' ? d : w) / 2;
 
-      const slots = maritimeSlots(b.type, hasMarinaSuperyachtAccess(grid, b));
+      const slots = maritimeSlots(b.type, hasMarinaSuperyachtAccess(grid, b), this.landings?.[b.type]?.landing);
 
       for (const slot of slots) {
         const bx = centerX + nx * (halfOut + slot.outDist) + tx * slot.alongOffset;
@@ -500,6 +505,7 @@ export class WaterNetwork {
               approachCellZ: cellZ,
               dockYaw: Math.atan2(-fz, fx),
               straightSlip: true,
+              stay: slot.stay,
               boardSide: slot.boardSide,
               allowedKinds: slot.kinds,
             });
@@ -931,6 +937,12 @@ export class BoatManager {
     }));
   }
 
+  /** Boats with places for the game's people aboard, in the scene's frame. */
+  getCrewed(): CrewedBoat[] {
+    if (!this.layer.visible) return [];
+    return this.boats.flatMap(({ id, mesh }) => mesh.userData.crew ? [{ id, mesh, crew: mesh.userData.crew as BoatCrewPlace[] }] : []);
+  }
+
   /** Every vessel afloat, as an oriented box with its motion, for the player's boat to strike. */
   getHulls(): VesselHull[] {
     const hulls: VesselHull[] = [];
@@ -1122,10 +1134,11 @@ export class BoatManager {
   }
 
   private syncNetwork(state: CityState): void {
-    const nextSig = waterSignature(state);
+    const overrides = getCulture(state.cultureId)?.buildingOverrides;
+    const nextSig = `${waterSignature(state)}|${overrides?.[BuildingType.WATERFRONT_DOCK]?.landing ?? ''}`;
     if (nextSig === this.sig && this.network) return;
     this.sig = nextSig;
-    const net = new WaterNetwork(state.grid, state.buildings);
+    const net = new WaterNetwork(state.grid, state.buildings, overrides);
     this.network = net;
 
     const validBerths = new Map(net.berths.map(b => [b.id, b]));
@@ -1682,7 +1695,7 @@ export class BoatManager {
         boat.v = 0;
         boat.cargoVisit = undefined;
         boat.dockTimer = boat.kind === 'superyacht' || boat.targetBerth.boardSide
-          ? 40 + Math.random() * 12 : isBoardableFerry(boat) ? FERRY_CALL + Math.random() * 6 : 7 + Math.random() * 7;
+          ? 40 + Math.random() * 12 : boat.targetBerth.stay ? boat.targetBerth.stay * (1 + Math.random() * .5) : isBoardableFerry(boat) ? FERRY_CALL + Math.random() * 6 : 7 + Math.random() * 7;
       } else if (boat.phase === 'undocking' || this.isBound(boat)) {
         // A ridden boat sets off again rather than sailing off the map.
         this.beginDeparture(boat, net);

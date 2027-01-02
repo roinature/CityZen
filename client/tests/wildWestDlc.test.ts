@@ -18,6 +18,7 @@ const {
   resolveStreetFurniture,
   hasRoadMarkings,
   hasTrafficSignals,
+  applyCultureToCity,
   isBuildingAllowedInEra,
   generatedStreetName,
   formatCalendarYear,
@@ -61,7 +62,7 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     assert.deepEqual(errors, [], `pack.json validation failed: ${errors.join('; ')}`);
   });
 
-  it('ships valid GLB models (54) and custom WebP toolbar icons (10)', async () => {
+  it('ships valid GLB models (54) and custom WebP toolbar icons (11)', async () => {
     const models = (await readdir(path.join(PACK_DIR, 'models'))).filter(f => f.endsWith('.glb'));
     assert.equal(models.length, 56, 'expected 56 Wild West GLB models');
     for (const file of models) {
@@ -72,7 +73,7 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     }
 
     const icons = (await readdir(path.join(PACK_DIR, 'icons'))).filter(f => f.endsWith('.webp'));
-    assert.equal(icons.length, 10, 'expected 10 custom Wild West WebP icons');
+    assert.equal(icons.length, 11, 'expected 11 custom Wild West WebP icons');
     for (const file of icons) {
       const bytes = await readFile(path.join(PACK_DIR, 'icons', file));
       assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${file} RIFF signature`);
@@ -86,6 +87,7 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     const rules = culture.rules;
 
     assert.equal(rules.requiresPower, false);
+    assert.equal(rules.optionalPower, true);
     assert.equal(rules.requiresWater, true);
     assert.equal(rules.requiresSewage, false);
     assert.equal(rules.railTraffic, true);
@@ -111,6 +113,11 @@ describe('Wild West Frontier (1870s) DLC Pack', () => {
     assert.equal(isBuildingAllowedInEra(BuildingType.TRANS_TRAIN_STATION, culture), true);
     assert.equal(isBuildingAllowedInEra(BuildingType.WATER_TOWER, culture), true);
     assert.equal(isBuildingAllowedInEra(BuildingType.GOV_CITY_HALL, culture), true);
+    const city: Parameters<typeof applyCultureToCity>[0] = {};
+    applyCultureToCity(city, culture);
+    assert.equal(isBuildingAllowedInEra(BuildingType.ENERGY_STEAM_DYNAMO, city), true);
+    assert.equal(isBuildingAllowedInEra(BuildingType.UTILITY_POWER_LINE, city), true);
+    assert.equal(isBuildingAllowedInEra(BuildingType.ENERGY_DIESEL_GENERATOR, city), false);
     assert.equal(isBuildingAllowedInEra(BuildingType.ENERGY_NUCLEAR_PLANT, culture), false);
     assert.equal(isBuildingAllowedInEra(BuildingType.ROAD_HIGHWAY, culture), false);
     assert.equal(isBuildingAllowedInEra(BuildingType.TRANS_AIRPORT, culture), false);

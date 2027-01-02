@@ -14,9 +14,14 @@ import {
 export interface LaborStats {
   /** Jobs offered by developed zones and operating standalone facilities. */
   jobs: number;
+  /** Jobs offered by developed commercial zones. */
   commercialJobs: number;
+  /** Jobs offered by developed industrial zones. */
   industrialJobs: number;
+  /** Jobs offered by operating agricultural parcels. */
   agricultureJobs: number;
+  /** Public/civic jobs offered by standalone municipal facilities (not taxed as private commerce). */
+  civicJobs: number;
   /** Residents who want a job. */
   workers: number;
   /** Filled jobs in the city, by residents and commuters (these are the ones businesses pay tax on). */
@@ -47,6 +52,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
   let commercialJobs = 0;
   let industrialJobs = 0;
   let agricultureJobs = 0;
+  let civicJobs = 0;
   let housingCapacity = 0;
   const byId = state.buildings.some(b => b.farm) ? new Map(state.buildings.map(b => [b.id, b])) : undefined;
 
@@ -55,7 +61,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     const standalonePop = BUILDING_DEFS[b.type]?.effects?.populationCapacity ?? 0;
     if (standalonePop > 0) housingCapacity += Math.round(standalonePop * upgradeMult);
     const standaloneJobs = BUILDING_DEFS[b.type]?.effects?.jobs ?? 0;
-    if (standaloneJobs > 0) commercialJobs += Math.round(standaloneJobs * upgradeMult);
+    if (standaloneJobs > 0) civicJobs += Math.round(standaloneJobs * upgradeMult);
     if (!isZone(b.type) || !b.developmentLevel || b.developmentLevel <= 0) continue;
 
     if (b.farm) {
@@ -73,7 +79,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     ? (summary.youngAdults + summary.adults) * WORKFORCE_PARTICIPATION
     : state.resources.population * WORKFORCE_SHARE_FALLBACK;
 
-  const jobs = commercialJobs + industrialJobs + agricultureJobs;
+  const jobs = commercialJobs + industrialJobs + agricultureJobs + civicJobs;
   // Commuters were counted at the start of the tick; people and jobs may have gone since.
   const links = state.resources.commuting ?? [];
   const commutersIn = Math.min(jobs, links.reduce((sum, l) => sum + l.incoming, 0));
@@ -86,7 +92,7 @@ export function calculateLaborStats(state: CityState, includeConstruction = fals
     ? Math.min(1, (employedLocally + commutersOut + commutersElsewhere) / workers) : 1;
 
   return {
-    jobs, commercialJobs, industrialJobs, agricultureJobs, workers, employed, employedLocally,
+    jobs, commercialJobs, industrialJobs, agricultureJobs, civicJobs, workers, employed, employedLocally,
     commutersIn, commutersAvailable, commutersOut, commutersElsewhere, employmentRate, housingCapacity,
   };
 }

@@ -228,7 +228,7 @@ function checkTown(raw: unknown): TownRecord {
   if (isObject(city.eraRules)) {
     const r = city.eraRules as Record<string, unknown>;
     const eraRules: NonNullable<CityState['eraRules']> = {};
-    for (const k of ['requiresPower', 'requiresWater', 'requiresSewage', 'roadVehicles', 'boats', 'railTraffic', 'airTraffic', 'billboards', 'aqueducts', 'waterWheels', 'pitchedRoofs', 'roadMarkings', 'trafficSignals'] as const) {
+    for (const k of ['requiresPower', 'optionalPower', 'requiresWater', 'requiresSewage', 'roadVehicles', 'boats', 'railTraffic', 'airTraffic', 'billboards', 'aqueducts', 'waterWheels', 'pitchedRoofs', 'roadMarkings', 'trafficSignals'] as const) {
       if (typeof r[k] === 'boolean') eraRules[k] = r[k] as boolean;
     }
     if (CITY_WALL_STYLES.some(style => style === r.cityWalls)) eraRules.cityWalls = r.cityWalls as CityWallStyle;

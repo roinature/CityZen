@@ -136,6 +136,16 @@ export const BUILDING_UPGRADES: Partial<Record<BuildingType, readonly BuildingUp
     { name: 'Bifacial Photovoltaic Cells', description: 'Double-sided panels capture reflected light for extra MW.' },
     { name: 'Grid-Scale Battery Bank', description: 'Megawatt storage sustains peak delivery across the city.' },
   ]),
+  [BuildingType.ENERGY_STEAM_DYNAMO]: makeTiers([
+    { name: 'Taller Smokestack', description: 'A stronger draught burns hotter and raises more steam.' },
+    { name: 'Boiler Feed Tank', description: 'Water kept close at hand lets the boiler run without a pause.' },
+    { name: 'Second Boiler', description: 'Another boiler and dynamo light many more lamps.' },
+  ]),
+  [BuildingType.ENERGY_DIESEL_GENERATOR]: makeTiers([
+    { name: 'Supercharged Engine', description: 'Forced air burns more fuel per stroke and lifts MW output.' },
+    { name: 'Bulk Fuel Tank', description: 'A standing tank keeps the engine running at full load for longer.' },
+    { name: 'Second Engine Set', description: 'Another engine and generator share the load with the first.' },
+  ]),
   [BuildingType.ENERGY_COAL_PLANT]: makeTiers([
     { name: 'Pulverized Coal Injectors', description: 'Finer fuel combustion raises boiler heat and MW output.' },
     { name: 'Superheated Steam Turbines', description: 'High-pressure turbines significantly expand generation.' },

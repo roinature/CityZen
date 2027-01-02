@@ -4,7 +4,7 @@ import type { Rideable } from '../CarManager.js';
 import { articulatedRigOf, trailerWorldPose } from '../ArticulatedTrailer.js';
 import { vehicleCabin } from '../VehicleCabins.js';
 import { isMotorcycleModel } from '../KawasakiNinja.js';
-import { bodyExtents } from '../VehicleExtents.js';
+import { bodyExtents, walkingTankBody } from '../VehicleExtents.js';
 
 /** Room a person on foot takes beside a vehicle, in cells (about 0.29 m): shoulders almost brushing it. */
 export const VEHICLE_CLEARANCE = 0.024;
@@ -31,6 +31,10 @@ export function vehicleBoxes(car: Rideable): Box[] {
     return [{ x, z, yaw, ...rig.tractorExtents }, { x: trailer.centerX, z: trailer.centerZ, yaw: trailer.yaw, ...rig.trailerExtents }];
   }
   if (isMotorcycleModel(mesh.userData.vehicleModel)) return [{ x, z, yaw, ...bikeExtents(mesh) }];
+  if (mesh.userData.vehicleGunRig) {
+    const { halfLength, halfWidth, offsetX, offsetZ } = walkingTankBody(mesh), c = Math.cos(yaw), s = Math.sin(yaw);
+    return [{ x: x + offsetX * c + offsetZ * s, z: z - offsetX * s + offsetZ * c, yaw, halfLength, halfWidth }];
+  }
   const { halfLength, halfWidth } = bodyExtents(mesh);
   // The measured width takes in the mirrors; a person stands against the doors.
   const cabin = vehicleCabin(mesh);

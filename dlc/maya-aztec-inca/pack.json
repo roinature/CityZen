@@ -146,7 +146,7 @@
           "lampModel": "models/brazier-post.glb",
           "hideModernProps": true
         },
-        "maxBuildingHeight": 3,
+        "maxBuildingHeight": 0.7,
         "pitchedRoofs": false
       },
       "wallModel": "models/city-wall.glb",

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL_SIZE } from '@cityzen/shared';
-import { EXPLORE_HUMAN_HEIGHT } from './HumanScale.js';
+import { EXPLORE_HUMAN_HEIGHT, HUMAN_HEIGHT } from './HumanScale.js';
 
 const WALK_FRAMES = 8;
 const GRAZE_FRAME = WALK_FRAMES;
@@ -8,10 +8,12 @@ const GRAZE_FRAME = WALK_FRAMES;
 export const COW_HEIGHT = 0.9 * EXPLORE_HUMAN_HEIGHT;
 export const HORSE_HEIGHT = 1.22 * EXPLORE_HUMAN_HEIGHT;
 export const CAMEL_HEIGHT = 1.28 * EXPLORE_HUMAN_HEIGHT;
+/** To the top of its brow: 2.95 m beside an adult of 1.7 m. */
+export const ELEPHANT_HEIGHT = 1.735 * HUMAN_HEIGHT;
 export const HEN_HEIGHT = 0.26 * EXPLORE_HUMAN_HEIGHT;
 /** The retriever's; the guardian dog stands taller. */
 export const DOG_HEIGHT = 0.42 * EXPLORE_HUMAN_HEIGHT;
-export type AnimalModelKind = 'cattle' | 'brown-cow' | 'sheep' | 'pig' | 'horse' | 'donkey' | 'camel' | 'hen' | 'rooster' | 'chick' | 'retriever' | 'guardian';
+export type AnimalModelKind = 'cattle' | 'brown-cow' | 'sheep' | 'pig' | 'horse' | 'donkey' | 'camel' | 'hen' | 'rooster' | 'chick' | 'retriever' | 'guardian' | 'elephant';
 
 interface ModelSpec {
   name: string;
@@ -99,6 +101,12 @@ const MODELS: Record<AnimalModelKind, ModelSpec> = {
     about: 'A tall black guardian dog that lives on working farms.',
     name: 'farm-guardian-dogs', file: 'dogs/guardian.glb', height: 1.3 * DOG_HEIGHT, stride: 0.72,
   },
+  elephant: {
+    title: 'Elephant',
+    about: 'An Asian elephant that walks in the procession of the Festival Arena in the Ancient India pack, and raises its trunk when the line halts.',
+    name: 'festival-elephants', file: 'livestock/elephant.glb', mesh: 'elephant', height: ELEPHANT_HEIGHT, stride: 0.44,
+    coats: ['#ffffff', '#ece5de', '#dcd6d2', '#f4ebe2'],
+  },
 };
 export const ANIMAL_MESH_NAMES = Object.values(MODELS).map(model => model.name);
 
@@ -179,6 +187,13 @@ export function loadAnimalModel(kind: AnimalModelKind): Promise<AnimalModel | nu
   });
   models.set(kind, pending);
   return pending;
+}
+
+/** What an animal wears: a second mesh of its file, in the animal's own space. */
+export async function loadAnimalTack(kind: AnimalModelKind, name: string): Promise<AnimalModel | null> {
+  if (!await loadAnimalModel(kind)) return null;
+  const mesh = (await scenes.get(MODELS[kind].file ?? ''))?.getObjectByName(name);
+  return mesh instanceof THREE.Mesh ? { geometry: mesh.geometry, material: mesh.material } : null;
 }
 
 export class GrazingAnimals {

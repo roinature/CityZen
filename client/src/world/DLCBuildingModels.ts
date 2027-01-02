@@ -164,6 +164,18 @@ export function createDLCBuildingModel(
   const center = box.getCenter(new THREE.Vector3());
   if (![size.x, size.y, size.z].every(n => Number.isFinite(n) && n > 0)) return null;
 
+  // A model that says its scale is drawn to it about its own origin, and may reach past the lot, as steps into water do.
+  let unitsPerCell = 0;
+  clone.traverse(child => { unitsPerCell ||= Number(child.userData.unitsPerCell) || 0; });
+  if (unitsPerCell > 0) {
+    clone.scale.setScalar(1 / unitsPerCell);
+    clone.position.set(0, 0.03, 0);
+    const wrapper = new THREE.Group();
+    wrapper.name = `dlc-building-${spec.id}`;
+    wrapper.add(clone);
+    return wrapper;
+  }
+
   // Fit model cleanly inside (w * 0.92, d * 0.92) cell footprint while keeping uniform proportions
   const scale = Math.min((w * 0.92) / size.x, (d * 0.92) / size.z);
   const wrapper = new THREE.Group();

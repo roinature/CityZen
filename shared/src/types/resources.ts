@@ -46,6 +46,8 @@ export interface UtilitySummary {
   poweredBuildings: number;
   unpoweredBuildings: number;
   brownoutBuildings: number;
+  /** Buildings with electric light, in eras where it is a comfort that none of them need. */
+  electrifiedBuildings?: number;
   powerSubgrids: number;
 
   waterSupplyM3: number;

@@ -1401,6 +1401,7 @@ class TownPlanner {
           if (bestDist > 3) connectSpacedPylons(anchor.x, anchor.z, nearestTown[0], nearestTown[1]);
         } else if (
           anchor.type === BuildingType.ENERGY_COAL_PLANT
+          || anchor.type === BuildingType.ENERGY_DIESEL_GENERATOR
           || anchor.type === BuildingType.ENERGY_SOLAR_FARM
           || anchor.type === BuildingType.ENERGY_WIND_TURBINE
           || anchor.type === BuildingType.ENERGY_SUBSTATION

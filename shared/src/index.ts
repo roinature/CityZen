@@ -114,7 +114,8 @@ export type {
   Climate, ClimateGround, ClimatePreset, ClimateSeason, CultureClimateConfig, WeatherKind, WeatherOdds,
 } from './types/climate.js';
 export { applyCultureToCity, isBuildingAllowedInEra, CITY_WALL_STYLES } from './types/culture.js';
-export type { CityWallStyle } from './types/culture.js';
+export { BOAT_CREW_POSES } from './types/culture.js';
+export type { CityWallStyle, CultureBoatCrew } from './types/culture.js';
 export { layoutCityWalls, MAX_GATE_SPAN } from './logic/cityWalls.js';
 export type { CityWallCell, CityWallGate } from './logic/cityWalls.js';
 export {
@@ -331,7 +332,7 @@ export {
   UTILITY_CONTRACT_MAX_PRICE_RATIO, UTILITY_CONTRACT_MAX_APPETITE, UTILITY_CONTRACT_SHORTFALL_PENALTY,
   UTILITY_CONTRACT_MAX_AMOUNT, UTILITY_CONTRACT_MAX_COUNT, WASTE_PER_RESIDENT, WASTE_PER_TRUCK,
 } from './constants/economy.js';
-export { calculateImmigrationCount, calculateEmigrationCount } from './logic/immigration.js';
+export { calculateImmigrationCount, calculateEmigrationCount, calculateHousingDisplacementCount } from './logic/immigration.js';
 export { AIR_TRAVELLERS_PER_DAY, SMALL_AIRPORT_TRAVELLERS_PER_DAY } from './constants/capacity.js';
 export { calculateLaborStats, countTourists } from './logic/labor.js';
 export type { LaborStats } from './logic/labor.js';
@@ -473,7 +474,7 @@ export {
   getZoneTaxValueMultiplier, evaluateMilestones, calculatePlannedTownMoney,
   calculateTaxBreakdown, calculateTaxRevenue, calculateExpenseBreakdown,
   calculateMaintenance, calculateDepartmentCosts, calculateNetIncome, calculatePopulationGrowth,
-  calculateHappiness, calculateHousingCapacity, calculateBudgetPenalty,
+  calculateHappiness, calculateHousingCapacity, calculateHabitableHousingCapacity, calculateBudgetPenalty,
   calculateTaxPenalty, clamp, calculateCityScore,
 } from './logic/resources.js';
 export { simulateTick, simulateCityTick, advanceClock } from './logic/simulation.js';

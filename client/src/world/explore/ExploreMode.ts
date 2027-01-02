@@ -65,6 +65,7 @@ import { GpsNavigator, angleBetween, formatDistance, type Guidance, type Point, 
 import { ExploreMap } from './ExploreMap.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
 import { POI_CATEGORIES, doorPois, outdoorPois, type Poi } from './PointsOfInterest.js';
+import { getCulture } from '../../cart/cultureRegistry.js';
 import { METRES_PER_CELL } from './types.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 
@@ -1013,7 +1014,7 @@ export class ExploreMode {
     if (!this.homePois || this.homePoiDoors !== doors) {
       this.homePoiDoors = doors;
       this.homePois = [
-        ...outdoorPois(state.grid, id => this.world.typeOf(id), 0, 0, state.name),
+        ...outdoorPois(state.grid, id => this.world.typeOf(id), 0, 0, state.name, getCulture(state.cultureId)),
         ...doorPois(doors, 0, 0, state.name),
       ];
     }

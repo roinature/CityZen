@@ -147,7 +147,7 @@
         "billboards": false,
         "roadMarkings": false,
         "trafficSignals": false,
-        "maxBuildingHeight": 3,
+        "maxBuildingHeight": 0.7,
         "pitchedRoofs": true,
         "streetFurniture": {
           "style": "lantern",

@@ -600,6 +600,7 @@ export const ridden = (animal, extra = null) => name => train(name, f => [...ani
 export function optimise(root) {
   root.updateMatrixWorld(true);
   const out = named(root.name);
+  Object.assign(out.userData, root.userData);
   for (const joint of [root, ...root.children.filter(c => JOINT.test(c.name))]) {
     const target = joint === root ? out : named(joint.name), byMaterial = new Map(), inverse = joint.matrixWorld.clone().invert();
     target.position.copy(joint.position);

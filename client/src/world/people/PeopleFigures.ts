@@ -15,7 +15,7 @@ const url = (pack: Pack, file: string): string => `${import.meta.env.BASE_URL}mo
 export type Pack = 'people' | 'rocketbox-crowd';
 
 /** What people wear and look like; each person draws from these by their `look`. */
-const SKIN = [0xf6d3b8, 0xeac2a0, 0xd9a47c, 0xc68a5e, 0xa66c44, 0x8a5434, 0x6b3e26, 0x4c2a1a];
+export const SKIN = [0xf6d3b8, 0xeac2a0, 0xd9a47c, 0xc68a5e, 0xa66c44, 0x8a5434, 0x6b3e26, 0x4c2a1a];
 const HAIR = [0x1c1410, 0x2e1f16, 0x4a3020, 0x6b4428, 0x8c5a2e, 0xa9763f, 0xc9a165, 0x9c3d1f, 0x8a8580, 0xd8d2c8];
 const TOPS = [
   0xf2f0ea, 0xe8e2d0, 0x1d1f24, 0x3a4250, 0x274c77, 0x4f7cac, 0x9bb7d4, 0x7a1f2b, 0xb23a3a, 0xd9653b,
@@ -68,6 +68,8 @@ export interface People {
   textures: Record<string, THREE.Texture>;
   /** Each body's bone matrices for every clip frame. */
   bones: Record<string, THREE.DataTexture>;
+  /** Each figure's triangles for drawing it from a distance, where the pack has them. */
+  low?: Uint16Array<ArrayBuffer>[];
   /** Units per metre at the crowd's scale: the reference body stands HUMAN_HEIGHT tall. */
   scale: number;
 }
@@ -103,6 +105,15 @@ export interface Outfit {
 
 const pending = new Map<Pack, Promise<People>>();
 
+/** One body's bone matrices, a row to a frame and three texels to a bone. */
+function boneTexture(matrices: Uint16Array<ArrayBuffer>, bones: number, rows: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(matrices, bones * 3, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.minFilter = texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Loads a pack of baked people once; every caller shares the result. */
 export function loadPeople(height: number, pack: Pack = 'people'): Promise<People> {
   const loading = pending.get(pack);
@@ -122,18 +133,38 @@ export function loadPeople(height: number, pack: Pack = 'people'): Promise<Peopl
     }));
     const bones: Record<string, THREE.DataTexture> = {};
     for (const [name, body] of Object.entries(data.bodies)) {
-      const texture = new THREE.DataTexture(
-        new Uint16Array(bin, body.bones, data.bones * 3 * 4 * body.rows), data.bones * 3, body.rows, THREE.RGBAFormat, THREE.HalfFloatType);
-      texture.minFilter = texture.magFilter = THREE.NearestFilter;
-      texture.generateMipmaps = false;
-      texture.needsUpdate = true;
-      bones[name] = texture;
+      bones[name] = boneTexture(new Uint16Array(bin, body.bones, data.bones * 3 * 4 * body.rows), data.bones, body.rows);
     }
     return { data, bin, textures, bones, scale: height / data.height };
   })().catch(error => { pending.delete(pack); throw error; });
   pending.set(pack, people);
   return people;
 }
+
+interface ClipPackData { rows: number; bodies: Record<string, number>; clips: ClipData[]; low: Array<{ index: number; indexCount: number }> }
+const clipPacks = new Map<string, Promise<People>>();
+
+/** The Quaternius people with a pack's clips in place of their everyday ones, and light versions for a distance. */
+function loadClipPack(pack: 'festival' | 'river', height: number): Promise<People> {
+  const loading = clipPacks.get(pack);
+  if (loading) return loading;
+  const loaded = (async () => {
+    const [people, data, bin] = await Promise.all([
+      loadPeople(height),
+      fetch(url('people', `${pack}.json`)).then(r => { if (!r.ok) throw new Error(`${pack}.json: ${r.status}`); return r.json() as Promise<ClipPackData>; }),
+      fetch(url('people', `${pack}.bin`)).then(r => { if (!r.ok) throw new Error(`${pack}.bin: ${r.status}`); return r.arrayBuffer(); }),
+    ]);
+    const bones = Object.fromEntries(Object.entries(data.bodies).map(([name, at]) =>
+      [name, boneTexture(new Uint16Array(bin, at, people.data.bones * 12 * data.rows), people.data.bones, data.rows)]));
+    const low = data.low.map(({ index, indexCount }) => new Uint16Array(bin, index, indexCount));
+    return { ...people, bones, low, data: { ...people.data, clips: data.clips } };
+  })().catch(error => { clipPacks.delete(pack); throw error; });
+  clipPacks.set(pack, loaded);
+  return loaded;
+}
+
+export const loadFestivalPeople = (height: number): Promise<People> => loadClipPack('festival', height);
+export const loadRiverPeople = (height: number): Promise<People> => loadClipPack('river', height);
 
 /** A few independent numbers in [0, 1) from one person's look. */
 export function traits(look: number, out: number[]): number[] {
@@ -284,17 +315,18 @@ function skinOnGpu(material: THREE.Material, bones: THREE.Texture, scale: number
 }
 
 /**
- * An instanced mesh of figure `index` for up to `capacity` people.
+ * An instanced mesh of figure `index` for up to `capacity` people; `low` draws it light, for a distance.
  * Geometry and materials are the caller's to dispose; textures stay with the shared People.
  */
-export function createFigure(people: People, index: number, capacity: number, fallClip?: string): Figure {
+export function createFigure(people: People, index: number, capacity: number, fallClip?: string, low = false): Figure {
   const { data, bin, textures } = people;
   const figure = data.figures[index];
   const n = figure.vertices;
   const geometry = new THREE.BufferGeometry();
-  geometry.setIndex(new THREE.BufferAttribute(figure.indexType === 'u16'
+  const light = low ? people.low?.[index] : undefined;
+  geometry.setIndex(new THREE.BufferAttribute(light ?? (figure.indexType === 'u16'
     ? new Uint16Array(bin, figure.index, figure.indexCount)
-    : new Uint32Array(bin, figure.index, figure.indexCount), 1));
+    : new Uint32Array(bin, figure.index, figure.indexCount)), 1));
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, figure.position, n * 3), 3));
   const normal = new THREE.BufferAttribute(new Int8Array(bin, figure.normal, n * 4), 4, true);
   geometry.setAttribute('crowdNormal', normal);

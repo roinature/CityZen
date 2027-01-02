@@ -148,7 +148,7 @@
           "lampModel": "models/butter-lamp-post.glb",
           "hideModernProps": true
         },
-        "maxBuildingHeight": 3,
+        "maxBuildingHeight": 1,
         "pitchedRoofs": false
       },
       "wallModel": "models/city-wall.glb",

@@ -115,7 +115,7 @@ export const MAX_AGENT_STEPS = 8;
 
 /** What the model may place directly with `build`. Streets go through `road` and `streets`, zones through `zone`, conduits through `maintain`. */
 export const AGENT_BUILDABLE: readonly BuildingType[] = [
-  BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
+  BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_DIESEL_GENERATOR, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
   BuildingType.WATER_TOWER, BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TREATMENT,
   BuildingType.SEWAGE_PUMP_STATION, BuildingType.WATER_SEWAGE_PLANT,
   BuildingType.POLICE_STATION, BuildingType.POLICE_HQ, BuildingType.FIRE_STATION, BuildingType.FIRE_HQ,
@@ -151,7 +151,7 @@ export const AGENT_DEPARTMENTS: Readonly<Record<AgentDepartment, {
     label: 'Utilities', does: 'power, water and sewage',
     ops: ['maintain', 'build', 'upgrade', 'setPumpLevel'], categories: ['power', 'water', 'sewage'],
     builds: [
-      BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
+      BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM, BuildingType.ENERGY_DIESEL_GENERATOR, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
       BuildingType.WATER_TOWER, BuildingType.WATER_PUMP_STATION, BuildingType.WATER_TREATMENT,
       BuildingType.SEWAGE_PUMP_STATION, BuildingType.WATER_SEWAGE_PLANT,
     ],

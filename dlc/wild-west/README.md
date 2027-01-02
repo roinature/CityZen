@@ -1,9 +1,9 @@
 # Wild West Frontier (1870s) — CityZen Culture DLC
 
-Self-contained Year & Culture DLC pack for **CityZen** set on the 1870s American Frontier (`startYear: 1875`, currency `$`). Ships purely as data + assets (`pack.json`, 55 low-poly `.glb` models, and 10 custom `.svg` toolbar icons) with zero hardcoded era branches in core code.
+Self-contained Year & Culture DLC pack for **CityZen** set on the 1870s American Frontier (`startYear: 1875`, currency `$`). Ships purely as data + assets (`pack.json`, 55 low-poly `.glb` models, and 11 custom toolbar icons) with zero hardcoded era branches in core code.
 
 ## Highlights
-- **Simulation & Era Rules:** No electrical grid or modern sewage required (`requiresPower: false`, `requiresSewage: false`, `requiresWater: true`), active **steam railroads** (`railTraffic: true`), road wagons & riverboats enabled, modern highways/airports/billboards/traffic signals disabled, pitched roofs with a 3-story frontier height cap, and custom timber gas street lanterns (`models/frontier-lamp.glb`).
+- **Simulation & Era Rules:** No modern sewage or electricity required, though a **Steam Dynamo House** can bring electric light to those who want it (`requiresPower: false`, `optionalPower: true`, `requiresSewage: false`, `requiresWater: true`), active **steam railroads** (`railTraffic: true`), road wagons & riverboats enabled, modern highways/airports/billboards/traffic signals disabled, pitched roofs with a 3-story frontier height cap, and custom timber gas street lanterns (`models/frontier-lamp.glb`).
 - **Pack-Defined Identity:** 12 frontier town names (Tombstone, Deadwood, Dodge City, Silverton, etc.), custom Frontier street-name generator rules, warm timber/sandstone/ochre palette, western citizen clothing colors, 10 custom `.svg` icons, and a Frontier build toolbar.
 - **Custom Low-Poly 3D Models:**
   - **4 Residential:** Homestead Log Cabin, False-Front Timber House, Adobe Rancher House, Frontier Bunkhouse

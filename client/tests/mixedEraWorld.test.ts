@@ -13,7 +13,7 @@ const { LocalCityHost } = await import('../src/network/p2p/LocalCityHost.ts');
 const cultureRegistry = await import('../src/cart/cultureRegistry.ts');
 const { registerCulture, unregisterCulture, getCulture, MODERN_CULTURE } = cultureRegistry;
 const { resolveImpostorPalette, resolveEraBadge, tintImpostorColor, prettifyCultureId } = await import('../src/world/eraWorld.ts');
-const { EARTH_SITES } = await import('@cityzen/shared');
+const { BuildingType, EARTH_SITES, isBuildingAllowedInEra, isSiteAllowedForCulture } = await import('@cityzen/shared');
 
 const pack = (dir: string) => JSON.parse(readFileSync(new URL(`../../dlc/${dir}/pack.json`, import.meta.url), 'utf8')).cultures[0] as CultureConfig;
 const ROME = pack('roman-times');
@@ -133,4 +133,22 @@ test('era badges fall back gracefully for missing or unmounted cultures', () => 
   } finally {
     for (const c of [ROME, CYBER, VIKING, POLY, ABYSS]) unregisterCulture(c.id);
   }
+});
+
+test('a frontier town saved before electric light existed can have it', () => {
+  const WEST = pack('wild-west');
+  const { optionalPower: _, ...oldRules } = WEST.rules!;
+  const old: CultureConfig = { ...WEST, rules: oldRules, disabledBuildings: [...WEST.disabledBuildings!, BuildingType.UTILITY_POWER_LINE] };
+  const host = new LocalCityHost('w', 'owner', null, sink);
+  const site = EARTH_SITES.find(s => isSiteAllowedForCulture(s, WEST))!;
+  const id = String(host.claimSite(site.id, 'Deadwood', 'owner', 'Mayor', old).cityId);
+  const allowed = (h: typeof host, type: BuildingType) => isBuildingAllowedInEra(type, h.getCityState(id)!);
+  const again = new LocalCityHost('w', 'owner', host.toOwnedWorldRecord(), sink);
+  assert.equal(allowed(again, BuildingType.ENERGY_STEAM_DYNAMO), false);
+
+  again.setCulture(WEST);
+  assert.equal(allowed(again, BuildingType.ENERGY_STEAM_DYNAMO), true);
+  assert.equal(allowed(again, BuildingType.UTILITY_POWER_LINE), true);
+  assert.equal(allowed(again, BuildingType.ENERGY_COAL_PLANT), false);
+  assert.equal(again.getCityState(id)!.eraRules?.requiresPower, false);
 });

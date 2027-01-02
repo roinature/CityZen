@@ -226,6 +226,32 @@ export class PopulationManager {
     return leavers.length;
   }
 
+  /**
+   * Move unhoused residents back to the unassigned world pool (unhappiest first),
+   * falling back to general residents only if fewer unhoused people remain than `count`.
+   */
+  leaveUnhoused(cityId: string, count: number): number {
+    const residents = this.cityIndex.get(cityId);
+    if (!residents || count <= 0) return 0;
+
+    this.countByZone(residents);
+    const unhoused = Array.from(residents.homeless, person => ({ person, happiness: getPersonHappiness(person.maslow) }))
+      .sort((a, b) => a.happiness - b.happiness)
+      .slice(0, count)
+      .map(({ person }) => person);
+
+    for (const person of unhoused) {
+      this.removeFromCityIndex(cityId, person.id);
+      person.cityId = null;
+      person.residenceZoneId = null;
+      person.maslow = createDefaultMaslow();
+      this.unassigned.add(person.id);
+    }
+
+    const remaining = count - unhoused.length;
+    return unhoused.length + (remaining > 0 ? this.leaveCity(cityId, remaining) : 0);
+  }
+
   /** Create a new person born in a city. */
   birth(cityId: string, tick: number): Person {
     const person = this.createPerson(cityId, 0, tick);
@@ -495,13 +521,29 @@ export class PopulationManager {
       }
     }
 
-    const validZoneIds = new Set(residentialZones.map(z => z.id));
+    const capacityByZone = new Map(residentialZones.map(z => [z.id, z.capacity] as const));
     let zoneCounts = this.countByZone(residents);
 
-    // First pass: empty the homes that are gone
-    if ([...zoneCounts.keys()].some(id => !validZoneIds.has(id))) {
+    // First pass: empty demolished homes and evict any overflow from downsized zones
+    let needsRecount = false;
+    for (const [id, count] of zoneCounts) {
+      const cap = capacityByZone.get(id);
+      if (cap === undefined || count > cap) {
+        needsRecount = true;
+        break;
+      }
+    }
+    if (needsRecount) {
+      const keptByZone = new Map<string, number>();
       for (const person of residents.people.values()) {
-        if (person.residenceZoneId && !validZoneIds.has(person.residenceZoneId)) person.residenceZoneId = null;
+        if (!person.residenceZoneId) continue;
+        const cap = capacityByZone.get(person.residenceZoneId);
+        const kept = keptByZone.get(person.residenceZoneId) ?? 0;
+        if (cap === undefined || kept >= cap) {
+          person.residenceZoneId = null;
+        } else {
+          keptByZone.set(person.residenceZoneId, kept + 1);
+        }
       }
       residents.byZone = null;
       zoneCounts = this.countByZone(residents);
@@ -541,13 +583,13 @@ export class PopulationManager {
           capacity: levelDef.populationCapacity,
         });
       } else {
-        // Commercial/industrial: derive fill from development ratio
+        // Commercial/industrial: report job capacity and fill based on development level
         const maxLevel = 3;
         const fillRatio = b.developmentLevel / maxLevel;
         entries.push({
           buildingId: b.id,
-          population: Math.round(fillRatio * levelDef.populationCapacity),
-          capacity: levelDef.populationCapacity,
+          population: Math.round(fillRatio * levelDef.jobs),
+          capacity: levelDef.jobs,
         });
       }
     }

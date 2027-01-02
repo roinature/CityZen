@@ -43,6 +43,8 @@ export interface MaritimeSlot {
   /** Staging distances to fall back on where the water is narrower. */
   nearer?: readonly number[];
   bow?: { along: number; out: number };
+  /** Seconds a boat lies here at least, where that is longer than usual. */
+  stay?: number;
 }
 
 const MARINA_SUPERYACHT_BERTH: MaritimeSlot = {
@@ -55,8 +57,14 @@ const MARINA_SUPERYACHT_BERTH: MaritimeSlot = {
   kinds: ['superyacht'],
 };
 
+/** Two river boats lie with their bows on a ghat's steps, either side of the bathers (see riverGhatLayout.json). */
+const STEP_LANDINGS: readonly MaritimeSlot[] = [-1, 1].map(side => ({
+  suffix: side < 0 ? 'steps' : 'steps-2', alongOffset: side * .74, outDist: .41, bowIn: true,
+  approach: { along: side * .74, out: 3 }, nearer: [2.4, 1.6], bow: { along: 0, out: -1 }, kinds: ['fishing', 'sailboat'], stay: 32,
+}));
+
 /** Canonical north-facing layout, shared by visible landing structures and boat navigation. */
-export function maritimeSlots(type: BuildingType, superyachtAccess = true): readonly MaritimeSlot[] {
+export function maritimeSlots(type: BuildingType, superyachtAccess = true, landing?: 'steps'): readonly MaritimeSlot[] {
   switch (type) {
     case BuildingType.WATERFRONT_MARINA: {
       const regularSlips = [-1, 1].flatMap(side => Array.from({ length: 10 }, (_, i): MaritimeSlot => {
@@ -90,7 +98,7 @@ export function maritimeSlots(type: BuildingType, superyachtAccess = true): read
         approach: { along: 0, out: 7 }, nearer: [6, 5], bow: { along: 0, out: -1 }, kinds: ['ferry'],
       },
     ];
-    case BuildingType.WATERFRONT_DOCK: return [
+    case BuildingType.WATERFRONT_DOCK: return landing === 'steps' ? STEP_LANDINGS : [
       { suffix: 'pier', alongOffset: .05, outDist: .68, bowIn: false, kinds: ['fishing', 'yacht', 'sailboat'] },
     ];
     default: return [

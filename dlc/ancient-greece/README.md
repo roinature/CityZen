@@ -10,6 +10,8 @@ A self-contained CityZen culture pack for the Classical Greek city-state.
 ## 24 Custom Low-Poly 3D Models
 
 - **4 Residential:** Attic Cottage, Courtyard Oikos, Artisan Stoa House, Archon Villa
+- **2 Commercial (Agora Market):** Agora Shops (low and medium density), Market Stoa (medium and high)
+- **2 Industrial (Kerameikos Workshops):** Bronze Smithy (low and medium density), Potters' Yard (any density)
 - **12 Civic, Landmark, Waterworks & Park:** Bouleuterion Hall (`gov_city_hall`), Parthenon Temple (`tour_landmark`), Epidaurus Amphitheater (`art_theater`), Agora Stoa (`tour_museum`), Olympic Stadium (`tour_stadium`), Areopagus Court (`gov_courthouse`), Hoplite Garrison (`police_station` / `police_hq`), Cistern Fire Watch (`fire_station` / `fire_hq`), Asclepeion Sanctuary (`health_hospital` / `health_clinic`), Plato's Academy (`edu_elementary` / `edu_university`), Marble Fountain House (`waterworksModels`), Olive & Laurel Grove (`park`)
 - **5 Period Vehicles (`hasLights: false`):** Amphora Handcart, Olive Ox Cart, Greek Chariot, Hoplite Patrol Chariot (`police`), Water-Amphora Wagon (`fire`)
 - **2 Maritime Vessels:** Greek Trireme (bronze ram, painted bow eyes, banks of oars, owl-emblem sail), Aegean Merchant Galley (round-hulled *holkas* with amphora cargo and ochre-striped sail)
@@ -35,6 +37,12 @@ Run `npm run dlc:icon-report` to refresh the visual audit after changing icons o
 ```bash
 # Regenerate the code-built GLB models
 node scripts/build-greece-models.mjs
+
+# Rebuild the four houses from their editable Bob sources (models/*.pipe)
+npm run dlc:greek-houses
+
+# Rebuild the agora shops, market stoa, potters' yard and bronze smithy the same way
+npm run dlc:greek-shops
 
 # Pack into a distributable PNG cart (dlc/ancient-greece/cityzen-culture-ancient-greece.cart.png)
 npm run dlc:pack -- dlc/ancient-greece

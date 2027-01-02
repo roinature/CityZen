@@ -92,7 +92,7 @@ describe('Medieval Europe (1200) DLC Pack', () => {
     assert.equal(rules.railTraffic, false);
     assert.equal(rules.airTraffic, false);
     assert.equal(rules.billboards, false);
-    assert.equal(rules.maxBuildingHeight, 3);
+    assert.equal(rules.maxBuildingHeight, 1);
     assert.equal(rules.pitchedRoofs, true);
 
     assert.equal(hasRoadMarkings(rules), false);

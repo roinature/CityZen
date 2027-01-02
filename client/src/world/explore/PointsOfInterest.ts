@@ -1,4 +1,4 @@
-import { BUILDING_DEFS, BuildingType, isStuntPiece, type Grid } from '@cityzen/shared';
+import { BUILDING_DEFS, BuildingType, getCultureBuildingLabel, isStuntPiece, type CultureConfig, type Grid } from '@cityzen/shared';
 import type { FloorPlan } from '../floorplans/FloorPlan.js';
 import { FLOOR_PLANS } from '../floorplans/index.js';
 import type { BuildingEntrance } from './ObstacleMap.js';
@@ -108,7 +108,7 @@ export function doorPois(doors: readonly BuildingEntrance[], ox: number, oz: num
  * cells: car services, moorings and stunt tracks. A run of touching stunt
  * pieces is one place.
  */
-export function outdoorPois(grid: Grid, typeOf: (id: string) => BuildingType | undefined, ox: number, oz: number, town?: string): Poi[] {
+export function outdoorPois(grid: Grid, typeOf: (id: string) => BuildingType | undefined, ox: number, oz: number, town?: string, culture?: CultureConfig): Poi[] {
   const found = new Map<string, { type: BuildingType; x0: number; z0: number; x1: number; z1: number }>();
   const stunts = new Map<string, { x: number; z: number; id: string; type: BuildingType }>();
   for (let x = 0; x < grid.length; x++) {
@@ -132,8 +132,9 @@ export function outdoorPois(grid: Grid, typeOf: (id: string) => BuildingType | u
     key: id,
     x: ox + (b.x0 + b.x1 + 1) / 2,
     z: oz + (b.z0 + b.z1 + 1) / 2,
-    name: BUILDING_DEFS[b.type].label,
+    name: getCultureBuildingLabel(b.type, BUILDING_DEFS[b.type].label, culture),
     category: OUTDOOR_CATEGORY[b.type]!,
+    ...(culture?.buildingOverrides?.[b.type]?.mapIcon && { icon: culture.buildingOverrides[b.type]!.mapIcon }),
     town,
   }));
   for (const [start, first] of stunts) {

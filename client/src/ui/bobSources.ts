@@ -25,5 +25,13 @@ export const BOB_SOURCES: Readonly<Record<string, BobSource>> = {
   'pascal-items/basket-hoop': { pipe: `${MODELS}/pascal-items/basket-hoop/basket-hoop.pipe`, build: 'python3 scripts/build-basket-hoop.py' },
   ferry: { pipe: `${MODELS}/passenger-ferry/passenger-ferry.pipe` },
   sailboat: { pipe: `${MODELS}/sailboat/sailboat.pipe` },
+  'dlc/ancient-greece:attic-cottage': { pipe: 'dlc/ancient-greece/models/attic-cottage.pipe', build: 'npm run dlc:attic-cottage' },
+  'dlc/ancient-greece:courtyard-oikos': { pipe: 'dlc/ancient-greece/models/courtyard-oikos.pipe', build: 'npm run dlc:greek-houses' },
+  'dlc/ancient-greece:artisan-stoa-house': { pipe: 'dlc/ancient-greece/models/artisan-stoa-house.pipe', build: 'npm run dlc:greek-houses' },
+  'dlc/ancient-greece:archon-villa': { pipe: 'dlc/ancient-greece/models/archon-villa.pipe', build: 'npm run dlc:greek-houses' },
+  'dlc/ancient-greece:agora-shops': { pipe: 'dlc/ancient-greece/models/agora-shops.pipe', build: 'npm run dlc:greek-shops' },
+  'dlc/ancient-greece:market-stoa': { pipe: 'dlc/ancient-greece/models/market-stoa.pipe', build: 'npm run dlc:greek-shops' },
+  'dlc/ancient-greece:potters-yard': { pipe: 'dlc/ancient-greece/models/potters-yard.pipe', build: 'npm run dlc:greek-shops' },
+  'dlc/ancient-greece:bronze-smithy': { pipe: 'dlc/ancient-greece/models/bronze-smithy.pipe', build: 'npm run dlc:greek-shops' },
   'dlc/imperial-rome:insula': { pipe: 'dlc/roman-times/models/insula.pipe', build: 'npm run dlc:roman-insula' },
 };

@@ -7,14 +7,21 @@ import type { PopulationSummary, ZonePopulationEntry } from '../types/resources.
 import { type MigrationEventPayload, S2C } from '../types/events.js';
 import {
   TICK_INTERVAL_MS, GAME_MS_PER_TICK, TICKS_PER_GAME_DAY, DAYS_PER_GAME_YEAR, MAX_GAME_SPEED,
-  WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY, MIGRATION_HAPPINESS_THRESHOLD,
+  WORLD_POOL_RESERVE, WORLD_POOL_RESERVE_PER_CITY, WORLD_POOL_GROWTH_PER_CITY,
+  MIGRATION_HAPPINESS_THRESHOLD, INITIAL_CITY_SEED,
 } from '../constants/simulation.js';
 import { MaslowNeed } from '../types/person.js';
 import { BuildingType, isRoad, isRailTrack } from '../types/building.js';
-import { calculateHousingCapacity, calculateBudgetPenalty, calculateTaxPenalty } from '../logic/resources.js';
+import {
+  calculateHousingCapacity, calculateHabitableHousingCapacity, calculateBudgetPenalty, calculateTaxPenalty,
+} from '../logic/resources.js';
 import { calculateBirthCount } from '../logic/birth.js';
 import { calculateCityMaslowCapacity, calculateLocalMaslowTargets, type ResidentCluster } from '../logic/maslow.js';
-import { calculateImmigrationCount, calculateEmigrationCount } from '../logic/immigration.js';
+import {
+  calculateImmigrationCount, calculateEmigrationCount, calculateHousingDisplacementCount,
+} from '../logic/immigration.js';
+import { calculateLaborStats } from '../logic/labor.js';
+import { evaluateCityUtilities } from '../logic/utilities.js';
 import { findConnectedCities, evaluateMigration } from '../logic/migration.js';
 import { findUtilityNeighbors, type CityTickContext } from '../logic/utilityExports.js';
 import { collectWaterImports, withWaterEntries } from '../logic/waterImports.js';
@@ -162,7 +169,13 @@ export class WorldTickEngine {
     const rooms = this.getRooms();
 
     if (clock.speed > 0) {
-      this.growWorldPool(rooms.length);
+      let totalVacancies = 0;
+      for (const room of rooms) {
+        const cap = calculateHousingCapacity(operatingCity(room.state, clock.gameTimeMs));
+        const pop = this.populationManager.getCityPopulationCount(room.id);
+        if (cap > pop) totalVacancies += cap - pop;
+      }
+      this.growWorldPool(rooms.length, totalVacancies);
     }
     // Counted for all towns at once, so that both ends of a commute agree.
     const commuting = clock.speed > 0
@@ -176,7 +189,8 @@ export class WorldTickEngine {
         && b.construction.end > room.state.clock.gameTimeMs && b.construction.end <= clock.gameTimeMs);
       // Update each person's Maslow satisfaction toward city-provided targets
       if (clock.speed > 0) {
-        const maslowProfile = calculateCityMaslowCapacity(operating);
+        const utilities = evaluateCityUtilities(operating);
+        const maslowProfile = calculateCityMaslowCapacity(operating, utilities);
         const popCount = this.populationManager.getCityPopulationCount(room.id);
         // Neighbourhood services (police, fire, health, schools, culture, parks)
         // only reach residents whose zone lies inside their radius.
@@ -209,14 +223,16 @@ export class WorldTickEngine {
 
         this.populationManager.updateCityMaslow(room.id, local.unhoused, local.byZone);
 
-        // Immigration: vacant housing attracts people from the unassigned world pool.
-        // Each city may take an even share of who is left, or the first cities would
-        // empty the pool every tick. What one doesn't use goes to those after it.
+        // Immigration: vacant habitable housing attracts people from the unassigned world pool,
+        // modulated by city happiness and job availability.
         const share = Math.ceil(this.populationManager.getUnassignedCount() / (rooms.length - index));
+        const habitableHousing = calculateHabitableHousingCapacity(operating, utilities);
+        const labor = calculateLaborStats(operating);
         const arrivals = calculateImmigrationCount(
-          calculateHousingCapacity(operating) - popCount,
+          habitableHousing - popCount,
           operating.resources.happiness,
           share,
+          labor.employmentRate,
         );
         if (arrivals > 0) {
           this.populationManager.seedCity(room.id, arrivals);
@@ -224,6 +240,16 @@ export class WorldTickEngine {
 
         // Assign/reassign people to residential zones
         this.populationManager.assignPeopleToZones(room.id, operating.buildings);
+
+        // Housing displacement: if population exceeds total housing capacity (e.g. homes were
+        // demolished), unhoused residents gradually leave back to the world pool.
+        const housingCapacity = calculateHousingCapacity(operating);
+        const currentPop = this.populationManager.getCityPopulationCount(room.id);
+        const graceFloor = housingCapacity === 0 && room.state.tick < TICKS_PER_GAME_DAY ? INITIAL_CITY_SEED : 0;
+        const displaced = calculateHousingDisplacementCount(currentPop, housingCapacity, graceFloor);
+        if (displaced > 0) {
+          this.populationManager.leaveUnhoused(room.id, displaced);
+        }
       }
 
       const summary = this.populationManager.getCityPopulationSummary(room.id);
@@ -356,14 +382,21 @@ export class WorldTickEngine {
    * newcomers for cities with vacant homes. Without this the world's starting
    * population was a hard cap on every city in it.
    */
-  private growWorldPool(cityCount: number): void {
+  private growWorldPool(cityCount: number, totalVacancies = 0): void {
     const cities = Math.max(1, cityCount);
-    const reserve = WORLD_POOL_RESERVE + WORLD_POOL_RESERVE_PER_CITY * cities;
+    const reserve = Math.max(
+      WORLD_POOL_RESERVE + WORLD_POOL_RESERVE_PER_CITY * cities,
+      Math.ceil(totalVacancies * 0.5),
+    );
     const missing = reserve - this.populationManager.getUnassignedCount();
     if (missing <= 0) return;
 
+    const perTickGrowth = Math.max(
+      WORLD_POOL_GROWTH_PER_CITY * cities,
+      Math.ceil(totalVacancies * 0.015),
+    );
     this.populationManager.growWorldPool(
-      Math.min(missing, WORLD_POOL_GROWTH_PER_CITY * cities),
+      Math.min(missing, perTickGrowth),
       this.worldState.clock.gameTimeMs,
     );
   }

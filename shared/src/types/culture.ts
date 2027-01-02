@@ -90,6 +90,11 @@ export type CityWallStyle = typeof CITY_WALL_STYLES[number];
 export interface CultureEraRules {
   /** Whether zones require electrical power (default true). */
   requiresPower?: boolean;
+  /**
+   * With `requiresPower: false`, lets a town have electric light all the same: buildings on a dynamo's grid use
+   * it and their people are happier, and the rest get by without (default false).
+   */
+  optionalPower?: boolean;
   /** Whether zones require piped water (default true). */
   requiresWater?: boolean;
   /** Whether zones require sewage (default true). */
@@ -130,6 +135,12 @@ export interface CultureBuildingOverride {
   /** Name of a toolbar icon drawn for historical eras (see client/src/ui/EraIcons.ts). */
   icon?: string;
   disabled?: boolean;
+  /** Names of the building's upgrade tiers, in order. Tiers left out keep their usual name; costs and effects never change. */
+  upgrades?: Array<{ name: string; description: string }>;
+  /** For a dock: 'steps' lets boats run their bows up to it side by side, instead of lying along a pier. */
+  landing?: 'steps';
+  /** Emoji that marks the building on the explore map, in place of its category's. */
+  mapIcon?: string;
 }
 
 /** A group of the build toolbar as an era has it. */
@@ -431,6 +442,17 @@ export interface CultureBoatSpec {
   length?: number;
   /** How deep the keel is below the waterline, as a share of the length (default 0, at most 0.5). */
   draft?: number;
+  /** Where the game's own people are aboard, for a model without painted ones. */
+  crew?: CultureBoatCrew[];
+}
+
+export const BOAT_CREW_POSES = ['sit', 'talk', 'stand', 'pole'] as const;
+export interface CultureBoatCrew {
+  /** Between their feet, in the model's own units. */
+  at: [number, number, number];
+  /** Degrees they are turned from facing the bow, anticlockwise from above (default 0). */
+  turn?: number;
+  pose: typeof BOAT_CREW_POSES[number];
 }
 
 /** One car of a pack's train. */
@@ -795,6 +817,9 @@ export function formatLocationRestriction(
   return restriction.coastOnly ? `${area} (coastal)` : area;
 }
 
+/** Diesel engines came after coal stations and go with them: an era without coal power has no diesel either. */
+const needsCoalEra = (type: BuildingType): boolean => type === BuildingType.ENERGY_DIESEL_GENERATOR;
+
 /** Returns whether a BuildingType is enabled under the given culture config. */
 export function isBuildingAllowedInCulture(
   type: BuildingType,
@@ -802,10 +827,12 @@ export function isBuildingAllowedInCulture(
 ): boolean {
   if (type === BuildingType.UTILITY_WATER_CANAL && !culture?.rules?.aqueducts) return false;
   if (isCityWall(type) && !culture?.rules?.cityWalls) return false;
+  if (type === BuildingType.ENERGY_STEAM_DYNAMO && !culture?.rules?.optionalPower) return false;
   if (!culture) return true;
   if (isModernOnlyLandmark(type, culture.id)) return false;
   if (culture.disabledBuildings?.includes(type)) return false;
   if (culture.buildingOverrides?.[type]?.disabled) return false;
+  if (needsCoalEra(type)) return isBuildingAllowedInCulture(BuildingType.ENERGY_COAL_PLANT, culture);
   return true;
 }
 
@@ -840,9 +867,11 @@ export function applyCultureToCity(city: CityEra, culture: CultureConfig): void 
 export function isBuildingAllowedInEra(type: BuildingType, era?: Pick<CityEra, 'cultureId' | 'disabledBuildings' | 'eraRules'> | null): boolean {
   if (type === BuildingType.UTILITY_WATER_CANAL && !era?.eraRules?.aqueducts) return false;
   if (isCityWall(type) && !era?.eraRules?.cityWalls) return false;
+  if (type === BuildingType.ENERGY_STEAM_DYNAMO && !era?.eraRules?.optionalPower) return false;
   if (isMilitaryBuilding(type) && !era?.eraRules?.warfare?.enabled) return false;
   if (isModernOnlyLandmark(type, era?.cultureId)) return false;
-  return !era?.disabledBuildings?.includes(type);
+  if (era?.disabledBuildings?.includes(type)) return false;
+  return !needsCoalEra(type) || isBuildingAllowedInEra(BuildingType.ENERGY_COAL_PLANT, era);
 }
 
 /**
@@ -1063,6 +1092,10 @@ export function validateCultureConfig(
     checkFile(b.file, `boat "${b.id}"`);
     if (b.length !== undefined && !(b.length > 0)) errors.push(`Culture "${tag}": boat "${b.id}" has invalid length`);
     if (b.draft !== undefined && !(b.draft >= 0 && b.draft <= 0.5)) errors.push(`Culture "${tag}": boat "${b.id}" has invalid draft`);
+    if (b.crew !== undefined && !(Array.isArray(b.crew) && b.crew.every(c => Array.isArray(c?.at) && c.at.length === 3 && c.at.every(Number.isFinite)
+      && (c.turn === undefined || Number.isFinite(c.turn)) && BOAT_CREW_POSES.includes(c.pose)))) {
+      errors.push(`Culture "${tag}": boat "${b.id}" has invalid crew`);
+    }
   }
   for (const t of culture.trains ?? []) {
     const context = `train "${t.id ?? '?'}"`;
@@ -1248,6 +1281,12 @@ export function validateCultureConfig(
 
   for (const [bt, ov] of Object.entries(culture.buildingOverrides ?? {})) {
     checkBuildingType(bt, 'buildingOverrides');
+    if (ov?.upgrades !== undefined && !(Array.isArray(ov.upgrades)
+      && ov.upgrades.every(u => typeof u?.name === 'string' && typeof u.description === 'string'))) {
+      errors.push(`Culture "${tag}": buildingOverrides["${bt}"].upgrades must be a list of { name, description }`);
+    }
+    if (ov?.landing !== undefined && ov.landing !== 'steps') errors.push(`Culture "${tag}": buildingOverrides["${bt}"].landing must be "steps"`);
+    if (ov?.mapIcon !== undefined && typeof ov.mapIcon !== 'string') errors.push(`Culture "${tag}": buildingOverrides["${bt}"].mapIcon must be text`);
     if (isIconAssetFile(ov?.icon)) {
       checkFile(ov.icon, `buildingOverrides["${bt}"].icon`);
     }

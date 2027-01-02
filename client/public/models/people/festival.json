@@ -1,0 +1,89 @@
+{
+  "rows": 232,
+  "bodies": {
+    "male": 0,
+    "female": 361920
+  },
+  "clips": [
+    {
+      "name": "Sitting_Idle_Loop",
+      "walk": false,
+      "duration": 1.6666666269302368,
+      "frames": 25,
+      "row": 0
+    },
+    {
+      "name": "Sitting_Talking_Loop",
+      "walk": false,
+      "duration": 2.933333396911621,
+      "frames": 44,
+      "row": 25
+    },
+    {
+      "name": "Dance_Loop",
+      "walk": false,
+      "duration": 1,
+      "frames": 15,
+      "row": 69
+    },
+    {
+      "name": "Idle_Loop",
+      "walk": false,
+      "duration": 2.5,
+      "frames": 38,
+      "row": 84
+    },
+    {
+      "name": "Walk_Loop",
+      "walk": true,
+      "duration": 1.3333333730697632,
+      "frames": 40,
+      "row": 122,
+      "stride": 1.3
+    },
+    {
+      "name": "Crouch_Fwd_Loop",
+      "walk": false,
+      "duration": 2,
+      "frames": 30,
+      "row": 162
+    },
+    {
+      "name": "Push_Loop",
+      "walk": false,
+      "duration": 2.6666667461395264,
+      "frames": 40,
+      "row": 192
+    }
+  ],
+  "low": [
+    {
+      "index": 723840,
+      "indexCount": 1956
+    },
+    {
+      "index": 727752,
+      "indexCount": 1782
+    },
+    {
+      "index": 731316,
+      "indexCount": 1974
+    },
+    {
+      "index": 735264,
+      "indexCount": 1881
+    },
+    {
+      "index": 739026,
+      "indexCount": 3354
+    },
+    {
+      "index": 745734,
+      "indexCount": 3918
+    },
+    {
+      "index": 753570,
+      "indexCount": 2157
+    }
+  ]
+}

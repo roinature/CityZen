@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CultureBoatCrew } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
 
 export type DLCBoatRole = 'cargo' | 'ferry' | 'sailboat' | 'yacht' | 'fishing' | 'superyacht';
@@ -13,12 +14,19 @@ export interface DLCBoatSpec {
   length?: number;
   /** Depth of the keel below the waterline, as a share of the length. */
   draft?: number;
+  /** Where the game's own people are aboard, in the model's units. */
+  crew?: CultureBoatCrew[];
 }
+
+/** A place for someone aboard, in the boat's own frame: between their feet, and the way they face. */
+export interface BoatCrewPlace { pose: CultureBoatCrew['pose']; yaw: number; position: THREE.Vector3 }
 
 interface LoadedBoatProto {
   parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }>;
   rawLength: number;
   rawBeam: number;
+  /** What was added to the model's own coordinates to centre it with its keel at 0. */
+  shift: THREE.Vector3;
 }
 
 const specs = new Map<string, DLCBoatSpec>();
@@ -39,6 +47,7 @@ export function registerDLCBoatModel(
     cultureId: options.cultureId,
     length: options.length,
     draft: options.draft,
+    crew: options.crew,
   });
 }
 
@@ -119,7 +128,7 @@ export function loadDLCBoatModel(spec: DLCBoatSpec): Promise<boolean> {
       for (const p of parts) {
         p.geometry.translate(-center.x, -bounds.min.y, -center.z);
       }
-      loaded.set(spec.url, { parts, rawLength: Math.max(size.x, 0.01), rawBeam: size.z });
+      loaded.set(spec.url, { parts, rawLength: Math.max(size.x, 0.01), rawBeam: size.z, shift: new THREE.Vector3(-center.x, -bounds.min.y, -center.z) });
       return true;
     } catch (err) {
       console.warn(`Failed to load DLC boat model "${spec.id}" (${spec.url}):`, err);
@@ -157,6 +166,13 @@ export function createDLCBoatMesh(role: DLCBoatRole, targetLength: number): THRE
     mesh.scale.setScalar(scale);
     mesh.position.y = -(spec.draft ?? 0) * proto.rawLength * scale;
     group.add(mesh);
+  }
+  if (spec.crew?.length) {
+    const up = (spec.draft ?? 0) * proto.rawLength;
+    group.userData.crew = spec.crew.map(({ at: [x, y, z], turn = 0, pose }): BoatCrewPlace => ({
+      pose, yaw: Math.PI / 2 + turn * Math.PI / 180,
+      position: new THREE.Vector3(x, y - up, z).add(proto.shift).multiplyScalar(scale),
+    }));
   }
   return group;
 }

@@ -162,7 +162,7 @@ const W = 'https://en.wikipedia.org/wiki/';
 const obj = (id, description, buildingType, count = 1) => ({ id: `obj-${id}`, description, kind: 'build', buildingType, count });
 const lots = (id, description, zone, count) => ({ id: `obj-${id}`, description, kind: 'zone_count', zone, count });
 export default {
-  id: 'maya-aztec-inca', prefix: 'maya', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 3, pitchedRoofs: false,
+  id: 'maya-aztec-inca', prefix: 'maya', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 0.7, pitchedRoofs: false,
   civic, homes, shops, workshops, vehicles, boats, lamp, wall,
   views: { 'great-ball-court': [15, 1.35], 'tameme-porters': [48, 1.1], 'llama-train': [48, 1.15], 'royal-litter': [48, 1.1], 'lake-canoe': [40, 1.15], 'brazier-post': [30, 1.05], 'canoe-harbor': [18, 1.2] },
   town: {

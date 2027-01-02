@@ -171,7 +171,7 @@ const W = 'https://en.wikipedia.org/wiki/';
 const obj = (id, description, buildingType, count = 1) => ({ id: `obj-${id}`, description, kind: 'build', buildingType, count });
 const lots = (id, description, zone, count) => ({ id: `obj-${id}`, description, kind: 'zone_count', zone, count });
 export default {
-  id: 'imperial-ethiopia', prefix: 'ethiopia', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 3, pitchedRoofs: true,
+  id: 'imperial-ethiopia', prefix: 'ethiopia', walls: 'stone', wallModel: 'city-wall', maxBuildingHeight: 0.7, pitchedRoofs: true,
   civic, homes, shops, workshops, vehicles, boats, lamp, wall,
   views: { 'jan-meda': [15, 1.35], 'coffee-caravan': [48, 1.12], 'salt-caravan': [48, 1.12], 'timber-oxen': [48, 1.12], 'oil-lantern': [30, 1.05], 'island-crossing': [18, 1.15] },
   town: {

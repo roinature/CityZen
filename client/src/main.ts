@@ -18,6 +18,7 @@ import {
   type TilePosition,
   type PlacedBuilding,
   BUILDING_DEFS,
+  getCultureBuildingLabel,
   CELL_SIZE,
   DEFAULT_GRID_SIZE,
   computeWaterFlooding,
@@ -345,6 +346,7 @@ carManager.onConstructionCrewReady = id => { if (!isReadOnlyCity && gameClient) 
 const boatManager = new BoatManager(sceneManager.scene);
 boatManager.setFreightPortLookup(id => cityRenderer.getFreightPort(id));
 boatManager.setFerryTraffic(carManager);
+cityRenderer.setCrewedBoats(() => boatManager.getCrewed());
 boatManager.setPierDeckHeight((x, z) => cityRenderer.getObstacles().walkableTopAt(x, z, Infinity));
 const trainManager = new TrainManager(sceneManager.scene);
 // Cars stop for lowered level-crossing gates, and for people out on a zebra crossing.
@@ -2622,7 +2624,7 @@ buildMode.onMoveStatusUpdate = (building, valid = true, invalidReason, rotatable
     footerIndicator.hide();
     return;
   }
-  const label = BUILDING_DEFS[building.type].label;
+  const label = getCultureBuildingLabel(building.type, BUILDING_DEFS[building.type].label, getCulture(cityState?.cultureId));
   if (!valid && invalidReason) {
     footerIndicator.show(`Cannot move ${label} here — ${invalidReason.toLowerCase()} (Esc to cancel)`, 'warn');
   } else {

@@ -441,6 +441,38 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDef> = {
     color: '#1565C0',
     height: 0.5,
   },
+  // Only in eras that can do without electricity, where its light is a comfort and not a need.
+  [BuildingType.ENERGY_STEAM_DYNAMO]: {
+    type: BuildingType.ENERGY_STEAM_DYNAMO,
+    label: 'Steam Dynamo',
+    cost: BUILD_COST[BuildingType.ENERGY_STEAM_DYNAMO],
+    size: { w: 1, d: 1 },
+    effects: {
+      maintenance: UPKEEP[BuildingType.ENERGY_STEAM_DYNAMO], happiness: -1,
+      powerGenerationMW: PLANT_OUTPUT_MW.dynamo,
+      maslowContributions: [
+        { need: MaslowNeed.SAFETY, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.ENERGY_STEAM_DYNAMO] },
+        { need: MaslowNeed.ESTEEM, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.ENERGY_STEAM_DYNAMO] },
+      ],
+    },
+    color: '#7C5C3E',
+    height: 2,
+  },
+  [BuildingType.ENERGY_DIESEL_GENERATOR]: {
+    type: BuildingType.ENERGY_DIESEL_GENERATOR,
+    label: 'Diesel Generator',
+    cost: BUILD_COST[BuildingType.ENERGY_DIESEL_GENERATOR],
+    size: { w: 1, d: 1 },
+    effects: {
+      maintenance: UPKEEP[BuildingType.ENERGY_DIESEL_GENERATOR], happiness: -2,
+      powerGenerationMW: PLANT_OUTPUT_MW.diesel,
+      maslowContributions: [
+        { need: MaslowNeed.PHYSIOLOGICAL, value: 10, capacityServed: RESIDENTS_SERVED[BuildingType.ENERGY_DIESEL_GENERATOR] },
+      ],
+    },
+    color: '#8D6E63',
+    height: 2,
+  },
   [BuildingType.ENERGY_COAL_PLANT]: {
     type: BuildingType.ENERGY_COAL_PLANT,
     label: 'Coal Plant',

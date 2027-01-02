@@ -83,7 +83,7 @@ describe('Edo Japan (1603) DLC Pack', () => {
     assert.equal(EDO.rules?.requiresPower, false);
     assert.equal(EDO.rules?.requiresWater, true);
     assert.equal(EDO.rules?.requiresSewage, false);
-    assert.equal(EDO.rules?.maxBuildingHeight, 3);
+    assert.equal(EDO.rules?.maxBuildingHeight, 0.7);
     assert.equal(EDO.rules?.pitchedRoofs, true);
     assert.equal(hasRoadMarkings(EDO.rules), false);
     assert.equal(hasTrafficSignals(EDO.rules), false);

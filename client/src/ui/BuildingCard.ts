@@ -40,6 +40,7 @@ import {
   type BridgeLook,
   type BridgeStyle,
   getBuildingUpgradeTiers,
+  getCultureBuildingLabel,
   getEffectiveFleetSize,
   getEffectivePumpLevel,
   getEffectiveSize,
@@ -91,6 +92,7 @@ import type { BoatKind, BoatPhase, BuildingMaritimeStatus } from '../world/BoatM
 import { TRAIN_KIND_LABELS, type BuildingRailStatus, type TrainPhase } from '../world/TrainManager.js';
 import { formatAmount, formatFlow, formatPower } from './utilityFormat.js';
 import { getCulture } from '../cart/cultureRegistry.js';
+import { isRasterIconUrl } from './cultureToolbar.js';
 
 export interface BuildingCardCallbacks {
   getBuildingFootprint?: (building: PlacedBuilding) => { x: number; z: number; w: number; d: number };
@@ -279,10 +281,11 @@ export function computeBuildingServiceReach(
   const getOperationalFactor = (building: PlacedBuilding): number => {
     const { summary } = utilities;
     const totalConsumers = summary.poweredBuildings + summary.unpoweredBuildings;
+    const lit = summary.electrifiedBuildings ?? summary.poweredBuildings;
     if (isGeneratorBuilding(building.type)) {
-      if (totalConsumers > 0 && summary.poweredBuildings === 0) return 0;
+      if (totalConsumers > 0 && lit === 0) return 0;
       if (totalConsumers > 0) {
-        const connectedShare = summary.poweredBuildings / totalConsumers;
+        const connectedShare = lit / totalConsumers;
         const overloadPenalty = summary.powerDemandMW > summary.powerGenerationMW && summary.powerGenerationMW > 0
           ? summary.powerGenerationMW / summary.powerDemandMW
           : 1;
@@ -669,7 +672,10 @@ export class BuildingCard {
     const cat = getBuildingCategoryMeta(building.type);
     const { w, d } = getEffectiveSize(building.type, building.orientation, building.farm);
 
-    const iconUrl = BuildingFactory.getBuildingIcon(building.type);
+    const culture = getCulture(state.cultureId);
+    const label = getCultureBuildingLabel(building.type, def.label, culture);
+    const eraPicture = culture?.buildingOverrides?.[building.type]?.icon;
+    const iconUrl = isRasterIconUrl(eraPicture) ? eraPicture : BuildingFactory.getBuildingIcon(building.type);
     this.iconEl.style.backgroundColor = def.color;
     if (iconUrl) {
       this.iconEl.style.backgroundImage = `url(${iconUrl})`;
@@ -682,7 +688,7 @@ export class BuildingCard {
     const bridge = getBridge(state.grid, state.buildings, building);
     this.titleEl.textContent = building.farm
       ? FARM_USES[building.farm.use].label
-      : this.callbacks.getDesignName?.(building) ?? (bridge ? `${def.label} Bridge` : def.label);
+      : this.callbacks.getDesignName?.(building) ?? (bridge ? `${label} Bridge` : label);
 
     const subParts = [bridge ? `${bridge.cells}-tile span` : cat.label];
     if (building.farm) {
@@ -989,6 +995,7 @@ export class BuildingCard {
     this.upgradesEl.replaceChildren();
 
     const tiers = getBuildingUpgradeTiers(building.type);
+    const eraTiers = getCulture(state.cultureId)?.buildingOverrides?.[building.type]?.upgrades;
     const currentLevel = getEffectiveUpgradeLevel(building);
     const nextTier = getNextUpgradeTier(building);
 
@@ -1005,6 +1012,7 @@ export class BuildingCard {
 
     for (let i = 0; i < tiers.length; i++) {
       const tier = tiers[i];
+      const { name, description } = eraTiers?.[i] ?? tier;
       const unlocked = currentLevel >= tier.tier;
       const isNext = nextTier?.tier === tier.tier;
       const prevTier = i > 0 ? tiers[i - 1] : null;
@@ -1026,7 +1034,7 @@ export class BuildingCard {
       badge.className = 'building-upgrade-tier-badge';
       badge.textContent = unlocked ? '✓' : `T${tier.tier}`;
       const title = document.createElement('strong');
-      title.textContent = tier.name;
+      title.textContent = name;
       nameWrap.append(badge, title);
 
       const statusEl = document.createElement('span');
@@ -1044,7 +1052,7 @@ export class BuildingCard {
       if (isNext || unlocked) {
         const desc = document.createElement('div');
         desc.className = 'building-upgrade-desc';
-        desc.textContent = tier.description;
+        desc.textContent = description;
         item.appendChild(desc);
       }
 
@@ -1068,8 +1076,8 @@ export class BuildingCard {
         btn.disabled = this.busyUpgrade;
         btn.textContent = this.busyUpgrade
           ? 'Upgrading…'
-          : `Upgrade to ${tier.name} · ${formatMoney(cost)}`;
-        btn.addEventListener('click', () => void this.purchaseUpgrade(building.id, tier.name));
+          : `Upgrade to ${name} · ${formatMoney(cost)}`;
+        btn.addEventListener('click', () => void this.purchaseUpgrade(building.id, name));
         item.appendChild(btn);
       }
 
@@ -1808,7 +1816,7 @@ export class BuildingCard {
         ['City Grid Load', `${formatPower(s.powerDemandMW)} / ${formatPower(s.powerGenerationMW)} (${s.powerLoadPct}%)`, s.powerLoadPct > 100 ? 'negative' : undefined],
         ['Grid Status', lineState === 'overloaded' ? 'Overloaded' : lineState === 'unenergized' ? 'Unenergized' : 'Energized',
           lineState === 'energized' ? 'positive' : 'warn-soft'],
-        ['Powered Buildings', `${s.poweredBuildings} / ${s.poweredBuildings + s.unpoweredBuildings}`],
+        ['Powered Buildings', `${s.electrifiedBuildings ?? s.poweredBuildings} / ${s.poweredBuildings + s.unpoweredBuildings}`],
       );
       this.appendKvRows(rows);
       this.appendLoadBar(s.powerLoadPct, '#ffd54f');

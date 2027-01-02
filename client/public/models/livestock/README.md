@@ -14,6 +14,10 @@ equally spaced walk frames and one grazing pose, as in the dairy cow. The cow, d
 The horse, pig and sheep came without their textures, so the script paints them in vertex colours, and it models the mane
 and tail the horse lacks. The horse is painted pale for the coats in `GrazingAnimals.ts` to tint.
 
+`elephant.glb` has no outside source: `npm run models:elephant` (`scripts/build-elephant.py`, in Blender) sculpts and paints it.
+Its walk moves one foot at a time, its last pose raises the trunk instead of grazing, and a second mesh, `caparison`, is its
+festival cloth and howdah. It walks in the Festival Arena of the Ancient India pack (`client/src/world/FestivalArena.ts`).
+
 `npm run dlc:coach-models` (`scripts/build-coach.py`) builds the coaches.
 
 The horse also draws the carts and chariots of the Age of Pyramids pack (`npm run dlc:egypt-carts`), so its licence covers those too.

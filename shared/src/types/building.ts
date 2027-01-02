@@ -61,6 +61,8 @@ export enum BuildingType {
   ENERGY_SUBSTATION = 'energy_substation',
   ENERGY_WIND_TURBINE = 'energy_wind_turbine',
   ENERGY_SOLAR_FARM = 'energy_solar_farm',
+  ENERGY_STEAM_DYNAMO = 'energy_steam_dynamo',
+  ENERGY_DIESEL_GENERATOR = 'energy_diesel_generator',
   ENERGY_COAL_PLANT = 'energy_coal_plant',
   ENERGY_NUCLEAR_PLANT = 'energy_nuclear_plant',
 
@@ -187,7 +189,7 @@ export const UTILITY_CONDUIT_TYPES = [
 export const INFRA_ENERGY_TYPES = [
   BuildingType.UTILITY_POWER_LINE, BuildingType.ENERGY_SUBSTATION,
   BuildingType.ENERGY_WIND_TURBINE, BuildingType.ENERGY_SOLAR_FARM,
-  BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
+  BuildingType.ENERGY_STEAM_DYNAMO, BuildingType.ENERGY_DIESEL_GENERATOR, BuildingType.ENERGY_COAL_PLANT, BuildingType.ENERGY_NUCLEAR_PLANT,
 ] as const;
 
 export const INFRA_WATER_TYPES = [

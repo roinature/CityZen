@@ -322,6 +322,8 @@ export class UtilityOverlay {
     if (!lines.length && !spans.length) return;
 
     const powerHighlight = this.activeLayer === 'power';
+    // The first electric lines hung from plain wooden poles.
+    const timber = Boolean(state.eraRules?.optionalPower);
     const byId = new Map(conductors.map(b => [b.id, b]));
 
     const conductorState = (id: string): 'energized' | 'overloaded' | 'unenergized' =>
@@ -362,7 +364,7 @@ export class UtilityOverlay {
     if (lines.length > 0) {
       const poleGeo = new THREE.CylinderGeometry(POLE_RADIUS_TOP * CELL_SIZE, POLE_RADIUS_BASE * CELL_SIZE, pylonHeight, 8);
       const poleMat = new THREE.MeshStandardMaterial({
-        color: powerHighlight ? 0xe2e8f0 : 0x7e8a92,
+        color: powerHighlight ? 0xe2e8f0 : timber ? 0x6b4a30 : 0x7e8a92,
         roughness: 0.55,
         metalness: 0.38,
       });
@@ -395,7 +397,7 @@ export class UtilityOverlay {
         const st = report.powerLineState.get(line.id) ?? 'unenergized';
         // Grid state colours only show in the power view; in the city the hardware is plain steel.
         const armHex = !powerHighlight
-          ? 0x8d9aa2
+          ? timber ? 0x7a5638 : 0x8d9aa2
           : st === 'energized'
             ? 0xffd54f
             : st === 'overloaded'
@@ -561,7 +563,8 @@ export class UtilityOverlay {
         }
       }
     }
-    if (coveredCells.length > 0) {
+    // Every cell counts as served where electricity is optional, so there only the lit buildings are marked.
+    if (coveredCells.length > 0 && !(layer === 'power' && state.eraRules?.optionalPower)) {
       const covGeo = new THREE.PlaneGeometry(CELL_SIZE * 0.98, CELL_SIZE * 0.98).rotateX(-Math.PI / 2);
       const covMat = new THREE.MeshBasicMaterial({
         color: covHex,

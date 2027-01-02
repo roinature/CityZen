@@ -88,8 +88,14 @@ export const MIGRATION_MAX_RATE = 0.05;          // Max 5% of city population ca
 
 // Immigration from the unassigned world pool into vacant housing
 export const IMMIGRATION_RATE = 0.08;              // Share of vacant housing filled per tick (before attractiveness)
-export const IMMIGRATION_MAX_PER_TICK = 10;        // Hard cap on arrivals per city per tick
+export const IMMIGRATION_MAX_PER_TICK = 10;        // Minimum per-tick arrival cap for small towns
+export const IMMIGRATION_CAP_SHARE = 0.12;         // Larger housing booms can fill up to this share of vacancies per tick
 export const IMMIGRATION_MIN_ATTRACTIVENESS = 0.3; // Even a miserable city fills at 30% of the normal rate
+export const IMMIGRATION_MIN_JOB_FACTOR = 0.4;     // Jobless cities still draw reduced newcomers for vacant homes; full employment is 1.0x
+
+// Housing displacement & homelessness
+export const HOUSING_DISPLACEMENT_RATE = 0.15;     // Share of unhoused residents who leave per tick when homes are demolished/missing
+export const HOMELESS_SHELTER_PENALTY = 0.45;      // Physiological & safety satisfaction multiplier for unhoused residents
 
 // Emigration: residents of a miserable city drift back to the countryside
 export const EMIGRATION_HAPPINESS_THRESHOLD = 25; // City happiness below this drives people away

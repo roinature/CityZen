@@ -32,6 +32,9 @@ import {
   SEWAGE_SHARE, WATER_PER_COMMERCIAL_JOB_M3, WATER_PER_INDUSTRIAL_JOB_M3, WATER_PER_RESIDENT_M3,
 } from '../constants/capacity.js';
 import {
+  COMMERCIAL_JOBS_PER_TOURIST, HOUSING_DISPLACEMENT_RATE, MIN_JOBS_WANTED,
+} from '../constants/simulation.js';
+import {
   AID_PER_RESIDENT, DEPARTMENT_COST, FUEL_COST, GENERAL_SERVICES_COST, OLD_MONEY_WORTH, POWER_BILL, POWER_DELIVERY_COST,
   SEWAGE_RUNNING_COST, SEWER_PRICE, WATER_PRICE, WATER_RUNNING_COST,
 } from '../constants/money.js';
@@ -222,7 +225,7 @@ export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityG
     industrial: calculateTaxCompliance(rates.industrial),
   };
 
-  const { employed, employmentRate, commercialJobs, industrialJobs, jobs } = calculateLaborStats(state);
+  const { employed, employmentRate, commercialJobs, industrialJobs, jobs, commutersIn } = calculateLaborStats(state);
   const incomeFactor = UNEMPLOYED_INCOME_SHARE + (1 - UNEMPLOYED_INCOME_SHARE) * employmentRate;
 
   const summary = state.resources.populationSummary;
@@ -233,10 +236,20 @@ export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityG
     : state.resources.population * TAX_PER_PERSON_FALLBACK * incomeFactor;
 
   const utilities = utilityReport ?? evaluateCityUtilities(state);
+  const zonePopMap = new Map((state.resources.zonePopulations ?? []).map(z => [z.buildingId, z.population] as const));
+  let hasActualResOccupants = false;
+  for (const b of state.buildings) {
+    if (b.type === BuildingType.ZONE_RESIDENTIAL && (b.developmentLevel ?? 0) > 0 && (zonePopMap.get(b.id) ?? 0) > 0) {
+      hasActualResOccupants = true;
+      break;
+    }
+  }
 
-  // Compute capacity/job-weighted average value multipliers & utility efficiency per zone sector
+  // Compute occupancy/job-weighted average value multipliers & utility efficiency per zone sector
+  let resTotalCapacity = 0;
   let resWeight = 0;
   let resValueSum = 0;
+  let resEffSum = 0;
   let comWeight = 0;
   let comValueEffSum = 0;
   let indWeight = 0;
@@ -250,9 +263,10 @@ export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityG
   const addServed = (sector: keyof typeof served, weight: number, b: PlacedBuilding) => {
     const status = utilities.buildings.get(b.id);
     if (!status) return;
-    if (status.powered) served[sector].power += weight * status.powerRatio;
+    // A building that needs no electricity or sewer counts as served, but has nothing to pay for.
+    if (status.powered && status.powerDemandMW > 0) served[sector].power += weight * status.powerRatio;
     if (status.watered) served[sector].water += weight * status.waterRatio;
-    if (status.drained) served[sector].sewage += weight * status.sewageRatio;
+    if (status.drained && status.sewageOutputM3 > 0) served[sector].sewage += weight * status.sewageRatio;
   };
 
   for (const b of state.buildings) {
@@ -262,10 +276,15 @@ export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityG
     const eff = utilities.buildings.get(b.id)?.efficiency ?? 1;
 
     if (b.type === BuildingType.ZONE_RESIDENTIAL) {
-      const w = Math.max(1, levelDef.populationCapacity);
-      resWeight += w;
-      resValueSum += w * valMult;
-      addServed('residential', w, b);
+      const cap = Math.max(0, levelDef.populationCapacity);
+      resTotalCapacity += cap;
+      const w = hasActualResOccupants ? (zonePopMap.get(b.id) ?? 0) : Math.max(1, cap);
+      if (w > 0) {
+        resWeight += w;
+        resValueSum += w * valMult;
+        resEffSum += w * (0.5 + 0.5 * eff);
+        addServed('residential', w, b);
+      }
     } else if (b.type === BuildingType.ZONE_COMMERCIAL) {
       const w = Math.max(1, levelDef.jobs);
       comWeight += w;
@@ -280,6 +299,7 @@ export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityG
   }
 
   const resValueFactor = resWeight > 0 ? resValueSum / resWeight : 1.0;
+  const resEffFactor = resWeight > 0 ? resEffSum / resWeight : 1.0;
   const comValueEffFactor = comWeight > 0 ? comValueEffSum / comWeight : 1.0;
   const indValueEffFactor = indWeight > 0 ? indValueEffSum / indWeight : 1.0;
 
@@ -289,22 +309,32 @@ export function calculateTaxBreakdown(state: CityState, utilityReport?: UtilityG
   const employedCom = employed * comShare;
   const employedInd = employed * indShare;
 
-  const residents = round2(residentBaseIncome * resValueFactor * (rates.residential / 100) * compliance.residential);
+  const population = Math.max(0, state.resources.population);
+  const touristsCount = countTourists(state);
+  const housedPopulation = resTotalCapacity > 0 ? Math.min(population, resTotalCapacity) : 0;
+  const housedShare = population > 0 ? housedPopulation / population : (resTotalCapacity > 0 ? 1 : 0);
+  // 45% income tax (scales with earners & neighborhood tier) + 55% property tax (scales with occupied housing & utilities)
+  const resHousingFactor = 0.45 + 0.55 * housedShare * resEffFactor;
+
+  // Commercial zone utilization also depends on having customers (residents, inbound commuters, tourists).
+  const supportedComJobs = Math.max(MIN_JOBS_WANTED, (population + commutersIn) * 0.30 + touristsCount * COMMERCIAL_JOBS_PER_TOURIST);
+  const comCustomerUsage = employedCom > 0 ? clamp(supportedComJobs / employedCom, 0.3, 1.0) : 1.0;
+
+  const residents = round2(residentBaseIncome * resValueFactor * resHousingFactor * (rates.residential / 100) * compliance.residential);
   const commercial = round2(
-    employedCom * COMMERCIAL_INCOME_PER_JOB * comValueEffFactor * (rates.commercial / 100) * compliance.commercial,
+    employedCom * COMMERCIAL_INCOME_PER_JOB * comValueEffFactor * comCustomerUsage * (rates.commercial / 100) * compliance.commercial,
   );
   const industrial = round2(
     employedInd * INDUSTRIAL_INCOME_PER_JOB * indValueEffFactor * (rates.industrial / 100) * compliance.industrial,
   );
-  const tourists = round2(countTourists(state) * TOURIST_SPENDING * (rates.commercial / 100) * compliance.commercial);
+  const tourists = round2(touristsCount * TOURIST_SPENDING * (rates.commercial / 100) * compliance.commercial);
   const food = getFoodBalance(state, utilities);
   const agriculture = round2((food.localSales * 6 + food.exports * 3) * (rates.commercial / 100) * compliance.commercial);
   const farmShipments = food.freightYards.filter(yard => yard.shipped > 0)
     .map(yard => ({ yardId: yard.id, units: yard.shipped }));
   const businesses = round2(commercial + industrial + agriculture);
-  const population = Math.max(0, state.resources.population);
   const users = [
-    { of: served.residential, weight: resWeight, count: population, power: POWER_BILL.resident, water: WATER_PER_RESIDENT_M3, drained: SEWAGE_SHARE.residential },
+    { of: served.residential, weight: resWeight, count: housedPopulation, power: POWER_BILL.resident, water: WATER_PER_RESIDENT_M3, drained: SEWAGE_SHARE.residential },
     { of: served.commercial, weight: comWeight, count: employedCom, power: POWER_BILL.commercialJob, water: WATER_PER_COMMERCIAL_JOB_M3, drained: SEWAGE_SHARE.commercial },
     { of: served.industrial, weight: indWeight, count: employedInd, power: POWER_BILL.industrialJob, water: WATER_PER_INDUSTRIAL_JOB_M3, drained: SEWAGE_SHARE.industrial },
   ];
@@ -453,7 +483,27 @@ export function calculateDepartmentCosts(state: CityState): { police: number; fi
 /** Fuel, delivery and treatment per tick, for what the city uses and what it sells to its neighbours. */
 function calculateUtilityRunningCost(state: CityState): number {
   const { summary, buildings } = evaluateCityUtilities(state);
-  const occupied = Math.min(1, occupancy(state));
+  const labor = calculateLaborStats(state);
+  const resOccupancy = labor.housingCapacity > 0 ? Math.min(1, Math.max(0, state.resources.population) / labor.housingCapacity) : 0;
+  const comFill = labor.commercialJobs > 0 && labor.jobs > 0 ? Math.min(1, (labor.employed * (labor.commercialJobs / labor.jobs)) / labor.commercialJobs) : 0;
+  const indFill = labor.industrialJobs > 0 && labor.jobs > 0 ? Math.min(1, (labor.employed * (labor.industrialJobs / labor.jobs)) / labor.industrialJobs) : 0;
+
+  const civicUsage = (Math.max(0, state.resources.population) > 0 || labor.employed > 0) ? 1 : 0;
+  let activePower = 0;
+  let activeWater = 0;
+  let activeSewage = 0;
+  for (const b of state.buildings) {
+    const st = buildings.get(b.id);
+    if (!st) continue;
+    let usage = civicUsage;
+    if (b.type === BuildingType.ZONE_RESIDENTIAL) usage = resOccupancy;
+    else if (b.type === BuildingType.ZONE_COMMERCIAL) usage = comFill;
+    else if (b.type === BuildingType.ZONE_INDUSTRIAL) usage = indFill;
+    activePower += st.powerDemandMW * st.powerRatio * usage;
+    activeWater += st.waterDemandM3 * st.waterRatio * usage;
+    activeSewage += st.sewageOutputM3 * st.sewageRatio * usage;
+  }
+
   const sold = { power: 0, water: 0, sewage: 0 };
   for (const deal of state.resources.utilityExports?.deals ?? []) {
     if (deal.kind !== 'waste') sold[deal.kind] += deal.amount;
@@ -461,27 +511,25 @@ function calculateUtilityRunningCost(state: CityState): number {
 
   const bought = (state.resources.waterImports ?? []).reduce((sum, i) => sum + i.amount, 0);
 
-  const generated = { coal: 0, nuclear: 0 };
+  const generated = { dynamo: 0, diesel: 0, coal: 0, nuclear: 0 };
   let capacity = 0;
   for (const b of state.buildings) {
     const mw = buildings.get(b.id) ? (BUILDING_DEFS[b.type].effects.powerGenerationMW ?? 0) * getUpgradeOutputMultiplier(b) : 0;
     capacity += mw;
+    if (b.type === BuildingType.ENERGY_STEAM_DYNAMO) generated.dynamo += mw;
+    if (b.type === BuildingType.ENERGY_DIESEL_GENERATOR) generated.diesel += mw;
     if (b.type === BuildingType.ENERGY_COAL_PLANT) generated.coal += mw;
     if (b.type === BuildingType.ENERGY_NUCLEAR_PLANT) generated.nuclear += mw;
   }
-  const used = Math.min(summary.powerDemandMW, summary.powerGenerationMW) * occupied;
-  const running = capacity > 0 ? Math.min(1, (used + sold.power) / capacity) : 0;
-  return used * POWER_DELIVERY_COST
-    + running * (generated.coal * FUEL_COST.coal + generated.nuclear * FUEL_COST.nuclear)
+  const usedPower = Math.min(activePower, summary.powerGenerationMW);
+  const usedWater = Math.min(activeWater, summary.waterSupplyM3);
+  const usedSewage = Math.min(activeSewage, summary.sewageCapacityM3);
+  const running = capacity > 0 ? Math.min(1, (usedPower + sold.power) / capacity) : 0;
+  return usedPower * POWER_DELIVERY_COST
+    + running * (generated.dynamo * FUEL_COST.dynamo + generated.diesel * FUEL_COST.diesel + generated.coal * FUEL_COST.coal + generated.nuclear * FUEL_COST.nuclear)
     // Bought water comes ready to drink: its price covers pumping and treating it.
-    + (Math.max(0, Math.min(summary.waterDemandM3, summary.waterSupplyM3) * occupied - bought) + sold.water) * WATER_RUNNING_COST
-    + (Math.min(summary.sewageDemandM3, summary.sewageCapacityM3) * occupied + sold.sewage) * SEWAGE_RUNNING_COST;
-}
-
-/** Share of the city's homes that are lived in. Demand is worked out for full buildings. */
-function occupancy(state: CityState): number {
-  const capacity = calculateHousingCapacity(state);
-  return capacity > 0 ? state.resources.population / capacity : 1;
+    + (Math.max(0, usedWater - bought) + sold.water) * WATER_RUNNING_COST
+    + (usedSewage + sold.sewage) * SEWAGE_RUNNING_COST;
 }
 
 export function calculateMaintenance(state: CityState): number {
@@ -521,6 +569,10 @@ export function calculatePopulationGrowth(state: CityState): number {
     }
   }
 
+  if (state.resources.population > capacity) {
+    const excess = state.resources.population - capacity;
+    return -Math.min(excess, Math.max(1, Math.ceil(excess * HOUSING_DISPLACEMENT_RATE)));
+  }
   if (state.resources.population >= capacity) return 0;
   if (state.resources.happiness < 30) return -1;
   if (jobs < state.resources.population * 0.5) return 0;
@@ -580,6 +632,28 @@ export function calculateHousingCapacity(state: CityState): number {
     }
   }
   return capacity;
+}
+
+/**
+ * Housing capacity adjusted for utility habitability.
+ * Level-1 pioneer houses still house half their capacity off-grid, while multi-story
+ * L2/L3 apartments require power, water, and sewage to attract full tenancy.
+ */
+export function calculateHabitableHousingCapacity(state: CityState, utilityReport?: UtilityGridReport): number {
+  state = operatingCity(state);
+  const utilities = utilityReport ?? evaluateCityUtilities(state);
+  let capacity = 0;
+  for (const b of state.buildings) {
+    const def = BUILDING_DEFS[b.type];
+    capacity += def?.effects?.populationCapacity ?? 0;
+    if (isZone(b.type) && b.type === BuildingType.ZONE_RESIDENTIAL && b.developmentLevel && b.developmentLevel > 0) {
+      const levelDef = getBuildingZoneLevelDef(b);
+      const eff = utilities.buildings.get(b.id)?.efficiency ?? 1;
+      const habitability = b.developmentLevel <= 1 ? (0.5 + 0.5 * eff) : (0.2 + 0.8 * eff);
+      capacity += levelDef.populationCapacity * habitability;
+    }
+  }
+  return Math.floor(capacity);
 }
 
 export function calculateCityScore(state: CityState): number {

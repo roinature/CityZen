@@ -136,6 +136,7 @@
       },
       "rules": {
         "requiresPower": false,
+        "optionalPower": true,
         "requiresWater": true,
         "requiresSewage": false,
         "roadVehicles": true,
@@ -174,7 +175,6 @@
         "stunt_loop",
         "stunt_corkscrew",
         "stunt_wall_ride",
-        "utility_power_line",
         "energy_substation",
         "energy_wind_turbine",
         "energy_solar_farm",
@@ -243,6 +243,15 @@
             ]
           },
           {
+            "id": "energy",
+            "label": "Electric Light",
+            "icon": "icons/steam-dynamo.webp",
+            "types": [
+              "energy_steam_dynamo",
+              "utility_power_line"
+            ]
+          },
+          {
             "id": "law",
             "label": "Sheriff & Law",
             "icon": "icons/sheriff-star.webp",
@@ -303,10 +312,21 @@
           }
         ],
         "layers": {
+          "power": "Electric Light",
           "water": "Water Towers & Pipes"
         }
       },
       "buildingOverrides": {
+        "energy_steam_dynamo": {
+          "label": "Steam Dynamo House",
+          "description": "Wood-fired boiler and dynamo that bring electric light to the boomtown. Nobody needs it, but everybody likes it.",
+          "icon": "icons/steam-dynamo.webp"
+        },
+        "utility_power_line": {
+          "label": "Electric Wire",
+          "description": "Wire on timber poles, carrying current from the dynamo to far-off streets.",
+          "icon": "icons/steam-dynamo.webp"
+        },
         "road_dirt": {
           "label": "Wagon Trail",
           "description": "Rutted dirt trail for Conestoga wagons and buckboards.",

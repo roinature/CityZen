@@ -1042,14 +1042,23 @@ export class UtilityLayerEditor {
       this.renderStatRows([
         ['Generation', formatPower(s.powerGenerationMW)],
         ['Consumption', `${formatPower(s.powerDemandMW)} (${s.powerLoadPct}%)`],
-        ['Powered Buildings', `${s.poweredBuildings} / ${totalBld}`],
+        ['Powered Buildings', `${s.electrifiedBuildings ?? s.poweredBuildings} / ${totalBld}`],
         ['Active Subgrids', `${s.powerSubgrids}`],
         ...this.exportRows('power', 'MW'),
       ]);
       this.setMeter(s.powerLoadPct, '#ffd54f');
 
-      if (s.powerGenerationMW <= 0 && totalBld > 0) {
-        this.hintEl.textContent = 'No power generation! Build a Wind Turbine, Solar Farm, or Coal Plant and wire Power Lines.';
+      if (s.electrifiedBuildings !== undefined) {
+        const plant = this.buildingLabel(BuildingType.ENERGY_STEAM_DYNAMO), line = this.buildingLabel(BuildingType.UTILITY_POWER_LINE);
+        this.hintEl.textContent = s.powerGenerationMW <= 0
+          ? `This town gets by without electricity. Build a ${plant} beside its streets for electric light and happier people.`
+          : s.powerDemandMW > s.powerGenerationMW
+            ? `The ${plant} has no current to spare, so some buildings keep their oil lamps. Upgrade it or build another.`
+            : `${s.electrifiedBuildings} of ${totalBld} buildings have electric light. Run ${line} to reach more; the rest manage without.`;
+      } else if (s.powerGenerationMW <= 0 && totalBld > 0) {
+        const plants = INFRA_ENERGY_TYPES.filter(t => BUILDING_DEFS[t].effects.powerGenerationMW && isBuildingAllowedInCulture(t, this.culture))
+          .map(t => this.buildingLabel(t));
+        this.hintEl.textContent = `No power generation! Build one of these and wire Power Lines: ${plants.join(', ')}.`;
       } else if (s.powerDemandMW > s.powerGenerationMW) {
         this.hintEl.textContent = `Grid overloaded (${formatPower(s.powerDemandMW)} / ${formatPower(s.powerGenerationMW)})! Add generators to stop brownouts and blackouts.`;
       } else if (s.unpoweredBuildings > 0) {
