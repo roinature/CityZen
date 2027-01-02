@@ -14,6 +14,14 @@ export interface CityState {
   siteId?: string;
   /** Optional real-world anchor (lat/lon) for the optional real-world map; absent unless placed there. */
   geo?: import('./world.js').GeoAnchor;
+  /** Optional attribution for towns imported from external map data (e.g. OpenStreetMap ODbL). */
+  mapAttribution?: {
+    source: string;
+    credit: string;
+    elevationCredit?: string;
+    bounds?: { west: number; south: number; east: number; north: number };
+    importedAt?: number;
+  };
   /** Offset from the region's home site; absent means the home tile. */
   tile?: import('./world.js').TilePosition;
   id: string;

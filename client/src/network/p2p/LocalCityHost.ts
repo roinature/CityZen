@@ -785,6 +785,29 @@ export class LocalCityHost {
     return { success: true, cityId };
   }
 
+  /**
+   * Registers an imported town (e.g. from OpenStreetMap) as a normal owned city save
+   * that plays offline without any external map module.
+   */
+  importCity(imported: CityState, playerName: string): CommandResult {
+    const cityId = imported.id && !this.rooms.has(imported.id) ? imported.id : newId();
+    const state = structuredClone(imported);
+    state.id = cityId;
+    state.name = String(state.name || 'Imported Town').slice(0, 40);
+    state.ownerId = state.ownerId || this.ownerId;
+    state.clock = { ...this.world.clock };
+    const ownerName = String(playerName || 'Player').slice(0, 40);
+    const room = this.createOwnedRoom(cityId, state.name, state.ownerId, ownerName, state, undefined);
+    this.rooms.set(cityId, room);
+    this.createdAtByCity.set(cityId, Date.now());
+    this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
+
+    this.rebuildWorldCities();
+    this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
+    void this.flushSave();
+    return { success: true, cityId };
+  }
+
   /** Whether any of the player's own towns in `siteId` has an operational airport. */
   hasRegionAirport(siteId: string): boolean {
     for (const room of this.rooms.values()) {

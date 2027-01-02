@@ -390,7 +390,7 @@ export function createTerrain(scene: THREE.Scene) {
     },
     /** Sync 3D flooded water surface & shoreline land texture from a WaterFloodingResult. */
     syncWaterFlooding(flooding: WaterFloodingResult, field: HeightField | null, instant = false) {
-      floodedWater.sync(flooding, field ?? heightField, instant);
+      floodedWater.sync(flooding, field ?? heightField, instant, !getSite(activeSiteId));
       const maskKey = `${flooding.floodedCells.join(',')}|r:${flooding.reclaimedCells.join(',')}`;
       if (maskKey !== lastWaterMaskKey) {
         lastWaterMaskKey = maskKey;

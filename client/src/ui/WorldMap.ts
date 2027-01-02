@@ -30,6 +30,7 @@ interface WorldMapCallbacks {
   onEnterCity(cityId: string): void;
   /** Optional real-world map: anchor one of the player's towns at a lat/lon (null clears it). */
   onPlaceCity?(cityId: string, geo: { lat: number; lon: number } | null): { success: boolean; error?: string };
+  onImportCity?(city: import('@cityzen/shared').CityState): Promise<{ success: boolean; error?: string }>;
   /** Optional real-world map: ids of the towns this device owns and may place. */
   ownedCityIds?(): string[];
   onInvite?: () => void;
@@ -756,6 +757,8 @@ export class WorldMap {
         const view = new module.RealWorldMapView({
           onEnterCity: cityId => this.callbacks.onEnterCity(cityId),
           onPlaceCity: (cityId, geo) => this.callbacks.onPlaceCity?.(cityId, geo) ?? { success: false, error: 'Placing towns is not available here' },
+          onImportCity: this.callbacks.onImportCity ? city => this.callbacks.onImportCity!(city) : undefined,
+          ownerId: this.callbacks.playerId,
           onBack: () => this.showEarthMode(),
           onFailure: message => this.fallbackFromRealMap(message),
         });

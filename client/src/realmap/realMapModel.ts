@@ -147,6 +147,12 @@ export interface RealMapHost {
   getSelectedBounds(): GeoBounds | null;
   /** Fly the map to a location. */
   flyTo(lat: number, lon: number, zoom?: number): void;
+  /** Optional: subscribe to map pan/zoom changes. Returns an unsubscribe function. */
+  onViewportChange?(listener: () => void): () => void;
+  /** Optional: draw or hide the import target frame on the map. */
+  setImportFrame?(bounds: GeoBounds | null, valid: boolean): void;
+  /** Optional: last place name selected in search, used as a default town name. */
+  getSuggestedPlaceName?(): string;
 }
 
 export interface RealMapPlugin {
