@@ -1,6 +1,7 @@
 import { attachScrollHint } from './scrollHint.js';
 import { DEFAULT_CULTURE_ID, normalizeCultureId } from '@cityzen/shared';
 import { CAMERA_VIEWS, type CameraView } from '../scene/CameraController.js';
+import { CELL_METRES, TOWN_GRID_SIZES } from '@cityzen/shared';
 import { CITY_STYLES, onCityStylesChanged, type CityStyleId } from '../world/CityStyle.js';
 import { getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
 import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
@@ -114,6 +115,11 @@ export class OptionsPanel {
   /** Saved DLC culture/style awaiting async DLC mount on page reload. */
   private pendingCultureId: string | null = null;
   private pendingCityStyle: CityStyleId | null = null;
+  private townSizeCard: HTMLElement | null = null;
+  private townSizeCurrentEl: HTMLElement | null = null;
+  private townSizeSelect: HTMLSelectElement | null = null;
+  private townSizeBtn: HTMLButtonElement | null = null;
+  onExpandTownSize: ((targetSize: number) => Promise<void> | void) | null = null;
   private onChange: OptionsChangeCallback;
   private lastNotified: GameOptions;
   private notifyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -151,6 +157,16 @@ export class OptionsPanel {
               ${heading(SECONDARY_ART_ICONS.planTown, 'Set the scene', 'A different era. A different skyline. Still your town.')}
               <div class="options-setting-card"><div class="option-row"><label for="opt-culture">Era &amp; Culture</label><div class="era-picker" id="opt-culture-picker"><button type="button" class="era-picker-trigger" id="opt-culture"></button></div></div>${row('opt-style', 'City Style', '')}${row('opt-day-cycle', 'Day Cycle', selectOptions(DAY_CYCLE_SOURCES))}${row('opt-historical-symbols', 'Historical Symbols', selectOptions(HISTORICAL_SYMBOLS_OPTIONS))}<p class="options-help">Controls Nazi-era emblems and boycott slogans in 1930s historical scenarios. Auto substitutes neutral emblems in Germany and Austria.</p></div>
               <div class="options-setting-card">${range('opt-skyline', 'Skyline Height', 50, 180, 10)}${range('opt-terrain', 'Terrain Height', 0, MAX_TERRAIN_RELIEF, 25)}<p class="options-help">Landscape changes settle when you pause or release the slider.</p></div>
+              <div class="options-setting-card" id="opt-town-size-card" hidden>
+                <div class="option-row">
+                  <label for="opt-town-size-target">Town Size <span id="opt-town-size-current" class="options-note"></span></label>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="opt-town-size-target"></select>
+                    <button type="button" id="opt-town-size-grow" class="options-btn-primary">Enlarge</button>
+                  </div>
+                </div>
+                <p class="options-help">Grows the town grid outward while keeping your streets and buildings centered. Cannot be undone.</p>
+              </div>
               <div class="options-toggle-grid">${toggle('opt-trees', 'Trees', 'A little green between the grand plans.')}${toggle('opt-real-world-maps', 'Real-world maps', 'Adds a Real map tab to the World Map with real streets and places. Off: nothing extra is downloaded.')}</div>
             </section>
             <section class="options-page" id="options-page-view" role="tabpanel" aria-labelledby="options-tab-view" tabindex="0" hidden>
@@ -493,6 +509,29 @@ export class OptionsPanel {
    * Aligns the panel's stored culture and matching city style with a town's own era
    * without triggering `onChange` (so entering a town never overwrites it with a stale option).
    */
+  setTownSizeInfo(currentSize: number | null, canGrow: boolean): void {
+    if (!this.townSizeCard || !this.townSizeCurrentEl || !this.townSizeSelect || !this.townSizeBtn) return;
+    if (!currentSize) {
+      this.townSizeCard.hidden = true;
+      return;
+    }
+    this.townSizeCard.hidden = false;
+    const m = currentSize * CELL_METRES;
+    const dist = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
+    this.townSizeCurrentEl.textContent = `(${currentSize}×${currentSize} · ${dist})`;
+    const larger = TOWN_GRID_SIZES.filter((s) => s > currentSize);
+    this.townSizeSelect.innerHTML = larger.length > 0
+      ? larger.map((s) => {
+          const lm = s * CELL_METRES;
+          const ld = lm >= 1000 ? `${(lm / 1000).toFixed(1)} km` : `${lm} m`;
+          return `<option value="${s}">${s}×${s} (${ld})</option>`;
+        }).join('')
+      : '<option value="">Max size reached</option>';
+    const disabled = !canGrow || larger.length === 0;
+    this.townSizeSelect.disabled = disabled;
+    this.townSizeBtn.disabled = disabled;
+  }
+
   syncCulture(cultureId: string): void {
     const canonicalId = normalizeCultureId(cultureId);
     const nextCulture = getCulture(canonicalId);

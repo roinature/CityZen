@@ -836,8 +836,8 @@ export class P2PGameClient implements CityConnection {
     });
   }
 
-  async claimPlot(siteId: string, cityName: string, playerName: string, playerId = this.playerId, culture?: import('@cityzen/shared').CultureConfig, scenarioId?: string): Promise<void> {
-    const result = this.host.claimSite(siteId, cityName, playerId, playerName, culture, scenarioId);
+  async claimPlot(siteId: string, cityName: string, playerName: string, playerId = this.playerId, culture?: import('@cityzen/shared').CultureConfig, scenarioId?: string, gridSize?: number): Promise<void> {
+    const result = this.host.claimSite(siteId, cityName, playerId, playerName, culture, scenarioId, gridSize);
     if (result.success && typeof result.cityId === 'string') {
       this.announceOwned(true);
       await this.joinCity(result.cityId, playerName, playerId);
@@ -862,6 +862,13 @@ export class P2PGameClient implements CityConnection {
   setTownGeo(cityId: string, geo: { lat: number; lon: number } | null): { success: boolean; error?: string } {
     if (!this.host.ownsCity(cityId)) return { success: false, error: 'Not one of your towns' };
     return clone(this.host.handleCommand(cityId, 'setGeo', { geo }, this.playerId, 'local')) as { success: boolean; error?: string };
+  }
+
+  async expandCitySize(cityId: string, gridSize: number): Promise<{ success: boolean; gridSize?: number; error?: string }> {
+    if (!this.host.ownsCity(cityId)) return { success: false, error: 'Not one of your towns' };
+    const result = this.host.handleCommand(cityId, 'expandCitySize', { gridSize }, this.playerId, 'local') as { success: boolean; gridSize?: number; error?: string };
+    if (result.success) this.announceOwned(true);
+    return clone(result);
   }
 
   async importCity(cityState: CityState, playerName: string, playerId = this.playerId): Promise<{ success: boolean; cityId?: string; error?: string }> {

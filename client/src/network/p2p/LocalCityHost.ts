@@ -22,6 +22,12 @@ import {
   type WorldState,
   CityRoom,
   DEFAULT_GRID_SIZE,
+  HOME_TILE,
+  MAX_TOWN_GRID_SIZE,
+  expandCityGrid,
+  normalizeTownGridSize,
+  tileSpanForGridSize,
+  townsOverlapTiles,
   EARTH_SITES,
   applySiteTerrain,
   applyCultureToCity,
@@ -117,6 +123,7 @@ interface NewTownStart {
   entrance?: StarterEntrance;
   tracks?: StarterEntrance[];
   remoteHub?: RemoteStarterHub;
+  gridSize?: number;
 }
 
 /** One owned city whose broadcasts route through LocalCityHost. */
@@ -132,7 +139,7 @@ class OwnedPeerCityRoom extends CityRoom {
     private readonly onDirty: () => void,
     start: NewTownStart = {},
   ) {
-    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance, start.tracks, start.remoteHub);
+    super(id, name, ownerId, ownerName, existing, siteId, start.tile, start.entrance, start.tracks, start.remoteHub, start.gridSize);
   }
 
   protected override broadcast(event: string, data: unknown): void {
@@ -605,10 +612,12 @@ export class LocalCityHost {
     for (const room of this.rooms.values()) {
       const pop = this.population.getCityPopulationCount(room.id);
       const site = getSite(room.state.siteId);
+      const gridSize = room.state.grid.length || room.state.gridSize || DEFAULT_GRID_SIZE;
       entries.push({
         cityId: room.id,
         siteId: room.state.siteId,
         ...(room.state.tile ? { tile: room.state.tile } : {}),
+        ...(gridSize !== DEFAULT_GRID_SIZE ? { gridSize } : {}),
         ownerId: room.state.ownerId || this.ownerId,
         ownerName: room.ownerName,
         name: room.state.name,
@@ -757,7 +766,7 @@ export class LocalCityHost {
     }
   }
 
-  claimSite(siteId: string, cityName: string, playerId: string, playerName: string, culture?: CultureConfig, scenarioId?: string): CommandResult {
+  claimSite(siteId: string, cityName: string, playerId: string, playerName: string, culture?: CultureConfig, scenarioId?: string, gridSize?: number): CommandResult {
     const site = getSite(siteId);
     if (!site) return { success: false, error: 'Choose an Earth site' };
     if (!isSiteAllowedForCulture(site, culture)) {
@@ -765,16 +774,19 @@ export class LocalCityHost {
       return { success: false, error: `${culture?.name ?? 'This era'} can only be founded in ${region || 'its allowed region'}.` };
     }
 
-    const key = tileKey(site.id);
-    const taken = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
+    const resolvedSize = gridSize !== undefined ? normalizeTownGridSize(gridSize) : DEFAULT_GRID_SIZE;
+    const taken = this.world.cities.find(c => c.siteId === site.id && townsOverlapTiles(HOME_TILE, resolvedSize, c.tile, c.gridSize));
     if (taken) {
       return { success: false, error: `${site.name} already has ${taken.name}. Enter it from the map.` };
+    }
+    if (resolvedSize > DEFAULT_GRID_SIZE) {
+      void loadSiteRegion(site.id).catch(() => {});
     }
 
     const name = String(cityName || 'New City').slice(0, 40);
     const ownerName = String(playerName || 'Player').slice(0, 40);
     const cityId = newId();
-    const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id, {}, culture, scenarioId);
+    const room = this.createOwnedRoom(cityId, name, playerId || this.ownerId, ownerName, undefined, site.id, { gridSize: resolvedSize }, culture, scenarioId);
     this.rooms.set(cityId, room);
     this.createdAtByCity.set(cityId, Date.now());
     this.population.foundCity(cityId, INITIAL_CITY_SEED, this.world.clock.gameTimeMs);
@@ -828,12 +840,17 @@ export class LocalCityHost {
     if (!from) return { success: false, error: 'You can only expand from your own towns' };
     const site = getSite(from.state.siteId);
     if (!site) return { success: false, error: 'This town is not on an Earth site, so it has no neighbouring land' };
-    const tile = neighbourTile(tileOf(from.state), direction);
+    const fromSize = from.state.grid.length || DEFAULT_GRID_SIZE;
+    const span = tileSpanForGridSize(fromSize);
+    const baseTile = tileOf(from.state);
+    const tile = direction === 'east' ? { tx: baseTile.tx + span, tz: baseTile.tz }
+      : direction === 'south' ? { tx: baseTile.tx, tz: baseTile.tz + span }
+      : neighbourTile(baseTile, direction);
     if (!isTileInRegion(tile)) return { success: false, error: `${site.name} ends here: there is no land to the ${direction}` };
     const key = tileKey(site.id, tile);
-    const existing = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
+    const existing = this.world.cities.find(c => c.siteId === site.id && townsOverlapTiles(tile, DEFAULT_GRID_SIZE, c.tile, c.gridSize));
     if (existing) return { success: false, error: `${existing.name} is already to the ${direction}` };
-    const border = calculateEdgeConnections(operatingCity(from.state).buildings).find(c => c.direction === direction);
+    const border = calculateEdgeConnections(operatingCity(from.state).buildings, fromSize).find(c => c.direction === direction);
     if (!border?.positions.length && !border?.rails?.length) {
       if (this.hasRegionAirport(site.id)) {
         return this.expandToTile(fromCityId, tile, cityName, playerName);
@@ -906,7 +923,7 @@ export class LocalCityHost {
       return { success: false, error: 'Build an airport in one of your towns to found unconnected towns' };
     }
     const key = tileKey(site.id, tile);
-    const existing = this.world.cities.find(c => c.siteId && tileKey(c.siteId, c.tile) === key);
+    const existing = this.world.cities.find(c => c.siteId === site.id && townsOverlapTiles(tile, DEFAULT_GRID_SIZE, c.tile, c.gridSize));
     if (existing) return { success: false, error: `${existing.name} is already on that tile` };
 
     try {
@@ -1156,7 +1173,7 @@ export class LocalCityHost {
       }
       case 'placeBatch': {
         const stroke = args as PlaceBuildingsPayload;
-        if (!isValidStroke(stroke)) return { success: false, error: 'Invalid build stroke', code: 'PLACEMENT_FAILED' };
+        if (!isValidStroke(stroke, room.state.grid.length || DEFAULT_GRID_SIZE)) return { success: false, error: 'Invalid build stroke', code: 'PLACEMENT_FAILED' };
         const { success, buildings, error } = room.placeBuildings(playerId, stroke);
         if (success) {
           this.markDirty();
@@ -1346,6 +1363,34 @@ export class LocalCityHost {
           room, playerId, MAINTENANCE_CATEGORIES.filter(c => args.categories.includes(c)), budget, args.modernize !== false, args.keepSolvent === true,
         );
       }
+      case 'expandCitySize': {
+        if (!isOwner) return { success: false, error: 'Only the city owner can enlarge this town', code: 'FORBIDDEN' };
+        const targetSize = Number(args.gridSize);
+        if (!Number.isFinite(targetSize) || targetSize > MAX_TOWN_GRID_SIZE) {
+          return { success: false, error: `Town size must be at most ${MAX_TOWN_GRID_SIZE}×${MAX_TOWN_GRID_SIZE}` };
+        }
+        const currentSize = room.state.grid.length || DEFAULT_GRID_SIZE;
+        if (targetSize <= currentSize) {
+          return { success: false, error: `Town is already ${currentSize}×${currentSize} (shrinking is not supported)` };
+        }
+        if (room.state.siteId) {
+          const blocking = this.world.cities.find(
+            c => c.cityId !== room.id && c.siteId === room.state.siteId
+              && townsOverlapTiles(room.state.tile, targetSize, c.tile, c.gridSize),
+          );
+          if (blocking) {
+            return { success: false, error: `Cannot enlarge to ${targetSize}×${targetSize}: overlaps ${blocking.name}'s territory` };
+          }
+        }
+        const res = expandCityGrid(room.state, targetSize);
+        if (!res.changed) return { success: false, error: 'Could not enlarge town' };
+        this.markDirty();
+        this.rebuildWorldCities();
+        this.sink.onOwnedSummariesChanged(this.getOwnedEntries());
+        void this.flushSave();
+        this.sink.onCityEvent(room.id, S2C.CITY_STATE, { city: room.state, players: room.getPlayerList() });
+        return { success: true, gridSize: res.newSize, city: room.state, players: room.getPlayerList() };
+      }
       default:
         return { success: false, error: `Unknown command: ${op}` };
     }
@@ -1452,16 +1497,16 @@ export class LocalCityHost {
   }
 }
 
-function isValidStroke({ positions, type, density, orientation, farmUse, elevation, freeformPath, parcelStroke, replaceFreeformIds }: PlaceBuildingsPayload): boolean {
-  return (replaceFreeformIds === undefined || (supportsFreeformTransport(type) && freeformPath !== undefined && Array.isArray(replaceFreeformIds) && replaceFreeformIds.length > 0 && replaceFreeformIds.length <= DEFAULT_GRID_SIZE ** 2 && replaceFreeformIds.every(id => typeof id === 'string' && id.length > 0 && id.length <= 128)))
+function isValidStroke({ positions, type, density, orientation, farmUse, elevation, freeformPath, parcelStroke, replaceFreeformIds }: PlaceBuildingsPayload, gridSize: number = DEFAULT_GRID_SIZE): boolean {
+  return (replaceFreeformIds === undefined || (supportsFreeformTransport(type) && freeformPath !== undefined && Array.isArray(replaceFreeformIds) && replaceFreeformIds.length > 0 && replaceFreeformIds.length <= gridSize ** 2 && replaceFreeformIds.every(id => typeof id === 'string' && id.length > 0 && id.length <= 128)))
     && (isRoad(type) || isRailTrack(type) || isZone(type) || isCityWall(type) || isUtilityConduit(type) || type === BuildingType.PARKING)
-    && (parcelStroke === undefined || (isParcelZone(type) && freeformPath === undefined && !elevation && validParcelStroke(parcelStroke, DEFAULT_GRID_SIZE)))
-    && (freeformPath === undefined || (supportsFreeformTransport(type) && !elevation && isValidFreeformPath(freeformPath, DEFAULT_GRID_SIZE)))
+    && (parcelStroke === undefined || (isParcelZone(type) && freeformPath === undefined && !elevation && validParcelStroke(parcelStroke, gridSize)))
+    && (freeformPath === undefined || (supportsFreeformTransport(type) && !elevation && isValidFreeformPath(freeformPath, gridSize)))
     && (farmUse === undefined || (type === BuildingType.ZONE_AGRICULTURE && isFarmUse(farmUse)))
     && (density === undefined || Object.values(ZoneDensity).includes(density))
     && (orientation === undefined || orientation === 'NS' || orientation === 'EW')
     && (elevation === undefined || (typeof elevation === 'number' && Number.isFinite(elevation) && elevation >= 0 && elevation <= 3))
-    && Array.isArray(positions) && positions.length > 0 && positions.length <= DEFAULT_GRID_SIZE ** 2
+    && Array.isArray(positions) && positions.length > 0 && positions.length <= gridSize ** 2
     && positions.every(pos => Number.isInteger(pos?.x) && Number.isInteger(pos?.z)
-      && pos.x >= 0 && pos.z >= 0 && pos.x < DEFAULT_GRID_SIZE && pos.z < DEFAULT_GRID_SIZE);
+      && pos.x >= 0 && pos.z >= 0 && pos.x < gridSize && pos.z < gridSize);
 }

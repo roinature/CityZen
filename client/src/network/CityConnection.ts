@@ -42,7 +42,7 @@ export interface GameCallbacks {
 export interface CityConnection {
   fetchWorldState(): Promise<boolean>;
   listCities(): Promise<CityListItem[]>;
-  claimPlot(siteId: string, cityName: string, playerName: string, playerId?: string, culture?: import('@cityzen/shared').CultureConfig, scenarioId?: string): Promise<void>;
+  claimPlot(siteId: string, cityName: string, playerName: string, playerId?: string, culture?: import('@cityzen/shared').CultureConfig, scenarioId?: string, gridSize?: number): Promise<void>;
   joinCity(cityId: string, playerName: string, playerId?: string): Promise<void>;
   /**
    * Optional (P2P mode): found a town on the tile across `direction` from a town
@@ -58,6 +58,8 @@ export interface CityConnection {
   setTownGeo?(cityId: string, geo: { lat: number; lon: number } | null): { success: boolean; error?: string };
   /** Optional real-world map: saves and opens a town imported from OpenStreetMap. */
   importCity?(cityState: CityState, playerName: string, playerId?: string): Promise<{ success: boolean; cityId?: string; error?: string }>;
+  /** Enlarge an owned town's square grid outward, keeping existing content centered. */
+  expandCitySize?(cityId: string, gridSize: number): Promise<{ success: boolean; gridSize?: number; error?: string }>;
   expandTerritory?(fromCityId: string, direction: import('@cityzen/shared').EdgeDirection, cityName: string, playerName: string, playerId?: string): Promise<void>;
   expandToTile?(fromCityId: string, tile: import('@cityzen/shared').TilePosition, cityName: string, playerName: string, playerId?: string): Promise<void>;
   placeBuilding(position: Position, type: BuildingType, playerId?: string, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading, elevation?: number): Promise<void>;

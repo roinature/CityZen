@@ -1,5 +1,9 @@
 import {
+  CELL_METRES,
   DEFAULT_CULTURE_ID,
+  DEFAULT_GRID_SIZE,
+  TOWN_GRID_SIZES,
+  tileSpanForGridSize,
   EARTH_SITES,
   distanceKm,
   filterSitesForCulture,
@@ -26,7 +30,7 @@ import type { RealWorldMapView } from '../realmap/RealWorldMap.js';
 
 interface WorldMapCallbacks {
   playerId?: string;
-  onClaimPlot(siteId: string, cityName: string, cultureId?: string, scenarioId?: string): void;
+  onClaimPlot(siteId: string, cityName: string, cultureId?: string, scenarioId?: string, gridSize?: number): void;
   onEnterCity(cityId: string): void;
   /** Optional real-world map: anchor one of the player's towns at a lat/lon (null clears it). */
   onPlaceCity?(cityId: string, geo: { lat: number; lon: number } | null): { success: boolean; error?: string };
@@ -84,6 +88,7 @@ export class WorldMap {
   private cultureDesc: HTMLElement;
   private scenarioWrap: HTMLElement;
   private scenarioSelect: HTMLSelectElement;
+  private sizeSelect: HTMLSelectElement;
   private scenarioDesc: HTMLElement;
   private continent: HTMLSelectElement;
   private country: HTMLSelectElement;
@@ -190,6 +195,18 @@ export class WorldMap {
             <select id="worldmap-city-scenario" class="worldmap-city-culture worldmap-city-scenario"></select>
             <span class="worldmap-culture-desc worldmap-scenario-desc"></span>
           </div>
+          <div class="worldmap-claim-label">
+            <label for="worldmap-city-size">Town Size</label>
+            <select id="worldmap-city-size" class="worldmap-city-culture worldmap-city-size">
+              ${TOWN_GRID_SIZES.map((s) => {
+                const metres = s * CELL_METRES;
+                const dist = metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${metres} m`;
+                const span = tileSpanForGridSize(s);
+                const extra = s === DEFAULT_GRID_SIZE ? ' · Classic' : span > 1 ? ` · ${span}×${span} tiles` : '';
+                return `<option value="${s}"${s === DEFAULT_GRID_SIZE ? ' selected' : ''}>${s}×${s} (${dist}${extra})</option>`;
+              }).join('')}
+            </select>
+          </div>
           <div class="worldmap-claim-buttons">
             <button type="button" class="worldmap-cancel-btn">Choose another site</button>
             <button type="submit" class="worldmap-claim-btn">Found City</button>
@@ -237,6 +254,7 @@ export class WorldMap {
     this.cultureDesc = this.form.querySelector('.worldmap-culture-desc')!;
     this.scenarioWrap = this.form.querySelector('.worldmap-scenario-wrap')!;
     this.scenarioSelect = this.form.querySelector('.worldmap-city-scenario')!;
+    this.sizeSelect = this.form.querySelector('.worldmap-city-size')!;
     this.scenarioDesc = this.form.querySelector('.worldmap-scenario-desc')!;
     this.continent = this.overlay.querySelector('.continent')!;
     this.country = this.overlay.querySelector('.country')!;
@@ -267,11 +285,13 @@ export class WorldMap {
       const site = this.selected ? EARTH_SITES.find(s => s.id === this.selected) : undefined;
       const chosenId = this.eraPicker.value || DEFAULT_CULTURE_ID;
       if (site && this.cityName.value.trim() && isSiteAllowedForCulture(site, getCulture(chosenId))) {
+        const chosenSize = Number(this.sizeSelect?.value) || DEFAULT_GRID_SIZE;
         this.callbacks.onClaimPlot(
           site.id,
           this.cityName.value.trim(),
           chosenId,
           this.scenarioSelect.value || undefined,
+          chosenSize,
         );
       }
     };
