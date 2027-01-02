@@ -58,35 +58,56 @@ function shoreDistances(siteId: SiteId): Float32Array {
  * terrain, levelled by roads, decides what is water or steep, as in
  * drawSiteMap. A tile whose region hasn't loaded yet is drawn flat.
  */
+export function landMapMetrics(grid?: Grid): { gridN: number; perCell: number; texSize: number } {
+  const gridN = grid?.length || N;
+  const perCell = gridN > 128 ? 2 : PER_CELL;
+  return { gridN, perCell, texSize: gridN * perCell };
+}
+
 export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, waterMaskOverride?: Uint8Array): Uint8Array {
+  const { gridN, perCell, texSize } = landMapMetrics(grid);
+  const wide = gridN + 2 * PAD;
   const x0 = (tile?.tx ?? 0) * N;
   const z0 = (tile?.tz ?? 0) * N;
   const region = hasSiteRegion(siteId);
   const known = isHomeTile(tile) || region;
-  const water = new Float32Array(WIDE * WIDE);
-  const steep = new Float32Array(WIDE * WIDE);
-  const light = new Float32Array(WIDE * WIDE);
+  const water = new Float32Array(wide * wide);
+  const steep = new Float32Array(wide * wide);
+  const light = new Float32Array(wide * wide);
   const snowFrom = snowElevation(siteId);
   const shore = landClimate().lagoon && region ? shoreDistances(siteId) : null;
-  const offshore = new Float32Array(WIDE * WIDE);
-  const height = snowFrom < Infinity && known ? new Float32Array(WIDE * WIDE) : null;
-  for (let j = 0; j < WIDE; j++) {
-    for (let i = 0; i < WIDE; i++) {
-      const at = j * WIDE + i;
-      const x = region ? i - PAD : Math.min(N - 1, Math.max(0, i - PAD));
-      const z = region ? j - PAD : Math.min(N - 1, Math.max(0, j - PAD));
+  const offshore = new Float32Array(wide * wide);
+  const height = snowFrom < Infinity && known ? new Float32Array(wide * wide) : null;
+  const mirrorHome = (v: number) => {
+    const period = 2 * (N - 1);
+    let m = ((v % period) + period) % period;
+    if (m >= N) m = period - m;
+    return m;
+  };
+  for (let j = 0; j < wide; j++) {
+    for (let i = 0; i < wide; i++) {
+      const at = j * wide + i;
+      const gx = i - PAD;
+      const gz = j - PAD;
+      const x = region ? gx : Math.min(gridN - 1, Math.max(0, gx));
+      const z = region ? gz : Math.min(gridN - 1, Math.max(0, gz));
+      const rx = x0 + x;
+      const rz = z0 + z;
+      const inHome = rx >= 0 && rx < N && rz >= 0 && rz < N;
       const cell = known
-        ? terrainCell(siteId, x0 + x, z0 + z)
+        ? ((inHome || region) ? terrainCell(siteId, rx, rz) : terrainCell(siteId, mirrorHome(rx), mirrorHome(rz)))
         : { elevation: 0, east: 0, south: 0, water: false, steep: false };
       if (height) height[at] = cell.elevation;
       if (shore) {
         const edge = REGION_SIZE - 1;
-        const rx = Math.min(edge, Math.max(0, x0 + x + REGION_RADIUS * N)), rz = Math.min(edge, Math.max(0, z0 + z + REGION_RADIUS * N));
-        offshore[at] = Math.min(LAGOON_REACH.to * 2, shore[rz * REGION_SIZE + rx]);
+        const sx = Math.min(edge, Math.max(0, rx + REGION_RADIUS * N)), sz = Math.min(edge, Math.max(0, rz + REGION_RADIUS * N));
+        offshore[at] = Math.min(LAGOON_REACH.to * 2, shore[sz * REGION_SIZE + sx]);
       }
-      const own = grid?.[x]?.[z];
-      const inTile = x >= 0 && x < N && z >= 0 && z < N;
-      const overrideWater = waterMaskOverride && inTile ? waterMaskOverride[z * N + x] === 1 : undefined;
+      const own = grid?.[gx]?.[gz];
+      const inTile = gx >= 0 && gx < gridN && gz >= 0 && gz < gridN;
+      const overrideWater = waterMaskOverride && inTile && waterMaskOverride.length === gridN * gridN
+        ? waterMaskOverride[gz * gridN + gx] === 1
+        : undefined;
       water[at] = (overrideWater !== undefined ? overrideWater : own ? own.terrain === 'water' : cell.water) ? 1 : 0;
       steep[at] = (own ? own.terrain === 'steep' : cell.steep) ? 1 : 0;
       // The sun lights the raised ground itself; this only helps the shape of the land read.
@@ -95,29 +116,29 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
   }
   /** A cell value between cell centres, at a point in the tile's cells. */
   const between = (values: Float32Array, x: number, z: number) => {
-    const gx = Math.min(WIDE - 1.001, Math.max(0, x + PAD - 0.5));
-    const gz = Math.min(WIDE - 1.001, Math.max(0, z + PAD - 0.5));
+    const gx = Math.min(wide - 1.001, Math.max(0, x + PAD - 0.5));
+    const gz = Math.min(wide - 1.001, Math.max(0, z + PAD - 0.5));
     const ix = Math.floor(gx), iz = Math.floor(gz);
     const fx = gx - ix, fz = gz - iz;
-    const at = iz * WIDE + ix;
+    const at = iz * wide + ix;
     return (values[at] * (1 - fx) + values[at + 1] * fx) * (1 - fz)
-      + (values[at + WIDE] * (1 - fx) + values[at + WIDE + 1] * fx) * fz;
+      + (values[at + wide] * (1 - fx) + values[at + wide + 1] * fx) * fz;
   };
 
   const seed = siteSeed(siteId);
   const ground = landGround();
   const { seaIce, lagoon } = landClimate();
-  const pixels = new Uint8Array(LAND_MAP_SIZE * LAND_MAP_SIZE * 4);
+  const pixels = new Uint8Array(texSize * texSize * 4);
   let r = 0, g = 0, b = 0;
   const blend = (to: RGB, amount: number) => {
     r += (to[0] - r) * amount;
     g += (to[1] - g) * amount;
     b += (to[2] - b) * amount;
   };
-  for (let pz = 0; pz < LAND_MAP_SIZE; pz++) {
-    for (let px = 0; px < LAND_MAP_SIZE; px++) {
-      const x = (px + 0.5) / PER_CELL;
-      const z = (pz + 0.5) / PER_CELL;
+  for (let pz = 0; pz < texSize; pz++) {
+    for (let px = 0; px < texSize; px++) {
+      const x = (px + 0.5) / perCell;
+      const z = (pz + 0.5) / perCell;
       const ax = x0 + x, az = z0 + z;
       const broad = landNoise(seed + 3, ax, az, 21);
       const fine = landNoise(seed + 4, ax, az, 2.3);
@@ -145,7 +166,7 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
       }
       if (seaIce && sea > 0.5) blend(ground.snow, iceFloe(seed + 9, ax, az, seaIce) * ease(0.5, 0.62, sea) * 0.92);
       const shade = 1 + (1 - sea) * (between(light, x, z) + (fine - 0.5) * 0.12);
-      const at = (pz * LAND_MAP_SIZE + px) * 4;
+      const at = (pz * texSize + px) * 4;
       pixels[at] = Math.min(255, r * shade);
       pixels[at + 1] = Math.min(255, g * shade);
       pixels[at + 2] = Math.min(255, b * shade);
@@ -157,11 +178,12 @@ export function landPixels(siteId: SiteId, grid?: Grid, tile?: TilePosition, wat
 
 /** The same as a texture for a ground plane, whose north edge is at v = 1. */
 export function landTexture(siteId: SiteId, grid?: Grid, tile?: TilePosition, waterMaskOverride?: Uint8Array): THREE.DataTexture {
+  const { texSize } = landMapMetrics(grid);
   const pixels = landPixels(siteId, grid, tile, waterMaskOverride);
-  const row = LAND_MAP_SIZE * 4;
+  const row = texSize * 4;
   const flipped = new Uint8Array(pixels.length);
-  for (let z = 0; z < LAND_MAP_SIZE; z++) flipped.set(pixels.subarray(z * row, (z + 1) * row), (LAND_MAP_SIZE - 1 - z) * row);
-  const texture = new THREE.DataTexture(flipped, LAND_MAP_SIZE, LAND_MAP_SIZE);
+  for (let z = 0; z < texSize; z++) flipped.set(pixels.subarray(z * row, (z + 1) * row), (texSize - 1 - z) * row);
+  const texture = new THREE.DataTexture(flipped, texSize, texSize);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;

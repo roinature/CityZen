@@ -61,8 +61,7 @@ interface RaisedRegion {
 }
 
 /** Points around the plot edge, one per cell, for the boundary line. */
-function plotEdgePoints(size: number, field: HeightField, lift: number): THREE.Vector3[] {
-  const cells = DEFAULT_GRID_SIZE;
+function plotEdgePoints(size: number, field: HeightField, lift: number, cells: number = DEFAULT_GRID_SIZE): THREE.Vector3[] {
   const points: THREE.Vector3[] = [];
   const at = (x: number, z: number) => points.push(new THREE.Vector3(x, field.heightAt(x, z) + lift, z));
   for (let i = 0; i < cells; i++) at((i * size) / cells, 0);
@@ -106,14 +105,17 @@ function createGrassTexture(base: string, speckles: string[]): THREE.CanvasTextu
 }
 
 export function createTerrain(scene: THREE.Scene) {
-  const size = DEFAULT_GRID_SIZE * CELL_SIZE;
+  let gridSize = DEFAULT_GRID_SIZE;
+  let size = gridSize * CELL_SIZE;
 
   // Playable plot
   let grass: THREE.Texture = createGrassTexture('#93a873', ['#8ca26b', '#9aae7a', '#8fa46e', '#9db180']);
   grass.repeat.set(size / 8, size / 8);
   // Subdivided quads per cell so continuous terrain sculpting forms smooth sub-tile hills and basins.
-  const plotSegs = DEFAULT_GRID_SIZE * SCULPT_SUBDIVISIONS;
-  const geometry = new THREE.PlaneGeometry(size, size, plotSegs, plotSegs);
+  // For very large maps (>128), use 1 subdivision per cell on the visual mesh to keep triangle count fast.
+  let meshSub = SCULPT_SUBDIVISIONS;
+  let plotSegs = gridSize * meshSub;
+  let geometry = new THREE.PlaneGeometry(size, size, plotSegs, plotSegs);
   geometry.rotateX(-Math.PI / 2);
   const groundMaterial = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.85, metalness: 0.05 });
   const plotGroundUniforms = applyGroundShader(groundMaterial);
@@ -197,9 +199,9 @@ export function createTerrain(scene: THREE.Scene) {
       const cols = plotSegs + 1;
       const indices: number[] = [];
       for (let sz = 0; sz < plotSegs; sz++) {
-        const cz = Math.floor(sz / SCULPT_SUBDIVISIONS);
+        const cz = Math.floor(sz / meshSub);
         for (let sx = 0; sx < plotSegs; sx++) {
-          const cx = Math.floor(sx / SCULPT_SUBDIVISIONS);
+          const cx = Math.floor(sx / meshSub);
           if (tunnelCutouts?.has(`${cx},${cz}`)) continue;
           const a = sz * cols + sx;
           const b = a + 1;
@@ -215,15 +217,34 @@ export function createTerrain(scene: THREE.Scene) {
     geometry.computeBoundingSphere();
   }
 
+  function resizePlot(nextGridSize: number) {
+    const n = Math.max(1, Math.round(nextGridSize));
+    if (n === gridSize) return;
+    gridSize = n;
+    size = gridSize * CELL_SIZE;
+    meshSub = gridSize > 128 ? 1 : SCULPT_SUBDIVISIONS;
+    plotSegs = gridSize * meshSub;
+    const nextGeom = new THREE.PlaneGeometry(size, size, plotSegs, plotSegs);
+    nextGeom.rotateX(-Math.PI / 2);
+    geometry.dispose();
+    geometry = nextGeom;
+    mesh.geometry = geometry;
+    mesh.position.set(size / 2, 0, size / 2);
+    outer.position.set(size / 2, -0.3, size / 2);
+    grass.repeat.set(size / 8, size / 8);
+    activeCutoutsKey = '';
+    heightKey = '';
+  }
+
   function applyHeightField(baseField: HeightField, region?: RaisedRegion) {
     naturalField = baseField;
     currentRegion = region;
-    const field = applyTerrainSculpt(baseField, activeEdits) ?? baseField;
+    const field = applyTerrainSculpt(baseField, activeEdits, gridSize) ?? baseField;
     heightField = field;
     rebuildTerrainMesh(field);
 
     border.geometry.dispose();
-    border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
+    border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02, gridSize));
     const tiles: GroundTile[] = [{ dx: 0, dz: 0, field, lift: 0 }, ...(region?.tiles ?? [])];
     if (region) {
       const apron = realCountryside.show(region.siteId, region.home, tiles);
@@ -251,7 +272,7 @@ export function createTerrain(scene: THREE.Scene) {
    * has loaded: the eight RegionView draws next door and the countryside beyond.
    */
   function raisedRegion(siteId: SiteId | undefined, tile: TilePosition | undefined, scale: number): RaisedRegion | undefined {
-    if (!siteId || scale === 0 || !hasSiteRegion(siteId)) return undefined;
+    if (!siteId || scale === 0 || !hasSiteRegion(siteId) || gridSize !== DEFAULT_GRID_SIZE) return undefined;
     const home = tile ?? HOME_TILE;
     const tiles: GroundTile[] = [];
     for (let dz = -REGION_RADIUS; dz <= REGION_RADIUS; dz++) {
@@ -275,10 +296,10 @@ export function createTerrain(scene: THREE.Scene) {
     const ready = !site || isHomeTile(tile) || hasSiteRegion(site.id);
     const scale = terrainScale();
     // Edges match the neighbouring tiles once the region has loaded, so the ground is built again then.
-    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${ready}:${site ? hasSiteRegion(site.id) : false}:${scale}:${landClimateKey()}`;
+    const key = `${site?.id ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${gridSize}:${ready}:${site ? hasSiteRegion(site.id) : false}:${scale}:${landClimateKey()}`;
     if (key === heightKey) return;
     heightKey = key;
-    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale }), raisedRegion(site?.id, tile, scale));
+    applyHeightField(buildHeightField(ready ? siteId : undefined, tile, { scale, gridSize }), raisedRegion(site?.id, tile, scale));
   }
 
   let activeSite: string | undefined;
@@ -288,7 +309,10 @@ export function createTerrain(scene: THREE.Scene) {
   let siteTexture: THREE.Texture | undefined;
   /** Paint the plot with its tile's land; a tile beyond home is redrawn once its terrain has loaded. */
   function setSite(siteId?: string, grid?: Grid, tile?: TilePosition) {
-    const key = `${siteId ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}`;
+    if (grid && grid.length > 0 && grid.length !== gridSize) {
+      resizePlot(grid.length);
+    }
+    const key = `${siteId ?? ''}@${tile?.tx ?? 0},${tile?.tz ?? 0}:${gridSize}`;
     if (activeSite === key && !grid) return;
     const siteChanged = activeSite !== key;
     activeSite = key;
@@ -386,7 +410,7 @@ export function createTerrain(scene: THREE.Scene) {
     previewTerrainField(field: HeightField) {
       rebuildTerrainMesh(field, activeDeck);
       border.geometry.dispose();
-      border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02));
+      border.geometry = new THREE.BufferGeometry().setFromPoints(plotEdgePoints(size, field, 0.02, gridSize));
     },
     /** Sync 3D flooded water surface & shoreline land texture from a WaterFloodingResult. */
     syncWaterFlooding(flooding: WaterFloodingResult, field: HeightField | null, instant = false) {

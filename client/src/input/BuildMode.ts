@@ -156,12 +156,12 @@ function computeLineDragOrientation(start: Position, end: Position): RoadOrienta
   return Math.abs(dx) >= Math.abs(dz) ? 'EW' : 'NS';
 }
 
-function computeStraightLine(start: Position, end: Position, stepW: number, stepD: number): Position[] {
+function computeStraightLine(start: Position, end: Position, stepW: number, stepD: number, gridSize: number = DEFAULT_GRID_SIZE): Position[] {
   const dx = end.x - start.x;
   const dz = end.z - start.z;
   const positions: Position[] = [];
-  const maxX = DEFAULT_GRID_SIZE - stepW;
-  const maxZ = DEFAULT_GRID_SIZE - stepD;
+  const maxX = gridSize - stepW;
+  const maxZ = gridSize - stepD;
 
   // Clamp the start so the line always begins within valid bounds
   const clampedStart: Position = {
@@ -232,7 +232,7 @@ function computeSpacedPowerLinePositions(
   start: Position,
   end: Position,
 ): Position[] {
-  const maxCoord = DEFAULT_GRID_SIZE - 1;
+  const maxCoord = (state?.grid.length || DEFAULT_GRID_SIZE) - 1;
   const s: Position = {
     x: Math.max(0, Math.min(maxCoord, start.x)),
     z: Math.max(0, Math.min(maxCoord, start.z)),
@@ -2127,7 +2127,7 @@ export class BuildMode {
     if (!building || !isRoad(building.type)) return false;
 
     // Check if this road is at an edge
-    const maxCoord = DEFAULT_GRID_SIZE - 1;
+    const maxCoord = (this.currentCityState?.grid.length || DEFAULT_GRID_SIZE) - 1;
     let direction: EdgeDirection | null = null;
     let edgePosition: number | null = null;
 
@@ -2350,7 +2350,8 @@ export class BuildMode {
       for (let dz = -half; dz < this.brushSize - half; dz++) {
         const x = this.currentHoverPos.x + dx;
         const z = this.currentHoverPos.z + dz;
-        if (x < 0 || z < 0 || x >= DEFAULT_GRID_SIZE || z >= DEFAULT_GRID_SIZE) continue;
+        const curGridSize = this.currentCityState?.grid.length || DEFAULT_GRID_SIZE;
+        if (x < 0 || z < 0 || x >= curGridSize || z >= curGridSize) continue;
 
         const building = findGridBuildingToDemolish(state.grid, state.buildings, { x, z }, this.activeLayer);
         if (!building || seen.has(building.id)) continue;

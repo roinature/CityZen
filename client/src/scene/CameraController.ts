@@ -114,6 +114,7 @@ export class CameraController {
    */
   frameCity(city: CityState, keep: 'nothing' | 'angle' | 'angle-and-zoom' = 'nothing'): void {
     this.plotSize = city.grid.length * CELL_SIZE;
+    this.maxZoom = Math.max(MAX_VIEW_HEIGHT, this.plotSize * 3.5);
     this.keys.clear();
     if (keep === 'nothing') {
       this.rotationAngle = START_ANGLE;
