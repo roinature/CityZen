@@ -11,6 +11,7 @@ import './realmap.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { CityState } from '@cityzen/shared';
 import { createRealCityImportPlugin } from './realCityImport.js';
+import { rotatedBoundsRing } from './osmToCity.js';
 import {
   NOMINATIM_MIN_INTERVAL_MS,
   REAL_MAP_STYLE_URL,
@@ -85,7 +86,7 @@ export class RealWorldMapView {
   private cleanups: Array<() => void> = [];
   private fitted = false;
   private suggestedPlaceName = '';
-  private pendingFrame: { bounds: GeoBounds | null; valid: boolean } | null = null;
+  private pendingFrame: { bounds: GeoBounds | null; valid: boolean; rotationDeg?: number } | null = null;
 
   constructor(private callbacks: RealWorldMapCallbacks, private options: RealWorldMapOptions = {}) {
     this.element.className = 'realmap-view';
@@ -176,7 +177,7 @@ export class RealWorldMapView {
           map.off('load', listener);
         };
       },
-      setImportFrame: (bounds, valid) => this.setImportFrame(bounds, valid),
+      setImportFrame: (bounds, valid, rotationDeg) => this.setImportFrame(bounds, valid, rotationDeg),
       getSuggestedPlaceName: () => this.suggestedPlaceName,
     };
     const defaultPlugins = this.callbacks.onImportCity
@@ -275,13 +276,13 @@ export class RealWorldMapView {
         },
       });
       if (this.pendingFrame) {
-        this.setImportFrame(this.pendingFrame.bounds, this.pendingFrame.valid);
+        this.setImportFrame(this.pendingFrame.bounds, this.pendingFrame.valid, this.pendingFrame.rotationDeg);
       }
     }
   }
 
-  private setImportFrame(bounds: GeoBounds | null, valid: boolean) {
-    this.pendingFrame = { bounds, valid };
+  private setImportFrame(bounds: GeoBounds | null, valid: boolean, rotationDeg = 0) {
+    this.pendingFrame = { bounds, valid, rotationDeg };
     const map = this.map;
     if (!map || !this.loaded) return;
     const src = map.getSource(FRAME_SOURCE) as GeoJSONSource | undefined;
@@ -290,13 +291,15 @@ export class RealWorldMapView {
       src.setData({ type: 'FeatureCollection', features: [] } as never);
       return;
     }
-    const ring = [
-      [bounds.west, bounds.south],
-      [bounds.east, bounds.south],
-      [bounds.east, bounds.north],
-      [bounds.west, bounds.north],
-      [bounds.west, bounds.south],
-    ];
+    const ring = rotationDeg
+      ? rotatedBoundsRing(bounds, rotationDeg)
+      : [
+          [bounds.west, bounds.south],
+          [bounds.east, bounds.south],
+          [bounds.east, bounds.north],
+          [bounds.west, bounds.north],
+          [bounds.west, bounds.south],
+        ];
     src.setData({
       type: 'FeatureCollection',
       features: [{ type: 'Feature', properties: { valid }, geometry: { type: 'Polygon', coordinates: [ring] } }],
