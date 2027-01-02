@@ -2930,6 +2930,8 @@ const worldMap = new WorldMap(uiRoot, {
       abortCityLoad('Could not reach the host');
     });
   },
+  ownedCityIds: () => gameClient.ownedTownIds?.() ?? [],
+  onPlaceCity: (cityId, geo) => gameClient.setTownGeo?.(cityId, geo) ?? { success: false, error: 'Placing towns is not available here' },
   onEnterCity: (cityId) => {
     const name = worldState?.cities.find(c => c.cityId === cityId)?.name ?? 'city';
     beginCityLoad(`Loading ${name}…`);

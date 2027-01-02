@@ -20,11 +20,18 @@ import { randomTownName } from './townNames.js';
 import { EraPicker } from './EraPicker.js';
 import { eraFilterOptions, eraOptions } from './eraOptions.js';
 import { EarthGlobe, type PinState } from './EarthGlobe.js';
+import { loadRealMapModule, openRealMap, readRealWorldMapsEnabled } from '../realmap/realMapGate.js';
+import { citiesToGeoJSON, splitPlacedCities } from '../realmap/realMapModel.js';
+import type { RealWorldMapView } from '../realmap/RealWorldMap.js';
 
 interface WorldMapCallbacks {
   playerId?: string;
   onClaimPlot(siteId: string, cityName: string, cultureId?: string, scenarioId?: string): void;
   onEnterCity(cityId: string): void;
+  /** Optional real-world map: anchor one of the player's towns at a lat/lon (null clears it). */
+  onPlaceCity?(cityId: string, geo: { lat: number; lon: number } | null): { success: boolean; error?: string };
+  /** Optional real-world map: ids of the towns this device owns and may place. */
+  ownedCityIds?(): string[];
   onInvite?: () => void;
   onImportCart?: () => void;
   onOpenDlcCatalog?: () => void;
@@ -91,6 +98,15 @@ export class WorldMap {
   /** Once the player spins the globe or picks a filter we stop re-framing on their location. */
   private userSteered = false;
   private introPlayed = false;
+  private modeTabs: HTMLElement;
+  private realMapNotice: HTMLElement;
+  private earthLayout: HTMLElement;
+  private realMapHost: HTMLElement;
+  private realMapView?: RealWorldMapView;
+  private realMapOpening = false;
+  private mode: 'earth' | 'real' = 'earth';
+  /** Test seam: how the lazy real-map module is fetched. */
+  realMapLoader: () => Promise<typeof import('../realmap/RealWorldMap.js')> = loadRealMapModule;
 
   constructor(parent: HTMLElement, private callbacks: WorldMapCallbacks) {
     this.overlay.className = 'worldmap-overlay';
@@ -99,6 +115,10 @@ export class WorldMap {
       <section class="worldmap-panel earth-panel">
         <div class="worldmap-header-row">
           <h2>Earth</h2>
+          <div class="worldmap-mode-tabs" role="tablist" aria-label="Map mode" hidden>
+            <button type="button" role="tab" data-mode="earth" aria-selected="true">Earth</button>
+            <button type="button" role="tab" data-mode="real" aria-selected="false">Real map</button>
+          </div>
           <div class="worldmap-header-actions">
             <button type="button" class="worldmap-dlc-btn" hidden>Era DLCs <span class="worldmap-dlc-pill">NEW</span></button>
             <button type="button" class="worldmap-invite-btn worldmap-import-btn" hidden>Import Cart</button>
@@ -106,6 +126,8 @@ export class WorldMap {
           </div>
         </div>
         <p class="worldmap-subtitle">Spin the globe and pick a site to found your city, or enter an existing one.</p>
+        <p class="worldmap-realmap-notice" role="status" hidden></p>
+        <div class="realmap-host" hidden></div>
         <div class="earth-layout">
           <div class="earth-globe">
             <button type="button" class="earth-locate-btn" title="Centre the globe on your location">◎ Near me</button>
@@ -193,6 +215,13 @@ export class WorldMap {
       dlcLink.onclick = () => callbacks.onOpenDlcCatalog?.();
     }
     this.globeHost = this.overlay.querySelector('.earth-globe')!;
+    this.modeTabs = this.overlay.querySelector('.worldmap-mode-tabs')!;
+    this.realMapNotice = this.overlay.querySelector('.worldmap-realmap-notice')!;
+    this.earthLayout = this.overlay.querySelector('.earth-layout')!;
+    this.realMapHost = this.overlay.querySelector('.realmap-host')!;
+    for (const tab of this.modeTabs.querySelectorAll<HTMLButtonElement>('button')) {
+      tab.onclick = () => { if (tab.dataset.mode === 'real') void this.openRealMap(); else this.showEarthMode(); };
+    }
     this.sites = this.overlay.querySelector('.earth-sites')!;
     this.suggestions = this.overlay.querySelector('.earth-suggestions')!;
     this.locationNote = this.overlay.querySelector('.earth-location-note')!;
@@ -675,10 +704,97 @@ export class WorldMap {
     if (scrollTo) this.sites.querySelector(`[data-site-id="${scrollTo}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  updateWorld(world: WorldState) { this.world = world; this.render(); }
+  updateWorld(world: WorldState) { this.world = world; this.render(); this.syncRealMap(); }
+
+  // ---- Optional real-world map ---------------------------------------------
+
+  /** Shows the Earth / Real map tabs only while the "Real-world maps" option is on. */
+  private refreshModeTabs() {
+    const enabled = readRealWorldMapsEnabled();
+    this.modeTabs.hidden = !enabled;
+    if (!enabled && this.mode === 'real') this.showEarthMode();
+    if (!enabled) this.realMapNotice.hidden = true;
+  }
+
+  private setModeTabs(mode: 'earth' | 'real') {
+    for (const tab of this.modeTabs.querySelectorAll<HTMLButtonElement>('button')) {
+      tab.setAttribute('aria-selected', String(tab.dataset.mode === mode));
+    }
+  }
+
+  private realMapData() {
+    const owned = new Set(this.callbacks.ownedCityIds?.() ?? []);
+    const { placed, unplaced } = splitPlacedCities(this.world?.cities ?? [], owned, this.callbacks.playerId);
+    const era = (cultureId: string | undefined) => {
+      const badge = resolveEraBadge(cultureId, id => getCulture(id));
+      return { label: badge.label, accent: badge.accent };
+    };
+    return { placed, unplaced, features: citiesToGeoJSON(placed, era, this.callbacks.playerId) };
+  }
+
+  private syncRealMap() {
+    if (this.mode === 'real') this.realMapView?.setData(this.realMapData());
+  }
+
+  private async openRealMap() {
+    if (this.realMapOpening || this.mode === 'real') return;
+    this.realMapOpening = true;
+    this.realMapNotice.hidden = true;
+    try {
+      const module = await openRealMap({
+        enabled: readRealWorldMapsEnabled(),
+        load: this.realMapLoader,
+        onFallback: message => this.fallbackFromRealMap(message),
+      });
+      if (!module || !this.isVisible()) return;
+      this.mode = 'real';
+      this.setModeTabs('real');
+      this.earthLayout.hidden = true;
+      this.realMapHost.hidden = false;
+      this.globe?.stop();
+      if (!this.realMapView) {
+        const view = new module.RealWorldMapView({
+          onEnterCity: cityId => this.callbacks.onEnterCity(cityId),
+          onPlaceCity: (cityId, geo) => this.callbacks.onPlaceCity?.(cityId, geo) ?? { success: false, error: 'Placing towns is not available here' },
+          onBack: () => this.showEarthMode(),
+          onFailure: message => this.fallbackFromRealMap(message),
+        });
+        try {
+          view.mount(this.realMapHost);
+        } catch (error) {
+          console.warn('Real-world map could not start', error);
+          view.destroy();
+          this.fallbackFromRealMap('Real-world map unavailable on this device. Showing the usual World Map.');
+          return;
+        }
+        this.realMapView = view;
+      }
+      this.realMapView.setData(this.realMapData());
+      requestAnimationFrame(() => this.realMapView?.resize());
+    } finally {
+      this.realMapOpening = false;
+    }
+  }
+
+  private showEarthMode() {
+    this.mode = 'earth';
+    this.setModeTabs('earth');
+    this.earthLayout.hidden = false;
+    this.realMapHost.hidden = true;
+    if (this.isVisible()) this.globe?.start();
+  }
+
+  private fallbackFromRealMap(message: string) {
+    this.realMapView?.destroy();
+    this.realMapView = undefined;
+    this.showEarthMode();
+    this.realMapNotice.textContent = message;
+    this.realMapNotice.hidden = false;
+  }
 
   show() {
     this.overlay.style.display = 'flex';
+    this.refreshModeTabs();
     const globe = this.ensureGlobe();
     if (globe) {
       globe.start();
@@ -700,6 +816,9 @@ export class WorldMap {
     this.eraFilter.close();
     this.overlay.style.display = 'none';
     this.globe?.stop();
+    this.realMapView?.destroy();
+    this.realMapView = undefined;
+    this.showEarthMode();
     this.selected = undefined;
     this.cityName.value = '';
     this.render();

@@ -1,7 +1,7 @@
 import { strFromU8, strToU8 } from 'fflate';
 import {
   BRIDGE_PAINTS, BRIDGE_STYLES, BuildingType, CITY_WALL_STYLES, TERRAIN_SAMPLE_METRES, DEFAULT_GRID_SIZE, INITIAL_RESOURCES, MAX_CITY_NAME_LENGTH, ZoneDensity,
-  createEmptyGrid, getSite, isFarmUse, isHeading, isTileInRegion, resolveClimate,
+  createEmptyGrid, getSite, isFarmUse, normalizeGeoAnchor, isHeading, isTileInRegion, resolveClimate,
   type CityState, type CityWallStyle, type PlacedBuilding, type ResourceState, type SerializedPerson,
 } from '@cityzen/shared';
 import { CART_LAUNCHER_URL, CartError, encodeCart, gunzip, gzip, readCartFile } from './cartFile.js';
@@ -225,6 +225,8 @@ function checkTown(raw: unknown): TownRecord {
   // The town itself checks these when it is set up; see LocalCityHost.importTowns.
   if (isObject(city.streetNaming)) checked.streetNaming = city.streetNaming as unknown as CityState['streetNaming'];
   if (isId(city.cultureId)) checked.cultureId = city.cultureId;
+  const geo = normalizeGeoAnchor(city.geo);
+  if (geo) checked.geo = geo;
   if (isNumber(city.startYear) && Math.abs(city.startYear) <= 100_000) checked.startYear = Math.trunc(city.startYear);
   if (isObject(city.eraRules)) {
     const r = city.eraRules as Record<string, unknown>;

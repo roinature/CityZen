@@ -4,6 +4,7 @@ import { CITY_STYLES, onCityStylesChanged, type CityStyleId } from '../world/Cit
 import { getCulture, listCultures, onCulturesChanged } from '../cart/cultureRegistry.js';
 import { DEFAULT_TERRAIN_RELIEF, MAX_TERRAIN_RELIEF } from '../world/terrainScale.js';
 import { DAY_CYCLE_SOURCES, type DayCycleSource } from '../scene/DayCycle.js';
+import { DEFAULT_REAL_WORLD_MAPS } from '../realmap/realMapGate.js';
 import { DEFAULT_HISTORICAL_SYMBOLS, HISTORICAL_SYMBOLS_OPTIONS, type HistoricalSymbolsSetting } from '../world/historicalSymbols.js';
 import { EraPicker } from './EraPicker.js';
 import { eraOptions } from './eraOptions.js';
@@ -30,6 +31,8 @@ export interface GameOptions {
   dayCycle: DayCycleSource;
   /** Controls Nazi-era visual symbols in 1930s historical scenarios. */
   historicalSymbols: HistoricalSymbolsSetting;
+  /** Optional real-world map view of the World Map (MapLibre + OpenStreetMap tiles). Off by default. */
+  realWorldMaps: boolean;
   /** Cars drive with headlights on by day too; at night they always have them on. */
   dayHeadlights: boolean;
   /** Building heights, percent. */
@@ -71,6 +74,7 @@ const DEFAULT_OPTIONS: GameOptions = {
   cameraView: 'hero',
   dayCycle: 'relaxed',
   historicalSymbols: DEFAULT_HISTORICAL_SYMBOLS,
+  realWorldMaps: DEFAULT_REAL_WORLD_MAPS,
   dayHeadlights: false,
   skyline: 100,
   terrainRelief: DEFAULT_TERRAIN_RELIEF,
@@ -146,7 +150,7 @@ export class OptionsPanel {
               ${heading(SECONDARY_ART_ICONS.planTown, 'Set the scene', 'A different era. A different skyline. Still your town.')}
               <div class="options-setting-card"><div class="option-row"><label for="opt-culture">Era &amp; Culture</label><div class="era-picker" id="opt-culture-picker"><button type="button" class="era-picker-trigger" id="opt-culture"></button></div></div>${row('opt-style', 'City Style', '')}${row('opt-day-cycle', 'Day Cycle', selectOptions(DAY_CYCLE_SOURCES))}${row('opt-historical-symbols', 'Historical Symbols', selectOptions(HISTORICAL_SYMBOLS_OPTIONS))}<p class="options-help">Controls Nazi-era emblems and boycott slogans in 1930s historical scenarios. Auto substitutes neutral emblems in Germany and Austria.</p></div>
               <div class="options-setting-card">${range('opt-skyline', 'Skyline Height', 50, 180, 10)}${range('opt-terrain', 'Terrain Height', 0, MAX_TERRAIN_RELIEF, 25)}<p class="options-help">Landscape changes settle when you pause or release the slider.</p></div>
-              <div class="options-toggle-grid">${toggle('opt-trees', 'Trees', 'A little green between the grand plans.')}</div>
+              <div class="options-toggle-grid">${toggle('opt-trees', 'Trees', 'A little green between the grand plans.')}${toggle('opt-real-world-maps', 'Real-world maps', 'Adds a Real map tab to the World Map with real streets and places. Off: nothing extra is downloaded.')}</div>
             </section>
             <section class="options-page" id="options-page-view" role="tabpanel" aria-labelledby="options-tab-view" tabindex="0" hidden>
               ${heading(SECONDARY_ART_ICONS.explore, 'Find your good angle', 'A view to admire. Traffic to blame on someone else.')}
@@ -218,6 +222,7 @@ export class OptionsPanel {
     this.bindCheckbox('opt-crossings', 'crossings');
     this.bindCheckbox('opt-day-headlights', 'dayHeadlights');
     this.bindCheckbox('opt-trees', 'trees');
+    this.bindCheckbox('opt-real-world-maps', 'realWorldMaps');
     this.bindCheckbox('opt-toasts', 'showToasts');
     this.bindSelect('opt-style', 'cityStyle');
     this.bindSelect('opt-view', 'cameraView');
@@ -352,6 +357,7 @@ export class OptionsPanel {
     (this.overlay.querySelector('#opt-crossings') as HTMLInputElement).checked = this.options.crossings;
     (this.overlay.querySelector('#opt-day-headlights') as HTMLInputElement).checked = this.options.dayHeadlights;
     (this.overlay.querySelector('#opt-trees') as HTMLInputElement).checked = this.options.trees;
+    (this.overlay.querySelector('#opt-real-world-maps') as HTMLInputElement).checked = this.options.realWorldMaps === true;
     (this.overlay.querySelector('#opt-toasts') as HTMLInputElement).checked = this.options.showToasts;
     this.syncCulturePicker();
     (this.overlay.querySelector('#opt-style') as HTMLSelectElement).value = this.options.cityStyle;
@@ -567,6 +573,7 @@ export class OptionsPanel {
       if (!(options.cameraView in CAMERA_VIEWS)) options.cameraView = DEFAULT_OPTIONS.cameraView;
       if (!(options.dayCycle in DAY_CYCLE_SOURCES)) options.dayCycle = DEFAULT_OPTIONS.dayCycle;
       if (!(options.historicalSymbols in HISTORICAL_SYMBOLS_OPTIONS)) options.historicalSymbols = DEFAULT_OPTIONS.historicalSymbols;
+      options.realWorldMaps = options.realWorldMaps === true;
       return options;
     } catch {
       return { ...DEFAULT_OPTIONS };

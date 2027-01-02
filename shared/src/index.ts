@@ -251,6 +251,7 @@ export { CROP_SEASONS, FARM_FREIGHT_CAPACITY, FARM_USES, getCropSeason, getFarmC
 export type { CropSeason, FarmParcel, FarmUse } from './constants/agriculture.js';
 export { getFarmEntrance, getFarmOutput, getFarmTileProblem, getFoodBalance, getOperatingFarmEntrance, quoteFarmParcel } from './logic/agriculture.js';
 export type { FarmFreightYard, FoodBalance } from './logic/agriculture.js';
+export { normalizeGeoAnchor, type GeoAnchor } from './types/world.js';
 export type { WorldState, WorldCityEntry, ZoningSummary, WorldPosition, TilePosition, EdgeDirection, EdgeConnection } from './types/world.js';
 
 // Person & Maslow

@@ -12,6 +12,8 @@ export interface CityState {
   roadLotAdaptationVersion?: 1;
   streetNaming?: import('../logic/streetNames.js').StreetNaming;
   siteId?: string;
+  /** Optional real-world anchor (lat/lon) for the optional real-world map; absent unless placed there. */
+  geo?: import('./world.js').GeoAnchor;
   /** Offset from the region's home site; absent means the home tile. */
   tile?: import('./world.js').TilePosition;
   id: string;
