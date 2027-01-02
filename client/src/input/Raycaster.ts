@@ -105,6 +105,8 @@ export function intersectGround(ray: THREE.Ray, field: HeightField | null, targe
 }
 
 export class GridRaycaster {
+  private static gridSize = DEFAULT_GRID_SIZE;
+  static setGridSize(size: number): void { GridRaycaster.gridSize = Math.max(1, Math.round(size)); }
   /** Set the ground of the town on screen, shared by every raycaster (see world/ground.ts). */
   static setGround(field: HeightField | null): void {
     setGround(field);
@@ -195,17 +197,18 @@ export class GridRaycaster {
 
     if (!hit) return null;
 
+    const gridSize = getGround()?.gridSize ?? GridRaycaster.gridSize;
     const x = Math.floor(intersection.x / CELL_SIZE);
     const z = Math.floor(intersection.z / CELL_SIZE);
 
     if (clampToGrid) {
       return {
-        x: clamp(x, 0, DEFAULT_GRID_SIZE - 1),
-        z: clamp(z, 0, DEFAULT_GRID_SIZE - 1),
+        x: clamp(x, 0, gridSize - 1),
+        z: clamp(z, 0, gridSize - 1),
       };
     }
 
-    if (x < 0 || x >= DEFAULT_GRID_SIZE || z < 0 || z >= DEFAULT_GRID_SIZE) {
+    if (x < 0 || x >= gridSize || z < 0 || z >= gridSize) {
       return null;
     }
 

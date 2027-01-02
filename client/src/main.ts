@@ -1983,6 +1983,8 @@ connect({
   },
 
   onCityState: (city, players) => {
+    GridRaycaster.setGridSize(city.grid.length || DEFAULT_GRID_SIZE);
+    optionsPanel.setTownSizeInfo(city.grid.length || DEFAULT_GRID_SIZE, !isReadOnlyCity && !!gameClient?.expandCitySize);
     if (cityState && cityState.id !== city.id) {
       streetAtelier.hide();
       townNameDialog.close();
@@ -2924,11 +2926,11 @@ const worldMap = new WorldMap(uiRoot, {
   onInvite: shareWorldInvite,
   onImportCart: () => void importCart(),
   onOpenDlcCatalog: () => dlcCatalogPage.show(),
-  onClaimPlot: (siteId, cityName, cultureId, scenarioId) => {
+  onClaimPlot: (siteId, cityName, cultureId, scenarioId, gridSize) => {
     const chosenCulture = cultureId ? getCulture(cultureId) : undefined;
     optionsPanel.syncCulture(chosenCulture?.id ?? DEFAULT_CULTURE_ID);
     beginCityLoad(`Founding ${cityName}…`);
-    gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId, chosenCulture, scenarioId).catch((err) => {
+    gameClient.claimPlot(siteId, cityName, currentPlayerName, playerId, chosenCulture, scenarioId, gridSize).catch((err) => {
       console.error('Claim failed:', err);
       abortCityLoad('Could not reach the host');
     });
@@ -3665,6 +3667,15 @@ function syncAutoMaintenance(): void {
 }
 
 const optionsPanel = new OptionsPanel(uiRoot, applyOptions);
+optionsPanel.onExpandTownSize = async (targetSize) => {
+  if (!cityState || isReadOnlyCity || !gameClient?.expandCitySize) return;
+  const res = await gameClient.expandCitySize(cityState.id, targetSize);
+  if (!res.success) {
+    footerIndicator.toast(res.error || 'Could not enlarge town', 4000);
+    return;
+  }
+  footerIndicator.toast(`Enlarged ${cityState.name} to ${targetSize}×${targetSize}!`, 3500);
+};
 const streetAtelier = new StreetAtelier(uiRoot, async (naming, cityId) => {
   if (isReadOnlyCity || !cityState || cityState.id !== cityId) return { success: false, error: 'The active city changed. Reopen Street Atelier.' };
   const result = await gameClient.setStreetNames(naming, playerId);

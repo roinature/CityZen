@@ -241,8 +241,14 @@ export function applySiteTerrain(grid: Grid, siteId?: string | null, tile?: Tile
   const site = getSite(siteId);
   if (!site) return;
   const { tx, tz } = tile ?? HOME_TILE;
+  const regionLoaded = hasSiteRegion(site.id);
   grid.forEach((column, x) => column.forEach((cell, z) => {
-    const { water, steep } = terrainCell(site.id, x + tx * SITE_SIZE, z + tz * SITE_SIZE);
+    const rx = x + tx * SITE_SIZE;
+    const rz = z + tz * SITE_SIZE;
+    const inHome = rx >= 0 && rx < SITE_SIZE && rz >= 0 && rz < SITE_SIZE;
+    const { water, steep } = (inHome || regionLoaded)
+      ? terrainCell(site.id, rx, rz)
+      : terrainCell(site.id, mirrorIndex(rx, SITE_SIZE), mirrorIndex(rz, SITE_SIZE));
     if (water) cell.terrain = 'water';
     else if (steep) cell.terrain = 'steep';
   }));

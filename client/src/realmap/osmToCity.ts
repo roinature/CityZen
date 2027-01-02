@@ -16,7 +16,11 @@
 import {
   BUILDING_DEFS,
   BuildingType,
+  CELL_METRES,
   DEFAULT_GRID_SIZE,
+  MAX_TOWN_GRID_SIZE,
+  nearestTownGridSize,
+  normalizeTownGridSize,
   INITIAL_RESOURCES,
   SCULPT_MAX_DELTA,
   SCULPT_MIN_DELTA,
@@ -46,8 +50,13 @@ import type { GeoBounds } from './realMapModel.js';
 export const IDEAL_IMPORT_SPAN_METRES = 768;
 /** Smallest importable span per axis (at least ~10 cells wide). */
 export const MIN_IMPORT_SPAN_METRES = 120;
-/** Largest importable span per axis (keeps Overpass fast & streets legible on a 64x64 grid). */
-export const MAX_IMPORT_SPAN_METRES = 1600;
+/** Largest importable span per axis (256 cells at 12 m/cell = 3072 m). */
+export const MAX_IMPORT_SPAN_METRES = MAX_TOWN_GRID_SIZE * CELL_METRES;
+
+/** Exact true-scale span in metres for a town grid size at 12 m/cell. */
+export function idealSpanForGridSize(gridSize: number): number {
+  return normalizeTownGridSize(gridSize) * CELL_METRES;
+}
 
 export const OSM_ATTRIBUTION_CREDIT = '© OpenStreetMap contributors';
 export const MAPZEN_ELEVATION_CREDIT = 'Elevation: USGS and NOAA via Mapzen Terrain Tiles';
@@ -241,6 +250,8 @@ export interface ConvertOsmOptions {
   elevationMetres?: Float32Array | null;
   /** Optional explicit rotation override in degrees (otherwise auto-detected from dominant street bearing). */
   rotationDeg?: number;
+  /** Optional target grid size (32..256). Defaults to 64 when omitted. */
+  gridSize?: number;
   /** Optional ISO 639-1 language code (e.g. 'he', 'en') for selecting OSM name:<lang> tags. */
   preferredLang?: string;
   now?: number;
@@ -859,7 +870,7 @@ export function convertOsmToCityState(opts: ConvertOsmOptions): ConvertOsmResult
     throw new Error(validation.message);
   }
   const { metrics } = validation;
-  const n = DEFAULT_GRID_SIZE;
+  const n = opts.gridSize !== undefined ? normalizeTownGridSize(opts.gridSize) : DEFAULT_GRID_SIZE;
   const now = opts.now ?? Date.now();
   const rotationDeg = opts.rotationDeg ?? computeDominantBearingDeg(opts.overpass, opts.bounds);
   const project = createProjector(opts.bounds, n, rotationDeg);
@@ -886,7 +897,7 @@ export function convertOsmToCityState(opts: ConvertOsmOptions): ConvertOsmResult
     return pts;
   };
 
-  const grid = createEmptyGrid();
+  const grid = createEmptyGrid(n);
   const buildings: PlacedBuilding[] = [];
   const buildingById = new Map<string, PlacedBuilding>();
   let nextBldgSeq = 1;
@@ -1343,6 +1354,7 @@ export function convertOsmToCityState(opts: ConvertOsmOptions): ConvertOsmResult
     },
     roadLotAdaptationVersion: 1,
     ...(Object.keys(streetNamingNames).length > 0 ? { streetNaming: { theme: 'garden' as const, seed: streetHash(opts.cityId), names: streetNamingNames } } : {}),
+    ...(n !== DEFAULT_GRID_SIZE ? { gridSize: n } : {}),
     grid,
     buildings,
     resources: {

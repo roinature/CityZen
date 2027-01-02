@@ -1,7 +1,6 @@
 import { CELL_SIZE, DEFAULT_GRID_SIZE } from '../constants/grid.js';
 import type { Grid } from '../types/grid.js';
 import type { Footprint, HeightField } from './height.js';
-import { TILE_CORNERS } from './height.js';
 
 /**
  * Subdivisions per city grid cell for the continuous terrain sculpting lattice.
@@ -292,7 +291,8 @@ export function wrapHeightFieldWithSculptGrid(
   subdivisions = SCULPT_SUBDIVISIONS,
 ): HeightField {
   const side = sculptSideCount(gridSize, subdivisions);
-  const cornerY = new Float32Array(TILE_CORNERS * TILE_CORNERS);
+  const cornerSide = gridSize + 1;
+  const cornerY = new Float32Array(cornerSide * cornerSide);
 
   let minY = base?.range?.min ?? Infinity;
   let maxY = base?.range?.max ?? -Infinity;
@@ -307,8 +307,8 @@ export function wrapHeightFieldWithSculptGrid(
       if (ix % subdivisions === 0 && iz % subdivisions === 0) {
         const cx = ix / subdivisions;
         const cz = iz / subdivisions;
-        if (cx < TILE_CORNERS && cz < TILE_CORNERS) {
-          cornerY[cz * TILE_CORNERS + cx] = y;
+        if (cx < cornerSide && cz < cornerSide) {
+          cornerY[cz * cornerSide + cx] = y;
         }
       }
     }
@@ -343,6 +343,7 @@ export function wrapHeightFieldWithSculptGrid(
 
   return {
     scale: base && base.scale > 0 ? base.scale : 1,
+    gridSize,
     cornerY,
     range: { min: minY, max: maxY },
     heightAt,

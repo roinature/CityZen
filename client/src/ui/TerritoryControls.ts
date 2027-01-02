@@ -9,6 +9,8 @@ import {
   neighbourTile,
   tileKey,
   tileOf,
+  tileSpanForGridSize,
+  isTileOccupiedByCity,
   type CityState,
   type EdgeDirection,
   type WorldCityEntry,
@@ -60,10 +62,11 @@ export function tooFarToExpand(height: number, far: boolean): boolean {
 const borderPoint = new THREE.Vector3();
 
 /** Whether any of the town's border along this edge, as it lies on the ground, is on screen. */
-export function borderInView(direction: EdgeDirection, camera: THREE.Camera, ground: (x: number, z: number) => number = groundAt): boolean {
-  const across = direction === 'north' || direction === 'west' ? 0 : DEFAULT_GRID_SIZE;
+export function borderInView(direction: EdgeDirection, camera: THREE.Camera, ground: (x: number, z: number) => number = groundAt, gridSize: number = DEFAULT_GRID_SIZE): boolean {
+  const across = direction === 'north' || direction === 'west' ? 0 : gridSize;
   const alongX = direction === 'north' || direction === 'south';
-  for (let i = 0; i <= DEFAULT_GRID_SIZE; i++) {
+  const step = gridSize > 128 ? 2 : 1;
+  for (let i = 0; i <= gridSize; i += step) {
     const x = alongX ? i : across;
     const z = alongX ? across : i;
     borderPoint.set(x * CELL_SIZE, ground(x, z), z * CELL_SIZE).project(camera);
@@ -133,11 +136,16 @@ export class TerritoryControls {
       this.hide();
       return;
     }
-    const roads = new Set(calculateEdgeConnections(operatingCity(city).buildings).flatMap(e => e.positions.length || e.rails?.length ? [e.direction] : []));
-    const towns = new Map((world?.cities ?? []).flatMap(c => c.siteId ? [[tileKey(c.siteId, c.tile), c] as const] : []));
+    const gridSize = city.grid.length || DEFAULT_GRID_SIZE;
+    const span = tileSpanForGridSize(gridSize);
+    const roads = new Set(calculateEdgeConnections(operatingCity(city).buildings, gridSize).flatMap(e => e.positions.length || e.rails?.length ? [e.direction] : []));
+    const siteTowns = (world?.cities ?? []).filter(c => c.siteId === city.siteId && c.cityId !== city.id);
     for (const direction of DIRECTIONS) {
-      const tile = neighbourTile(tileOf(city), direction);
-      const town = towns.get(tileKey(city.siteId, tile));
+      const base = tileOf(city);
+      const tile = direction === 'east' ? { tx: base.tx + span, tz: base.tz }
+        : direction === 'south' ? { tx: base.tx, tz: base.tz + span }
+        : neighbourTile(base, direction);
+      const town = siteTowns.find(c => isTileOccupiedByCity(tile, c.tile, c.gridSize));
       const hasRoad = roads.has(direction);
       const state: EdgeState = town ? { kind: 'travel', town }
         : isTileInRegion(tile) && (hasRoad || hasAirport) ? { kind: 'expand', byAir: !hasRoad } : { kind: 'none' };

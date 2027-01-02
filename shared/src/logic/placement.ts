@@ -882,7 +882,9 @@ export function canPlaceBuilding(
       const cx = pos.x + dx;
       const cz = pos.z + dz;
 
-      if (cx < 0 || cx >= DEFAULT_GRID_SIZE || cz < 0 || cz >= DEFAULT_GRID_SIZE) {
+      const sizeX = grid.length;
+      const sizeZ = grid[0]?.length ?? DEFAULT_GRID_SIZE;
+      if (cx < 0 || cx >= sizeX || cz < 0 || cz >= sizeZ) {
         return { valid: false, reason: 'Out of bounds' };
       }
 

@@ -94,9 +94,22 @@ export function resolveNaturalWaterMask(
   if (canReadSiteTerrain(siteId, tile)) {
     const site = getSite(siteId)!;
     const { tx, tz } = tile ?? HOME_TILE;
+    const regionLoaded = hasSiteRegion(site.id);
+    const mirrorHome = (v: number) => {
+      const period = 2 * (DEFAULT_GRID_SIZE - 1);
+      let m = ((v % period) + period) % period;
+      if (m >= DEFAULT_GRID_SIZE) m = period - m;
+      return m;
+    };
     for (let z = 0; z < n; z++) {
       for (let x = 0; x < n; x++) {
-        if (terrainCell(site.id, x + tx * n, z + tz * n).water) {
+        const rx = x + tx * DEFAULT_GRID_SIZE;
+        const rz = z + tz * DEFAULT_GRID_SIZE;
+        const inHome = rx >= 0 && rx < DEFAULT_GRID_SIZE && rz >= 0 && rz < DEFAULT_GRID_SIZE;
+        const cell = (inHome || regionLoaded)
+          ? terrainCell(site.id, rx, rz)
+          : terrainCell(site.id, mirrorHome(rx), mirrorHome(rz));
+        if (cell.water) {
           mask[z * n + x] = 1;
         }
       }

@@ -64,21 +64,36 @@ function cellLoaded(id: SiteId, x: number, z: number): boolean {
  * without a step. Before that, only the tile's own cells count. Tiles beyond
  * home need their region loaded first (loadSiteRegion).
  */
-export function tileCornerElevations(id: SiteId, tile: TilePosition = HOME_TILE): Float32Array {
+export function tileCornerElevations(id: SiteId, tile: TilePosition = HOME_TILE, gridSize: number = TILE_CELLS): Float32Array {
   const ox = tile.tx * TILE_CELLS;
   const oz = tile.tz * TILE_CELLS;
-  // The tile's cells and a ring one cell wide around them; NaN where not loaded.
-  const span = TILE_CELLS + 2;
+  const n = Math.max(1, Math.round(gridSize));
+  const cornerSide = n + 1;
+  // The town's cells and a ring one cell wide around them; NaN where not loaded.
+  const span = n + 2;
   const cells = new Float32Array(span * span).fill(NaN);
-  for (let z = -1; z <= TILE_CELLS; z++) {
-    for (let x = -1; x <= TILE_CELLS; x++) {
-      const own = x >= 0 && z >= 0 && x < TILE_CELLS && z < TILE_CELLS;
-      if (own || cellLoaded(id, ox + x, oz + z)) cells[(z + 1) * span + x + 1] = terrainCell(id, ox + x, oz + z).elevation;
+  const mirrorHome = (v: number) => {
+    const period = 2 * (TILE_CELLS - 1);
+    let m = ((v % period) + period) % period;
+    if (m >= TILE_CELLS) m = period - m;
+    return m;
+  };
+  for (let z = -1; z <= n; z++) {
+    for (let x = -1; x <= n; x++) {
+      const own = x >= 0 && z >= 0 && x < n && z < n;
+      const rx = ox + x;
+      const rz = oz + z;
+      if (cellLoaded(id, rx, rz)) {
+        cells[(z + 1) * span + x + 1] = terrainCell(id, rx, rz).elevation;
+      } else if (own) {
+        // Fallback when a >64 town sits on an unloaded region: smoothly mirror home tile.
+        cells[(z + 1) * span + x + 1] = terrainCell(id, mirrorHome(rx), mirrorHome(rz)).elevation;
+      }
     }
   }
-  const corners = new Float32Array(TILE_CORNERS * TILE_CORNERS);
-  for (let z = 0; z < TILE_CORNERS; z++) {
-    for (let x = 0; x < TILE_CORNERS; x++) {
+  const corners = new Float32Array(cornerSide * cornerSide);
+  for (let z = 0; z < cornerSide; z++) {
+    for (let x = 0; x < cornerSide; x++) {
       let sum = 0;
       let count = 0;
       for (let cz = z - 1; cz <= z; cz++) {
@@ -89,7 +104,7 @@ export function tileCornerElevations(id: SiteId, tile: TilePosition = HOME_TILE)
           count++;
         }
       }
-      corners[z * TILE_CORNERS + x] = sum / count;
+      corners[z * cornerSide + x] = count > 0 ? sum / count : 0;
     }
   }
   return corners;
@@ -115,6 +130,8 @@ export function buildingFootprint(building: Pick<PlacedBuilding, 'type' | 'posit
 export interface HeightField {
   /** World units per metre this field was built with. */
   readonly scale: number;
+  /** Town grid size (cells per side) this field covers; defaults to 64. */
+  readonly gridSize?: number;
   /** Ground y at each cell corner, in world units; indexed like tileCornerElevations. */
   readonly cornerY: Float32Array;
   /**
@@ -143,13 +160,17 @@ export interface HeightField {
 export interface HeightFieldOptions {
   /** World units per metre of elevation; defaults to DEFAULT_TERRAIN_SCALE. */
   scale?: number;
+  /** Town grid size in cells per side; defaults to 64. */
+  gridSize?: number;
 }
 
 /** A flat field, for towns with no site and for scale 0. */
-function flatField(scale: number): HeightField {
+function flatField(scale: number, gridSize: number = TILE_CELLS): HeightField {
+  const cornerSide = Math.max(1, Math.round(gridSize)) + 1;
   return {
     scale,
-    cornerY: new Float32Array(TILE_CORNERS * TILE_CORNERS),
+    gridSize,
+    cornerY: new Float32Array(cornerSide * cornerSide),
     heightAt: () => 0,
     footprintRange: () => ({ min: 0, max: 0 }),
     padY: () => 0,
@@ -166,20 +187,22 @@ export function buildHeightField(
   options: HeightFieldOptions = {},
 ): HeightField {
   const scale = options.scale ?? DEFAULT_TERRAIN_SCALE;
+  const gridSize = Math.max(1, Math.round(options.gridSize ?? TILE_CELLS));
+  const cornerSide = gridSize + 1;
   const site = getSite(siteId);
-  if (!site || scale === 0) return flatField(scale);
+  if (!site || scale === 0) return flatField(scale, gridSize);
 
   const datum = siteDatum(site.id);
-  const cornerY = tileCornerElevations(site.id, tile ?? HOME_TILE);
+  const cornerY = tileCornerElevations(site.id, tile ?? HOME_TILE, gridSize);
   for (let i = 0; i < cornerY.length; i++) cornerY[i] = (cornerY[i] - datum) * scale;
 
-  const corner = (x: number, z: number) => cornerY[z * TILE_CORNERS + x];
+  const corner = (x: number, z: number) => cornerY[z * cornerSide + x];
 
   function heightAt(x: number, z: number): number {
-    const cx = Math.max(0, Math.min(TILE_CELLS, x));
-    const cz = Math.max(0, Math.min(TILE_CELLS, z));
-    const x0 = Math.min(TILE_CELLS - 1, Math.floor(cx));
-    const z0 = Math.min(TILE_CELLS - 1, Math.floor(cz));
+    const cx = Math.max(0, Math.min(gridSize, x));
+    const cz = Math.max(0, Math.min(gridSize, z));
+    const x0 = Math.min(gridSize - 1, Math.floor(cx));
+    const z0 = Math.min(gridSize - 1, Math.floor(cz));
     const fx = cx - x0;
     const fz = cz - z0;
     const nw = corner(x0, z0);
@@ -191,10 +214,10 @@ export function buildHeightField(
   }
 
   function footprintRange({ x, z, w, d }: Footprint): { min: number; max: number } {
-    const x0 = Math.max(0, Math.min(TILE_CELLS, Math.floor(x)));
-    const z0 = Math.max(0, Math.min(TILE_CELLS, Math.floor(z)));
-    const x1 = Math.max(x0, Math.min(TILE_CELLS, Math.ceil(x + w)));
-    const z1 = Math.max(z0, Math.min(TILE_CELLS, Math.ceil(z + d)));
+    const x0 = Math.max(0, Math.min(gridSize, Math.floor(x)));
+    const z0 = Math.max(0, Math.min(gridSize, Math.floor(z)));
+    const x1 = Math.max(x0, Math.min(gridSize, Math.ceil(x + w)));
+    const z1 = Math.max(z0, Math.min(gridSize, Math.ceil(z + d)));
     let min = Infinity;
     let max = -Infinity;
     for (let cz = z0; cz <= z1; cz++) {
@@ -209,6 +232,7 @@ export function buildHeightField(
 
   return {
     scale,
+    gridSize,
     cornerY,
     heightAt,
     footprintRange,

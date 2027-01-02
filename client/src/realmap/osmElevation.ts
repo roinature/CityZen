@@ -137,9 +137,10 @@ export function sampleElevationLattice(
   tiles: ElevationTileMap | null,
   bounds: GeoBounds,
   rotationDeg = 0,
+  gridSize = DEFAULT_GRID_SIZE,
 ): Float32Array | null {
   if (!tiles || tiles.size === 0) return null;
-  const n = DEFAULT_GRID_SIZE;
+  const n = Math.max(1, Math.round(gridSize));
   const side = sculptSideCount(n, SCULPT_SUBDIVISIONS);
   const m = measureBounds(bounds);
   const spanM = Math.max(m.widthMetres, m.heightMetres, 1);
@@ -182,7 +183,8 @@ export async function fetchElevationLattice(
   bounds: GeoBounds,
   signal?: AbortSignal,
   rotationDeg = 0,
+  gridSize = DEFAULT_GRID_SIZE,
 ): Promise<Float32Array | null> {
   const tiles = await fetchElevationTiles(bounds, signal);
-  return sampleElevationLattice(tiles, bounds, rotationDeg);
+  return sampleElevationLattice(tiles, bounds, rotationDeg, gridSize);
 }

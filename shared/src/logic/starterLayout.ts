@@ -288,9 +288,9 @@ export function chooseRemoteStarterHub(grid: Grid, era?: CityEra): RemoteStarter
  */
 export function createStarterLayout(
   cityId: string, ownerId: string, siteId?: string, tile?: TilePosition, entrance?: StarterEntrance,
-  tracks: readonly StarterEntrance[] = [], remoteHub?: RemoteStarterHub,
+  tracks: readonly StarterEntrance[] = [], remoteHub?: RemoteStarterHub, gridSize: number = DEFAULT_GRID_SIZE,
 ) {
-  const grid = createEmptyGrid();
+  const grid = createEmptyGrid(gridSize);
   applySiteTerrain(grid, siteId, tile);
   const buildings: PlacedBuilding[] = [];
   if (remoteHub) {

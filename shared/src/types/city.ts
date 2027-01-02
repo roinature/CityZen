@@ -27,6 +27,8 @@ export interface CityState {
   id: string;
   name: string;
   ownerId: string;
+  /** Square grid side length in cells (default 64 for legacy saves). */
+  gridSize?: number;
   grid: Grid;
   buildings: PlacedBuilding[];
   resources: ResourceState;

@@ -12,6 +12,7 @@ import { getBusLineCost, sanitizeBusLine } from '../logic/busLines.js';
 import { sanitizeTerrainEdits, type TerrainEdits } from '../terrain/sculpt.js';
 import { syncCityTerrainWater } from '../terrain/waterFlooding.js';
 import { newId } from './id.js';
+import { DEFAULT_GRID_SIZE, normalizeTownGridSize } from '../constants/grid.js';
 import { MAX_CITY_NAME_LENGTH, type CityState } from '../types/city.js';
 import type { Player } from '../types/player.js';
 import type { Position, UtilityLayer } from '../types/grid.js';
@@ -149,16 +150,19 @@ export class CityRoom {
   constructor(
     id: string, name: string, ownerId: string, ownerName: string, existingState?: CityState, siteId?: string,
     tile?: TilePosition, entrance?: StarterEntrance, tracks?: readonly StarterEntrance[], remoteHub?: RemoteStarterHub,
+    gridSize?: number,
   ) {
     this.id = id;
     this.ownerName = ownerName;
+    const resolvedGridSize = gridSize !== undefined ? normalizeTownGridSize(gridSize) : DEFAULT_GRID_SIZE;
     this.state = existingState ?? {
       id,
       name,
       ownerId,
       siteId,
+      ...(resolvedGridSize !== DEFAULT_GRID_SIZE ? { gridSize: resolvedGridSize } : {}),
       ...(tile && !isHomeTile(tile) ? { tile } : {}),
-      ...createStarterLayout(id, ownerId, siteId, tile, entrance, tracks, remoteHub),
+      ...createStarterLayout(id, ownerId, siteId, tile, entrance, tracks, remoteHub, resolvedGridSize),
       resources: createInitialResources(),
       clock: createInitialClock(),
       tick: 0,
