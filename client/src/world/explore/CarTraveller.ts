@@ -18,6 +18,7 @@ import { BicycleTricks, type BicycleTrickStep } from './BicycleTricks.js';
 import { MotorcycleHandling, type MotorcycleHandlingStep } from './MotorcycleHandling.js';
 import type { StreetBike, StreetBikes } from '../BikeRacks.js';
 import type { BuiltinCarModelId, CarModelId } from './PlayerWallet.js';
+import { heavyModelOf, heavyModelOfId } from '../HeavyVehicles.js';
 import { createDLCVehicleMesh, draftOfMesh, getDLCVehicleSpecById, loadDLCVehicleModel } from '../DLCVehicleModels.js';
 import { DraftDynamics, isDraftDynamics } from './DraftDynamics.js';
 import type { DraftTeam } from '../DLCVehicleJoints.js';
@@ -300,6 +301,10 @@ const SUSPENSION_FEEL: Record<DriveModel, { pitch: number; roll: number; rate: n
   longhaul: { pitch: 1.10, roll: 1.00, rate: 7.5 },
   gigant:   { pitch: 1.00, roll: 1.00, rate: 8 },
   bus:      { pitch: 1.25, roll: 1.35, rate: 5.5 },
+  'battle-tank': { pitch: 0.9, roll: 0.35, rate: 5 },
+  'half-track': { pitch: 1.1, roll: 0.9, rate: 5.5 },
+  lorry:    { pitch: 1.32, roll: 1.38, rate: 5.8 },
+  ambulance: { pitch: 1.2, roll: 1.3, rate: 6.8 },
   default:  { pitch: 1.00, roll: 1.00, rate: 8 },
 };
 /**
@@ -519,7 +524,7 @@ export class CarTraveller implements Traveller {
     if (!loadDefault) return;
     const dynamicsModel: BuiltinCarModelId = own.model in PLAYER_CARS ? (own.model as BuiltinCarModelId) : 'civic';
     const ownDraft = own.model in PLAYER_CARS ? null : draftOfId(own.model);
-    this.dynamics = ownDraft ? new DraftDynamics(ownDraft) : new CarDynamics(dynamicsModel);
+    this.dynamics = ownDraft ? new DraftDynamics(ownDraft) : new CarDynamics(heavyModelOfId(own.model) ?? dynamicsModel);
     void preloadPlayerCar(own.model).then(() => {
       if (this.disposed || this.target) return;
       const model = createPlayerCarMesh(own.model, own.paint);
@@ -597,7 +602,7 @@ export class CarTraveller implements Traveller {
     this.owner = world.traffic;
     const model = target.mesh.userData.vehicleModel as DriveModel | undefined;
     const boardedDraft = draftOfMesh(target.mesh) ?? draftOfId(target.mesh.userData.dlcVehicleId as string | undefined);
-    this.dynamics = boardedDraft ? new DraftDynamics(boardedDraft) : new CarDynamics(model ?? 'default');
+    this.dynamics = boardedDraft ? new DraftDynamics(boardedDraft) : new CarDynamics(heavyModelOf(target.mesh) ?? model ?? 'default');
     ({ x: this.x, z: this.z, yaw: this.yaw, v: this.v } = target);
     this.dynamics.synchronize(this.v);
     const mesh = target.mesh;

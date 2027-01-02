@@ -9,7 +9,7 @@ export const CAR_WHEELBASE = 0.34 * CAR_SCALE;
 export const MOTORCYCLE_WHEELBASE = CAR_WHEELBASE * 0.62;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'bus' | TripoRoadVehicleId | 'default';
+export type DriveModel = 'pickup' | 'cheetah' | 'mini' | 'civic' | 'fiesta' | 'kansai' | 'kawasaki' | 'ridgeback' | 'longhaul' | 'gigant' | 'police' | 'fire' | 'taxi' | 'tractor' | 'daf' | 'bus' | 'battle-tank' | 'half-track' | 'lorry' | 'ambulance' | TripoRoadVehicleId | 'default';
 interface Handling { topSpeed: number; acceleration: number; brake: number; handbrake: number; grip: number; steering: number }
 const HANDLING: Record<DriveModel, Handling> = {
   'adventure-motorcycle': { topSpeed: 210, acceleration: .85, brake: 1.4, handbrake: 1.1, grip: 1.15, steering: 1.1 },
@@ -37,7 +37,7 @@ const HANDLING: Record<DriveModel, Handling> = {
   'seventies-station-wagon': { topSpeed: 175, acceleration: .55, brake: 1.05, handbrake: .9, grip: .86, steering: .86 },
   'white-pickup': { topSpeed: 155, acceleration: .52, brake: 1.1, handbrake: .9, grip: .9, steering: .92 },
   'off-road-pickup': { topSpeed: 150, acceleration: .55, brake: 1.1, handbrake: .9, grip: 1.05, steering: .95 },
-  'abrams-tank': { topSpeed: 67, acceleration: .3, brake: 1, handbrake: 1, grip: 1.1, steering: .8 },
+  'abrams-tank': { topSpeed: 67, acceleration: .22, brake: 1, handbrake: 1, grip: 1.1, steering: .8 },
   pickup:   { topSpeed: 145, acceleration: 0.48, brake: 1.1, handbrake: 0.9, grip: 0.88, steering: 0.88 },
   cheetah:  { topSpeed: 280, acceleration: 0.88, brake: 1.45, handbrake: 1.15, grip: 1.12, steering: 1.08 },
   mini:     { topSpeed: 190, acceleration: 0.64, brake: 1.25, handbrake: 1.0, grip: 1.08, steering: 1.12 },
@@ -58,8 +58,15 @@ const HANDLING: Record<DriveModel, Handling> = {
   // Articulated DAF XF tractor-trailer: strong diesel pull, nimble short-wheelbase cab steering lock.
   daf:      { topSpeed: 120, acceleration: 0.38, brake: 0.95, handbrake: 0.85, grip: 0.92, steering: 1.05 },
   bus:      { topSpeed: 95, acceleration: 0.3, brake: 0.95, handbrake: 0.75, grip: 0.82, steering: 0.72 },
+  // Wartime armour: some thirty tonnes behind a few hundred horsepower.
+  'battle-tank': { topSpeed: 42, acceleration: 0.16, brake: 0.9, handbrake: 0.9, grip: 1.05, steering: 0.75 },
+  'half-track': { topSpeed: 70, acceleration: 0.26, brake: 0.9, handbrake: 0.8, grip: 1.0, steering: 0.78 },
+  lorry:    { topSpeed: 100, acceleration: 0.32, brake: 0.95, handbrake: 0.78, grip: 0.82, steering: 0.8 },
+  ambulance: { topSpeed: 150, acceleration: 0.5, brake: 1.1, handbrake: 0.85, grip: 0.86, steering: 0.88 },
   default:  { topSpeed: 175, acceleration: 0.6, brake: 1.2, handbrake: 0.95, grip: 1.0, steering: 1.0 },
 };
+/** Vehicles without steered wheels. */
+const TRACKED: ReadonlySet<DriveModel> = new Set<DriveModel>(['abrams-tank', 'battle-tank']);
 /** Steered by its tracks: how fast it turns on the spot (rad/s), and how much slower per cell/s of speed. */
 const TRACK_TURN = 1.1;
 const TRACK_TURN_FADE = 0.7;
@@ -336,7 +343,7 @@ export class CarDynamics {
     const unwinding = Math.abs(target) < Math.abs(this.steer) || target * this.steer < 0;
     const time = unwinding ? STEER_OUT_TIME + STEER_OUT_PER_SPEED * v : STEER_IN_TIME + STEER_IN_PER_SPEED * v;
     this.steer = approach(this.steer, target, Math.max(lock, Math.abs(this.steer)) / (time / this.handling.steering) * dt);
-    if (this.model === 'abrams-tank') {
+    if (TRACKED.has(this.model)) {
       // One track runs faster than the other, or against it when stopped: it turns left or right whichever way it rolls.
       if (v < 0.002 && (braking || (!input.forward && !input.back))) speed = 0;
       const turn = this.fuelled ? steerInput * Math.min(TRACK_TURN / (1 + TRACK_TURN_FADE * v), grip / Math.max(v, 0.12)) : 0;

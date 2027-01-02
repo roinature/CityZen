@@ -89,6 +89,7 @@ import {
   getActiveDLCVehicleSpecs,
   isExclusiveCultureVehicleMode,
 } from './DLCVehicleModels.js';
+import { HEAVY_TRAFFIC, heavyModelOf } from './HeavyVehicles.js';
 import { getActiveCulture } from '../cart/cultureRegistry.js';
 
 const CAR_COLORS = [
@@ -4329,6 +4330,8 @@ export class CarManager {
     // Animal-drawn vehicles: gait-paced cruise, slower through turns, gentle pull-away and braking.
     const draft = draftOfMesh(car.mesh);
     const draftProfileNow = draft ? draftProfile(draft) : null;
+    const heavyModel = draftProfileNow ? null : heavyModelOf(car.mesh);
+    const heavy = heavyModel ? HEAVY_TRAFFIC[heavyModel] : null;
     const brakeEase = draftProfileNow ? BRAKE * 0.45 : BRAKE;
     let vmax = path.speed[car.seg];
     // Animal-drawn vehicles already move at their gait pace. Other era service vehicles (handcarts, litters)
@@ -4336,6 +4339,7 @@ export class CarManager {
     const eraPace = car.service || car.constructionTrip ? (car.mesh.userData.serviceSpeedFactor as number | undefined) : undefined;
     if (draftProfileNow) vmax = draftTrafficSpeed(draftProfileNow, vmax, pathTopSpeed(path));
     else if (eraPace !== undefined && eraPace !== 1) vmax *= eraPace;
+    if (heavy) vmax *= heavy.pace;
     for (let k = car.seg + 1; k < path.ss.length - 1 && path.ss[k] < car.s + 2; k++) {
       const ahead = draftProfileNow ? draftTrafficSpeed(draftProfileNow, path.speed[k], pathTopSpeed(path)) : path.speed[k];
       vmax = Math.min(vmax, Math.sqrt(ahead ** 2 + 2 * brakeEase * Math.max(0, path.ss[k] - car.s)));
@@ -4346,7 +4350,7 @@ export class CarManager {
     const leaderFree = car.ignoreLeader || car.ghost > 0 ? Infinity : car.leaderGap - gap;
     const free = Math.min(leaderFree, car.controlGap - 0.03);
     const target = Math.min(vmax, Math.sqrt(2 * brakeEase * Math.max(0, free)));
-    const accel = draftProfileNow ? Math.min(ACCEL, draftProfileNow.accel / TRAFFIC_KMH_PER_CELL * 1.3) : ACCEL;
+    const accel = draftProfileNow ? Math.min(ACCEL, draftProfileNow.accel / TRAFFIC_KMH_PER_CELL * 1.3) : ACCEL * (heavy?.accel ?? 1);
     const brakeMax = draftProfileNow ? BRAKE_MAX * 0.4 : BRAKE_MAX;
     car.v = target > car.v ? Math.min(target, car.v + accel * dt) : Math.max(target, car.v - brakeMax * dt);
     let ds = car.v * dt;
