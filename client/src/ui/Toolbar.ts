@@ -14,7 +14,7 @@ import {
 import { applyToolbarIcon, buildCategories, getCultureBuildingIcon, isRasterIconUrl, serviceCategories, usesModernToolbarIcons, type ToolbarGroup } from './cultureToolbar.js';
 import { MODERN_DENSITY_ICONS, MODERN_FARM_ICONS, MODERN_TOOL_ICONS } from './modernToolbarIcons.js';
 import { getMinimumBuildCost, isClickBlocked, setAffordable } from './affordability.js';
-import { attachDockMagnifier } from './dockMagnifier.js';
+import { attachDockMagnifier, isStrip } from './dockMagnifier.js';
 import { formatFlow, formatPower } from './utilityFormat.js';
 
 interface MainCategory {
@@ -45,6 +45,14 @@ const ZONE_DENSITIES: ReadonlyArray<{ density: ZoneDensity; label: string }> = [
   { density: ZoneDensity.MEDIUM, label: 'Medium Density' },
   { density: ZoneDensity.HIGH, label: 'High Density' },
 ];
+
+/** Back to the start, whichever way the list runs: down a rail, or along the strip a phone gets. */
+function resetScroll(list: HTMLElement): void {
+  list.scrollTop = list.scrollLeft = 0;
+}
+
+/** How long a tapped tool's name and price stay up, in milliseconds. */
+const TAP_TOOLTIP_MS = 3500;
 
 function formatBuildingTooltipSub(type: BuildingType): string {
   const def = BUILDING_DEFS[type];
@@ -190,6 +198,17 @@ export class Toolbar {
       if (!activeTarget || this.tooltip.hidden) return;
       const rect = activeTarget.getBoundingClientRect();
       const tipHeight = this.tooltip.offsetHeight;
+      if (isStrip(this.dock)) {
+        // Along the bottom of a phone: over the strips, as near the tool as the screen's edges let it be.
+        const tipWidth = this.tooltip.offsetWidth;
+        const left = Math.max(8, Math.min(rect.left + rect.width / 2 - tipWidth / 2, window.innerWidth - tipWidth - 8));
+        this.tooltip.style.left = `${left}px`;
+        // A tool may bring up a bar of its own there, such as the road heights.
+        const bars = [this.dock, ...document.querySelectorAll('.road-elevation-bar:not([hidden])')];
+        const top = Math.min(...bars.map(bar => bar.getBoundingClientRect().top));
+        this.tooltip.style.top = `${top - tipHeight - 8}px`;
+        return;
+      }
       const top = Math.max(8, Math.min(rect.top + rect.height / 2 - tipHeight / 2, window.innerHeight - tipHeight - 8));
       this.tooltip.style.left = `${rect.right + 10}px`;
       this.tooltip.style.top = `${top}px`;
@@ -221,10 +240,22 @@ export class Toolbar {
       place();
     };
 
+    let tapTimer = 0;
     const hide = (): void => {
+      window.clearTimeout(tapTimer);
       activeTarget = null;
       this.tooltip.hidden = true;
     };
+
+    // A finger cannot hover: tapping a tool says what it is and costs, for a moment.
+    this.dock.addEventListener('click', (event) => {
+      if ((event as PointerEvent).pointerType !== 'touch') return;
+      const btn = (event.target as HTMLElement | null)?.closest<HTMLElement>('.build-rail-list [data-tooltip-title]');
+      hide();
+      if (!btn?.isConnected) return;
+      show(btn);
+      tapTimer = window.setTimeout(hide, TAP_TOOLTIP_MS);
+    });
 
     this.dock.addEventListener('pointerover', (event) => {
       if ((event as PointerEvent).pointerType === 'touch') return;
@@ -360,7 +391,7 @@ export class Toolbar {
       this.serviceButtons.set(service.id, btn);
       this.level2List.appendChild(btn);
     }
-    this.level2List.scrollTop = 0;
+    resetScroll(this.level2List);
   }
 
   private showServiceCategory(service: ToolbarGroup): void {
@@ -405,7 +436,7 @@ export class Toolbar {
       }
       this.syncActiveStates();
       this.syncZoneExpanded();
-      this.level3List.scrollTop = 0;
+      resetScroll(this.level3List);
       return;
     }
 
@@ -441,7 +472,7 @@ export class Toolbar {
     }
 
     this.syncAffordability();
-    this.level3List.scrollTop = 0;
+    resetScroll(this.level3List);
     this.syncZoneExpanded();
   }
 
@@ -552,7 +583,7 @@ export class Toolbar {
     }
 
     this.syncAffordability();
-    container.scrollTop = 0;
+    resetScroll(container);
   }
 
   showBuilding(type: BuildingType): void {

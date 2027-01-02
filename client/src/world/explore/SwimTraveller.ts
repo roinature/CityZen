@@ -6,7 +6,7 @@ import { BoatSpray } from './BoatSpray.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import type { ExploreWorld } from './ExploreWorld.js';
 import type { VesselHull } from '../BoatManager.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
+import { METRES_PER_CELL, angleDelta, steerOf, approach, type CameraShot, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
 import { SEABED_CLEARANCE, UnderwaterBubbles, UnderwaterSeabed, WATER_Y, seabedAt } from './UnderwaterEnvironment.js';
 import { SeaFlora } from './SeaFlora.js';
 import { SWIM_STYLES, blendStrokes, type StrokeWeights, type SwimStyle } from './SwimStrokes.js';
@@ -384,7 +384,7 @@ export class SwimTraveller implements Traveller {
       this.wreck.dispose();
       this.wreck = null;
     }
-    const steer = Number(input.left) - Number(input.right);
+    const steer = steerOf(input);
     this.yaw += steer * TURN * (1 - 0.3 * this.moving) * dt;
     const speedMult = this.scubaEquipped && this.isSubmerged ? SCUBA_UNDERWATER_SPEED_MULT : 1;
     const top = (input.forward ? (input.shift ? SPRINT : SWIM) : input.back ? -BACK : 0) * speedMult;

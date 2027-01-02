@@ -20,6 +20,8 @@ import {
   type ExplorePose,
   type Handoff,
   type Traveller,
+  aheadOf,
+  steerOf,
 } from './types.js';
 
 /** Flight & taxi tuning constants (in city cells and seconds). */
@@ -554,9 +556,9 @@ export class PlaneTraveller implements Traveller {
       }
     }
 
-    const steer = Number(input.left) - Number(input.right);
+    const steer = steerOf(input);
     // Flight-simulator inverted Y pitch: Down (S / ArrowDown) pulls nose UP; Up (W / ArrowUp) pushes nose DOWN.
-    const pitchCmd = Number(input.back) - Number(input.forward);
+    const pitchCmd = -aheadOf(input);
     // Dedicated thruster / throttle lever (Shift / R / + increases thrust; Z / F / - decreases thrust / brakes).
     const thrUp = Boolean(input.throttleUp || input.shift);
     const thrDown = Boolean(input.throttleDown);

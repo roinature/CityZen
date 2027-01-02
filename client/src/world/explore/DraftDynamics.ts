@@ -1,5 +1,5 @@
 import { CarDynamics, DRIVING_METRES_PER_CELL, type DriveModel } from './CarDynamics.js';
-import type { ExploreInput } from './types.js';
+import { steerOf, type ExploreInput } from './types.js';
 import {
   draftProfile, gaitForSpeed, draftSurfaceFactor, draftSlopeFactor,
   type DraftProfile, type DraftSpec, type Gait,
@@ -173,7 +173,7 @@ export class DraftDynamics extends CarDynamics {
    */
   private steerTeam(dt: number, speed: number, input: ExploreInput, onRoad: boolean): void {
     const p = this.draft;
-    const key = Number(input.left) - Number(input.right);
+    const key = steerOf(input);
     const v = Math.abs(speed);
     const radius = p.turnRadius * CELLS_PER_METRE * (onRoad ? 1 : 0.9);
     // Walking pace can pivot a little tighter; at speed the circle opens out.

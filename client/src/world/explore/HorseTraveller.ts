@@ -11,7 +11,7 @@ import { EXPLORE_HUMAN_HEIGHT } from '../HumanScale.js';
 import { createContactShadow } from '../CarManager.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import { overlap, pushOut, vehicleBoxesNear } from './VehicleApproach.js';
-import { angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
+import { angleDelta, steerOf, approach, type CameraShot, type EngineState, type ExploreInput, type ExplorePose, type Handoff, type Traveller } from './types.js';
 
 /** Seconds to get up into the saddle, and down again. */
 export const MOUNT_SECONDS = 1.9;
@@ -236,7 +236,7 @@ export class HorseTraveller implements Traveller {
       else this.v = approach(this.v, 0, EASE * dt);
     }
     const pace = Math.min(1, Math.abs(this.v) / HORSE_SPEED.gallop);
-    const rein = (Number(input.left) - Number(input.right)) * (this.airborne ? 0.25 : 1);
+    const rein = steerOf(input) * (this.airborne ? 0.25 : 1);
     this.turning += (rein * THREE.MathUtils.lerp(TURN_SLOW, TURN_FAST, pace) * nimble - this.turning) * (1 - Math.exp(-dt * 6));
 
     if (!this.airborne && (input.action || this.fenceAhead(world, FENCE_LOOK + this.v * FENCE_SECONDS)) && this.v >= JUMP_FROM) this.leap();

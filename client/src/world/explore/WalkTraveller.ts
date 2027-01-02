@@ -34,7 +34,7 @@ import {
   PARACHUTE_FREEFALL_TRACK_SPEED,
   PARACHUTE_GLIDE_SPEED,
 } from './Parachute.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
+import { METRES_PER_CELL, angleDelta, aheadOf, steerOf, approach, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 
 /** Cells per second: a brisk walk (1.5x the original 0.19) and a fast run at the figure's size (about 3.3 and 6.4 m/s). */
 const WALK = 0.285;
@@ -629,7 +629,7 @@ export class WalkTraveller implements Traveller {
     else if (throttle < 0) drive.v = Math.max(-top * 0.45, drive.v - accel * dt);
     else drive.v = approach(drive.v, 0, 0.3 * dt);
     let yaw = truck.yaw;
-    const steer = Number(input.left) - Number(input.right);
+    const steer = steerOf(input);
     if (steer && Math.abs(drive.v) > 0.005) yaw += steer * 1.1 * dt * Math.sign(drive.v);
     const pose = interior.truckPose(truck);
     const nx = pose.x + Math.cos(yaw) * drive.v * dt;
@@ -921,7 +921,8 @@ export class WalkTraveller implements Traveller {
 
     // Camera-relative movement (GTA-style): look (`heading`) and movement direction are independent.
     // Dragging rotates the camera; WASD moves relative to where the camera looks without turning it.
-    const ahead = Number(input.forward) - Number(input.back), aside = Number(input.left) - Number(input.right);
+    const ahead = aheadOf(input), aside = steerOf(input);
+    const stick = input.ahead !== undefined || input.steer !== undefined;
     if (input.crouch && !this.airborne && !this.jet && !this.boarding && !this.parachuteState) {
       this.crouching = !this.crouching;
     }
@@ -991,7 +992,8 @@ export class WalkTraveller implements Traveller {
     else if (aiming || guarding) this.yaw += THREE.MathUtils.clamp(angleDelta(this.yaw, this.heading), -AIM_TURN * dt, AIM_TURN * dt);
     let target = 0;
     if (ahead || aside) {
-      const boost = this.sprintBoost > 0 ? 1.35 : 1;
+      // A stick barely pushed is a stroll.
+      const boost = (this.sprintBoost > 0 ? 1.35 : 1) * (stick ? THREE.MathUtils.clamp(Math.hypot(ahead, aside), 0.35, 1) : 1);
       const crouchScale = 1 - (1 - CROUCH_WALK_SCALE) * (this.crouch ?? 0);
       const walkSpeed = (this.outside ? WALK * INDOOR_WALK_SCALE : WALK) * crouchScale;
       const runSpeed = (this.outside ? RUN * INDOOR_RUN_SCALE : RUN) * crouchScale;
@@ -1006,7 +1008,8 @@ export class WalkTraveller implements Traveller {
       } else {
         // Lock the movement basis when WASD keys change so free mouse/touchpad look never bends an active walk.
         const key = (ahead + 2) * 4 + (aside + 2);
-        if (key !== this.moveKey) {
+        // A stick always moves relative to the view as it is now.
+        if (stick || key !== this.moveKey) {
           this.moveKey = key;
           this.moveHeading = this.heading;
         }
@@ -1307,7 +1310,7 @@ export class WalkTraveller implements Traveller {
       p.deployAge = 0;
     }
 
-    const steer = Number(input.left) - Number(input.right);
+    const steer = steerOf(input);
     const track = Number(input.forward) - Number(input.back);
     let deploy = 0;
     let freefallTilt = 0;

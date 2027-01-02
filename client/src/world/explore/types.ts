@@ -90,9 +90,23 @@ export interface ExploreInput {
   threaten?: boolean;
   /** C held while swimming: dive downward beneath the water surface. */
   dive?: boolean;
+  /** A stick's sideways pull, -1 to 1 with left positive; stands in for `left` and `right` when given. */
+  steer?: number;
+  /** A stick's fore and aft pull, -1 to 1 with ahead positive; stands in for `forward` and `back`. */
+  ahead?: number;
   /** Mouse/touch drag since last frame, in pixels. */
   lookX: number;
   lookY: number;
+}
+
+/** Steering asked for, -1 to 1 with left positive: all or nothing from keys, by degrees from a stick. */
+export function steerOf(input: ExploreInput): number {
+  return input.steer ?? Number(input.left) - Number(input.right);
+}
+
+/** Way asked for, -1 to 1 with ahead positive. */
+export function aheadOf(input: ExploreInput): number {
+  return input.ahead ?? Number(input.forward) - Number(input.back);
 }
 
 /** A request to swap travellers mid-trip, e.g. stepping out of a car onto the street. */

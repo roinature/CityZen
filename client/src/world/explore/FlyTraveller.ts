@@ -5,7 +5,7 @@ import { DEFAULT_HELICOPTER, helicopterSpec, type HelicopterId } from './Helicop
 import { CELL_SIZE } from '@cityzen/shared';
 import { createContactShadow } from '../CarManager.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller, type ExplorePose } from './types.js';
+import { METRES_PER_CELL, angleDelta, aheadOf, steerOf, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller, type ExplorePose } from './types.js';
 import { groundAt } from '../ground.js';
 
 const THRUST = 4.5;
@@ -165,11 +165,12 @@ export class FlyTraveller implements Traveller {
   }
 
   update(dt: number, input: ExploreInput, world: ExploreWorld): void {
-    this.turn = approach(this.turn, (Number(input.left) - Number(input.right)) * TURN_RATE, TURN_ACCEL * dt);
+    this.turn = approach(this.turn, steerOf(input) * TURN_RATE, TURN_ACCEL * dt);
     this.yaw += this.turn * dt;
 
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
-    const thrust = (Number(input.forward) - Number(input.back) * 0.6) * THRUST;
+    const ahead = aheadOf(input);
+    const thrust = (ahead > 0 ? ahead : ahead * 0.6) * THRUST;
     this.vx += (fx * thrust - this.vx * DRAG) * dt;
     this.vz += (fz * thrust - this.vz * DRAG) * dt;
     const speed = Math.hypot(this.vx, this.vz);

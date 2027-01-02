@@ -800,6 +800,8 @@ buildMode.onTouchPendingChange = (pending) => {
   else touchConfirmBar.hide();
 };
 const isTouchScreen = window.matchMedia('(pointer: coarse)').matches;
+/** How to end a trip, for the toast that starts one. */
+const stopHint = isTouchScreen ? ' · ✕ to stop' : ' · Esc to stop';
 
 const utilityLayerEditor = new UtilityLayerEditor(cityHud, {
   onSelectLayer: (layer) => {
@@ -1450,7 +1452,7 @@ function returnToLastStreet(): void {
   if (utilityLayerEditor.getLayer() === 'transport') setActiveLayer('surface');
   mapInput.enabled = false;
   refreshExploreButton();
-  footerIndicator.toast('Back on the street · Esc to stop');
+  footerIndicator.toast(`Back on the street${stopHint}`);
   saveExploreSession();
 }
 
@@ -1485,7 +1487,7 @@ function pickExploreStart(clientX: number, clientY: number): void {
   newsTicker.clear();
   mapInput.enabled = false;
   refreshExploreButton();
-  footerIndicator.toast(`${EXPLORE_MODES[kind].label} · Esc to stop`);
+  footerIndicator.toast(`${EXPLORE_MODES[kind].label}${stopHint}`);
   saveExploreSession();
 }
 
@@ -1516,7 +1518,7 @@ function dropIntoExploreAt(clientX: number, clientY: number): void {
   newsTicker.clear();
   mapInput.enabled = false;
   refreshExploreButton();
-  footerIndicator.toast(`${EXPLORE_MODES[used].label} · Esc to stop`);
+  footerIndicator.toast(`${EXPLORE_MODES[used].label}${stopHint}`);
   saveExploreSession();
 }
 mapInput.onDoubleTap = dropIntoExploreAt;
@@ -1677,7 +1679,7 @@ function setExploreBuilding(on: boolean): void {
   mapInput.enabled = on;
   document.body.classList.toggle('explore-building', on);
   if (on) {
-    footerIndicator.toast(`Building in ${cityState!.name} · B to drive on`, 2500);
+    footerIndicator.toast(`Building in ${cityState!.name} · ${isTouchScreen ? '▶' : 'B'} to drive on`, 2500);
     return;
   }
   // Back on the road: put the tools down so nothing is built by a stray click later.

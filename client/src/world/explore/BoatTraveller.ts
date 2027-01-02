@@ -5,7 +5,7 @@ import type { VesselHull } from '../BoatManager.js';
 import type { Ocean } from '../Ocean.js';
 import { BoatSpray } from './BoatSpray.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { METRES_PER_CELL, angleDelta, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller, type ExplorePose } from './types.js';
+import { METRES_PER_CELL, angleDelta, steerOf, approach, type CameraShot, type EngineState, type ExploreInput, type Traveller, type ExplorePose } from './types.js';
 
 const WATER_Y = 0.012;
 /** Our hull's id in the wake field; the traffic's count up from 1. */
@@ -181,7 +181,7 @@ export class BoatTraveller implements Traveller {
     this.v = THREE.MathUtils.clamp(this.v, -MAX_REVERSE * Math.max(power, 0.2), MAX_SPEED * Math.max(power, 0.2));
 
     // The rudder needs water flowing past it; a little prop wash turns her at rest.
-    const steer = holed ? 0 : Number(input.left) - Number(input.right);
+    const steer = holed ? 0 : steerOf(input);
     const authority = Math.min(MAX_TURN, RUDDER_MIN + Math.abs(this.v) * RUDDER) * Math.sign(this.v || 1);
     this.turn = approach(this.turn, steer * authority, 2.2 * dt);
     // Turning throws the stern out: a slide that the water slowly takes away.

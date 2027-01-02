@@ -92,7 +92,7 @@ export class WeaponWheel {
 
     const footer = document.createElement('div');
     footer.className = 'weapon-wheel-hint';
-    footer.textContent = 'Move cursor or 1–9 · Click or release Tab to equip/use · Esc cancel';
+    footer.textContent = window.matchMedia?.('(pointer: coarse)').matches ? 'Tap to equip or use · tap outside to close' : 'Move cursor or 1–9 · Click or release Tab to equip/use · Esc cancel';
 
     this.wheelBox.append(this.svg, this.labelsLayer, center);
     this.element.append(this.wheelBox, footer);

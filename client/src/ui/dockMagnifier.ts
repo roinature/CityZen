@@ -73,6 +73,9 @@ export function magnifyDock(
   return items.map((item, i) => ({ scale: scales[i], shift: pos[i] - item.center }));
 }
 
+/** Whether a dock lies along the bottom of a phone, its rails running across, instead of standing at the side. */
+export const isStrip = (dock: Element): boolean => getComputedStyle(dock).flexDirection.startsWith('column');
+
 /** Wrappers inside a rail whose children are items of the rail themselves. */
 const GROUPS = '.build-controls, .build-categories';
 const BUTTON = '.tool-round-btn';
@@ -172,7 +175,7 @@ export function attachDockMagnifier(rail: HTMLElement, list: HTMLElement, onFram
   };
 
   rail.addEventListener('pointermove', (event) => {
-    if (event.pointerType === 'touch' || reducedMotion.matches) return;
+    if (event.pointerType === 'touch' || reducedMotion.matches || (rail.parentElement && isStrip(rail.parentElement))) return;
     clientY = event.clientY;
     if (strength === 0) shownY = clientY;
     target = 1;

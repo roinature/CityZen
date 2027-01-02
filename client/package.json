@@ -13,6 +13,7 @@
     "@mlc-ai/web-llm": "^0.2.89",
     "fflate": "^0.8.4",
     "maplibre-gl": "^6.23.1",
+    "nipplejs": "^1.0.4",
     "three": "^0.187.0",
     "trystero": "0.27.0"
   },

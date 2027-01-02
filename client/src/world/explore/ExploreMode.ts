@@ -69,7 +69,27 @@ import { getCulture } from '../../cart/cultureRegistry.js';
 import { METRES_PER_CELL } from './types.js';
 import { DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 
+import { TouchControls } from '../../ui/TouchControls.js';
+import { svg } from '../../ui/ToolbarIcons.js';
+import { hasStick, promptedControls, stickInput, touchLayout, touchPrompt, type HeldControl, type TouchAction } from './TouchActions.js';
+
 export type { ExploreKind } from './types.js';
+
+const HUD_ICONS = {
+  camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/>'),
+  build: svg('<path d="M14 4l6 6-3 3-6-6ZM12.5 8.5 4 17l3 3 8.5-8.5"/>'),
+  back: svg('<path d="M9 6l7 6-7 6Z" fill="currentColor"/>'),
+  exit: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+};
+
+/** A HUD button reads as words on a wide screen and as its icon on a touch screen. */
+function setHudButton(button: HTMLButtonElement, icon: string, label: string): void {
+  button.innerHTML = icon;
+  const text = document.createElement('span');
+  text.textContent = label;
+  button.append(text);
+  button.setAttribute('aria-label', label);
+}
 
 /** Shown while the trip is parked so the player can build from where they are. */
 const BUILD_HINT = 'Pick a tool and click to build';
@@ -126,8 +146,6 @@ interface ModeInfo {
   /** Shown in the Ctrl overlay, ahead of TRIP_CONTROLS. */
   controls: Control[];
   exit: string;
-  /** Extra touch buttons beside the arrows: [label, control]. */
-  touch: Array<[string, 'action' | 'shift' | 'use' | 'door' | 'fire' | 'dive' | 'greet' | 'stroke']>;
 }
 
 export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key: string; pick: string; none: string;
@@ -137,22 +155,22 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
   drive: {
     label: 'Drive', key: 'C', pick: 'Click a road on the map to start driving', none: 'No road there. Click closer to a road',
     controls: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D', 'Steer'], ['Space', 'Handbrake / drift'], ['E', 'Get out'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Exit car', touch: [['Handbrake', 'action'], ['Get out', 'use']],
+    exit: 'Exit car',
   },
   horse: {
     label: 'Horse', key: 'P', pick: 'Click anywhere on the map to set off on horseback', none: 'No room for a horse there. Click somewhere more open',
     controls: [['W / ↑', 'Walk on / trot'], ['Shift', 'Canter / gallop'], ['S / ↓', 'Pull up / back'], ['A D', 'Turn'], ['Space', 'Jump'], ['E', 'Get down'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Get down', touch: [['Gallop', 'shift'], ['Jump', 'action'], ['Get down', 'use']],
+    exit: 'Get down',
   },
   walk: {
     label: 'Walk', key: 'G', pick: 'Click anywhere on the map to start walking', none: 'Nowhere to stand there. Click somewhere else',
     controls: [['W A S D', 'Walk'], ['Shift', 'Run'], ['K', 'Crouch'], ['Space', 'Jump / jetpack'], ['Drag', 'Look around'], ['Tab', 'Weapon wheel'], ['Ctrl / RMB', 'Raise the sights (tap Ctrl to keep them up)'], ['LMB / Q', 'Fire'], ['R', 'Reload'], ['X', 'Auto-aim'], ['L', 'Laser sight'], ['Y', 'Wave'], ['U', 'Threaten'], ['E', 'Enter / drive'], ['F', 'Car door']],
-    exit: 'Stop walking', touch: [['Run', 'shift'], ['Jump / Jet', 'action'], ['Enter / Drive', 'use'], ['Car door', 'door'], ['Fire', 'fire'], ['Wave', 'greet']],
+    exit: 'Stop walking',
   },
   fly: {
     label: 'Fly', key: 'H', pick: 'Click anywhere on the map to take off', none: 'Cannot take off there',
     controls: [['W S', 'Fly forward / back'], ['A D', 'Turn'], ['Space', 'Climb'], ['Shift', 'Descend'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Land and exit', touch: [['Up', 'action'], ['Down', 'shift']],
+    exit: 'Land and exit',
   },
   plane: {
     label: 'Plane', key: '', pick: '', none: 'No plane there', internal: true,
@@ -166,27 +184,27 @@ export const EXPLORE_MODES: Record<ExploreKind, ModeInfo & { label: string; key:
       ['Drag', 'Look around'],
       ['Scroll', 'Zoom'],
     ],
-    exit: 'Leave plane', touch: [['Thruster +', 'shift'], ['Jump / Exit', 'use']],
+    exit: 'Leave plane',
   },
   boat: {
     label: 'Boat', key: 'N', pick: 'Click on water to launch the boat', none: 'No open water there. Click closer to water',
     controls: [['W S', 'Throttle'], ['A D', 'Steer'], ['Space', 'Stop'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Leave boat', touch: [['Stop', 'action']],
+    exit: 'Leave boat',
   },
   ride: {
     label: 'Ride along', key: 'J', pick: 'Click a car, bus, truck or boat to ride along', none: 'No vehicle there. Click right on one',
     controls: [['Space', 'Jump to the next vehicle'], ['E', 'Get out'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Stop riding', touch: [['Jump', 'action'], ['Get out', 'use']],
+    exit: 'Stop riding',
   },
   train: {
     label: 'Ride the train', key: 'T', pick: 'Click a train or a station to climb aboard', none: 'No train or station there. Click closer to the railway',
     controls: [['Space', 'Hop to a passing train'], ['E', 'Get off'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Leave the train', touch: [['Hop', 'action'], ['Get off', 'use']],
+    exit: 'Leave the train',
   },
   swim: {
     label: 'Swim', key: '', pick: '', none: 'No water there', internal: true,
     controls: [['W / ↑', 'Swim'], ['Shift', 'Sprint'], ['S / ↓', 'Backstroke'], ['A D', 'Turn'], ['X', 'Change stroke'], ['C', 'Dive'], ['Space', 'Surface / swim up'], ['Drag', 'Look around'], ['Scroll', 'Zoom']],
-    exit: 'Stop swimming', touch: [['Dive', 'dive'], ['Surface', 'action'], ['Sprint', 'shift'], ['Stroke', 'stroke']],
+    exit: 'Stop swimming',
   },
 };
 
@@ -341,7 +359,11 @@ export class ExploreMode {
   private keysTipEl: HTMLButtonElement;
   private exitEl: HTMLButtonElement;
   private buildEl: HTMLButtonElement;
-  private extraTouch: HTMLDivElement;
+  private cameraEl: HTMLButtonElement;
+  /** The stick and buttons, on a touch screen only. */
+  private touchControls: TouchControls | null = null;
+  /** Touch buttons pressed since the last frame: a tap shorter than a frame still counts for one. */
+  private touchTaps = new Set<HeldControl>();
   private minimap: HTMLCanvasElement;
   /** Where the player is: one of their towns, or open land. */
   private townEl: HTMLDivElement;
@@ -454,30 +476,31 @@ export class ExploreMode {
     this.exitEl = document.createElement('button');
     this.exitEl.className = 'hud-button drive-exit';
     this.exitEl.addEventListener('click', () => {
-      if (this.traveller instanceof CarTraveller || this.traveller instanceof HorseTraveller) this.usePending = true;
+      // By touch the button ends the trip: getting out has a button of its own.
+      if (!this.touchControls && (this.traveller instanceof CarTraveller || this.traveller instanceof HorseTraveller)) this.usePending = true;
       else this.stop(true);
     });
 
     this.buildEl = document.createElement('button');
     this.buildEl.className = 'hud-button drive-build';
-    this.buildEl.textContent = 'Build here';
+    setHudButton(this.buildEl, HUD_ICONS.build, 'Build here');
     this.buildEl.title = 'Build from here (B)';
     this.buildEl.addEventListener('click', () => {
       this.buildEl.blur();
       this.onBuildToggle?.();
     });
 
-    const pad = document.createElement('div');
-    pad.className = 'drive-touch';
-    pad.append(
-      this.touchButton('◀', 'left', 'drive-touch-left'),
-      this.touchButton('▶', 'right', 'drive-touch-right'),
-      this.touchButton('▼', 'back', 'drive-touch-down'),
-      this.touchButton('▲', 'forward', 'drive-touch-up'),
-    );
-    this.extraTouch = document.createElement('div');
-    this.extraTouch.className = 'drive-touch-extra';
-    pad.append(this.extraTouch);
+    this.cameraEl = document.createElement('button');
+    this.cameraEl.className = 'hud-button drive-camera';
+    setHudButton(this.cameraEl, HUD_ICONS.camera, 'Camera');
+    this.cameraEl.addEventListener('click', () => this.cycleCamera());
+
+    if (window.matchMedia?.('(pointer: coarse)').matches) {
+      this.touchControls = new TouchControls({
+        onPress: (control, down) => this.pressTouch(control, down),
+        onLook: (dx, dy) => { this.look.x += dx; this.look.y += dy; },
+      });
+    }
 
     this.minimap = document.createElement('canvas');
     this.minimap.className = 'drive-minimap';
@@ -679,8 +702,16 @@ export class ExploreMode {
       this.sightsUp = !this.sightsUp;
     });
 
-    this.vehicleFireBtn = this.touchButton('Fire', 'fire', 'vehicle-fire');
+    this.vehicleFireBtn = document.createElement('button');
+    this.vehicleFireBtn.type = 'button';
+    this.vehicleFireBtn.textContent = 'Fire';
     this.vehicleFireBtn.className = 'combat-pill vehicle-fire';
+    this.vehicleFireBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.touch.fire = true;
+      this.vehicleFireBtn.setPointerCapture(e.pointerId);
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) this.vehicleFireBtn.addEventListener(type, () => { this.touch.fire = false; });
     this.vehicleFireBtn.hidden = true;
     this.vehicleFireBtn.setAttribute('aria-label', 'Fire vehicle weapon');
     toggleRow.append(this.wheelBtn, this.sightsBtn, this.autoAimBtn, this.laserBtn, this.vehicleFireBtn);
@@ -694,8 +725,9 @@ export class ExploreMode {
       this.underwaterEl, this.hurtEl, this.doorFadeEl, this.scope, this.reflexSight, this.autoAimEl,
       this.crosshair, this.wantedEl, this.statusGauge.element, this.combatHud,
       this.minimap, this.townEl, this.walletEl, this.gpsEl, gauge, this.hintEl, this.keysTipEl, this.keysEl,
-      this.exitEl, this.buildEl, pad, this.aircraftPicker,
+      this.exitEl, this.buildEl, this.cameraEl, this.aircraftPicker,
     );
+    if (this.touchControls) this.hud.append(this.touchControls.element);
     parent.appendChild(this.hud);
 
     const mode = this;
@@ -1083,7 +1115,7 @@ export class ExploreMode {
     this.building = on;
     this.releaseControls();
     this.hud.classList.toggle('drive-hud-building', on);
-    this.buildEl.textContent = on ? 'Drive on' : 'Build here';
+    setHudButton(this.buildEl, on ? HUD_ICONS.back : HUD_ICONS.build, on ? 'Drive on' : 'Build here');
     this.buildEl.title = on ? 'Back to the trip (B)' : 'Build from here (B)';
     this.setPrompt(on ? BUILD_HINT : '');
     if (!this.keysEl.hidden) this.showKeys(true);
@@ -1331,25 +1363,46 @@ export class ExploreMode {
     this.gunfire.onShot = listener;
   }
 
-  private touchButton(label: string, key: keyof Held | 'use' | 'door' | 'stroke', cls: string): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.className = `drive-touch-button ${cls}`;
-    b.textContent = label;
-    b.setAttribute('aria-label', key === 'use' || key === 'door' ? label : key);
-    const set = (on: boolean) => (e: PointerEvent) => {
-      e.preventDefault();
-      if (key === 'use') this.usePending ||= on;
-      else if (key === 'door') this.doorPending ||= on;
-      else if (key === 'greet') this.greetPending ||= on;
-      else if (key === 'stroke') { if (on) this.changeStroke(); }
-      else this.touch[key] = on;
-      if (on) b.setPointerCapture(e.pointerId);
-    };
-    b.addEventListener('pointerdown', set(true));
-    b.addEventListener('pointerup', set(false));
-    b.addEventListener('pointercancel', set(false));
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-    return b;
+  /** A button of the touch controls went down or came up. */
+  private pressTouch(control: TouchAction['control'], down: boolean): void {
+    switch (control) {
+      case 'use': if (down) this.usePending = true; break;
+      case 'door': if (down) this.doorPending = true; break;
+      case 'garage': if (down) this.garagePending = true; break;
+      case 'crouch': if (down) this.crouchPending = true; break;
+      case 'greet': if (down) this.greetPending = true; break;
+      case 'stroke': if (down) this.changeStroke(); break;
+      case 'wheel': if (down) this.openWheel(); break;
+      case 'sights': if (down) this.sightsUp = !this.sightsUp; break;
+      case 'autoAim': if (down) this.toggleAutoAim(); break;
+      case 'laser': if (down) this.toggleLaser(); break;
+      case 'reload':
+        if (down && this.traveller instanceof WalkTraveller && this.traveller.gunInHand) this.startReload(this.traveller.gunInHand);
+        break;
+      default:
+        this.touch[control] = down;
+        if (down) this.touchTaps.add(control);
+    }
+  }
+
+  /** Lays the touch buttons out for what the traveller can do now, with what the prompt asks for lit. */
+  private updateTouchControls(prompt: string): void {
+    const t = this.traveller;
+    if (!this.touchControls || !t) return;
+    const walker = t instanceof WalkTraveller ? t : null, car = t instanceof CarTraveller ? t : null;
+    this.touchControls.setLayout(touchLayout({
+      kind: t.kind, prompt,
+      gun: !!walker?.gunInHand && !isMeleeWeapon(walker.gunInHand),
+      jet: !!walker?.flying && !walker.parachuting,
+      parachute: walker?.parachuting ? walker.parachuteDeployed ? 'open' : 'packed' : null,
+      bay: !!walker?.drivingBayTruck,
+      bicycle: !!car?.isBicycle, sportbike: !!car?.isSportbike, vehicleArmed: !!car?.armament,
+    }), hasStick(t.kind));
+    const lit = promptedControls(prompt);
+    if (this.sightsUp) lit.add('sights');
+    if (this.autoAimOn) lit.add('autoAim');
+    if (this.laserOn) lit.add('laser');
+    this.touchControls.setLit(lit);
   }
 
   isActive(): boolean {
@@ -1537,9 +1590,7 @@ export class ExploreMode {
     if (traveller.environment) this.scene.add(traveller.environment);
     const info = EXPLORE_MODES[traveller.kind];
     this.setPrompt('');
-    this.exitEl.textContent = info.exit;
-    this.extraTouch.replaceChildren(...info.touch.map(([label, key], i) =>
-      this.touchButton(label, key, `drive-touch-extra-${i}`)));
+    setHudButton(this.exitEl, HUD_ICONS.exit, this.touchControls ? 'End trip' : info.exit);
     this.setView(0);
     this.hud.dataset.mode = traveller.kind;
     if (traveller.kind !== 'swim') this.setUnderwaterState(false, 0);
@@ -1959,7 +2010,13 @@ export class ExploreMode {
       this.look.x += this.hoverLook.edgeDelta(dt, rect.left, rect.width);
     }
     const lookMag = Math.hypot(this.look.x, this.look.y);
-    const k = this.keys, t = this.touch;
+    const k = this.keys, t = { ...this.touch };
+    for (const control of this.touchTaps) t[control] = true;
+    this.touchTaps.clear();
+    const stick = this.touchControls && stickInput(this.touchControls.stick, traveller.kind, t.forward || t.back,
+      traveller instanceof WalkTraveller && traveller.flying);
+    // Keys held as well have the say.
+    const byKey = k.forward || k.back || k.left || k.right;
     if (traveller instanceof WalkTraveller) {
       traveller.setReloadProgress(this.reload.reloading ? this.reload.progress : 0);
     }
@@ -1973,12 +2030,12 @@ export class ExploreMode {
       use: false, door: false, lookX: wheelOpen ? 0 : this.look.x, lookY: wheelOpen ? 0 : this.look.y,
     }, this.world);
     else traveller.update(dt, {
-      forward: k.forward || t.forward,
-      back: k.back || t.back,
-      left: k.left || t.left,
-      right: k.right || t.right,
+      forward: k.forward || t.forward || !!stick?.forward,
+      back: k.back || t.back || !!stick?.back,
+      left: k.left || !!stick?.left,
+      right: k.right || !!stick?.right,
       action: k.action || t.action,
-      shift: k.shift || t.shift,
+      shift: k.shift || t.shift || !!stick?.shift,
       throttleUp: k.throttleUp || t.throttleUp,
       throttleDown: k.throttleDown || t.throttleDown,
       use: this.usePending,
@@ -1989,8 +2046,10 @@ export class ExploreMode {
       threaten: this.threatenPending,
       fire: k.fire || t.fire || this.mouseFire || this.tapFire,
       aim: this.mouseAim || this.ctrlSince !== null || this.sightsUp,
-      wheelie: k.wheelie,
-      stoppie: k.stoppie,
+      wheelie: k.wheelie || t.wheelie,
+      stoppie: k.stoppie || t.stoppie,
+      steer: byKey ? undefined : stick?.steer,
+      ahead: byKey ? undefined : stick?.ahead,
       dive: k.dive || t.dive,
       lookX: this.look.x,
       lookY: this.look.y,
@@ -2091,7 +2150,9 @@ export class ExploreMode {
     }
     this.crosshair.hidden = !armed && !vehicleArmed;
     this.updateOptics(armed ? walker : null, vehicleArmed && current instanceof CarTraveller ? current : null);
-    this.setPrompt(this.building ? BUILD_HINT : vehicleArmed && current instanceof CarTraveller ? `${current.armament!.label} · ${current.armament!.cooldown > .15 ? 'Reloading…' : 'Ready'} · RMB / Ctrl aim · LMB / Q fire` : current.prompt?.() ?? '');
+    const prompt = current.prompt?.() ?? '';
+    this.updateTouchControls(prompt);
+    this.setPrompt(this.building ? BUILD_HINT : vehicleArmed && current instanceof CarTraveller ? `${current.armament!.label} · ${current.armament!.cooldown > .15 ? 'Reloading…' : 'Ready'} · RMB / Ctrl aim · LMB / Q fire` : prompt);
     this.updateIndoorPresentation(walker, rawDt);
     this.updateCamera(dt);
     this.updateAutoAim(armed ? walker : null, rawDt, lookMag);
@@ -2290,6 +2351,7 @@ export class ExploreMode {
 
   /** Shows a context prompt above the controls tip, or hides it when there is none. */
   private setPrompt(text: string): void {
+    if (this.touchControls) text = touchPrompt(text);
     if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
     this.hintEl.hidden = !text;
   }
@@ -2357,6 +2419,8 @@ export class ExploreMode {
     this.showKeys(false);
     this.keys = idle();
     this.touch = idle();
+    this.touchTaps.clear();
+    this.touchControls?.release();
     this.look.x = this.look.y = 0;
     this.usePending = false;
     this.doorPending = false;

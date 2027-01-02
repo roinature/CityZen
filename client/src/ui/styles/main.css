@@ -4539,10 +4539,6 @@ body.driving:not(.explore-building) .city-chat {
   background: var(--hud-surface);
 }
 
-.drive-touch {
-  display: none;
-}
-
 .drive-build {
   position: absolute;
   right: 24px;
@@ -4570,82 +4566,6 @@ body.driving:not(.explore-building) .city-chat {
 .drive-hud-building .drive-hint {
   bottom: auto;
   top: max(96px, calc(env(safe-area-inset-top) + 88px));
-}
-
-@media (pointer: coarse) {
-  .drive-hint {
-    display: none;
-  }
-
-  .drive-gauge {
-    right: 50%;
-    transform: translateX(50%);
-    bottom: max(16px, env(safe-area-inset-bottom));
-  }
-
-  .drive-exit {
-    top: max(80px, calc(env(safe-area-inset-top) + 72px));
-    bottom: auto;
-    right: 16px;
-  }
-
-  .drive-build {
-    top: max(128px, calc(env(safe-area-inset-top) + 120px));
-    bottom: auto;
-    right: 16px;
-  }
-
-  .drive-hud-building .drive-touch {
-    display: none;
-  }
-
-  .drive-touch {
-    display: block;
-  }
-
-  .drive-touch-button {
-    position: absolute;
-    bottom: max(20px, env(safe-area-inset-bottom));
-    width: 68px;
-    height: 68px;
-    border: 1px solid var(--hud-edge);
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--hud-surface) 75%, transparent);
-    color: var(--hud-text);
-    font-size: 22px;
-    pointer-events: auto;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  .drive-touch-button:active {
-    background: #314c3b;
-  }
-
-  .drive-touch-left { left: 16px; }
-  .drive-touch-right { left: 96px; }
-  .drive-touch-down { right: 96px; }
-  .drive-touch-up { right: 16px; }
-}
-
-.drive-touch-extra {
-  display: contents;
-}
-
-@media (pointer: coarse) {
-  .drive-touch-extra .drive-touch-button {
-    width: 58px;
-    height: 58px;
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  .drive-touch-extra .drive-touch-extra-0 { right: 56px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 84px); }
-  .drive-touch-extra .drive-touch-extra-1 { right: 124px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 84px); }
-  .drive-touch-extra .drive-touch-extra-2 { right: 56px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 152px); }
-  .drive-touch-extra .drive-touch-extra-3 { right: 124px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 152px); }
-  .drive-touch-extra .drive-touch-extra-4 { right: 56px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 220px); }
 }
 
 .explore-menu {
@@ -5055,31 +4975,6 @@ body.driving .compass-indicator {
   font-weight: 600;
 }
 
-@media (pointer: coarse) {
-  .drive-town {
-    top: calc(max(80px, calc(env(safe-area-inset-top) + 72px)) + 118px);
-    bottom: auto;
-    left: 16px;
-    width: 116px;
-    font-size: 11px;
-  }
-
-  .drive-minimap {
-    top: max(80px, calc(env(safe-area-inset-top) + 72px));
-    bottom: auto;
-    left: 16px;
-    width: 112px;
-    height: 112px;
-  }
-
-  .drive-gps {
-    top: calc(max(80px, calc(env(safe-area-inset-top) + 72px)) + 172px);
-    bottom: auto;
-    left: 16px;
-    width: min(260px, calc(100vw - 32px));
-  }
-}
-
 /* The explorer's wallet, and the shops' gallery */
 .drive-wallet {
   position: absolute;
@@ -5436,37 +5331,6 @@ body.driving .compass-indicator {
   color: #dce7df;
   line-height: 1.1;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-}
-
-@media (pointer: coarse) {
-  .explore-status-gauge {
-    left: 136px;
-    top: max(80px, calc(env(safe-area-inset-top) + 72px));
-    width: 112px;
-    height: 112px;
-  }
-
-  .explore-status-center {
-    inset: 26%;
-    padding: 3px 0 2px;
-  }
-
-  .explore-status-ammo-mag {
-    font-size: 11px;
-  }
-
-  .explore-status-ammo-reserve {
-    font-size: 8.5px;
-  }
-
-  .explore-status-weapon-img {
-    max-width: 46px;
-    max-height: 26px;
-  }
-
-  .explore-status-label {
-    font-size: 7px;
-  }
 }
 
 @keyframes drive-breath-pulse {
@@ -7977,10 +7841,6 @@ body.driving:not(.explore-building) .building-card {
   border: 1px solid var(--hud-edge);
   border-radius: 6px;
 }
-@media (pointer: coarse) {
-  .drive-aircraft-picker { top: max(130px, calc(env(safe-area-inset-top) + 122px)); right: 16px; }
-}
-
 /* Alerts use the standard toaster and a compact, on-demand session inbox. */
 .message-history {
   position: fixed;
@@ -9963,3 +9823,315 @@ body:has(:is(.terrain-editor-bar, .touch-confirm-bar):not([hidden])) .news-ticke
 /* Mounted weapon controls share the rifle sight HUD. */
 .combat-pill[hidden] { display: none; }
 .combat-pill.vehicle-fire { border-color: #b89149; color: #ffe3a2; touch-action: none; }
+
+/* ============================================================================
+   Trips on a touch screen: one short row of read-outs along the top, a stick
+   under the left thumb and the actions round the right one.
+   ============================================================================ */
+.hud-button.drive-camera,
+.hud-button:is(.drive-exit, .drive-build, .drive-camera) .toolbar-svg { display: none; }
+
+@media (pointer: coarse) {
+  .drive-hud {
+    --row: max(8px, env(safe-area-inset-top));
+    --edge-left: max(8px, env(safe-area-inset-left));
+    --edge-right: max(8px, env(safe-area-inset-right));
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* The weather and the alerts inbox wait in City view; news still pops up as it comes. */
+  body.driving:not(.explore-building) :is(.weather-control, .message-history) { display: none; }
+  body.driving:not(.explore-building) .footer-toast { top: calc(max(8px, env(safe-area-inset-top)) + 156px); padding: 5px 12px; font-size: 12px; }
+
+  .drive-minimap { top: var(--row); bottom: auto; left: var(--edge-left); width: 72px; height: 72px; }
+
+  .explore-status-gauge {
+    top: max(8px, env(safe-area-inset-top));
+    left: calc(max(8px, env(safe-area-inset-left)) + 80px);
+    width: 72px;
+    height: 72px;
+    box-shadow: 0 2px 8px #0006;
+  }
+  .explore-status-center { inset: 27%; padding: 0; }
+  .explore-status-label, .explore-status-ammo-reserve { display: none; }
+  .explore-status-ammo-mag { font-size: 10px; }
+  .explore-status-weapon-img { max-width: 32px; max-height: 18px; }
+
+  .drive-town,
+  .drive-wallet {
+    top: var(--row);
+    bottom: auto;
+    left: calc(var(--edge-left) + 160px);
+    width: auto;
+    max-width: calc(100vw - var(--edge-left) - var(--edge-right) - 290px);
+    font-size: 11px;
+    text-align: left;
+  }
+  .drive-wallet { top: calc(var(--row) + 18px); padding: 1px 7px; white-space: nowrap; }
+  .drive-wallet::before { content: none; }
+
+  .hud-button:is(.drive-exit, .drive-build, .drive-camera) {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: var(--row);
+    bottom: auto;
+    width: 38px;
+    height: 38px;
+    min-height: 0;
+    padding: 0;
+    border: 1px solid var(--hud-edge);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--hud-surface) 78%, transparent);
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+  .hud-button:is(.drive-exit, .drive-build, .drive-camera) .toolbar-svg { display: block; }
+  .hud-button:is(.drive-exit, .drive-build, .drive-camera) span { display: none; }
+  .hud-button.drive-exit { right: var(--edge-right); }
+  .hud-button.drive-build { right: calc(var(--edge-right) + 43px); }
+  .hud-button.drive-camera { right: calc(var(--edge-right) + 86px); }
+
+  .drive-gauge { top: calc(var(--row) + 44px); right: var(--edge-right); bottom: auto; gap: 4px; padding: 2px 9px; border-radius: 999px; }
+  .drive-speed { min-width: 0; font-size: 17px; }
+  .drive-unit { font-size: 10px; white-space: nowrap; }
+
+  .drive-wanted { top: calc(max(8px, env(safe-area-inset-top)) + 76px); left: auto; right: max(8px, env(safe-area-inset-right)); transform: none; padding: 0 8px; font-size: 13px; letter-spacing: 1px; }
+
+  .drive-gps {
+    top: calc(var(--row) + 80px);
+    bottom: auto;
+    left: var(--edge-left);
+    gap: 7px;
+    width: min(210px, calc(100vw - 130px));
+    padding: 4px 4px 4px 6px;
+  }
+  .drive-gps-icon { width: 26px; height: 26px; border-radius: 7px; font-size: 16px; }
+  .drive-gps-text strong { font-size: 12px; }
+  .drive-gps-text small { font-size: 10px; }
+
+  .drive-aircraft-picker { top: calc(var(--row) + 76px); right: var(--edge-right); padding: 3px 8px; font-size: 0; }
+  .drive-aircraft-picker select { max-width: 130px; font-size: 12px; }
+
+  .drive-hint,
+  .drive-hud-building .drive-hint {
+    top: calc(var(--row) + 126px);
+    bottom: auto;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 4px 11px;
+    color: var(--hud-text);
+  }
+
+  .drive-keys-tip,
+  .combat-hud { display: none; }
+
+  /* Building from a trip: the city's bar is back along the top, so only the way back stays, under it. */
+  .drive-hud-building :is(.drive-minimap, .drive-town, .drive-wallet, .drive-gps, .drive-camera, .touch-controls, .drive-aircraft-picker, .drive-exit),
+  .drive-hud-building .explore-status-gauge { display: none; }
+  .drive-hud-building .hud-button.drive-build { top: auto; right: var(--ui-right); bottom: calc(var(--ui-bottom) + var(--dock-h) + 12px); width: 48px; height: 48px; background: var(--hud-accent); }
+}
+
+.touch-controls { position: absolute; inset: 0; pointer-events: none; }
+
+.touch-stick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: min(52%, 360px);
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-stick-zone[hidden] { display: none; }
+
+/* Where the thumb may rest: the stick itself comes up wherever it lands. */
+.touch-stick-rest {
+  position: absolute;
+  left: calc(env(safe-area-inset-left) + 22px);
+  bottom: calc(env(safe-area-inset-bottom) + 30px);
+  width: 112px;
+  height: 112px;
+  border: 2px solid #e7f9ec66;
+  border-radius: 50%;
+  background: radial-gradient(circle, #e7f9ec59 0 27px, #14211a59 28px);
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.touch-stick-zone.held .touch-stick-rest { opacity: 0; }
+.touch-stick-zone .back { box-shadow: 0 0 0 2px #e7f9ec66; }
+.touch-stick-zone.far .back { box-shadow: 0 0 0 3px var(--hud-accent), 0 0 16px var(--hud-accent); }
+
+/* The middle of the large button; the rest are placed from it (TouchControls.ts). */
+.touch-actions {
+  position: absolute;
+  right: calc(max(14px, env(safe-area-inset-right)) + 37px);
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 37px);
+}
+
+.touch-action {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  transform: translate(50%, 50%);
+  border: 1px solid #e7f9ec55;
+  border-radius: 50%;
+  background: #14211aa6;
+  color: var(--hud-text);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.1;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch-action[data-ring='primary'] { width: 74px; height: 74px; font-size: 11px; background: #2f4e3ccc; }
+.touch-action[data-ring='primary'] .toolbar-svg { width: 28px; height: 28px; }
+.touch-action[data-ring='outer'] { width: 48px; height: 48px; font-size: 8.5px; }
+.touch-action.lit { border-color: var(--hud-accent); background: #2f6b48e0; box-shadow: 0 0 10px #a7dfb866; }
+.touch-action.down { background: var(--hud-accent); color: var(--hud-surface); }
+
+/* ============================================================================
+   Building on a phone: the rails lie along the bottom as strips to swipe
+   through, each menu opening over the last, and every tool carries its name.
+   ============================================================================ */
+#ui-root { --dock-h: 0px; }
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 820px) {
+  #ui-root { --dock-h: 66px; }
+  #ui-root:has(#build-catalog-l2:not([hidden])) { --dock-h: 136px; }
+  #ui-root:has(#build-catalog-l3:not([hidden])) { --dock-h: 206px; }
+  body.driving:not(.explore-building) #ui-root { --dock-h: 0px; }
+
+  .build-dock {
+    top: auto;
+    right: var(--ui-right);
+    bottom: var(--ui-bottom);
+    left: var(--ui-left);
+    margin: 0;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .build-dock > .build-rail {
+    flex-direction: row;
+    max-width: 100%;
+    max-height: none;
+    margin: 0;
+    border-radius: 18px;
+  }
+  .build-dock > .build-rail-main {
+    justify-content: flex-start;
+    gap: 2px;
+    padding: 5px 8px;
+    overflow: auto hidden;
+  }
+  .build-dock > :is(.build-rail-sub, .build-rail-leaf) { padding: 0; }
+  .build-rail-list {
+    flex-direction: row;
+    gap: 2px;
+    min-width: 0;
+    margin: 0;
+    padding: 5px 8px;
+    overflow: auto hidden;
+    pointer-events: auto;
+  }
+  .build-rail-list.is-fitting { overflow: auto hidden; }
+  .build-dock > .build-rail-main { overscroll-behavior-x: contain; scrollbar-width: none; }
+  .build-rail-list {
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    /* Fading ends say there is more to swipe to. */
+    mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
+  }
+  .build-dock > .build-rail-main::-webkit-scrollbar { display: none; }
+
+  .build-controls,
+  .build-categories { flex-direction: row; gap: 2px; }
+  .build-dock .build-rail-sep { width: 1px; height: 30px; }
+  .build-rail-main .demand-bar { grid-auto-flow: column; gap: 4px; padding: 0 6px; }
+  .build-rail-main .demand-item { padding: 8px 4px; }
+
+  .build-dock .tool-round-btn:not(.tool-round-btn-sm) {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    margin: 0 7px 14px;
+  }
+  .build-dock .tool-round-btn:not(.tool-round-btn-sm)::after {
+    content: attr(data-tooltip-title);
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 50%;
+    width: 54px;
+    transform: translateX(-50%);
+    overflow: hidden;
+    color: var(--hud-muted);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 12px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Out of the scrolling strip, which would cut it off. */
+  .brush-size-control { position: fixed; top: auto; left: 50%; bottom: calc(var(--ui-bottom) + var(--dock-h) + 8px); transform: translateX(-50%); animation: none; }
+
+  .secondary-dock {
+    top: calc(var(--ui-top) + 252px);
+    bottom: calc(var(--ui-bottom) + var(--dock-h) + 10px);
+    margin: 0;
+    height: auto;
+    align-items: flex-start;
+  }
+  .secondary-dock .build-rail { max-height: 100%; overflow: hidden auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .secondary-dock .build-rail::-webkit-scrollbar { display: none; }
+  /* Choosing what to build: the city's own tools make room. */
+  #ui-root:has(#build-catalog-l2:not([hidden])) .secondary-dock { display: none; }
+
+  /* What used to lie along the bottom edge lies above the strips. */
+  .compass-indicator { bottom: calc(var(--ui-bottom) + var(--dock-h) + 10px); }
+  .touch-confirm-bar { bottom: calc(var(--ui-bottom) + var(--dock-h) + 10px); }
+  .terrain-editor-bar,
+  .road-elevation-bar { bottom: calc(var(--ui-bottom) + var(--dock-h) + 10px); width: max-content; max-width: calc(100vw - 16px); }
+  .terrain-editor-bar { padding: 7px 8px; }
+  .terrain-mode-btn { gap: 3px; padding: 0 7px; font-size: 11px; }
+  .terrain-editor-sep { display: none; }
+  #ui-root:has(.terrain-editor-bar:not([hidden])) .secondary-dock { display: none; }
+  .news-ticker { bottom: calc(var(--ui-bottom) + var(--dock-h) + 8px); }
+  .first-city-guide:not(.guide-beside-modal) { padding-bottom: calc(var(--ui-bottom) + var(--dock-h) + 10px); }
+}
+
+/* A phone on its side: the city's bar shares the top line with the weather and the alerts. */
+@media (pointer: coarse) and (max-height: 500px) and (min-width: 601px) {
+  body.in-city #ui-root > .city-hud { top: var(--ui-top); }
+  .resource-bar { width: fit-content; max-width: calc(100% - 260px); padding: 2px 8px; }
+  .resource-row { flex-wrap: nowrap; }
+  .resource-date, .resource-era, .resource-era-cover, #res-world-item { display: none; }
+  .utility-layer-dock { margin-left: 0; }
+  .secondary-dock { top: calc(var(--ui-top) + 50px); right: calc(var(--ui-right) + 4px); }
+  .zoom-control { margin-right: 60px; }
+  .compass-indicator { display: none; }
+
+  /* Three strips would hide the town: the last menu takes the first one's place until it closes. */
+  #ui-root:has(#build-catalog-l3:not([hidden])) { --dock-h: 136px; }
+  #ui-root:has(#build-catalog-l3:not([hidden])) .build-rail-main { display: none; }
+}
+
+/* Upright, the city's bar fills the top: news comes in under it. */
+@media (max-width: 600px) {
+  body:not(.driving) .footer-toast,
+  body.explore-building .footer-toast { top: calc(var(--ui-top) + 252px); }
+}

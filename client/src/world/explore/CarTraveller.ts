@@ -32,7 +32,7 @@ import { LOW_FUEL, ServiceStop, burnFuel, isPedalled, vehicleFuel } from './CarS
 import { CAR_WHEELBASE, CarDynamics, DRIVING_METRES_PER_CELL } from './CarDynamics.js';
 import type { DriveModel } from './CarDynamics.js';
 import type { ExploreWorld } from './ExploreWorld.js';
-import { angleDelta, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
+import { angleDelta, steerOf, type CameraShot, type EngineState, type ExploreInput, type Handoff, type Traveller, type ExplorePose } from './types.js';
 import { deckLiftAt, groundAt } from '../ground.js';
 import { PlayerFigure } from './PlayerFigure.js';
 import { BODY_HALF_LEN, BODY_HALF_WIDTH, bodyExtents, type Extents } from '../VehicleExtents.js';
@@ -1687,9 +1687,9 @@ export class CarTraveller implements Traveller {
    */
   private rideTrack(world: ExploreWorld, h: number, input: ExploreInput): number {
     const ride = this.ride!;
-    const steer = Number(input.right) - Number(input.left);
+    const steer = -steerOf(input);
     // Tracks let every car reach its full top speed.
-    const v = this.dynamics.step(h, this.v, { ...input, left: false, right: false }, true, 2);
+    const v = this.dynamics.step(h, this.v, { ...input, left: false, right: false, steer: 0 }, true, 2);
     const next = ride.step(h, v, steer, this.halfWidth);
     if (next === null) {
       this.leaveTrack(world);

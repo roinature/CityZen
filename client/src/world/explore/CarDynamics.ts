@@ -1,6 +1,6 @@
 import { CAR_SCALE } from '../CarScale.js';
 import type { TripoRoadVehicleId } from '../TripoVehicles.js';
-import { approach, type ExploreInput } from './types.js';
+import { approach, steerOf, type ExploreInput } from './types.js';
 
 /** A passenger car is about 4 m long; a two-lane street spans about 10 m. */
 export const DRIVING_METRES_PER_CELL = 10;
@@ -109,6 +109,8 @@ const CORNER_SPEED = 1.1;
 const CORNER_EASE = 0.8;
 /** Share of the steering ramp past which a held key counts as a turn, not a lane change. */
 const CORNER_HOLD = 0.6;
+/** How far over the steering must be for that; a key always is. */
+const CORNER_STEER = 0.6;
 /** Seconds for the pedals to build to full: removes the on/off lurch of keys. */
 const THROTTLE_TIME = 0.12;
 const BRAKE_TIME = 0.05;
@@ -279,13 +281,15 @@ export class CarDynamics {
       this.updateRpm(kmh);
     }
     const pressing = braking || (input.forward && input.back);
-    const key = Number(input.left) - Number(input.right);
-    this.steerHeld = key && key === this.steerSide ? this.steerHeld + dt : 0;
-    this.steerSide = key;
+    const key = steerOf(input);
+    const side = Math.sign(key);
+    this.steerHeld = side && side === this.steerSide ? this.steerHeld + dt : 0;
+    this.steerSide = side;
     const ramp = Math.min(1, this.steerHeld / (STEER_RAMP + STEER_RAMP_PER_SPEED * Math.abs(speed)));
-    const wind = STEER_TAP + (1 - STEER_TAP) * ramp * ramp * (3 - 2 * ramp);
+    // A stick is wound on by the thumb itself.
+    const wind = input.steer !== undefined ? 1 : STEER_TAP + (1 - STEER_TAP) * ramp * ramp * (3 - 2 * ramp);
     // Holding a turn on the throttle lifts off, easing the car to a speed the corner can be taken at.
-    const cornering = key !== 0 && input.forward && !pressing && ramp > CORNER_HOLD && speed > CORNER_SPEED;
+    const cornering = Math.abs(key) > CORNER_STEER && input.forward && !pressing && ramp > CORNER_HOLD && speed > CORNER_SPEED;
     this.brake = approach(this.brake, pressing ? 1 : 0, dt / BRAKE_TIME);
     this.throttle = approach(this.throttle, input.forward && !pressing && !cornering ? 1 : 0, dt / THROTTLE_TIME);
     const isSportRwd = this.model === 'cheetah' || this.model === 'kansai';
@@ -450,17 +454,18 @@ export class CarDynamics {
     }
 
     const pressing = braking || (input.forward && input.back);
-    const key = Number(input.left) - Number(input.right);
-    this.steerHeld = key && key === this.steerSide ? this.steerHeld + dt : 0;
-    this.steerSide = key;
+    const key = steerOf(input);
+    const side = Math.sign(key);
+    this.steerHeld = side && side === this.steerSide ? this.steerHeld + dt : 0;
+    this.steerSide = side;
 
     // A tap only nudges the bike over; holding the key winds the turn on in full.
     const ramp = Math.min(1, this.steerHeld / (0.13 + 0.11 * Math.abs(speed)));
-    const wind = 0.28 + 0.72 * ramp * ramp * (3 - 2 * ramp);
+    const wind = input.steer !== undefined ? 1 : 0.28 + 0.72 * ramp * ramp * (3 - 2 * ramp);
     const steerInput = clamp(key * wind + WRECKED_PULL * this.damage, -1, 1);
 
     this.brake = approach(this.brake, pressing ? 1 : 0, dt / 0.065);
-    const cornering = onRoad && input.forward && !pressing && key !== 0 && ramp >= CORNER_HOLD && topMult <= 1.02 && speed > MOTO_CORNER_SPEED;
+    const cornering = onRoad && input.forward && !pressing && Math.abs(key) > CORNER_STEER && ramp >= CORNER_HOLD && topMult <= 1.02 && speed > MOTO_CORNER_SPEED;
     this.throttle = approach(this.throttle, input.forward && !pressing && !cornering ? 1 : 0, dt / 0.10);
 
     // Friction circle: tire grip is shared between cornering lean and longitudinal drive/braking.
