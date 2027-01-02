@@ -194,6 +194,14 @@ export class OptionsPanel {
         <footer class="options-game-footer"><p id="opt-status" role="status" aria-live="polite">Changes apply automatically.</p><div class="options-buttons"><button type="button" class="menu-btn" id="opt-reset">Reset Defaults</button><button type="button" class="menu-btn" id="opt-back">Back to game</button></div></footer>
       </div>`;
     parent.appendChild(this.overlay);
+    this.townSizeCard = this.overlay.querySelector('#opt-town-size-card');
+    this.townSizeCurrentEl = this.overlay.querySelector('#opt-town-size-current');
+    this.townSizeSelect = this.overlay.querySelector('#opt-town-size-target');
+    this.townSizeBtn = this.overlay.querySelector('#opt-town-size-grow');
+    this.townSizeBtn?.addEventListener('click', () => {
+      const target = Number(this.townSizeSelect?.value);
+      if (Number.isFinite(target) && target > 0) void this.onExpandTownSize?.(target);
+    });
     attachScrollHint(this.overlay.querySelector<HTMLElement>('.options-sidebar'));
     this.culturePicker = new EraPicker(this.overlay.querySelector('#opt-culture-picker')!, this.overlay.querySelector('#opt-culture')!);
 
