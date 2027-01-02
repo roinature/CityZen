@@ -32,6 +32,7 @@ import {
   getActiveScenario,
   isSiteAllowedForCulture,
   normalizeCultureId,
+  normalizeGeoAnchor,
   DEFAULT_CULTURE_ID,
   chooseRemoteStarterHub,
   isBuildingAllowedInEra,
@@ -621,6 +622,7 @@ export class LocalCityHost {
         hasCachedSnapshot: true,
         lastSeen: Date.now(),
         createdAt: this.createdAtByCity.get(room.id) ?? room.state.createdAt,
+        ...(normalizeGeoAnchor(room.state.geo) ? { geo: normalizeGeoAnchor(room.state.geo) } : {}),
         // Read from the town itself, so a change of era shows on the world straight away.
         ...(room.state.cultureId && normalizeCultureId(room.state.cultureId) !== DEFAULT_CULTURE_ID
           ? { cultureId: room.state.cultureId }
@@ -1198,6 +1200,20 @@ export class LocalCityHost {
         const res = room.deleteBusLine(String(args.lineId || ''));
         if (res.success) this.markDirty();
         return res;
+      }
+      case 'setGeo': {
+        // Optional real-world anchor for the real-world map; null clears it.
+        if (!isOwner) return { success: false, error: 'Only the city owner can place it on the real map', code: 'FORBIDDEN' };
+        if (args.geo === null || args.geo === undefined) {
+          delete room.state.geo;
+        } else {
+          const geo = normalizeGeoAnchor(args.geo);
+          if (!geo) return { success: false, error: 'Invalid location', code: 'INVALID' };
+          room.state.geo = geo;
+        }
+        this.markDirty();
+        this.publishEdges();
+        return { success: true };
       }
       case 'rename': {
         if (!isOwner) return { success: false, error: 'Only the city owner can rename it', code: 'FORBIDDEN' };

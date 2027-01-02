@@ -2,6 +2,26 @@ import type { DemandState, UtilityWarnings } from './resources.js';
 import type { BuildingType } from './building.js';
 import type { GameClock } from './time.js';
 
+/**
+ * A town's optional real-world anchor (WGS84 degrees), used only by the optional real-world
+ * map view of the World Map. Absent for every town that was never placed there; nothing else
+ * in the game reads or requires it.
+ */
+export interface GeoAnchor {
+  lat: number;
+  lon: number;
+}
+
+/** Returns a clean anchor, or undefined when the value is missing or not a valid lat/lon. */
+export function normalizeGeoAnchor(value: unknown): GeoAnchor | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { lat, lon } = value as { lat?: unknown; lon?: unknown };
+  if (typeof lat !== 'number' || typeof lon !== 'number') return undefined;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+  return { lat, lon };
+}
+
 export interface WorldPosition {
   wx: number;
   wz: number;
@@ -72,6 +92,8 @@ export interface WorldCityEntry {
    * for towns last heard from before eras were shared.
    */
   cultureId?: string;
+  /** Optional real-world anchor placed on the real-world map; copied from the town's save. */
+  geo?: GeoAnchor;
 }
 
 export interface WorldState {

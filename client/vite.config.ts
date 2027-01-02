@@ -118,6 +118,8 @@ export default defineConfig(({ mode }) => {
             if (/\/world\/floorplans\/(?!FloorPlan\.)/.test(id)) return 'floor-plans';
             // The AI mayor's in-browser model runtime: loaded only when a player starts one.
             if (id.includes('/@mlc-ai/web-llm/')) return 'web-llm';
+            // The optional real-world map (MapLibre) is only imported on demand; keep it out of the main bundle.
+            if (id.includes('/node_modules/maplibre-gl/') || id.includes('/client/src/realmap/RealWorldMap')) return 'real-world-map';
           },
         },
       },
@@ -165,7 +167,7 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html}', 'toolbar/modern/*.webp'],
           // The AI mayor's model runtime is large and optional; it is fetched when first used, and
           // needs the network then anyway to download the model.
-          globIgnores: ['**/textures/**', '**/pascal/**', '**/assets/web-llm-*.js', '**/assets/llmWorker-*.js'],
+          globIgnores: ['**/textures/**', '**/pascal/**', '**/assets/web-llm-*.js', '**/assets/llmWorker-*.js', '**/assets/real-world-map-*', '**/assets/maplibre-gl-*'],
           // The main bundle is past Workbox's 2 MiB default; keep it precached so the game works offline.
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // The building editor is its own page; the game's fallback must not answer for it.

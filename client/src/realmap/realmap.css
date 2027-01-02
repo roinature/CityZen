@@ -1,0 +1,41 @@
+/* Optional real-world map. Bundled with the lazy map chunk, so it loads only with the map. */
+.realmap-view { flex: 1; min-height: 0; display: flex; }
+.realmap-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; flex: 1; min-height: 0; width: 100%; }
+.realmap-canvas { position: relative; min-height: 420px; height: min(68vh, 720px); border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); background: #0b1020; }
+.realmap-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; color: #e6e9ef; font: inherit; }
+.realmap-side h3 { margin: 8px 0 4px; font-size: 0.95rem; color: #f2d38a; letter-spacing: 0.02em; }
+.realmap-search { display: flex; gap: 6px; }
+.realmap-search-input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(10,14,26,0.85); color: #f1f3f7; font: inherit; }
+.realmap-btn { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(242,211,138,0.45); background: rgba(242,211,138,0.12); color: #f2d38a; font: inherit; font-size: 0.85rem; cursor: pointer; white-space: nowrap; }
+.realmap-btn:hover:not(:disabled) { background: rgba(242,211,138,0.24); }
+.realmap-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.realmap-btn[aria-pressed="true"] { background: #f2d38a; color: #1a1a2e; }
+.realmap-results { display: flex; flex-direction: column; gap: 4px; }
+.realmap-result { text-align: left; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #e6e9ef; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.realmap-result:hover { background: rgba(255,255,255,0.12); }
+.realmap-notice { margin: 0; padding: 6px 8px; border-radius: 6px; background: rgba(90,140,220,0.18); font-size: 0.85rem; }
+.realmap-city { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.realmap-city-name { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: #f1f3f7; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.realmap-city-name:hover { color: #f2d38a; }
+.realmap-hint, .realmap-credit { margin: 2px 0; font-size: 0.8rem; opacity: 0.7; }
+.realmap-credit a { color: inherit; }
+.realmap-plugins { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.worldmap-realmap-notice { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: rgba(220,160,60,0.18); color: #f6d38b; font-size: 0.88rem; }
+.worldmap-mode-tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255,255,255,0.06); }
+.worldmap-mode-tabs button { padding: 5px 12px; border-radius: 8px; border: 0; background: transparent; color: #d7dbe3; font: inherit; cursor: pointer; }
+.worldmap-mode-tabs button[aria-selected="true"] { background: rgba(242,211,138,0.22); color: #f2d38a; }
+.realmap-popup { display: flex; flex-direction: column; gap: 4px; color: #1a1a2e; font-size: 0.88rem; }
+.realmap-popup span { display: flex; align-items: center; gap: 6px; }
+.realmap-popup i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.realmap-popup-wrap .maplibregl-popup-content { border-radius: 10px; padding: 10px 12px; }
+.realmap-view .maplibregl-ctrl-group { background: #161b2b; }
+.realmap-view .maplibregl-ctrl-group button + button { border-top-color: rgba(255,255,255,0.12); }
+.realmap-view .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
+.realmap-view .maplibregl-ctrl-attrib { background: rgba(15,20,32,0.8); color: #d7dbe3; }
+.realmap-view .maplibregl-ctrl-attrib a { color: #f2d38a; }
+@media (max-width: 820px) {
+  .realmap-layout { grid-template-columns: 1fr; }
+  .realmap-canvas { min-height: 320px; height: 50vh; }
+}
+.realmap-host { display: flex; flex: 1; min-height: 0; }
+.realmap-host[hidden], .earth-layout[hidden] { display: none; }
