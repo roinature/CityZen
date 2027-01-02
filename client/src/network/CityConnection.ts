@@ -54,6 +54,8 @@ export interface CityConnection {
   ownedTownIds?(): string[];
   /** Optional (P2P mode): runs a command in one of the player's own towns, on screen or not. Used by the AI mayor. */
   runTownCommand?(cityId: string, op: string, args: Record<string, unknown>): { success: boolean; error?: string; cost?: number };
+  /** Optional real-world map: anchors one of the player's own towns at a lat/lon (null clears). */
+  setTownGeo?(cityId: string, geo: { lat: number; lon: number } | null): { success: boolean; error?: string };
   expandTerritory?(fromCityId: string, direction: import('@cityzen/shared').EdgeDirection, cityName: string, playerName: string, playerId?: string): Promise<void>;
   expandToTile?(fromCityId: string, tile: import('@cityzen/shared').TilePosition, cityName: string, playerName: string, playerId?: string): Promise<void>;
   placeBuilding(position: Position, type: BuildingType, playerId?: string, density?: ZoneDensity, orientation?: RoadOrientation, heading?: Heading, elevation?: number): Promise<void>;

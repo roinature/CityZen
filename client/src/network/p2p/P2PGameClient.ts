@@ -855,6 +855,15 @@ export class P2PGameClient implements CityConnection {
     return this.host.getOwnedCityIds();
   }
 
+  /**
+   * Places one of the player's own towns on the optional real-world map (or clears its anchor
+   * with null), whether or not it is on screen. Saved with the town.
+   */
+  setTownGeo(cityId: string, geo: { lat: number; lon: number } | null): { success: boolean; error?: string } {
+    if (!this.host.ownsCity(cityId)) return { success: false, error: 'Not one of your towns' };
+    return clone(this.host.handleCommand(cityId, 'setGeo', { geo }, this.playerId, 'local')) as { success: boolean; error?: string };
+  }
+
   /** Runs a command in one of the player's own towns, as its owner, whether or not it is on screen. */
   runTownCommand(cityId: string, op: string, args: Record<string, unknown>): { success: boolean; error?: string; cost?: number } {
     if (!this.host.ownsCity(cityId)) return { success: false, error: 'Not one of your towns' };
