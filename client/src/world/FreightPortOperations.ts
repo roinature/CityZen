@@ -61,6 +61,8 @@ class ReachStacker {
     this.chassis.name = side < 0 ? 'working-reach-stacker-west' : 'working-reach-stacker-east';
     addFreightPortAsset(this.chassis, side < 0 ? 'reach-stacker-chassis-1' : 'reach-stacker-chassis-2', [{ x: 0, y: 0, z: 0 }]);
     this.chassis.children[0]?.scale.set(1, 1, .86);
+    // No shadow: it drives about, and a moving caster redraws the whole shadow map every frame.
+    this.chassis.traverse(part => { part.castShadow = false; });
     this.chassis.position.set(side * FREIGHT_HANDOFF_X, top, 0);
     this.chassis.rotation.y = Math.PI / 2;
     port.add(this.chassis);

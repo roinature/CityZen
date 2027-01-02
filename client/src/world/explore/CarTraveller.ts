@@ -1,3 +1,4 @@
+import { tankGroundTrack } from './TankGroundTrack.js';
 import { VehicleWeapon, vehicleWeaponProfile } from './VehicleWeapon.js';
 import { alignTrailerToRoad } from '../ground.js';
 import { vehicleCabin } from '../VehicleCabins.js';
@@ -812,6 +813,8 @@ export class CarTraveller implements Traveller {
     if (this.airborne || this.sinking !== null) return null;
     if (this.isBicycle) return BICYCLE_TRACK;
     if (this.motorcycle) return MOTORCYCLE_TRACK;
+    const tank = tankGroundTrack(this.body.children[0]);
+    if (tank) return tank;
     return isDraftDynamics(this.dynamics) ? this.draftTrack(this.dynamics.draft.drawnBy) : CAR_TRACK;
   }
 

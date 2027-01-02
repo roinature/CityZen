@@ -104,7 +104,7 @@ export function createTripoVehicle(id: TripoVehicleId, createShadow?: () => THRE
   group.scale.setScalar(spec.metres * UNITS_PER_METRE);
   group.userData.trafficScale = group.scale.x;
   group.userData.vehicleModel = id;
-  if ('tank' in spec) Object.assign(group.userData, { density: TANK_DENSITY, armoured: true });
+  if ('tank' in spec) Object.assign(group.userData, { density: TANK_DENSITY, armoured: true, hasLights: false });
   if (id === 'haunted-carriage') group.userData.draft = { drawnBy: 'horse', build: 'coach' };
   group.userData.disposeVehicle = () => {}; // The loader owns cached geometry and materials.
   if (createShadow) {

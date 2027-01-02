@@ -328,3 +328,16 @@ test('only big wagons carry a small warm lamp where the driver sits at night (no
   assert.equal(wagonLampOf(chariot, { drawnBy: 'horse', build: 'light' }), null);
   assert.equal(wagonLampOf(smallCart, { drawnBy: 'horse', build: 'heavy' }), null);
 });
+
+test('tracked combat vehicles never get road lamps or ground beams, including stale pack settings', () => {
+  for (const id of ['military-vehicle', 'sherman-tank', 'half-track', 'abrams-tank']) {
+    const scene = new THREE.Scene(), lights = new CarLights(scene), vehicle = boxCar(); scene.add(vehicle);
+    vehicle.userData.hasLights = true;
+    if (id === 'abrams-tank') vehicle.userData.vehicleModel = id;
+    else { vehicle.userData.isDlcVehicle = true; vehicle.userData.dlcVehicleId = `ww2-times:${id}`; }
+    (lights as any).night = (lights as any).nightTarget = 1;
+    lights.begin(); lights.add(vehicle, { brake: true, left: true, right: true }); lights.end();
+    const drawn: string[] = []; scene.traverse(o => { if (o instanceof THREE.InstancedMesh && o.visible && o.count) drawn.push(o.name); });
+    assert.deepEqual(drawn, [], `${id} has no lights or beams`); lights.clear();
+  }
+});

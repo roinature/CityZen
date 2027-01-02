@@ -5,6 +5,8 @@ export type HoofShape = 'hoof' | 'cloven';
 export interface GroundTrack {
   wheels: ReadonlyArray<{ ahead: number; right: number }>;
   width: number;
+  /** Repeating track-shoe contacts, in metres in the vehicle frame. */
+  treads?: ReadonlyArray<{ ahead: number; right: number; width: number; pitch: number }>;
   /** The animals that draw it, each at the middle of its feet. */
   team?: { shape: HoofShape; size: number; animals: ReadonlyArray<{ ahead: number; right: number }> };
 }

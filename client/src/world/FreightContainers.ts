@@ -16,7 +16,7 @@ export function yardContainer(color: number, size = FREIGHT_CONTAINER_20): THREE
   const trim = new THREE.MeshStandardMaterial({ color: 0x465058, roughness: .62 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(size.w, size.h, size.d), paint);
   body.position.y = size.h / 2;
-  body.castShadow = true;
+  // No shadow: ships, cranes and trucks carry it about, and a moving caster redraws the whole shadow map every frame.
   const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(.006, size.h * .89, size.d), paint, 22);
   for (let i = 0; i < ribs.count; i++) {
     ribs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(size.w * (-.46 + i * .92 / 21), size.h / 2, 0));

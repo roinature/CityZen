@@ -183,6 +183,8 @@ function workingHoist(k: MaritimeKit, frame: THREE.Group, side: number, homeZ: n
   const spreader = k.box(.44, .022, FREIGHT_CONTAINER_20.d * .9, SAFETY);
   const cables = [-.152, .152].map(() => k.cylinder(.004, .004, 1, STEEL));
   rig.add(trolley, spreader, ...cables);
+  // No shadow: a moving caster redraws the whole shadow map every frame.
+  for (const part of rig.children) part.castShadow = false;
   k.group.add(rig);
   const trolleyY = top + FREIGHT_CRANE_LIFT + .265;
   const positionHook = (x: number, z: number, height: number) => {

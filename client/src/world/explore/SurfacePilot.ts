@@ -11,7 +11,7 @@ const ROLL_METRES = 0.5, JUMP_METRES = 6;
 const DRAFT_STEP_METRES = 0.45;
 
 /** A contact as saved: hoofprints say which shape they are drawn with. */
-type Mark = GroundStamp & { print?: HoofShape };
+type Mark = GroundStamp & { print?: HoofShape | 'tread'; surface?: 'paved' };
 
 /** A moving GroundsJS contact field with marks drawn on CityZen's existing ground. */
 export class SurfacePilot {
@@ -20,7 +20,8 @@ export class SurfacePilot {
   private cityId = '';
   private marks: Record<string, Mark[]> = {};
   private saveTimer: number | undefined;
-  private lastCar: { x: number; z: number } | null = null;
+  private lastCar: { x: number; z: number; yaw: number; treads?: GroundTrack['treads'] } | null = null;
+  private treadTravel: number[] = [];
   private footSide: -1 | 1 = -1;
   /** Metres the team has walked since its last hoofprint, and how many it has left. */
   private teamWalked = 0;
@@ -35,14 +36,21 @@ export class SurfacePilot {
     private readonly surfaceAt: (x: number, z: number) => GroundKind,
     private readonly onSidewalk: (x: number, z: number) => boolean,
     private readonly terrainAt: (x: number, z: number) => number,
+    contactAt: (x: number, z: number) => number = terrainAt,
   ) {
-    this.visuals = new GroundContactMarks(scene, terrainAt);
+    this.visuals = new GroundContactMarks(scene, (x, z) => this.eligible(x, z) ? terrainAt(x, z) : contactAt(x, z));
   }
 
   private storageKey(): string { return `cityzen_surface_pilot_${this.worldId}_${this.cityId}`; }
   private cellKey(x: number, z: number): string { return `${x},${z}`; }
   private eligible(x: number, z: number): boolean {
     return this.surfaceAt(x, z) === 'ground' && !this.onSidewalk(x, z);
+  }
+
+  private markEligible(x: number, z: number, mark: Mark): boolean {
+    if (this.eligible(x, z)) return true;
+    const surface = this.surfaceAt(x, z);
+    return mark.print === 'tread' && (surface === 'road' || surface === 'lot') && !this.onSidewalk(x, z);
   }
 
   private switchCity(cityId: string): void {
@@ -69,7 +77,7 @@ export class SurfacePilot {
     this.field = null;
     this.fieldOrigin = null;
     this.visuals.hide();
-    this.lastCar = null;
+    this.lastCar = null; this.treadTravel = [];
   }
 
   private ensure(cityId: string, x: number, z: number): Deformation {
@@ -92,7 +100,7 @@ export class SurfacePilot {
     for (let cx = Math.floor((mx - reach) / CELL_METRES); cx <= Math.floor((mx + reach) / CELL_METRES); cx++) {
       for (let cz = Math.floor((mz - reach) / CELL_METRES); cz <= Math.floor((mz + reach) / CELL_METRES); cz++) {
         for (const mark of this.marks[this.cellKey(cx, cz)] ?? []) {
-          if (Math.abs(mark.x - mx) < reach && Math.abs(mark.z - mz) < reach) ground.stamp(mark);
+          if (mark.surface !== 'paved' && Math.abs(mark.x - mx) < reach && Math.abs(mark.z - mz) < reach) ground.stamp(mark);
         }
       }
     }
@@ -100,9 +108,10 @@ export class SurfacePilot {
   }
 
   private stamp(cityId: string, x: number, z: number, mark: Mark): void {
-    if (!this.eligible(x, z)) return;
-    const ground = this.ensure(cityId, x, z);
-    ground.stamp(mark);
+    if (!this.markEligible(x, z, mark)) return;
+    this.switchCity(cityId);
+    if (this.eligible(x, z)) this.ensure(cityId, x, z).stamp(mark);
+    else mark.surface = 'paved';
     const key = this.cellKey(Math.floor(x), Math.floor(z));
     const marks = this.marks[key] ?? (this.marks[key] = []);
     marks.push(mark);
@@ -162,6 +171,31 @@ export class SurfacePilot {
     }
   }
 
+  /** Each belt measures its own arc length, including reversing and rotation about the hull. */
+  private rollTreads(cityId: string, last: { x: number; z: number; yaw: number }, at: { x: number; z: number; yaw: number }, treads: NonNullable<GroundTrack['treads']>): void {
+    const turn = Math.atan2(Math.sin(at.yaw - last.yaw), Math.cos(at.yaw - last.yaw));
+    const steps = Math.max(1, Math.ceil(Math.abs(turn) / .08), Math.ceil(Math.hypot(at.x - last.x, at.z - last.z) * CELL_METRES / .25));
+    const pose = (f: number) => ({ x: (last.x + (at.x - last.x) * f) * CELL_METRES, z: (last.z + (at.z - last.z) * f) * CELL_METRES, yaw: last.yaw + turn * f });
+    const contact = (p: ReturnType<typeof pose>, belt: typeof treads[number]) => ({ x: p.x + Math.cos(p.yaw) * belt.ahead + Math.sin(p.yaw) * belt.right,
+      z: p.z - Math.sin(p.yaw) * belt.ahead + Math.cos(p.yaw) * belt.right });
+    for (let step = 1; step <= steps; step++) {
+      const a = pose((step - 1) / steps), b = pose(step / steps);
+      treads.forEach((belt, index) => {
+        const p = contact(a, belt), q = contact(b, belt), distance = Math.hypot(q.x - p.x, q.z - p.z);
+        if (distance < 1e-8) return;
+        const pitch = Math.max(.06, belt.pitch), carried = this.treadTravel[index] ?? 0;
+        for (let next = pitch - carried; next <= distance + 1e-8; next += pitch) {
+          const f = Math.min(1, next / distance), yaw = a.yaw + (b.yaw - a.yaw) * f;
+          const x = p.x + (q.x - p.x) * f, z = p.z + (q.z - p.z) * f;
+          this.stamp(cityId, x / CELL_METRES, z / CELL_METRES, { kind: 'tyre', print: 'tread', x, z,
+            dx: Math.cos(yaw), dz: -Math.sin(yaw), width: belt.width, length: pitch * .9, pressure: .98, travel: pitch });
+        }
+        const remainder = (carried + distance) % pitch;
+        this.treadTravel[index] = remainder < 1e-8 || pitch - remainder < 1e-8 ? 0 : remainder;
+      });
+    }
+  }
+
   /** Return support displacement in CityZen units; never changes building or road heights. */
   heightAt(x: number, z: number, base: number): number {
     if (!this.field || !this.eligible(x, z)) return base;
@@ -185,12 +219,18 @@ export class SurfacePilot {
     if (player.kind === 'drive' && track) {
       const last = this.lastCar;
       const moved = last ? Math.hypot(player.x - last.x, player.z - last.z) * CELL_METRES : Infinity;
-      if (last && moved >= ROLL_METRES && moved < JUMP_METRES) this.roll(cityId, last, player, moved, track);
-      // A slow vehicle covers the distance over several frames.
-      if (moved >= ROLL_METRES) this.lastCar = { x: player.x, z: player.z };
-    } else this.lastCar = null;
+      if (track.treads?.length) {
+        if (last && last.treads === track.treads && moved < JUMP_METRES) this.rollTreads(cityId, last, player, track.treads);
+        else this.treadTravel = [];
+        this.lastCar = { x: player.x, z: player.z, yaw: player.yaw, treads: track.treads };
+      } else {
+        if (last && !last.treads && moved >= ROLL_METRES && moved < JUMP_METRES) this.roll(cityId, last, player, moved, track);
+        // A slow vehicle covers the distance over several frames.
+        if (moved >= ROLL_METRES || last?.treads) this.lastCar = { x: player.x, z: player.z, yaw: player.yaw };
+      }
+    } else { this.lastCar = null; this.treadTravel = []; }
     ground.step(Math.min(dt, 0.1));
-    this.visuals.update(player.x, player.z, this.marks, (x, z) => this.eligible(x, z));
+    this.visuals.update(player.x, player.z, this.marks, (x, z, mark) => this.markEligible(x, z, mark));
   }
 
   dispose(): void { this.flush(); this.release(); this.visuals.dispose(); }
@@ -199,11 +239,19 @@ export class SurfacePilot {
 
 const MAX_VISIBLE = 1024;
 
-type MarkShape = 'foot' | 'tyre' | HoofShape;
+type MarkShape = 'foot' | 'tyre' | 'tread' | 'tread-road' | HoofShape;
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
 
 /** How deep each shape presses at (u, v), both -1 to 1, with v forward. */
+const treadShoe = (u: number, v: number) => {
+  const edge = clamp01((1 - Math.abs(u)) * 12) * clamp01((1 - Math.abs(v)) * 10);
+  const grouser = Math.exp(-Math.pow((v - .08 * Math.abs(u)) / .17, 4));
+  const shoe = .2 + .4 * Math.exp(-Math.pow((Math.abs(u) - .82) / .15, 4));
+  return edge * Math.max(shoe, grouser);
+};
 const SHAPES: Record<MarkShape, (u: number, v: number) => number> = {
+  tread: treadShoe,
+  'tread-road': treadShoe,
   foot: (u, v) => Math.max(
     .8 * Math.exp(-2.1 * Math.pow(u / .72, 4) - 1.4 * Math.pow((v + .47) / .53, 4)),
     Math.exp(-1.8 * Math.pow(u / .85, 4) - 1.5 * Math.pow((v - .32) / .69, 4)),
@@ -225,8 +273,9 @@ function markTexture(kind: MarkShape): THREE.DataTexture {
   for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
     const shape = SHAPES[kind]((x + .5) / size * 2 - 1, (z + .5) / size * 2 - 1);
     const i = (z * size + x) * 4;
-    data[i] = 59; data[i + 1] = 39; data[i + 2] = 25;
-    data[i + 3] = Math.round(shape * (kind === 'tyre' ? 128 : 174));
+    const paved = kind === 'tread-road';
+    data[i] = paved ? 48 : 59; data[i + 1] = paved ? 49 : 39; data[i + 2] = paved ? 46 : 25;
+    data[i + 3] = Math.round(shape * (paved ? 78 : kind === 'tyre' ? 128 : 174));
   }
   const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -253,7 +302,7 @@ function markMesh(kind: MarkShape): THREE.InstancedMesh {
 /** Draws only contacts, without a replacement terrain tile or a hard edge. */
 export class GroundContactMarks {
   private readonly meshes: Record<MarkShape, THREE.InstancedMesh> = {
-    foot: markMesh('foot'), tyre: markMesh('tyre'), hoof: markMesh('hoof'), cloven: markMesh('cloven'),
+    foot: markMesh('foot'), tyre: markMesh('tyre'), tread: markMesh('tread'), 'tread-road': markMesh('tread-road'), hoof: markMesh('hoof'), cloven: markMesh('cloven'),
   };
   private readonly position = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();
@@ -273,8 +322,8 @@ export class GroundContactMarks {
   changed(): void { this.dirty = true; }
   hide(): void { for (const mesh of Object.values(this.meshes)) mesh.count = 0; this.dirty = true; }
 
-  private place(mesh: THREE.InstancedMesh, index: number, mark: GroundStamp): void {
-    const tyre = mark.kind === 'tyre';
+  private place(mesh: THREE.InstancedMesh, index: number, mark: Mark): void {
+    const tyre = mark.kind === 'tyre' && mark.print !== 'tread';
     const fromX = tyre ? mark.fromX ?? mark.x : mark.x;
     const fromZ = tyre ? mark.fromZ ?? mark.z : mark.z;
     const x = (mark.x + fromX) * .5 * UNITS_PER_METRE;
@@ -297,7 +346,7 @@ export class GroundContactMarks {
     mesh.setMatrixAt(index, this.matrix);
   }
 
-  update(x: number, z: number, marks: Record<string, Mark[]>, eligible: (x: number, z: number) => boolean): void {
+  update(x: number, z: number, marks: Record<string, Mark[]>, eligible: (x: number, z: number, mark: Mark) => boolean): void {
     if (!this.dirty && Math.hypot(x - this.lastX, z - this.lastZ) < .5) return;
     this.dirty = false; this.lastX = x; this.lastZ = z;
     for (const mesh of Object.values(this.meshes)) mesh.count = 0;
@@ -305,8 +354,8 @@ export class GroundContactMarks {
     for (let ix = cx - 3; ix <= cx + 3; ix++) for (let iz = cz - 3; iz <= cz + 3; iz++) {
       for (const mark of marks[`${ix},${iz}`] ?? []) {
         const px = mark.x / CELL_METRES, pz = mark.z / CELL_METRES;
-        if (Math.hypot(px - x, pz - z) > 3 || !eligible(px, pz)) continue;
-        const mesh = this.meshes[mark.print ?? (mark.kind === 'tyre' ? 'tyre' : 'foot')];
+        if (Math.hypot(px - x, pz - z) > 3 || !eligible(px, pz, mark)) continue;
+        const mesh = this.meshes[mark.print === 'tread' && mark.surface === 'paved' ? 'tread-road' : mark.print ?? (mark.kind === 'tyre' ? 'tyre' : 'foot')];
         if (mesh.count < MAX_VISIBLE) this.place(mesh, mesh.count++, mark);
       }
     }

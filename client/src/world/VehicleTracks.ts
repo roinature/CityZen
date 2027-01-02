@@ -86,6 +86,12 @@ export function installVehicleTracks(root: THREE.Group, specs: readonly TrackBel
   };
   pose();
   root.userData.trackBelts = belts;
+  root.userData.groundTreadContacts = specs.flatMap(spec => {
+    const low = Math.min(...spec.path.map(([, y]) => y)), high = Math.max(...spec.path.map(([, y]) => y));
+    const contact = spec.path.filter(([, y]) => y <= low + (high - low) * .1);
+    const ahead = (Math.min(...contact.map(([x]) => x)) + Math.max(...contact.map(([x]) => x))) / 2;
+    return spec.zCenters.map(right => ({ ahead, right, width: spec.width, pitch: prototypeFor(spec).length / spec.links }));
+  });
   const previous = root.userData.updateVehicleMotion;
   root.userData.updateVehicleMotion = (distance: number, steer: number, dt = 1 / 60) => {
     previous?.(distance, steer, dt);
@@ -99,4 +105,43 @@ export function installVehicleTracks(root: THREE.Group, specs: readonly TrackBel
     }
     pose();
   };
+}
+
+/** Remove flat source-mesh pads protruding below the curved ends of the animated belts. */
+export function trimTrackGroundPads(geometry: THREE.BufferGeometry, specs: readonly TrackBeltSpec[]): number {
+  const positions = geometry.getAttribute('position');
+  if (!positions || !specs.length) return 0;
+  const profiles = specs.map(spec => {
+    const curve = new THREE.CatmullRomCurve3(spec.path.map(([x, y]) => new THREE.Vector3(x, y, 0)), true, 'centripetal');
+    const points = curve.getPoints(512), minX = Math.min(...points.map(p => p.x)), maxX = Math.max(...points.map(p => p.x));
+    const lower = new Float32Array(513).fill(Infinity);
+    for (let i = 0; i < lower.length; i++) {
+      const x = minX + (maxX - minX) * i / (lower.length - 1);
+      for (let j = 1; j < points.length; j++) {
+        const a = points[j - 1], b = points[j];
+        if (x < Math.min(a.x, b.x) || x > Math.max(a.x, b.x) || Math.abs(b.x - a.x) < 1e-9) continue;
+        lower[i] = Math.min(lower[i], a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x));
+      }
+    }
+    return { spec, minX, maxX, lower };
+  });
+  const below = new Uint8Array(positions.count);
+  for (let v = 0; v < positions.count; v++) {
+    const x = positions.getX(v), y = positions.getY(v), z = positions.getZ(v);
+    for (const { spec, minX, maxX, lower } of profiles) {
+      if (x <= minX || x >= maxX || !spec.zCenters.some(centre => Math.abs(z - centre) < spec.width * .7)) continue;
+      const at = (x - minX) / (maxX - minX) * (lower.length - 1), i = Math.min(lower.length - 2, Math.floor(at));
+      const bottom = THREE.MathUtils.lerp(lower[i], lower[i + 1], at - i);
+      if (Number.isFinite(bottom) && y < bottom - spec.thickness * 2) { below[v] = 1; break; }
+    }
+  }
+  const source = geometry.index, count = source?.count ?? positions.count, kept: number[] = [];
+  let removed = 0;
+  for (let i = 0; i < count; i += 3) {
+    const a = source ? source.getX(i) : i, b = source ? source.getX(i + 1) : i + 1, c = source ? source.getX(i + 2) : i + 2;
+    if (below[a] && below[b] && below[c]) removed++;
+    else kept.push(a, b, c);
+  }
+  if (removed) geometry.setIndex(kept);
+  return removed;
 }

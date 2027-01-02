@@ -1898,7 +1898,17 @@ function addHull(group: THREE.Group, len: number, beam: number, height: number, 
 const PACK_BOAT = 'pack-boat';
 const SAILBOAT_HULLS = [0xf8f9fa, 0x1e3a5f, 0x8d2b2b];
 
-export function createBoatMesh(
+/**
+ * A boat and its wake, whichever model it is drawn with. Like cars, boats cast no shadow:
+ * they are always moving, and a moving caster redraws the whole shadow map every frame (see ShadowCache).
+ */
+export function createBoatMesh(...args: Parameters<typeof buildBoatMesh>): ReturnType<typeof buildBoatMesh> {
+  const boat = buildBoatMesh(...args);
+  boat.group.traverse(part => { part.castShadow = false; });
+  return boat;
+}
+
+function buildBoatMesh(
   kind: BoatKind,
   nightMaterial?: THREE.MeshStandardMaterial,
   variant?: string,

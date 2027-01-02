@@ -82,3 +82,16 @@ test('recoil state belongs to an instance and a stopped clock does not animate i
  first.rig.kickRecoil();first.rig.updateRecoil(0);assert.equal(first.rig.recoil.position.x,-first.rig.recoilStroke);assert.equal(second.userData.vehicleGunRig.recoil.position.x,0);
  first.rig.kickRecoil();assert.equal(first.rig.recoil.position.x,-first.rig.recoilStroke,'another impulse never accumulates an excessive stroke');
 });
+
+test('an aimed tank keeps the same tight pedestrian hull instead of a cannon-sized invisible barrier', async () => {
+ const {vehicleBoxes,pushOut,nearestOnBoxes}=await import('../src/world/explore/VehicleApproach.ts');
+ const {bodyExtents}=await import('../src/world/VehicleExtents.ts');
+ const a=await fixture('abrams-tank'),b=await fixture('abrams-tank');
+ const car=(root:THREE.Group)=>({mesh:root,x:3,z:5,yaw:0,v:0} as any);
+ a.root.scale.setScalar(.625);b.root.scale.setScalar(.625);b.rig.aim(Math.PI/2,.3);
+ const rest=vehicleBoxes(car(a.root))[0],aimed=vehicleBoxes(car(b.root))[0];
+ assert.ok(Math.abs(rest.halfLength-aimed.halfLength)<1e-6);assert.ok(Math.abs(rest.halfWidth-aimed.halfWidth)<1e-6);
+ assert.ok(Math.abs(rest.x-aimed.x)<1e-6);assert.ok(Math.abs(rest.z-aimed.z)<1e-6);
+ assert.ok(aimed.halfWidth<bodyExtents(b.root).halfWidth*.8,'the gun no longer blocks the empty space beside the tracks');
+ const stood=pushOut([aimed],aimed.x,aimed.z);assert.ok(Math.abs(nearestOnBoxes([aimed],stood.x,stood.z).distance-.024)<1e-6);
+});

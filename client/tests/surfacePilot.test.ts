@@ -107,3 +107,53 @@ test('hoofprints are drawn as hooves, not as feet or tyres', () => {
   assert.deepEqual(['hoof', 'cloven', 'foot', 'tyre'].map(count), [1, 0, 0, 0]);
   pilot.dispose();
 });
+
+const TANK_TRACK: GroundTrack = { wheels: [], width: 0, treads: [-1, 1].map(side => ({ ahead: 0, right: side * 1.1, width: .55, pitch: .15 })) };
+const savedMarks = (saved: Storage, world: string) => Object.values(JSON.parse(saved.getItem(`cityzen_surface_pilot_${world}_town`) ?? '{}') as Record<string, any[]>).flat();
+
+test('tank belts leave two correctly spaced, wide rows of individual shoes even at slow speed and in reverse', () => {
+  const saved = storage(), pilot = new SurfacePilot(new THREE.Scene(), saved, 'tank', () => 'ground', () => false, () => 0);
+  const drive = (x: number) => pilot.update(1 / 60, 'town', { x, z: .5, yaw: 0, kind: 'drive', track: TANK_TRACK }, 0);
+  for (let i = 0; i <= 60; i++) drive(1.5 + i * .005);
+  pilot.save(); const forward = savedMarks(saved, 'tank');
+  assert.ok(forward.length >= 46 && forward.length <= 48, `${forward.length} shoes over 3.6 metres`); assert.ok(forward.every(m => m.print === 'tread' && m.width === .55 && m.length < .15 && m.fromX === undefined));
+  assert.deepEqual([...new Set(forward.map(m => (m.z - 6).toFixed(2)))].sort(), ['-1.10', '1.10']);
+  for (const side of [-1, 1]) {
+    const line = forward.filter(m => Math.sign(m.z - 6) === side);
+    for (let i = 1; i < line.length; i++) assert.ok(Math.abs(line[i].x - line[i - 1].x - .15) < 1e-6);
+  }
+  for (let i = 1; i <= 60; i++) drive(1.8 - i * .005);
+  pilot.save(); const reversed = savedMarks(saved, 'tank'); assert.ok(reversed.length >= forward.length * 2 - 2);
+  const count = reversed.length; for (let i = 0; i < 60; i++) drive(1.5); pilot.save(); assert.equal(savedMarks(saved, 'tank').length, count, 'standing still makes no marks'); pilot.dispose();
+});
+
+test('the outside belt lays more shoes through a corner; turning in place also leaves impressions', () => {
+  const saved = storage(), pilot = new SurfacePilot(new THREE.Scene(), saved, 'corner', () => 'ground', () => false, () => 0);
+  const radius = 3, cx = 18, cz = 15;
+  for (let i = 0; i <= 90; i++) { const a = i * Math.PI / 180;
+    pilot.update(1 / 60, 'town', { x: (cx + radius * Math.sin(a)) / 12, z: (cz + radius * Math.cos(a)) / 12, yaw: a, kind: 'drive', track: TANK_TRACK }, 0);
+  }
+  pilot.save(); const marks = savedMarks(saved, 'corner'); const outside = marks.filter(m => Math.hypot(m.x - cx, m.z - cz) > radius).length;
+  assert.ok(outside > (marks.length - outside) * 1.8, `${outside} outer shoes, ${marks.length - outside} inner shoes`);
+  const before = marks.length;
+  for (let i = 1; i <= 45; i++) pilot.update(1 / 60, 'town', { x: (cx + radius) / 12, z: cz / 12, yaw: Math.PI / 2 + i * Math.PI / 180, kind: 'drive', track: TANK_TRACK }, 0);
+  pilot.save(); assert.ok(savedMarks(saved, 'corner').length > before); pilot.dispose();
+});
+
+test('pavement gets scuffs above the road, soft ground gets impressions, and water/teleports/air leave no connecting trail', () => {
+  const saved = storage(), scene = new THREE.Scene();
+  const surface = (x: number) => x < .5 ? 'water' as const : x < 1 ? 'road' as const : 'ground' as const;
+  const pilot = new SurfacePilot(scene, saved, 'surfaces', surface, () => false, () => 0, x => x < 1 ? .02 : .01);
+  for (let i = 0; i <= 80; i++) pilot.update(1 / 60, 'town', { x: .6 + i * .01, z: .5, yaw: 0, kind: 'drive', track: TANK_TRACK }, 0);
+  pilot.save(); const marks = savedMarks(saved, 'surfaces'); assert.ok(marks.some(m => m.surface === 'paved')); assert.ok(marks.some(m => !m.surface));
+  assert.equal(pilot.heightAt(.8, .5, .02), .02, 'roads are never deformed');
+  const mesh = scene.getObjectByName('grounds-tread-road-marks') as THREE.InstancedMesh, matrix = new THREE.Matrix4();
+  assert.ok(mesh.count > 0); mesh.getMatrixAt(0, matrix); assert.ok(Math.abs(new THREE.Vector3().setFromMatrixPosition(matrix).y - .023) < 1e-6);
+  const before = marks.length;
+  pilot.update(1 / 60, 'town', { x: 5, z: .5, yaw: 0, kind: 'drive', track: TANK_TRACK }, 0);
+  pilot.update(1 / 60, 'town', { x: 5.1, z: .5, yaw: 0, kind: 'drive', track: null }, 0);
+  pilot.update(1 / 60, 'town', { x: 5.2, z: .5, yaw: 0, kind: 'drive', track: TANK_TRACK }, 0);
+  pilot.save(); assert.equal(savedMarks(saved, 'surfaces').length, before);
+  for (let i = 0; i <= 20; i++) pilot.update(1 / 60, 'town', { x: .1 + i * .01, z: .5, yaw: 0, kind: 'drive', track: TANK_TRACK }, 0);
+  pilot.save(); assert.ok(savedMarks(saved, 'surfaces').every(m => m.x / 12 >= .5)); pilot.dispose();
+});

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { gunPartOf, gunRigSpecOf, prepareGunParts, installVehicleGunRig, type GunPart, type GunRigSpec } from './VehicleGunRig.js';
-import { installVehicleTracks, type TrackBeltSpec } from './VehicleTracks.js';
+import { installVehicleTracks, trimTrackGroundPads, type TrackBeltSpec } from './VehicleTracks.js';
 import { UNITS_PER_METRE } from '@cityzen/shared';
 import { simplifyGlass } from './Glass.js';
 import { draftSpecOf, type DraftSpec } from '@cityzen/shared';
@@ -180,6 +180,7 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
         if (Array.isArray(child.userData.trackBelts)) tracks.push(...child.userData.trackBelts);
         if (!(child instanceof THREE.Mesh)) return;
         const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
+        if (child.name === 'military-hull-and-fixed-tracks') trimTrackGroundPads(geometry, tracks);
         bounds.union(geometry.boundingBox = restBounds(geometry));
         const mat = Array.isArray(child.material) ? child.material[0] : child.material;
         if (mat) simplifyGlass(mat);

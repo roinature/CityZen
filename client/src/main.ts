@@ -385,7 +385,7 @@ const exploreMode = new ExploreMode(
 const surfacePilot = new SurfacePilot(
   sceneManager.scene, localStorage, P2P_WORLD,
   (x, z) => exploreMode.surfaceAt(x, z),
-  (x, z) => exploreMode.onSidewalk(x, z), groundAt,
+  (x, z) => exploreMode.onSidewalk(x, z), groundAt, (x, z) => exploreMode.groundContactY(x, z),
 );
 exploreMode.setSurfacePilot((x, z, base) => surfacePilot.heightAt(x, z, base), (x, z) => surfacePilot.gripAt(x, z));
 const buildMode = new BuildMode(sceneManager.scene, () => sceneManager.camera, canvas);

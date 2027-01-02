@@ -67,3 +67,34 @@ test('turns give the outside belt more travel and long runs wrap cleanly around 
     for (const link of belt.links) assert.ok(link.position.toArray().every(Number.isFinite));
   }
 });
+
+test('the imported hull loses its flat ground pads without changing its paint coordinates or upper body', async () => {
+  const { trimTrackGroundPads } = await import('../src/world/VehicleTracks.ts');
+  const primitive = gltf.meshes[gltf.nodes.find((n: any) => n.name === 'military-hull-and-fixed-tracks').mesh].primitives[0];
+  const binaryOffset = 28 + data.readUInt32LE(12);
+  const read = (id: number) => {
+    const a = gltf.accessors[id], b = gltf.bufferViews[a.bufferView];
+    const T = a.componentType === 5126 ? Float32Array : a.componentType === 5125 ? Uint32Array : Uint16Array;
+    const width = a.type === 'VEC3' ? 3 : a.type === 'VEC2' ? 2 : 1;
+    return new T(data.buffer, data.byteOffset + binaryOffset + (b.byteOffset ?? 0) + (a.byteOffset ?? 0), a.count * width).slice();
+  };
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(read(primitive.attributes.POSITION), 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(read(primitive.attributes.TEXCOORD_0), 2));
+  geometry.setIndex(new THREE.BufferAttribute(read(primitive.indices), 1));
+  const positions = geometry.getAttribute('position'), uv = geometry.getAttribute('uv'), count = geometry.index!.count;
+  const upper = () => { let n = 0; for (let i = 0; i < geometry.index!.count; i += 3) if ([0, 1, 2].every(j => positions.getY(geometry.index!.getX(i + j)) > .1)) n++; return n; };
+  const upperBefore = upper(), removed = trimTrackGroundPads(geometry, specs);
+  assert.ok(removed > 0); assert.ok(removed < count / 3 * .12, 'only the low source pads are removed');
+  assert.equal(geometry.index!.count, count - removed * 3); assert.equal(upper(), upperBefore);
+  assert.equal(geometry.getAttribute('uv'), uv); assert.equal(geometry.getAttribute('position'), positions);
+});
+
+test('the ground trail uses the uploaded tank belt gauge, width and shoe pitch instead of passenger-car tyres', async () => {
+  const { tankGroundTrack } = await import('../src/world/explore/TankGroundTrack.ts');
+  const { root } = fixture(), track = tankGroundTrack(root)!;
+  assert.deepEqual(track.wheels, []); assert.equal(track.treads?.length, 2);
+  assert.ok(Math.abs(track.treads![0].right + 1.08) < 1e-6); assert.ok(Math.abs(track.treads![1].right - 1.08) < 1e-6);
+  assert.ok(Math.abs(track.treads![0].width - .534) < 1e-6); assert.ok(track.treads![0].pitch > .08 && track.treads![0].pitch < .2);
+  assert.equal(tankGroundTrack(root), track, 'the contact profile is stable between frames');
+});

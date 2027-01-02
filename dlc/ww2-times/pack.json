@@ -828,7 +828,7 @@
           "file": "models/military-vehicle.glb",
           "lengthMeters": 6.2,
           "speedFactor": 0.52,
-          "hasLights": true,
+          "hasLights": false,
           "drawnBy": "none",
           "weapon": "cannon"
         },
@@ -848,7 +848,7 @@
           "file": "models/sherman-tank.glb",
           "lengthMeters": 5.8,
           "speedFactor": 0.52,
-          "hasLights": true,
+          "hasLights": false,
           "weapon": "cannon"
         },
         {
@@ -858,7 +858,7 @@
           "file": "models/half-track.glb",
           "lengthMeters": 6.1,
           "speedFactor": 0.62,
-          "hasLights": true,
+          "hasLights": false,
           "weapon": "machine-gun"
         },
         {

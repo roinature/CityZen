@@ -1375,6 +1375,7 @@ export class ExploreMode {
   /** Surface pilot hooks keep the existing road, bridge and interior rules in ExploreWorld. */
   surfaceAt(x: number, z: number) { return this.world.surfaceAt(x, z); }
   onSidewalk(x: number, z: number) { return this.world.onSidewalk(x, z); }
+  groundContactY(x: number, z: number): number { return this.world.groundY(x, z); }
   setSurfacePilot(height: (x: number, z: number, base: number) => number, grip: (x: number, z: number) => number): void {
     this.world.surfaceHeight = height;
     this.world.surfaceGrip = grip;

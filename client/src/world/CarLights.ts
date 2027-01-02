@@ -352,6 +352,10 @@ export class CarLights {
       this.wagonGlows.push(this.out.multiplyMatrices(this.carMatrix, this.local), this.color.copy(WAGON_LANTERN_GLOW).multiplyScalar(0.28 * night));
       return;
     }
+    // Armoured tracked vehicles never receive the generic road-car lamps or ground beams.
+    const vehicleId = String(mesh.userData.dlcVehicleId ?? mesh.userData.vehicleModel ?? '').split(':').pop();
+    if (mesh.userData.hasLights === false || mesh.userData.vehicleGunRig || mesh.userData.vehicleWeapon === 'cannon'
+      || vehicleId === 'military-vehicle' || vehicleId === 'sherman-tank' || vehicleId === 'abrams-tank' || vehicleId === 'half-track') return;
     if ((mesh.userData.isDlcVehicle || mesh.name.startsWith('dlc-service-') || mesh.name.startsWith('era-service-handcart-')) && !mesh.userData.hasLights) return;
     const night = this.night;
     const signalOn = this.blinkOn && (state.left || state.right);
