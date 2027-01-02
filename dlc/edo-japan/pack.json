@@ -2140,6 +2140,18 @@
             "draw": 1.3
           }
         ]
+      },
+      "scaffolding": {
+        "method": "edo-ashiba",
+        "hoist": "gin-pole",
+        "perimeter": "cloth-drape",
+        "colors": {
+          "pole": "#4e3420",
+          "deck": "#c49e70",
+          "accent": "#263d66",
+          "perimeter": "#dcd3be",
+          "crane": "#3f2918"
+        }
       }
     }
   ]

@@ -2,6 +2,7 @@
 // node scripts/check-modern-buildings.mjs   Needs a Vite development server started since the last edit to client/src (or QA_URL). Writes /tmp/cityzen-modern-*.png.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { MOUNT_EXTRAS } from './lib/extrasInPage.mjs';
 
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome', args: ['--use-angle=metal'] });
 try {
@@ -9,12 +10,13 @@ try {
   const errors = [], fetched = new Set();
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (/unavailable|Failed to load/.test(message.text())) errors.push(message.text()); });
-  page.on('request', request => { const file = /tripo-buildings\/(.+)\.glb/.exec(request.url()); if (file) fetched.add(file[1]); });
+  page.on('request', request => { const file = /(?:tripo-buildings|modern-extras\/models)\/(.+)\.glb/.exec(request.url()); if (file) fetched.add(file[1]); });
   await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `
     import * as THREE from '/node_modules/.vite/deps/three.js';
     import { CityBuildings } from '/src/world/CityBuildings.ts';
     import { CITY_STYLES } from '/src/world/CityStyle.ts';
     import { indexRoads } from '/src/world/RoadSurface.ts';
+    ${MOUNT_EXTRAS}
     import { MODERN_MODELS } from '/src/world/modernSites.ts';
     import { createServiceModel, modelObstacles } from '/src/world/ServiceModels.ts';
     import { loadBuildingModel } from '/src/world/ImportedBuildings.ts';

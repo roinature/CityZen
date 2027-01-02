@@ -397,6 +397,15 @@ export const OFFICIAL_DLC_CATALOG: readonly DlcCatalogEntry[] = [
   },
 ];
 
+/** Models that join the modern city rather than start an era, so it is offered with the base game instead of among the eras. */
+export const MODERN_EXTRAS_ID = 'modern-extras';
+export function modernExtrasItem(registryCarts: readonly RegistryCartEntry[]): ResolvedDlcCatalogItem {
+  return {
+    entry: { ...MODERN_ENTRY, id: MODERN_EXTRAS_ID, name: 'Modern Extras', cartFilename: `dlc/cityzen/cityzen-culture-${MODERN_EXTRAS_ID}.cart.png` },
+    registryCart: registryCarts.find(cart => registryBaseId(cart) === MODERN_EXTRAS_ID),
+  };
+}
+
 export interface RegistryCartEntry {
   id: string;
   title: string;
@@ -449,7 +458,7 @@ export function resolveDlcCatalog(
 ): ResolvedDlcCatalogItem[] {
   const nonModern = mountedCultures.filter(c => c.id !== DEFAULT_CULTURE_ID);
   const cityzenRegistryDlcs = registryCarts.filter(
-    c => c.kind === 'dlc' && (!c.extends || c.extends === 'cityzen'),
+    c => c.kind === 'dlc' && (!c.extends || c.extends === 'cityzen') && registryBaseId(c) !== MODERN_EXTRAS_ID,
   );
   const matchedIds = new Set<string>();
   const matchedRegistryIds = new Set<string>();

@@ -2,6 +2,7 @@ import { rejoinPath } from './traffic/rejoinPath.js';
 import { roadFacingFit, roadFitPoint } from './RoadAlignment.js';
 import { projectOnFreeform } from './FreeformNetwork.js';
 import { freeformTransportKey } from '@cityzen/shared';
+import { hasExtraModel } from './ExtraModels.js';
 import { TRIPO_ROAD_VEHICLES, createTripoVehicle, loadTripoVehicle, type TripoVehicleId } from './TripoVehicles.js';
 import { disposeVehicleDoors, vehicleDoorsInUse } from './VehicleDoors.js';
 import type { Obstacles } from './explore/ObstacleMap.js';
@@ -273,8 +274,8 @@ interface AmbientModel {
   dafTruck?: boolean;
 }
 
-/** Models in the ambient rotation (see createAmbientMesh). */
-const AMBIENT_MODELS = 10 + TRIPO_ROAD_VEHICLES.length;
+/** Slots of the ambient rotation that have a model now (see createAmbientMesh): ten of the game's own, then the imports. */
+const ambientSlots = (): number[] => [...Array(10).keys(), ...TRIPO_ROAD_VEHICLES.flatMap((spec, i) => hasExtraModel(spec.id) ? [10 + i] : [])];
 const RIDGEBACK_SLOT = 8;
 const LONGHAUL_SLOT = 9;
 
@@ -2341,7 +2342,7 @@ export class CarManager {
   private createParkedCar(slot: ParkingSlot): Car | null {
     // Passenger cars and motorcycles, including the imported Tripo fleet; no lorries, nor cars too long for a bay.
     const color = CAR_COLORS[Math.floor(slot.roll * CAR_COLORS.length)];
-    const parkedModels = [0, 1, 2, 3, 4, 5, RIDGEBACK_SLOT, LONGHAUL_SLOT, ...TRIPO_ROAD_VEHICLES.flatMap((spec, i) => 'long' in spec ? [] : [10 + i])];
+    const parkedModels = [0, 1, 2, 3, 4, 5, RIDGEBACK_SLOT, LONGHAUL_SLOT, ...TRIPO_ROAD_VEHICLES.flatMap((spec, i) => 'long' in spec || !hasExtraModel(spec.id) ? [] : [10 + i])];
     const first = Math.floor(slot.roll * parkedModels.length);
     let model = -1;
     let mesh: THREE.Group | null = null;
@@ -2355,6 +2356,7 @@ export class CarManager {
       // The same cruiser the station sends out, which swaps in its detailed body once loaded.
       mesh = createServiceVehicleMesh('police').group;
     } else if (slot.tank) {
+      if (!hasExtraModel('abrams-tank')) return null;
       this.ensureTripoModel('abrams-tank');
       mesh = createTripoVehicle('abrams-tank', createContactShadow);
     }
@@ -2545,12 +2547,13 @@ export class CarManager {
       }
 
       // The fleet contains only detailed imported vehicles.
-      let slot = this.ambientSpawnCount % AMBIENT_MODELS;
+      const slots = ambientSlots();
+      let slot = 0, turn = 0;
       let mesh: THREE.Group | null = null;
-      for (let i = 0; i < AMBIENT_MODELS; i++) {
-        const candidate = (this.ambientSpawnCount + i) % AMBIENT_MODELS;
-        mesh = this.createAmbientMesh(candidate, color);
-        if (mesh) { slot = candidate; break; }
+      for (let i = 0; i < slots.length; i++) {
+        turn = (this.ambientSpawnCount + i) % slots.length;
+        mesh = this.createAmbientMesh(slots[turn], color);
+        if (mesh) { slot = slots[turn]; break; }
       }
       // Wait for a real model instead of spawning a simple or invisible car.
       if (!mesh) return null;
@@ -2559,7 +2562,7 @@ export class CarManager {
         disposeCarMesh(mesh);
         return null;
       }
-      this.ambientSpawnCount = slot + 1;
+      this.ambientSpawnCount = turn + 1;
       const model: AmbientModel = {
         pickupColor: slot === 0 ? color : undefined,
         cheetahColor: slot === 1 ? color : undefined,

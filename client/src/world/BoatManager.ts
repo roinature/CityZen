@@ -7,6 +7,7 @@ import { createSailboat, loadSailboat, SAILBOAT_MODEL } from './Sailboat.js';
 import { buildYacht } from './YachtModel.js';
 import { createVesselModel, loadVesselModel, VESSEL_MODELS } from './VesselModels.js';
 import { type BoatCrewPlace, createDLCBoatMesh, hasPackBoatForRole, isExclusiveCultureBoatMode } from './DLCBoatModels.js';
+import { hasExtraModel } from './ExtraModels.js';
 import { createTripoVessel, hasTripoVessel, loadTripoVessel, TRIPO_VESSELS, tripoVessel, type TripoVessel } from './TripoVessels.js';
 import { getActiveCulture, getCulture } from '../cart/cultureRegistry.js';
 import type { Rideable } from './CarManager.js';
@@ -1262,8 +1263,9 @@ export class BoatManager {
   }
 
   private readyTripo(choices: readonly TripoVessel[]): TripoVessel | undefined {
-    if (!choices.length || getActiveCulture().id !== DEFAULT_CULTURE_ID) return undefined;
-    const vessel = pick(choices);
+    const here = choices.filter(vessel => hasExtraModel(vessel.id));
+    if (!here.length || getActiveCulture().id !== DEFAULT_CULTURE_ID) return undefined;
+    const vessel = pick(here);
     if (hasTripoVessel(vessel.id)) return vessel;
     if (typeof document !== 'undefined' && import.meta.env?.BASE_URL !== undefined) {
       void loadTripoVessel(vessel.id).catch(error => console.warn(`Vessel model unavailable: ${vessel.id}`, error));

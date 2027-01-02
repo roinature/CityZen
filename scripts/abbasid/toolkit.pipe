@@ -1,0 +1,30 @@
+# What the Abbasid buildings add to scripts/judea/toolkit.pipe, which goes before this. scripts/build-abbasid-zones.mjs
+# joins them. Mudbrick and baked brick under flat clay roofs, with stucco, pointed arches and a court in the middle;
+# after the houses dug at Samarra and the glass and pottery works at Raqqa.
+BRICK = "#c09a6e"; BRICK_LIGHT = "#d6b88c"; BRICK_DARK = "#a07a54"; STUCCO = "#dfcda8"; GLAZE = "#6c918c"
+
+# A pointed arch, w wide, springing at s; its point is at s + 0.63 w
+def ogive(w, s) = [(-w/2,0),(w/2,0)] + [(w*(-0.15+0.65*cos(radians(76.7*i/6))), s+w*0.65*sin(radians(76.7*i/6))) for i in range(6)] + [(0,s+0.632*w)] + [(w*(0.15-0.65*cos(radians(76.7*(5-i)/6))), s+w*0.65*sin(radians(76.7*(5-i)/6))) for i in range(6)]
+# Blind arches: [x, y, z, turn, width, spring], looking towards -y before the turn
+def arch_dark(a) = xz(ogive(a[4],a[5]), 0.14) | move(0,0.07,0) | rot(0,0,a[3]) | move(a[0],a[1],a[2])
+def arch_frame(a) = xz([(-a[4]/2-0.28,0),(a[4]/2+0.28,0),(a[4]/2+0.28,a[5]+0.632*a[4]+0.3),(-a[4]/2-0.28,a[5]+0.632*a[4]+0.3)], 0.26) | move(0,0.1,0) | cut(xz(ogive(a[4],a[5]),1.2) | move(0,0.6,-0.01)) | rot(0,0,a[3]) | move(a[0],a[1],a[2])
+# An open arcade along +x, n arches w wide springing at s, l long and h high
+def arcade(l, h, n, w, s) = box(l,0.5,h,z0=0) | cut(join([xz(ogive(w,s),1.4) | move(-l/2+l*(i+0.5)/n,0.7,-0.01) for i in range(n)]))
+# Bricks showing in the faces of a baked-brick room
+def bface(l, off, a, r, s, t) = [box(0.44,0.07,0.13) | move(-l/2+0.35+(l-0.7)*rand(i,seed=s), -off, r[4]+0.25+0.17*int((r[5]-r[4]-0.6)/0.17*rand(i,seed=s+1))) | rot(0,0,a) | move(r[0],r[1],0) for i in range(int(l*(r[5]-r[4])*0.75)) if (i%2==0) == t]
+def bricks(r, s, t) = bface(r[2],r[3]/2,0,r,s,t) + bface(r[3],r[2]/2,90,r,s+10,t) + bface(r[2],r[3]/2,180,r,s+20,t) + bface(r[3],r[2]/2,-90,r,s+30,t)
+# A plain band and plinth round a brick room
+def band(r) = [box(r[2]+0.14,r[3]+0.14,0.16,z0=r[5]-0.86,at=(r[0],r[1],0)) | cut(box(r[2]-0.3,r[3]-0.3,1.0,z0=r[5]-1.2,at=(r[0],r[1],0)))]
+def plinth(r) = box(r[2]+0.16,r[3]+0.16,0.42,z0=B,at=(r[0],r[1],0))
+def dome(x, y, z, r, k) = sphere(r,16) | scale(1,1,k) | move(x,y,z)
+# Date palms: [x, y, height]
+def ptrunk(p) = tube([(p[0],p[1],B-0.05),(p[0]+0.12,p[1],B+p[2]*0.5),(p[0]+0.02,p[1]+0.08,B+p[2])],[0.23,0.17,0.16],segs=7)
+_frond = join([extrude2d([(0,-0.06),(1.25,-0.2),(1.25,0.2),(0,0.06)],0.05) | rot(0,-26,0), extrude2d([(0,-0.2),(1.15,-0.15),(1.15,0.15),(0,0.2)],0.05) | rot(0,20,0) | move(1.11,0,0.54), extrude2d([(0,-0.15),(0.85,-0.02),(0.85,0.02),(0,0.15)],0.05) | rot(0,62,0) | move(2.18,0,0.16)])
+def fronds(p, t) = [_frond | rot(0,(0 if i%2==0 else 24),0) | rot(0,0,360/17*i+11*p[0]) | move(p[0]+0.02,p[1]+0.08,B+p[2]) for i in range(17) if (i%2==0) == t]
+def dates(p) = [icosphere(0.17,0) | scale(1,1,1.5) | move(p[0]+0.3*cos(radians(120*i+30)),p[1]+0.08+0.3*sin(radians(120*i+30)),B+p[2]-0.28) for i in range(3)]
+# A reed mat laid or hung, as slats
+def mat_of(w, d) = [box(w,d/5-0.03,0.05,at=(0,-d/2+d*(i+0.5)/5,0)) for i in range(5)]
+_bolt = cyl(0.11,0.7,axis="x",segs=7)
+_book = box(0.26,0.34,0.08)
+_gbowl = cone(0.08,0.21,0.13,segs=9,z0=0)
+_flask = revolve([(0,0),(0.10,0.02),(0.13,0.14),(0.05,0.26),(0.045,0.38),(0.07,0.40),(0,0.40)],segs=8) | smooth(50)

@@ -1311,6 +1311,18 @@
             "mark": "🛞"
           }
         ]
+      },
+      "scaffolding": {
+        "method": "log-cribbing",
+        "hoist": "sheerlegs",
+        "perimeter": "wattle",
+        "colors": {
+          "pole": "#6b4c30",
+          "deck": "#a68155",
+          "accent": "#5c4632",
+          "perimeter": "#785c3d",
+          "crane": "#543a23"
+        }
       }
     }
   ]

@@ -1,11 +1,14 @@
 import { getActiveCulture, listCultures, MODERN_CULTURE, onActiveCultureChanged, onCulturesChanged } from '../cart/cultureRegistry.js';
 import {
   MODERN_ENTRY,
+  MODERN_EXTRAS_ID,
+  modernExtrasItem,
   nameWithoutYear,
   resolveDlcCatalog,
   type RegistryCartEntry,
   type ResolvedDlcCatalogItem,
 } from './dlcCatalogData.js';
+import { isExtrasPackMounted, onExtraModelsChanged } from '../world/ExtraModels.js';
 import { DlcTimeline } from './DlcTimeline.js';
 import { escapeHtml, previewArtHtml } from './dlcPreviewArt.js';
 import './styles/dlc-catalog.css';
@@ -34,6 +37,8 @@ export class DlcCatalogPage {
   private installingIds = new Set<string>();
   private unsubList: () => void;
   private unsubActive: () => void;
+  private unsubExtras: () => void;
+  private extrasTimer?: ReturnType<typeof setTimeout>;
 
   constructor(parent: HTMLElement, private callbacks: DlcCatalogCallbacks) {
     this.overlay.className = 'dlc-catalog-overlay';
@@ -105,6 +110,10 @@ export class DlcCatalogPage {
     });
 
     this.unsubList = onCulturesChanged(() => this.render());
+    this.unsubExtras = onExtraModelsChanged(() => {
+      // A pack brings dozens at once.
+      this.extrasTimer ??= setTimeout(() => { this.extrasTimer = undefined; this.render(); }, 0);
+    });
     this.unsubActive = onActiveCultureChanged(() => this.render());
     this.render();
   }
@@ -144,8 +153,24 @@ export class DlcCatalogPage {
     `;
 
     const ctaHost = hero.querySelector('.dlc-hero-cta')!;
-    ctaHost.append(this.makeActionButton({ entry, mounted: MODERN_CULTURE }, isActive, true));
+    ctaHost.append(this.makeActionButton({ entry, mounted: MODERN_CULTURE }, isActive, true), this.makeExtrasButton());
     return hero;
+  }
+
+  /** The pack of further vehicles, ships and buildings for the modern city. */
+  private makeExtrasButton(): HTMLButtonElement {
+    const item = modernExtrasItem(this.registryCarts);
+    if (!isExtrasPackMounted(MODERN_EXTRAS_ID)) {
+      const btn = this.makeActionButton(item, false, false);
+      if (btn.textContent === 'Install from Registry') btn.textContent = 'Add Modern Extras';
+      return btn;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dlc-btn dlc-btn-secondary';
+    btn.textContent = 'Modern Extras installed';
+    btn.disabled = true;
+    return btn;
   }
 
   private renderCard(item: ResolvedDlcCatalogItem, activeId: string): HTMLElement {
@@ -250,7 +275,7 @@ export class DlcCatalogPage {
     this.render();
     try {
       await this.loadRegistryIndex();
-      const latest =
+      const latest = item.entry.id === MODERN_EXTRAS_ID ? modernExtrasItem(this.registryCarts) :
         resolveDlcCatalog(listCultures(), this.registryCarts).find(i => i.entry.id === item.entry.id)
         ?? item;
       await this.callbacks.onInstallRegistryCart(latest, this.resolveCartUrl(latest));
@@ -307,6 +332,8 @@ export class DlcCatalogPage {
   dispose(): void {
     this.unsubList();
     this.unsubActive();
+    this.unsubExtras();
+    clearTimeout(this.extrasTimer);
     this.timeline.dispose();
     this.overlay.remove();
   }

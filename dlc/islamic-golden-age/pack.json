@@ -77,7 +77,7 @@
         "roadMarkings": false,
         "trafficSignals": false,
         "maxBuildingHeight": 1,
-        "pitchedRoofs": true,
+        "pitchedRoofs": false,
         "streetFurniture": "lantern"
       },
       "disabledBuildings": [
@@ -206,6 +206,7 @@
           "draft": 0.07
         }
       ],
+      "exclusiveResidentialModels": true,
       "buildings": [
         {
           "id": "islamic-golden-age-library",
@@ -262,6 +263,110 @@
           "file": "models/cone-domed-shrine.glb",
           "kind": "building",
           "buildingType": "health_cemetery"
+        },
+        {
+          "id": "islamic-golden-age-court-house",
+          "name": "Court House",
+          "description": "Rooms round a hidden court, with a tall arched hall for guests, a basin under a date palm and a roof for summer nights.",
+          "file": "models/court-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "islamic-golden-age-terrace-house",
+          "name": "Terrace House",
+          "description": "Brick below and stucco above, with a timber window bay over the street and reed screens round the sleeping terrace.",
+          "file": "models/terrace-house.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "islamic-golden-age-palm-farm",
+          "name": "Palm Farm",
+          "description": "Mudbrick farmhouse and reed hall on a canal, with a sweep that lifts water to the plots under the date palms.",
+          "file": "models/palm-farm.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "islamic-golden-age-iwan-mansion",
+          "name": "Samarra Mansion",
+          "description": "Great house with a domed, arched hall at the head of a walled garden, a long pool and palms.",
+          "file": "models/iwan-mansion.glb",
+          "kind": "residential",
+          "footprint": {
+            "w": 4,
+            "d": 4
+          }
+        },
+        {
+          "id": "islamic-golden-age-suq-shops",
+          "name": "Suq Shops",
+          "description": "Three arched shops under low domes: a bookseller, a dealer in glazed bowls and a cloth merchant.",
+          "file": "models/suq-shops.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "islamic-golden-age-merchants-khan",
+          "name": "Merchants' Khan",
+          "description": "Two floors of arcades round a court, where caravans unload bales below and traders sleep above.",
+          "file": "models/merchants-khan.glb",
+          "kind": "zone",
+          "zoneType": "commercial",
+          "densities": [
+            "medium",
+            "high"
+          ],
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
+        },
+        {
+          "id": "islamic-golden-age-paper-works",
+          "name": "Paper Works",
+          "description": "A water wheel drives the hammer that beats rags to pulp; sheets are dipped, pressed and pasted up to dry.",
+          "file": "models/paper-works.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "densities": [
+            "low",
+            "medium"
+          ],
+          "footprint": {
+            "w": 2,
+            "d": 2
+          }
+        },
+        {
+          "id": "islamic-golden-age-glass-pottery-works",
+          "name": "Glass and Pottery Works",
+          "description": "A domed glass furnace and a pottery kiln, with flasks and blue-green glazed bowls set out to cool.",
+          "file": "models/glass-pottery-works.glb",
+          "kind": "zone",
+          "zoneType": "industrial",
+          "footprint": {
+            "w": 3,
+            "d": 3
+          }
         }
       ],
       "buildingOverrides": {
@@ -314,6 +419,8 @@
           "icon": "icons/caravanserai.webp"
         },
         "zone_residential": {
+          "label": "Court Houses",
+          "description": "Brick and stucco houses round shaded courts, and farms under the date palms.",
           "icon": "icons/courtyard.webp"
         },
         "gov_courthouse": {
@@ -323,6 +430,8 @@
           "icon": "icons/courtyard.webp"
         },
         "zone_commercial": {
+          "label": "Suq",
+          "description": "Domed shops for books, pottery and cloth, and khans for the caravan trade.",
           "icon": "icons/market.webp"
         },
         "art_gallery": {
@@ -331,6 +440,8 @@
           "icon": "icons/market.webp"
         },
         "zone_industrial": {
+          "label": "Paper, Glass and Pottery Works",
+          "description": "Paper works, glass furnaces and kilns.",
           "icon": "icons/market.webp"
         },
         "zone_agriculture": {
@@ -1108,6 +1219,18 @@
             "draw": 1
           }
         ]
+      },
+      "scaffolding": {
+        "method": "arch-centering",
+        "hoist": "sheerlegs",
+        "perimeter": "cloth-drape",
+        "colors": {
+          "pole": "#8a5e36",
+          "deck": "#caa676",
+          "accent": "#2e7b8c",
+          "perimeter": "#dfd1b2",
+          "crane": "#6b4726"
+        }
       }
     }
   ]

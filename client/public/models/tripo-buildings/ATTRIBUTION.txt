@@ -42,3 +42,5 @@ Game preparation: CityZen scripts/import-tripo-cars.mjs, as listed in
 scripts/lib/tripoCars.mjs. Each was joined into one mesh, simplified, turned to
 face +Z and given WebP textures. The fire escape shops, the haunted mansion and
 the navy pavilion also gained a plain plot of ground.
+
+Models listed here but not in this folder are in the Modern Extras pack (dlc/modern-extras).

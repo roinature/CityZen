@@ -2042,7 +2042,19 @@
             "inca-stone"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "mudbrick-ramp",
+        "hoist": "sledge-ramp",
+        "perimeter": "stone-blocks",
+        "colors": {
+          "pole": "#7a5332",
+          "deck": "#b89c74",
+          "accent": "#b86b3a",
+          "perimeter": "#c4bba8",
+          "crane": "#5f3f24"
+        }
+      }
     }
   ]
 }

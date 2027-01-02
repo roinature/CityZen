@@ -14,7 +14,8 @@ registerHooks({
   },
 });
 
-const { exportCultureAsDLCCart } = await import('../client/src/cart/dlcCart.ts');
+const { exportCultureAsDLCCart, exportPackAsDLCCart } = await import('../client/src/cart/dlcCart.ts');
+const { validateDLCPack } = await import('../client/src/cart/dlcManager.ts');
 const { frameCoverPng } = await import('./lib/frameCover.mjs');
 
 function parseHexRgb(value, fallback) {
@@ -181,13 +182,13 @@ async function main() {
   const packPath = path.join(dlcDir, 'pack.json');
   const pack = JSON.parse(await readFile(packPath, 'utf8'));
   const culture = pack.cultures?.[0];
-  if (!culture?.id || !culture?.name) {
-    throw new Error(`Expected pack.cultures[0] with id & name in ${packPath}`);
+  if (culture ? !culture.id || !culture.name : !pack.extras || !pack.id || !pack.title) {
+    throw new Error(`Expected pack.cultures[0] with id & name, or extras with id & title, in ${packPath}`);
   }
 
   const assets = await collectAssets(dlcDir);
   const validTypes = new Set(Object.values(BuildingType));
-  const errors = validateCultureConfig(culture, validTypes, Object.keys(assets));
+  const errors = [...validateDLCPack({ extras: pack.extras }, Object.keys(assets)), ...(culture ? validateCultureConfig(culture, validTypes, Object.keys(assets)) : [])];
   if (errors.length) {
     throw new Error(`pack.json validation failed for ${packPath}:\n  - ${errors.join('\n  - ')}`);
   }
@@ -200,25 +201,19 @@ async function main() {
     rawCoverPng = makeDefaultCoverPng(culture);
   }
 
-  const slug = culture.id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dlc';
+  const title = culture?.name ?? pack.title;
+  const slug = (culture?.id ?? pack.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dlc';
   const cartId = slug.startsWith('cityzen-') ? slug : `cityzen-culture-${slug}`;
   let coverPng = rawCoverPng;
   let frame;
   if (frameStyle !== 'none') {
-    const framed = await frameCoverPng(rawCoverPng, { id: cartId, title: culture.name, style: frameStyle });
+    const framed = await frameCoverPng(rawCoverPng, { id: cartId, title, style: frameStyle });
     coverPng = framed.png;
     frame = framed.frame;
   }
 
-  const cart = await exportCultureAsDLCCart({
-    id: cartId,
-    title: culture.name,
-    version: pack.version,
-    culture,
-    assets,
-    coverPng,
-    frame,
-  });
+  const common = { id: cartId, title, version: pack.version, assets, coverPng, frame };
+  const cart = culture ? await exportCultureAsDLCCart({ ...common, culture, extras: pack.extras }) : await exportPackAsDLCCart({ ...common, pack });
 
   const outPath = path.resolve(posArgs[1] ?? path.join(dlcDir, cart.filename));
   await writeFile(outPath, cart.bytes);

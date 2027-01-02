@@ -1833,7 +1833,19 @@
             "ming-porcelain"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "bamboo-lattice",
+        "hoist": "gin-pole",
+        "perimeter": "cloth-drape",
+        "colors": {
+          "pole": "#c9b56a",
+          "deck": "#d4c284",
+          "accent": "#a8342a",
+          "perimeter": "#c6b68a",
+          "crane": "#8a743b"
+        }
+      }
     }
   ]
 }

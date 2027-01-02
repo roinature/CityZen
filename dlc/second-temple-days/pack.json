@@ -1211,7 +1211,19 @@
           "draft": 0.06
         }
       ],
-      "exclusiveBoats": true
+      "exclusiveBoats": true,
+      "scaffolding": {
+        "method": "ashlar-putlog",
+        "hoist": "treadwheel",
+        "perimeter": "stone-blocks",
+        "colors": {
+          "pole": "#855d38",
+          "deck": "#c8a574",
+          "accent": "#b89c66",
+          "perimeter": "#e2d7c2",
+          "crane": "#6b4829"
+        }
+      }
     }
   ]
 }

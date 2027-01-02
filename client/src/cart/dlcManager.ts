@@ -34,8 +34,13 @@ import {
   registerDLCResidentialModel,
   unregisterDLCResidentialModel,
 } from '../world/ResidentialModels.js';
+import { registerExtraModel, unregisterExtraModel } from '../world/ExtraModels.js';
+import { MODERN_MODELS } from '../world/modernSites.js';
+import { TRIPO_VEHICLES } from '../world/TripoVehicles.js';
+import { TRIPO_VESSELS } from '../world/TripoVessels.js';
 import { forgetAqueductKit } from '../world/Aqueduct.js';
 import { forgetWallKit } from '../world/WallKit.js';
+import { forgetScaffoldingProp } from '../world/ScaffoldingProp.js';
 import { forgetStreetSignModel } from '../world/StreetSigns.js';
 import {
   registerCultureClothing,
@@ -117,8 +122,20 @@ export interface DLCGallerySpec {
   file: string;
 }
 
+/**
+ * Models for the modern city that the game knows by id (TRIPO_VEHICLES, TRIPO_VESSELS and MODERN_MODELS) but does not
+ * ship. The entries are written as a culture's are, so one can be moved into `cultures[0]` of an era's pack as it is.
+ */
+export type DLCExtras = Pick<CultureConfig, 'vehicles' | 'boats' | 'buildings'>;
+
 /** Optional pack.json manifest placed at the root of a CityZen DLC cart. */
 export interface CityZenDLCPack {
+  /** For a pack without a culture: its cart's id, title and description. */
+  id?: string;
+  title?: string;
+  description?: string;
+  version?: string;
+  extras?: DLCExtras;
   buildings?: DLCBuildingSpec[];
   gallery?: DLCGallerySpec[];
   /** Year & Culture scenario presets bundled with their own models, palette, and era rules. */
@@ -160,6 +177,7 @@ interface MountedRecord {
   vehicleIds: string[];
   boatIds: string[];
   trainIds: string[];
+  extraIds: string[];
   billboardAdIds: string[];
   cultureIds: string[];
   styleIds: string[];
@@ -182,6 +200,16 @@ function titleFromFile(file: string): string {
 
 const VALID_BUILDING_TYPES: ReadonlySet<string> = new Set(Object.values(BuildingType));
 
+const KNOWN_EXTRAS: ReadonlySet<string> = new Set([...TRIPO_VEHICLES, ...TRIPO_VESSELS, ...MODERN_MODELS].map(spec => spec.id));
+
+function extraEntries({ extras }: CityZenDLCPack) {
+  return [
+    ...(extras?.vehicles ?? []).map(spec => ({ spec, category: 'Vehicles' as const })),
+    ...(extras?.boats ?? []).map(spec => ({ spec, category: 'Boats' as const })),
+    ...(extras?.buildings ?? []).map(spec => ({ spec, category: 'Buildings' as const })),
+  ];
+}
+
 /** Validates a CityZenDLCPack manifest against known BuildingTypes and optional cart file list. */
 export function validateDLCPack(pack: CityZenDLCPack, files?: readonly string[]): string[] {
   const errors: string[] = [];
@@ -194,6 +222,11 @@ export function validateDLCPack(pack: CityZenDLCPack, files?: readonly string[])
     if (fileSet && b.file && !fileSet.has(b.file.replace(/^\/+/, ''))) {
       errors.push(`Top-level building "${b.id}" references missing file "${b.file}"`);
     }
+  }
+  for (const [id, file] of extraEntries(pack).map(({ spec }) => [spec.id, spec.file] as const)) {
+    if (!id || !file) errors.push('Extras entry missing id or file');
+    else if (!KNOWN_EXTRAS.has(id)) errors.push(`Extras entry "${id}" is not a model the game knows`);
+    if (fileSet && file && !fileSet.has(file.replace(/^\/+/, ''))) errors.push(`Extras entry "${id}" references missing file "${file}"`);
   }
   for (const c of pack.cultures ?? []) {
     errors.push(...validateCultureConfig(c, VALID_BUILDING_TYPES, files));
@@ -343,6 +376,23 @@ export class DLCManager {
         url,
         dlcId: dlc.id,
         dlcFile: b.file,
+      });
+    }
+
+    const extraIds: string[] = [];
+    for (const { spec, category } of extraEntries(pack)) {
+      if (!spec.id || !spec.file || !KNOWN_EXTRAS.has(spec.id)) continue; // Reported by validateDLCPack.
+      const url = resolveDLCUrl(dlc, spec.file);
+      registerExtraModel(spec.id, dlc.id, url);
+      extraIds.push(spec.id);
+      galleryModels.push({
+        id: `dlc/${dlc.id}:${spec.id}`,
+        name: spec.name || titleFromFile(spec.file),
+        category: spec.id === 'steampunk-airship' ? 'Aircraft' : category,
+        description: spec.description || `${dlc.title} model for the modern city.`,
+        url,
+        dlcId: dlc.id,
+        dlcFile: spec.file,
       });
     }
 
@@ -589,6 +639,7 @@ export class DLCManager {
         ...(resolvedToolbar ? { toolbar: resolvedToolbar } : {}),
         aqueductModelUrl: rawCulture.aqueductModel ? resolveDLCUrl(dlc, rawCulture.aqueductModel) : undefined,
         wallModelUrl: rawCulture.wallModel ? resolveDLCUrl(dlc, rawCulture.wallModel) : undefined,
+        scaffoldingPropModelUrl: rawCulture.scaffolding?.propModel ? resolveDLCUrl(dlc, rawCulture.scaffolding.propModel) : undefined,
         lampModelUrl: sfResolved.lampModel ? resolveDLCUrl(dlc, sfResolved.lampModel) : undefined,
         benchModelUrl: sfResolved.benchModel ? resolveDLCUrl(dlc, sfResolved.benchModel) : undefined,
         signModelUrl: sfResolved.signModel ? resolveDLCUrl(dlc, sfResolved.signModel) : undefined,
@@ -611,7 +662,7 @@ export class DLCManager {
     }
 
     // Auto-discover .glb/.gltf files when a DLC has no explicit pack.json entries.
-    if (!pack.buildings?.length && !pack.gallery?.length && !pack.cultures?.length && !pack.billboardAds?.length) {
+    if (!extraIds.length && !pack.buildings?.length && !pack.gallery?.length && !pack.cultures?.length && !pack.billboardAds?.length) {
       for (const file of dlc.files) {
         if (!/\.(glb|gltf)$/i.test(file)) continue;
         galleryModels.push({
@@ -633,7 +684,7 @@ export class DLCManager {
     const blobUrls = dlc.fileUrls
       ? Object.values(dlc.fileUrls).filter(u => u.startsWith('blob:'))
       : [];
-    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, trainIds, billboardAdIds, cultureIds, styleIds, blobUrls };
+    const record: MountedRecord = { dlc, pack, residentialIds, buildingModelIds, vehicleIds, boatIds, trainIds, extraIds, billboardAdIds, cultureIds, styleIds, blobUrls };
     this.mounted.set(dlc.id, record);
 
     // Older occupied-europe carts may still be saved in the browser. Their only
@@ -713,11 +764,13 @@ export class DLCManager {
     for (const id of record.cultureIds) {
       const culture = getCulture(id);
       const aqueduct = culture?.aqueductModelUrl, walls = culture?.wallModelUrl, sign = culture?.signModelUrl;
+      const scaffoldingProp = culture?.scaffoldingPropModelUrl;
       unregisterCultureClothing(id);
       unregisterCulture(id);
       if (aqueduct) forgetAqueductKit(aqueduct);
       if (walls) forgetWallKit(walls);
       if (sign) forgetStreetSignModel(sign);
+      if (scaffoldingProp) forgetScaffoldingProp(scaffoldingProp);
     }
     for (const id of record.styleIds) {
       unregisterCityStyle(id);
@@ -734,6 +787,7 @@ export class DLCManager {
     for (const id of record.boatIds) {
       unregisterDLCBoatModel(id);
     }
+    for (const id of record.extraIds) unregisterExtraModel(id, dlcId);
     for (const id of record.trainIds) {
       unregisterDLCTrain(id);
     }

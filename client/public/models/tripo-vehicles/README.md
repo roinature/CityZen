@@ -1,5 +1,8 @@
 # Tripo vehicle collection
 
+Most of this collection is now in the Modern Extras pack, `dlc/modern-extras`. Three cars, three buses and the vintage
+tram stay here, and everything below holds for both. The importer writes each model back where it lives.
+
 Local GLBs supplied by the user: seven from `Downloads/icons-tripo`, eighteen
 from `Downloads/cars` and ten from `Downloads/bus`. The original files remain outside the repository. No assets
 were downloaded.
@@ -7,15 +10,13 @@ were downloaded.
 Rebuild from those files with:
 
 ```sh
-node scripts/import-tripo-vehicles.mjs /path/to/icons-tripo
+node --max-old-space-size=8192 scripts/import-tripo-cars.mjs /path/to/icons-tripo [id ...]
 node --max-old-space-size=8192 scripts/import-tripo-cars.mjs /path/to/cars [id ...]
 node --max-old-space-size=8192 scripts/import-tripo-cars.mjs /path/to/bus [id ...]
 ```
 
-The first importer welds matching position/UV pairs, simplifies with meshoptimizer,
-preserves texture seams, UVs and original PBR maps, and normalizes each model
-to unit length, +X forward, +Y up, with the lowest surviving vertex at Y=0.
-The second one handles exports split into parts (up to 216, each with its own
+The importer turns each model to unit length, +X forward, +Y up, with its lowest vertex at Y=0.
+It handles exports split into parts (up to 216, each with its own
 textures). It joins them into one mesh, packs their textures into one atlas
 (2048 paint, 1024 normal, 512 roughness/metal), simplifies to at most 60,000 triangles (40,000 for a bus) and
 compresses the geometry with meshopt. `scripts/lib/tripoCars.mjs` lists the cars,

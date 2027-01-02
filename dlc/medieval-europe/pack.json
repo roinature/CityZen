@@ -1902,6 +1902,18 @@
             "draw": 1.1
           }
         ]
+      },
+      "scaffolding": {
+        "method": "wattle-timber",
+        "hoist": "treadwheel",
+        "perimeter": "wattle",
+        "colors": {
+          "pole": "#7b5633",
+          "deck": "#b58f60",
+          "accent": "#a68a56",
+          "perimeter": "#8a6e44",
+          "crane": "#5a3d22"
+        }
       }
     }
   ]

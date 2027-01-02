@@ -1706,6 +1706,18 @@
             "mark": "🛞"
           }
         ]
+      },
+      "scaffolding": {
+        "method": "ashlar-putlog",
+        "hoist": "treadwheel",
+        "perimeter": "stone-blocks",
+        "colors": {
+          "pole": "#8c663e",
+          "deck": "#c9a87a",
+          "accent": "#b89e6a",
+          "perimeter": "#ebe5d8",
+          "crane": "#6e4e2e"
+        }
       }
     }
   ]

@@ -107,7 +107,7 @@ describe('DLC geographic location restrictions', () => {
 
   it('validates every shipped DLC pack.json allowedLocations and enforces them in LocalCityHost.claimSite', () => {
     const dlcRoot = new URL('../../dlc/', import.meta.url);
-    const dirs = readdirSync(dlcRoot).filter(d => existsSync(new URL(`${d}/pack.json`, dlcRoot)));
+    const dirs = readdirSync(dlcRoot).filter(d => d !== 'modern-extras' && existsSync(new URL(`${d}/pack.json`, dlcRoot))); // Not an era.
     assert.ok(dirs.length >= 16);
     for (const dir of dirs) {
       const pack = JSON.parse(readFileSync(new URL(`${dir}/pack.json`, dlcRoot), 'utf8'));

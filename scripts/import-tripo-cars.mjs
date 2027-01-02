@@ -17,6 +17,7 @@ import { TRIPO_WALLS } from './lib/tripoWalls.mjs';
 const [source, ...only] = process.argv.slice(2);
 if (!source) throw new Error('Provide the directory containing the source GLBs');
 const models = resolve(process.env.OUT_DIR || 'client/public/models');
+const EXTRAS = 'dlc/modern-extras/models';
 const TRIANGLES = 60000;
 /** Atlas sides: paint carries the lettering and trim, so it gets the most. */
 const SIZES = { base: 2048, normal: 1024, orm: 512 };
@@ -394,9 +395,11 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  for (const { id, file, angle, move, drop, below, above, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: outDir, sizes = SIZES, height, plot, box, largest, tone, hall } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS, ...TRIPO_STREET, ...TRIPO_VESSELS, ...TRIPO_MACHINES, ...TRIPO_TEMPLES, ...TRIPO_FLOATS, ...TRIPO_WALLS]) {
+  for (const { id, file, angle, move, drop, below, above, triangles: limit = TRIANGLES, seams = 1, folder = 'tripo-vehicles', out: packDir, sizes = SIZES, height, plot, box, largest, tone, hall } of [...TRIPO_CARS, ...TRIPO_BUSES, ...TRIPO_BUS_STOPS, ...TRIPO_BUILDINGS, ...TRIPO_STREET, ...TRIPO_VESSELS, ...TRIPO_MACHINES, ...TRIPO_TEMPLES, ...TRIPO_FLOATS, ...TRIPO_WALLS]) {
     if (only.length ? !only.includes(id) : !existsSync(join(source, file))) continue;
     SIZE = sizes;
+    // Most of the modern city's are in a pack, and go back where they are.
+    const outDir = packDir ?? (existsSync(join(EXTRAS, id + '.glb')) ? EXTRAS : undefined);
     const out = outDir ? resolve(process.env.OUT_DIR || outDir) : join(models, folder);
     mkdirSync(out, { recursive: true });
     const glb = readGlb(join(source, file)), parts = readParts(glb, move, below, drop), sourceParts = parts.length;

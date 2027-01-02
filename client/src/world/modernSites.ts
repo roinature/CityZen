@@ -86,9 +86,9 @@ const FRONTS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 /**
  * The sites that imported buildings have among a modern town's zones; everything else is built as ever. Sites go by
  * how land is zoned, not by what has grown on it, and the longest zoned come first: neither growth nor new zones
- * move a building that stands. Until all of its lots are grown enough a site is only kept, not built on.
+ * move a building that stands. `from` is the buildings there are to choose from. Until all of its lots are grown enough a site is only kept, not built on.
  */
-export function planModernSites(zones: readonly PlacedBuilding[], ground: ModernGround): ModernSite[] {
+export function planModernSites(zones: readonly PlacedBuilding[], ground: ModernGround, from: readonly ModernModel[] = MODERN_MODELS): ModernSite[] {
   const at = (x: number, z: number) => `${x},${z}`;
   const free = new Map(zones.filter(lot => SHARE[lot.type] && !ground.taken(lot)).map(lot => [at(lot.position.x, lot.position.z), lot]));
   const offers: Array<ModernSite & { since: number; choice: number }> = [];
@@ -96,7 +96,7 @@ export function planModernSites(zones: readonly PlacedBuilding[], ground: Modern
     const { x, z } = lot.position;
     if (ground.roll(x, z, 401) >= SHARE[lot.type]!) continue;
     const density = lot.density ?? MEDIUM;
-    const models = MODERN_MODELS.filter(model => model.type === lot.type && model.densities.includes(density));
+    const models = from.filter(model => model.type === lot.type && model.densities.includes(density));
     const first = Math.floor(ground.roll(x, z, 402) * models.length), side = Math.floor(ground.roll(x, z, 403) * 4);
     for (let choice = 0; choice < models.length; choice++) {
       const model = models[(first + choice) % models.length];

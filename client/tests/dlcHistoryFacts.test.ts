@@ -24,7 +24,7 @@ const VALID_BUILDINGS = new Set(Object.values(BuildingType));
 describe('DLC Chronicle facts', () => {
   it('gives every official era readable, unlockable facts with valid building links', () => {
     const folders = fs.readdirSync(DLC_DIR).filter(name =>
-      fs.existsSync(path.join(DLC_DIR, name, 'pack.json')),
+      name !== 'modern-extras' && fs.existsSync(path.join(DLC_DIR, name, 'pack.json')), // Not an era.
     );
     for (const folder of folders) {
       const culture = JSON.parse(fs.readFileSync(path.join(DLC_DIR, folder, 'pack.json'), 'utf8'))

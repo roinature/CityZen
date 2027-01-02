@@ -6,6 +6,10 @@ Start: 830 CE. Includes 4 original procedural GLB buildings, 8 missions, 2 scena
 
 Regenerate: `node scripts/build-six-history-dlcs.mjs`. Pack: `npm run dlc:pack -- dlc/islamic-golden-age`.
 
+## Homes, shops and workshops
+
+Eight original zone buildings: Court House, Terrace House, Palm Farm, Samarra Mansion, Suq Shops, Merchants' Khan, Paper Works, and Glass and Pottery Works. Their editable Bob sources are in `scripts/abbasid`. Rebuild them with `npm run dlc:abbasid-zones`.
+
 ## Supplied model
 
 `models/blue-dome-gate.glb`, the landmark, is a Tripo GLB supplied by the user as `Downloads/buildings/ornate arch gateway 3d model.glb` and prepared by `scripts/import-tripo-cars.mjs`. It is an imagined gate, not a reconstruction. Creator and license information was not included with the supplied files, and no third-party license or public-domain status is asserted here.

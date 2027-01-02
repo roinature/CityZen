@@ -11,7 +11,7 @@ type GunPart=import('../src/world/VehicleGunRig.ts').GunPart;
 (globalThis as any).self ??= globalThis;
 
 async function fixture(id: string) {
-  const path=id==='abrams-tank'?`../../client/public/models/tripo-vehicles/${id}.glb`:`../../dlc/ww2-times/models/${id}.glb`;
+  const path=id==='abrams-tank'?`../../dlc/modern-extras/models/${id}.glb`:`../../dlc/ww2-times/models/${id}.glb`;
   const b=await readFile(new URL(path,import.meta.url));const {scene}=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length) as ArrayBuffer,'');scene.updateMatrixWorld(true);
   const spec=gunRigSpecOf(scene)!;assert.ok(spec);const parts:GunPart[]=[],root=new THREE.Group();root.userData.dlcVehicleId=`ww2-times:${id}`;
   scene.traverse(node=>{if(!(node instanceof THREE.Mesh))return;const geometry=node.geometry.clone().applyMatrix4(node.matrixWorld),part=gunPartOf(node);

@@ -163,8 +163,11 @@ export function loadDLCVehicleModel(spec: DLCVehicleSpec): Promise<boolean> {
 
   const job = (async () => {
     try {
-      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-      const gltf = await new GLTFLoader().loadAsync(spec.url);
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+        import('three/addons/loaders/GLTFLoader.js'),
+        import('three/addons/libs/meshopt_decoder.module.js'),
+      ]);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(spec.url);
       gltf.scene.updateMatrixWorld(true);
       const parts: VehiclePart[] = [];
       const gunParts: GunPart[] = [];

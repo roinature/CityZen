@@ -1193,7 +1193,19 @@
             "kingdom-of-israel-fact-6"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "ashlar-putlog",
+        "hoist": "sheerlegs",
+        "perimeter": "stone-blocks",
+        "colors": {
+          "pole": "#825934",
+          "deck": "#c49e6c",
+          "accent": "#b39760",
+          "perimeter": "#ddd2bc",
+          "crane": "#694526"
+        }
+      }
     }
   ]
 }

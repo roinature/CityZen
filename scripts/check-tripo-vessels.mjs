@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { MOUNT_EXTRAS } from './lib/extrasInPage.mjs';
 
 const packs = readdirSync('dlc', { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(({ name: id }) => {
-  const [culture] = JSON.parse(readFileSync(`dlc/${id}/pack.json`, 'utf8')).cultures;
-  return (culture.boats ?? []).filter(boat => boat.draft !== undefined).map(boat => ({ ...boat, url: `/qa-dlc/${id}/${boat.file}` }));
+  const { cultures: [culture] = [] } = JSON.parse(readFileSync(`dlc/${id}/pack.json`, 'utf8'));
+  return (culture?.boats ?? []).filter(boat => boat.draft !== undefined).map(boat => ({ ...boat, url: `/qa-dlc/${id}/${boat.file}` }));
 });
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome', args: ['--use-angle=metal'] });
 try {
@@ -20,6 +21,7 @@ try {
     import { CITY_STYLES } from '/src/world/CityStyle.ts';
     import { createServiceModel, modelObstacles } from '/src/world/ServiceModels.ts';
     import { loadBuildingModel } from '/src/world/ImportedBuildings.ts';
+    ${MOUNT_EXTRAS}
     import { TRIPO_VESSELS, loadTripoVessel, createTripoVessel } from '/src/world/TripoVessels.ts';
     import * as packs from '/src/world/DLCBoatModels.ts';
     import { createCargoShip, loadCargoShip } from '/src/world/CargoShip.ts';

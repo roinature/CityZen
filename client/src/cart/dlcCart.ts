@@ -228,6 +228,8 @@ export interface ExportCultureDLCOptions {
   culture: CultureConfig;
   /** Scenario-only asset files keyed by relative path (e.g. "models/insula.glb"). */
   assets?: Record<string, Uint8Array>;
+  /** Models for the modern city that come along (see DLCExtras in dlcManager.ts). */
+  extras?: object;
   /** Cover PNG bytes for the cartridge. */
   coverPng: Uint8Array;
   /** Optional cartridge shell frame metadata (when coverPng has been framed via drawFrame). */
@@ -245,10 +247,19 @@ export async function exportCultureAsDLCCart(
   const slug = slugOf(opts.culture.id || title);
   const id = opts.id?.trim() || (slug.startsWith('cityzen-') ? slug : `cityzen-culture-${slug}`);
 
-  const pack = {
-    cultures: [opts.culture],
-  };
+  return exportPackAsDLCCart({ ...opts, id, title, pack: { ...(opts.extras ? { extras: opts.extras } : {}), cultures: [opts.culture] } });
+}
 
+export interface ExportPackDLCOptions extends Pick<ExportCultureDLCOptions, 'author' | 'version' | 'assets' | 'coverPng' | 'frame'> {
+  id: string;
+  title: string;
+  /** What goes in pack.json. */
+  pack: object;
+}
+
+/** Packs a pack.json, with or without a culture, and its files into a DLC cart. */
+export async function exportPackAsDLCCart(opts: ExportPackDLCOptions): Promise<ExportedDLCCart> {
+  const { id, title, pack } = opts;
   const manifest: CartManifest = {
     id,
     title,
@@ -268,7 +279,7 @@ export async function exportCultureAsDLCCart(
     '__dlc_info.html': strToU8(dlcInfoPage(title)),
   };
 
-  const note = `This picture is a cart: it carries the "${title}" culture & era expansion for cityzen. To open it, go to ${CITYZEN_DLC_REGISTRY_URL} and add this file there.`;
+  const note = `This picture is a cart: it carries the "${title}" expansion for cityzen. To open it, go to ${CITYZEN_DLC_REGISTRY_URL} and add this file there.`;
   const bytes = await encodeCart(opts.coverPng, manifest, files, note);
   return { id, filename: `${id}.cart.png`, bytes };
 }

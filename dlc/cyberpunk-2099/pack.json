@@ -1615,6 +1615,19 @@
             "mark": "🛡"
           }
         ]
+      },
+      "scaffolding": {
+        "method": "holo-grid",
+        "hoist": "drone-gantry",
+        "perimeter": "laser-fence",
+        "emissive": true,
+        "colors": {
+          "pole": "#1d2330",
+          "deck": "#103440",
+          "accent": "#27e8ff",
+          "perimeter": "#ff2e97",
+          "crane": "#27e8ff"
+        }
       }
     }
   ]

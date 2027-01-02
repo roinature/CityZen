@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BoatKind } from './BoatManager.js';
+import { extraModelUrl } from './ExtraModels.js';
 
 /**
  * Modern ships from the user's Tripo files, prepared by scripts/import-tripo-cars.mjs (TRIPO_VESSELS).
@@ -52,7 +53,7 @@ export function loadTripoVessel(id: string): Promise<void> {
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/libs/meshopt_decoder.module.js'),
     ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
-      const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/tripo-vessels/${id}.glb`);
+      const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(extraModelUrl(id, 'models/tripo-vessels'));
       scene.updateMatrixWorld(true);
       scene.traverse(child => {
         if (child instanceof THREE.Mesh) templates.set(id, { geometry: child.geometry.applyMatrix4(child.matrixWorld), material: child.material });

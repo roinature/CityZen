@@ -1726,6 +1726,18 @@
             "mark": "🛡"
           }
         ]
+      },
+      "scaffolding": {
+        "method": "concrete-shuttering",
+        "hoist": "stiffleg-derrick",
+        "perimeter": "sandbags",
+        "colors": {
+          "pole": "#5d5a45",
+          "deck": "#b0aca0",
+          "accent": "#8a7958",
+          "perimeter": "#9c8c66",
+          "crane": "#4b4a3c"
+        }
       }
     }
   ]

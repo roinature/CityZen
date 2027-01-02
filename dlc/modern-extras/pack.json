@@ -1,0 +1,882 @@
+{
+  "version": "1.0.0",
+  "id": "modern-extras",
+  "title": "Modern Extras",
+  "description": "70 more models for the modern city: classic cars, motorcycles and buses, ships, skyscrapers, temples and cathedrals, and a few oddities such as a ghost ship and a steampunk airship.",
+  "extras": {
+    "vehicles": [
+      {
+        "id": "adventure-motorcycle",
+        "name": "Adventure motorcycle",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/adventure-motorcycle.glb",
+        "lengthMeters": 2.2,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "ducati-motorcycle",
+        "name": "Ducati motorcycle",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/ducati-motorcycle.glb",
+        "lengthMeters": 2.1,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "race-car",
+        "name": "Race car",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/race-car.glb",
+        "lengthMeters": 4.6,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "sports-car",
+        "name": "Sports car",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/sports-car.glb",
+        "lengthMeters": 4.5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "police-station-wagon",
+        "name": "Police station wagon",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/police-station-wagon.glb",
+        "lengthMeters": 4.9,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "haunted-carriage",
+        "name": "Haunted carriage",
+        "description": "Met in city traffic.",
+        "file": "models/haunted-carriage.glb",
+        "lengthMeters": 7.2,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "horse",
+        "draftBuild": "coach"
+      },
+      {
+        "id": "fifties-coupe",
+        "name": "Fifties coupe",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/fifties-coupe.glb",
+        "lengthMeters": 5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "drag-muscle-car",
+        "name": "Drag-strip muscle car",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/drag-muscle-car.glb",
+        "lengthMeters": 4.9,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "tailfin-coupe",
+        "name": "Tailfin coupe",
+        "description": "Met in city traffic.",
+        "file": "models/tailfin-coupe.glb",
+        "lengthMeters": 5.7,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "lead-sled",
+        "name": "Lead sled",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/lead-sled.glb",
+        "lengthMeters": 5.2,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "hot-rod-coupe",
+        "name": "Hot rod coupe",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/hot-rod-coupe.glb",
+        "lengthMeters": 4.7,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "six-wheel-camper",
+        "name": "Six-wheel camper",
+        "description": "Met in city traffic.",
+        "file": "models/six-wheel-camper.glb",
+        "lengthMeters": 6.6,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "bubble-car",
+        "name": "Bubble car",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/bubble-car.glb",
+        "lengthMeters": 2.4,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "ecto-1",
+        "name": "Ecto-1",
+        "description": "Met in city traffic.",
+        "file": "models/ecto-1.glb",
+        "lengthMeters": 6.4,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "military-jeep",
+        "name": "Military jeep",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/military-jeep.glb",
+        "lengthMeters": 3.5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "wasteland-racer",
+        "name": "Wasteland racer",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/wasteland-racer.glb",
+        "lengthMeters": 5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "rusty-muscle-car",
+        "name": "Rusty muscle car",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/rusty-muscle-car.glb",
+        "lengthMeters": 5.3,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "vintage-saloon",
+        "name": "Vintage saloon",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/vintage-saloon.glb",
+        "lengthMeters": 4.1,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "tin-snail",
+        "name": "Tin snail",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/tin-snail.glb",
+        "lengthMeters": 3.8,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "brass-era-tourer",
+        "name": "Brass-era tourer",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/brass-era-tourer.glb",
+        "lengthMeters": 3.9,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "off-road-pickup",
+        "name": "Off-road pickup",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/off-road-pickup.glb",
+        "lengthMeters": 4.7,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "cafe-racer",
+        "name": "Café racer",
+        "description": "Met in city traffic and parking lots.",
+        "file": "models/cafe-racer.glb",
+        "lengthMeters": 2.1,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "blue-minibus",
+        "name": "Blue minibus",
+        "description": "Runs from the bus depots and on bus lines.",
+        "file": "models/blue-minibus.glb",
+        "lengthMeters": 8,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "futuristic-bus",
+        "name": "Futuristic transit bus",
+        "description": "Runs from the bus depots and on bus lines.",
+        "file": "models/futuristic-bus.glb",
+        "lengthMeters": 7.5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "jitney-bus",
+        "name": "Jitney bus",
+        "description": "Runs from the bus depots and on bus lines.",
+        "file": "models/jitney-bus.glb",
+        "lengthMeters": 7.5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "school-bus",
+        "name": "School bus",
+        "description": "Runs from the bus depots and on bus lines.",
+        "file": "models/school-bus.glb",
+        "lengthMeters": 8.5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "white-bus",
+        "name": "White midibus",
+        "description": "Runs from the bus depots and on bus lines.",
+        "file": "models/white-bus.glb",
+        "lengthMeters": 7,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "yellow-city-bus",
+        "name": "Yellow city bus",
+        "description": "Runs from the bus depots and on bus lines.",
+        "file": "models/yellow-city-bus.glb",
+        "lengthMeters": 10.5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      },
+      {
+        "id": "abrams-tank",
+        "name": "M1 Abrams",
+        "description": "Stands in the yard of a modern barracks: walk up to it in Explore and drive it away.",
+        "file": "models/abrams-tank.glb",
+        "lengthMeters": 7.5,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none",
+        "weapon": "cannon"
+      },
+      {
+        "id": "steampunk-airship",
+        "name": "Steampunk airship",
+        "description": "Cruises above city airports.",
+        "file": "models/steampunk-airship.glb",
+        "lengthMeters": 22,
+        "speedFactor": 1,
+        "hasLights": true,
+        "drawnBy": "none"
+      }
+    ],
+    "boats": [
+      {
+        "id": "dark-sail-yacht",
+        "name": "Dark-sailed yacht",
+        "description": "A cruising yacht with teak decks and charcoal sails. Visits marinas and fishing docks.",
+        "file": "models/dark-sail-yacht.glb",
+        "roles": [
+          "sailboat"
+        ],
+        "length": 0.7,
+        "draft": 0.03
+      },
+      {
+        "id": "white-sloop",
+        "name": "White sloop",
+        "description": "A tall white racing cruiser. Visits marinas and fishing docks.",
+        "file": "models/white-sloop.glb",
+        "roles": [
+          "sailboat"
+        ],
+        "length": 0.7,
+        "draft": 0.1
+      },
+      {
+        "id": "racing-dinghy",
+        "name": "Racing dinghy",
+        "description": "A blue two-hander heeling in the wind with its crew hiked out. Visits marinas and fishing docks.",
+        "file": "models/racing-dinghy.glb",
+        "roles": [
+          "sailboat"
+        ],
+        "length": 0.46,
+        "draft": 0.03
+      },
+      {
+        "id": "general-freighter",
+        "name": "General freighter",
+        "description": "A white coaster with containers in its open hold. Calls at the harbor.",
+        "file": "models/general-freighter.glb",
+        "roles": [
+          "cargo"
+        ],
+        "length": 3.1,
+        "draft": 0.03
+      },
+      {
+        "id": "supply-ship",
+        "name": "Supply ship",
+        "description": "A blue offshore supply ship with a tall funnel. Calls at the harbor.",
+        "file": "models/supply-ship.glb",
+        "roles": [
+          "cargo"
+        ],
+        "length": 2.5,
+        "draft": 0.08
+      },
+      {
+        "id": "container-feeder",
+        "name": "Container feeder",
+        "description": "An old short-sea ship with containers stacked on its foredeck. Calls at the harbor.",
+        "file": "models/container-feeder.glb",
+        "roles": [
+          "cargo"
+        ],
+        "length": 2.9,
+        "draft": 0.045
+      },
+      {
+        "id": "island-ferry",
+        "name": "Island ferry",
+        "description": "A cream overnight ferry with green decks that sails past the city.",
+        "file": "models/island-ferry.glb",
+        "roles": [
+          "ferry"
+        ],
+        "length": 3.3,
+        "draft": 0.025
+      },
+      {
+        "id": "commuter-ferry",
+        "name": "Commuter ferry",
+        "description": "A fast passenger ferry with two glazed decks that sails past the city.",
+        "file": "models/commuter-ferry.glb",
+        "roles": [
+          "ferry"
+        ],
+        "length": 1.9,
+        "draft": 0.04
+      },
+      {
+        "id": "coast-guard-cutter",
+        "name": "Coast guard cutter",
+        "description": "A red and white cutter that patrols open water.",
+        "file": "models/coast-guard-cutter.glb",
+        "roles": [
+          "superyacht"
+        ],
+        "length": 2.4,
+        "draft": 0.04
+      },
+      {
+        "id": "attack-craft",
+        "name": "Fast attack craft",
+        "description": "A small navy boat in grey camouflage that patrols open water.",
+        "file": "models/attack-craft.glb",
+        "roles": [
+          "superyacht"
+        ],
+        "length": 1.2,
+        "draft": 0.06
+      },
+      {
+        "id": "attack-submarine",
+        "name": "Attack submarine",
+        "description": "A navy submarine running on the surface.",
+        "file": "models/attack-submarine.glb",
+        "roles": [
+          "superyacht"
+        ],
+        "length": 2.2,
+        "draft": 0.06
+      },
+      {
+        "id": "flying-dutchman",
+        "name": "Flying Dutchman",
+        "description": "A three-master that never makes port. Passes some nights and is gone by morning.",
+        "file": "models/flying-dutchman.glb",
+        "roles": [
+          "superyacht"
+        ],
+        "length": 1.8,
+        "draft": 0.05
+      },
+      {
+        "id": "ghost-ship",
+        "name": "Ghost ship",
+        "description": "A black hull hung with tentacles and torn sails. Passes some nights and is gone by morning.",
+        "file": "models/ghost-ship.glb",
+        "roles": [
+          "superyacht"
+        ],
+        "length": 1.7,
+        "draft": 0.06
+      }
+    ],
+    "buildings": [
+      {
+        "id": "aurelis-tower",
+        "name": "Aurelis Tower",
+        "description": "A curved glass office tower with white balconies and a planted plaza.",
+        "file": "models/aurelis-tower.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "high"
+        ]
+      },
+      {
+        "id": "banded-skyscraper",
+        "name": "Banded skyscraper",
+        "description": "A slim office tower banded in white and blue glass.",
+        "file": "models/banded-skyscraper.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "high"
+        ]
+      },
+      {
+        "id": "courtyard-offices",
+        "name": "Courtyard offices",
+        "description": "A five-storey office block round a courtyard, with plant and stair towers.",
+        "file": "models/courtyard-offices.glb",
+        "footprint": {
+          "w": 4,
+          "d": 4
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "high"
+        ]
+      },
+      {
+        "id": "fire-escape-shops",
+        "name": "Fire escape shops",
+        "description": "An old brick walk-up over a row of busy shop fronts.",
+        "file": "models/fire-escape-shops.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "medium"
+        ]
+      },
+      {
+        "id": "mansard-brick-block",
+        "name": "Mansard brick block",
+        "description": "A red brick Victorian block with shop windows, a mansard roof and tall chimneys.",
+        "file": "models/mansard-brick-block.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "medium"
+        ]
+      },
+      {
+        "id": "red-roof-corner",
+        "name": "Red roof corner",
+        "description": "A cream corner building under a red tiled roof, with a small café terrace.",
+        "file": "models/red-roof-corner.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "medium"
+        ]
+      },
+      {
+        "id": "white-department-store",
+        "name": "White department store",
+        "description": "A narrow white store with wide windows over its shop fronts.",
+        "file": "models/white-department-store.glb",
+        "footprint": {
+          "w": 2,
+          "d": 1
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "medium"
+        ]
+      },
+      {
+        "id": "solar-warehouse",
+        "name": "Solar warehouse",
+        "description": "A long warehouse whose curved roof is covered in solar panels.",
+        "file": "models/solar-warehouse.glb",
+        "footprint": {
+          "w": 4,
+          "d": 4
+        },
+        "kind": "zone",
+        "zoneType": "industrial",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "aggregate-plant",
+        "name": "Aggregate plant",
+        "description": "Crushers, silos and yellow conveyors on an open works yard.",
+        "file": "models/aggregate-plant.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "industrial",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "light-industry-hall",
+        "name": "Light industry hall",
+        "description": "A two-storey workshop hall in blue and cream panels.",
+        "file": "models/light-industry-hall.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "industrial",
+        "densities": [
+          "low",
+          "medium"
+        ]
+      },
+      {
+        "id": "haunted-mansion",
+        "name": "Haunted mansion",
+        "description": "A derelict mansion with a crooked spire. At most one to a neighbourhood.",
+        "file": "models/haunted-mansion.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "low"
+        ]
+      },
+      {
+        "id": "navy-pavilion",
+        "name": "Navy pavilion",
+        "description": "An exhibition hall built like an Indian Navy ship, open to the street amidships. At most one to a neighbourhood.",
+        "file": "models/navy-pavilion.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "commercial",
+        "densities": [
+          "medium"
+        ]
+      },
+      {
+        "id": "power-works",
+        "name": "Power works",
+        "description": "A small generating works with boiler drums, two banded chimneys and an office block.",
+        "file": "models/power-works.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "industrial",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "onion-dome-cathedral",
+        "name": "Onion dome cathedral",
+        "description": "A brick and white cathedral under five black onion domes.",
+        "file": "models/onion-dome-cathedral.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "baroque-cathedral",
+        "name": "Baroque cathedral",
+        "description": "A grey stone cathedral with a great lead dome and a bell tower.",
+        "file": "models/baroque-cathedral.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "red-dome-cathedral",
+        "name": "Red dome cathedral",
+        "description": "A marble-fronted cathedral with a red tiled dome, bell tower and cloisters.",
+        "file": "models/red-dome-cathedral.glb",
+        "footprint": {
+          "w": 4,
+          "d": 4
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "sandstone-minster",
+        "name": "Sandstone minster",
+        "description": "A long red sandstone church behind one tall openwork spire.",
+        "file": "models/sandstone-minster.glb",
+        "footprint": {
+          "w": 4,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "marble-mandir",
+        "name": "Marble mandir",
+        "description": "A carved white marble temple on a wide terrace.",
+        "file": "models/marble-mandir.glb",
+        "footprint": {
+          "w": 3,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "thai-temple",
+        "name": "Thai temple",
+        "description": "A white temple with layered green and orange roofs and gilded gables.",
+        "file": "models/thai-temple.glb",
+        "footprint": {
+          "w": 3,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "golden-stupa",
+        "name": "Golden stupa",
+        "description": "A gilded stupa ringed by small spires and guardian lions.",
+        "file": "models/golden-stupa.glb",
+        "footprint": {
+          "w": 3,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "lotus-spire-temple",
+        "name": "Lotus spire temple",
+        "description": "A round red temple on a star-shaped terrace, with a gold spire on its dome.",
+        "file": "models/lotus-spire-temple.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "blue-gopuram",
+        "name": "Blue gopuram",
+        "description": "A temple gate tower in pale blue and gold, crowded with figures.",
+        "file": "models/blue-gopuram.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "painted-gopuram",
+        "name": "Painted gopuram",
+        "description": "A tall temple gate tower painted in turquoise, red and blue.",
+        "file": "models/painted-gopuram.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "temple-courts",
+        "name": "Temple courts",
+        "description": "Shrines and pillared halls in courts within courts, behind a gate tower.",
+        "file": "models/temple-courts.glb",
+        "footprint": {
+          "w": 4,
+          "d": 4
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "stone-faces-temple",
+        "name": "Temple of stone faces",
+        "description": "A weathered tower of great carved faces among fallen galleries.",
+        "file": "models/stone-faces-temple.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "painted-step-pyramid",
+        "name": "Painted step pyramid",
+        "description": "A red and green stepped pyramid with a stair on every side and a golden crown.",
+        "file": "models/painted-step-pyramid.glb",
+        "footprint": {
+          "w": 3,
+          "d": 3
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "id": "golden-buddha",
+        "name": "Golden Buddha",
+        "description": "A great seated Buddha on a lotus, in a small garden.",
+        "file": "models/golden-buddha.glb",
+        "footprint": {
+          "w": 2,
+          "d": 2
+        },
+        "kind": "zone",
+        "zoneType": "residential",
+        "densities": [
+          "medium",
+          "high"
+        ]
+      }
+    ]
+  }
+}

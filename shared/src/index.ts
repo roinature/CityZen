@@ -35,6 +35,9 @@ export { MAX_CITY_NAME_LENGTH, type CityState } from './types/city.js';
 export {
   DEFAULT_CULTURE_ID,
   WORSHIP_STYLES,
+  SCAFFOLDING_METHODS,
+  SCAFFOLDING_HOISTS,
+  SCAFFOLDING_PERIMETERS,
   CULTURE_FARM_ANIMALS, CULTURE_FARM_BARNS,
   CULTURE_SHOP_KINDS,
   CULTURE_SHOP_SIGN_STYLES,
@@ -97,6 +100,11 @@ export type {
   WorshipStyle,
   CultureWorshipSite,
   CultureWorshipConfig,
+  ScaffoldingMethod,
+  ScaffoldingHoist,
+  ScaffoldingPerimeter,
+  CultureScaffoldingColors,
+  CultureScaffoldingConfig,
   CultureConfig,
   CityEra,
 } from './types/culture.js';
@@ -124,8 +132,11 @@ export {
 export type { DraftAnimal, DraftBuild, DraftSpec, DraftProfile, DraftVehicleLike, Gait } from './logic/draftAnimals.js';
 export { isPreIndustrialCulture, isEraCulture, resolveEraServiceVehicle, eraAllowsElectricSirens, SERVICE_VEHICLE_ROLES } from './logic/eraServiceVehicles.js';
 export type { ServiceVehicleRole, EraServiceVehicleChoice, EraCultureLike, EraVehicleLike } from './logic/eraServiceVehicles.js';
-export { eraConstructionLook, ERA_CONSTRUCTION_LOOK_IDS } from './logic/eraConstructionLook.js';
-export type { EraConstructionLook, EraHeadwear, EraHandTool, EraSiteStyle } from './logic/eraConstructionLook.js';
+export { eraConstructionLook, resolveCultureScaffolding, ERA_CONSTRUCTION_LOOK_IDS } from './logic/eraConstructionLook.js';
+export type {
+  EraConstructionLook, EraHeadwear, EraHandTool, EraSiteStyle,
+  ResolvedScaffoldingConfig, ScaffoldingCultureLike,
+} from './logic/eraConstructionLook.js';
 export type {
   HistoricalFactCategory,
   HistoricalFact,

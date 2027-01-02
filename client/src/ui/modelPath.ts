@@ -9,7 +9,7 @@ const DLC_FOLDERS: Readonly<Record<string, string>> = {
   ...Object.fromEntries([
     'abyssal-reef', 'age-of-pyramids', 'ancient-greece', 'ancient-india', 'art-deco-1920s', 'before-the-kings', 'cyberpunk-2099',
     'early-israel-1933-1950', 'edo-japan', 'hasmonean-crossroads', 'imperial-ethiopia', 'islamic-golden-age', 'kingdom-of-israel',
-    'maya-aztec-inca', 'medieval-europe', 'ming-china', 'occupied-europe', 'polynesian-island', 'second-temple-days', 'tibetan-plateau', 'viking-norse', 'wild-west', 'ww2-times',
+    'maya-aztec-inca', 'medieval-europe', 'ming-china', 'modern-extras', 'occupied-europe', 'polynesian-island', 'second-temple-days', 'tibetan-plateau', 'viking-norse', 'wild-west', 'ww2-times',
   ].map(name => [name, name])),
   'imperial-rome': 'roman-times',
 };

@@ -1819,7 +1819,19 @@
             "ethiopia-fidel"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "wattle-timber",
+        "hoist": "gin-pole",
+        "perimeter": "wattle",
+        "colors": {
+          "pole": "#856340",
+          "deck": "#ba996c",
+          "accent": "#a8442e",
+          "perimeter": "#8e7048",
+          "crane": "#684b2e"
+        }
+      }
     }
   ]
 }

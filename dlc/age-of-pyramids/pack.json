@@ -1399,6 +1399,18 @@
             "draw": 1
           }
         ]
+      },
+      "scaffolding": {
+        "method": "mudbrick-ramp",
+        "hoist": "sledge-ramp",
+        "perimeter": "stone-blocks",
+        "colors": {
+          "pole": "#8f6a40",
+          "deck": "#d6b782",
+          "accent": "#c7a86b",
+          "perimeter": "#dfd3b8",
+          "crane": "#76522e"
+        }
       }
     }
   ]

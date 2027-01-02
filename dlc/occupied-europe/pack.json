@@ -1246,7 +1246,19 @@
             "oe-rudniki-forest"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "concrete-shuttering",
+        "hoist": "stiffleg-derrick",
+        "perimeter": "hoarding",
+        "colors": {
+          "pole": "#6e5c48",
+          "deck": "#bdb7aa",
+          "accent": "#9c7f58",
+          "perimeter": "#7d6a52",
+          "crane": "#4f4c46"
+        }
+      }
     }
   ]
 }

@@ -1329,6 +1329,18 @@
             "mark": "🛞"
           }
         ]
+      },
+      "scaffolding": {
+        "method": "bamboo-lattice",
+        "hoist": "none",
+        "perimeter": "cloth-drape",
+        "colors": {
+          "pole": "#c4ad64",
+          "deck": "#cfb97c",
+          "accent": "#8f6236",
+          "perimeter": "#d6c296",
+          "crane": "#8f6236"
+        }
       }
     }
   ]

@@ -19,11 +19,16 @@ These are Tripo GLBs supplied by the user in \`Downloads/walls\` and prepared by
 `;
 
 const ROOT = path.resolve('dlc');
-/** They share the zone buildings made by scripts/build-judea-zones.mjs, whose roofs are flat. */
+/** They share the zone buildings made by scripts/build-judea-zones.mjs. */
 const JUDEA_PACKS = ['before-the-kings', 'kingdom-of-israel', 'second-temple-days', 'hasmonean-crossroads'];
 const JUDEA_ZONES = `## Homes, shops and workshops
 
 Eight zone buildings shared with the other Judea and Israel packs, in this pack's own stone, plaster and cloth: Pillared House, Hill Farmstead, House with an Upper Room, Courtyard House, Street Shops, Gate Market, Olive Press, and Dyers' and Potters' Yard. Their editable Bob sources are in \`scripts/judea\`. Rebuild them with \`npm run dlc:judea-zones\`.
+`;
+/** Made by scripts/build-abbasid-zones.mjs. */
+const ABBASID_ZONES = `## Homes, shops and workshops
+
+Eight original zone buildings: Court House, Terrace House, Palm Farm, Samarra Mansion, Suq Shops, Merchants' Khan, Paper Works, and Glass and Pottery Works. Their editable Bob sources are in \`scripts/abbasid\`. Rebuild them with \`npm run dlc:abbasid-zones\`.
 `;
 const SOURCES = {
   iron: 'https://www.metmuseum.org/toah/ht/04/wae.html',
@@ -291,7 +296,7 @@ function makePack(s) {
     flatRoof:dark,houseRoofs:[roof,dark,stone],leaves:[green],pines:[green]};
   const rules={requiresPower:!old,requiresWater:true,requiresSewage:!old,roadVehicles:!old,boats:!old || s.id==='islamic-golden-age',
     railTraffic:!old,airTraffic:false,billboards:false,roadMarkings:!old,trafficSignals:!old,
-    maxBuildingHeight:old?(s.id==='islamic-golden-age'?1:0.7):3.2,pitchedRoofs:!JUDEA_PACKS.includes(s.id),streetFurniture:old?'lantern':'modern'};
+    maxBuildingHeight:old?(s.id==='islamic-golden-age'?1:0.7):3.2,pitchedRoofs:!old,streetFurniture:old?'lantern':'modern'};
   const disabled=old?ANCIENT_DISABLED:[
     'energy_nuclear_plant','energy_solar_farm','energy_wind_turbine','fire_helicopter','trans_airport',
     'stunt_ramp','stunt_straight','stunt_climb','stunt_landing','stunt_turn_left','stunt_turn_right','stunt_loop','stunt_corkscrew','stunt_wall_ride',
@@ -349,6 +354,6 @@ for(const s of packs) {
   else await writeFile(packPath,JSON.stringify(makePack(s),null,2)+'\n');
   // The hand-finished pack.json is the source of the history content, so count from it.
   const c=JSON.parse(await readFile(packPath,'utf8')).cultures[0];
-  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${c.missions.length} missions, ${c.scenarios.length} scenarios, ${c.facts.length} sourced Chronicle facts and ${c.storyEvents.length} story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n${JUDEA_PACKS.includes(s.id)?`\n${JUDEA_ZONES}`:''}${s.readme?`\n${s.readme}`:''}${c.wallModel?`\n${wallCredits(s.id)}`:''}`);
+  await writeFile(path.join(dir,'README.md'),`# ${s.name}\n\n${s.description}\n\nStart: ${s.year<0?`${-s.year} BCE`:`${s.year} CE`}. Includes ${s.buildings.length} original procedural GLB buildings, ${c.missions.length} missions, ${c.scenarios.length} scenarios, ${c.facts.length} sourced Chronicle facts and ${c.storyEvents.length} story events.\n\nRegenerate: \`node scripts/build-six-history-dlcs.mjs\`. Pack: \`npm run dlc:pack -- dlc/${s.id}\`.\n${JUDEA_PACKS.includes(s.id)?`\n${JUDEA_ZONES}`:''}${s.id==='islamic-golden-age'?`\n${ABBASID_ZONES}`:''}${s.readme?`\n${s.readme}`:''}${c.wallModel?`\n${wallCredits(s.id)}`:''}`);
   console.log(`Built ${s.id}`);
 }

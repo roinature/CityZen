@@ -1,6 +1,7 @@
 // Run against the local Vite server. Uses an isolated scene and never opens a save.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { MOUNT_EXTRAS } from './lib/extrasInPage.mjs';
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
@@ -12,6 +13,8 @@ try {
   await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `
     import * as THREE from '/node_modules/.vite/deps/three.js';
     import { createServiceVehicleMesh, setBusLineSign } from '/src/world/ServiceVehicles.ts';
+    ${MOUNT_EXTRAS}
+    import { isInBaseGame } from '/src/world/ExtraModels.ts';
     import { TRIPO_VEHICLES, TRIPO_ROAD_VEHICLES, TRIPO_BUSES, loadTripoVehicle, createTripoVehicle } from '/src/world/TripoVehicles.ts';
     import { loadTripoBike, createTripoBike } from '/src/world/KawasakiNinja.ts';
     import { CarManager, createContactShadow, disposeCarMesh } from '/src/world/CarManager.ts';
@@ -28,7 +31,7 @@ try {
     document.body.style.margin = '0';
     const camera = new THREE.PerspectiveCamera(35, 1, .01, 100);
     camera.position.set(1.6, 1, 1.8); camera.lookAt(0, .25, 0);
-    window.qa = { scene, TRIPO_VEHICLES, TRIPO_ROAD_VEHICLES, loadTripoVehicle, createTripoVehicle,
+    window.qa = { scene, isInBaseGame, TRIPO_VEHICLES, TRIPO_ROAD_VEHICLES, loadTripoVehicle, createTripoVehicle,
       loadTripoBike, createTripoBike, createContactShadow, disposeCarMesh, createGalleryCatalog,
       createServiceVehicleMesh, setBusLineSign, TRIPO_BUSES, CarManager, CarTraveller, AirTraffic, advanceVehicleWheels, THREE, UNITS_PER_METRE };
     await Promise.all(TRIPO_VEHICLES.map(spec => loadTripoVehicle(spec.id)));
@@ -53,7 +56,7 @@ try {
     const q = window.qa, { THREE } = q;
     const catalog = q.createGalleryCatalog();
     const stats = q.TRIPO_VEHICLES.map(spec => {
-      if (!catalog.some(entry => entry.file?.endsWith('tripo-vehicles/' + spec.id + '.glb'))) throw new Error('Missing gallery entry ' + spec.id);
+      if (q.isInBaseGame(spec.id) && !catalog.some(entry => entry.file?.endsWith('tripo-vehicles/' + spec.id + '.glb'))) throw new Error('Missing gallery entry ' + spec.id);
       const mesh = q.createTripoVehicle(spec.id);
       const bounds = new THREE.Box3().setFromObject(mesh), size = bounds.getSize(new THREE.Vector3());
       if (Math.abs(size.x - spec.metres * q.UNITS_PER_METRE) > .001 || Math.abs(bounds.min.y) > .001) throw new Error('Scale or grounding ' + spec.id);

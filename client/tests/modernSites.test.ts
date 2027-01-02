@@ -14,6 +14,7 @@ registerHooks({
 const { CityBuildings } = await import('../src/world/CityBuildings.ts');
 const { CITY_STYLES } = await import('../src/world/CityStyle.ts');
 const { indexRoads, SIDES } = await import('../src/world/RoadSurface.ts');
+const { registerExtraModel } = await import('../src/world/ExtraModels.ts');
 const { MODERN_MODELS, planModernSites } = await import('../src/world/modernSites.ts');
 const { BASE_GAME_ONLY } = await import('../src/world/ResidentialModels.ts');
 const { hasServiceModel } = await import('../src/world/ServiceModels.ts');
@@ -93,6 +94,9 @@ test('a town lays out modern sites only once grown, in the modern era, with the 
   const lots = town(0, 42, BuildingType.ZONE_COMMERCIAL, ZoneDensity.HIGH), city = new CityBuildings();
   const keys = (buildings: PlacedBuilding[], more = {}) => city['layOut'](buildings, indexRoads(buildings), { style: CITY_STYLES.classic, skyline: 1, ...more })
     .filter(u => u.key.startsWith('modern:')).length;
+  assert.equal(keys(lots, { assumeModels: true }), 0, 'without the pack there are none');
+  const tower = MODERN_MODELS.filter(m => m.densities.includes(ZoneDensity.HIGH) && m.type === BuildingType.ZONE_COMMERCIAL);
+  for (const { id } of tower) registerExtraModel(id, 'pack', `${id}.glb`);
   assert.ok(keys(lots, { assumeModels: true }) > 0);
   assert.equal(keys(lots), 0, 'without models every site is built up as before');
   assert.equal(keys(lots.map(b => b.developmentLevel ? { ...b, developmentLevel: 1 } : b), { assumeModels: true }), 0);
@@ -107,7 +111,7 @@ test('only the modern city has the imported gas station', () => {
 });
 
 for (const id of [...MODERN_MODELS.map(m => m.id), 'gas-station']) test(`${id} is one light mesh on the ground`, async () => {
-  const bytes = await readFile(new URL(`../public/models/tripo-buildings/${id}.glb`, import.meta.url));
+  const bytes = await readFile(new URL(id === 'gas-station' ? `../public/models/tripo-buildings/${id}.glb` : `../../dlc/modern-extras/models/${id}.glb`, import.meta.url));
   const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
   assert.ok(bytes.length < 1.6e6, `${bytes.length} bytes`);
   assert.equal(gltf.meshes.length, 1);

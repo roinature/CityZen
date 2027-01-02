@@ -1809,6 +1809,18 @@
             "mark": "🪑"
           }
         ]
+      },
+      "scaffolding": {
+        "method": "rammed-earth",
+        "hoist": "gin-pole",
+        "perimeter": "cloth-drape",
+        "colors": {
+          "pole": "#754d30",
+          "deck": "#c8ae88",
+          "accent": "#a63229",
+          "perimeter": "#e2dac8",
+          "crane": "#5c3b22"
+        }
       }
     }
   ]

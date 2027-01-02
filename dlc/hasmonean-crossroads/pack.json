@@ -1191,7 +1191,19 @@
             "hasmonean-crossroads-fact-3"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "ashlar-putlog",
+        "hoist": "treadwheel",
+        "perimeter": "stone-blocks",
+        "colors": {
+          "pole": "#7d5634",
+          "deck": "#c09b6c",
+          "accent": "#ad7a52",
+          "perimeter": "#d9ccb6",
+          "crane": "#614125"
+        }
+      }
     }
   ]
 }

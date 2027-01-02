@@ -1601,7 +1601,19 @@
           "length": 1.1,
           "draft": 0.06
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "concrete-shuttering",
+        "hoist": "stiffleg-derrick",
+        "perimeter": "hoarding",
+        "colors": {
+          "pole": "#7d6b54",
+          "deck": "#d4cfc2",
+          "accent": "#b08f62",
+          "perimeter": "#947b58",
+          "crane": "#5c574d"
+        }
+      }
     }
   ]
 }

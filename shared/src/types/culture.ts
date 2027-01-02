@@ -602,6 +602,83 @@ export interface CultureWorshipConfig {
   sites?: CultureWorshipSite[];
 }
 
+/** Construction scaffolding method / structural geometry for an era's building sites. */
+export const SCAFFOLDING_METHODS = [
+  'tubular-steel',
+  'mudbrick-ramp',
+  'ashlar-putlog',
+  'wattle-timber',
+  'log-cribbing',
+  'edo-ashiba',
+  'bamboo-lattice',
+  'arch-centering',
+  'rammed-earth',
+  'balloon-frame',
+  'riveted-steel',
+  'concrete-shuttering',
+  'holo-grid',
+  'reef-dome',
+] as const;
+export type ScaffoldingMethod = typeof SCAFFOLDING_METHODS[number];
+
+/** Lifting or assembly mechanism placed beside or atop active building sites. */
+export const SCAFFOLDING_HOISTS = [
+  'none',
+  'sledge-ramp',
+  'treadwheel',
+  'sheerlegs',
+  'gin-pole',
+  'stiffleg-derrick',
+  'tower-crane',
+  'drone-gantry',
+  'rov-arm',
+] as const;
+export type ScaffoldingHoist = typeof SCAFFOLDING_HOISTS[number];
+
+/** Ground-level perimeter enclosure around an active building construction site. */
+export const SCAFFOLDING_PERIMETERS = [
+  'barriers',
+  'hoarding',
+  'wattle',
+  'stone-blocks',
+  'sandbags',
+  'cloth-drape',
+  'laser-fence',
+  'buoy-ring',
+] as const;
+export type ScaffoldingPerimeter = typeof SCAFFOLDING_PERIMETERS[number];
+
+export interface CultureScaffoldingColors {
+  /** Primary upright poles, columns, or ribs. */
+  pole?: CultureColorValue;
+  /** Working platform / floor deck / ramp surface. */
+  deck?: CultureColorValue;
+  /** Secondary lashings, cloth drapes, formwork trim, or energy glow. */
+  accent?: CultureColorValue;
+  /** Ground-level perimeter fence, barriers, or stacked stone/sandbags. */
+  perimeter?: CultureColorValue;
+  /** Optional crane / hoist material color. */
+  crane?: CultureColorValue;
+}
+
+/** Per-DLC building construction scaffolding and site equipment specification. */
+export interface CultureScaffoldingConfig {
+  /** Structural scaffolding method (default derived from era). */
+  method?: ScaffoldingMethod;
+  /** Hoist, crane, or assembly rig beside/atop the site. */
+  hoist?: ScaffoldingHoist;
+  /** Ground-level perimeter enclosure around the site. */
+  perimeter?: ScaffoldingPerimeter;
+  /** Custom palette overrides for poles, decks, accents, perimeter, and crane. */
+  colors?: CultureScaffoldingColors;
+  /** Whether accent parts emit light (e.g. holographic beams or underwater beacons). */
+  emissive?: boolean;
+  /** Optional pack-relative .glb/.gltf model for a custom crane or construction prop placed beside sites. */
+  propModel?: string;
+  /** Optional scale in cells for `propModel` (default 0.45). */
+  propScale?: number;
+}
+
 export interface CultureConfig {
   id: string;
   name: string;
@@ -700,6 +777,10 @@ export interface CultureConfig {
   streetNames?: CultureStreetNamesConfig;
   /** Optional pack-relative GLB models for era waterworks (pump, tower, treatment). */
   waterworksModels?: CultureWaterworksModels;
+  /** Optional pack-defined building scaffolding style, hoist, perimeter, colors, and custom prop model. */
+  scaffolding?: CultureScaffoldingConfig;
+  /** Runtime metadata: where `scaffolding.propModel` is served, while its cart is mounted. */
+  scaffoldingPropModelUrl?: string;
   /** Runtime metadata: where `aqueductModel` is served, while its cart is mounted. */
   aqueductModelUrl?: string;
   /** Runtime metadata: where `wallModel` is served, while its cart is mounted. */
@@ -1250,6 +1331,26 @@ export function validateCultureConfig(
   }
   checkFile(culture.aqueductModel, 'aqueductModel');
   checkFile(culture.wallModel, 'wallModel');
+  if (culture.scaffolding !== undefined) {
+    const sc = culture.scaffolding;
+    if (!sc || typeof sc !== 'object') {
+      errors.push(`Culture "${tag}": scaffolding must be an object`);
+    } else {
+      if (sc.method !== undefined && !(SCAFFOLDING_METHODS as readonly string[]).includes(sc.method)) {
+        errors.push(`Culture "${tag}": scaffolding.method must be one of ${SCAFFOLDING_METHODS.join(', ')}`);
+      }
+      if (sc.hoist !== undefined && !(SCAFFOLDING_HOISTS as readonly string[]).includes(sc.hoist)) {
+        errors.push(`Culture "${tag}": scaffolding.hoist must be one of ${SCAFFOLDING_HOISTS.join(', ')}`);
+      }
+      if (sc.perimeter !== undefined && !(SCAFFOLDING_PERIMETERS as readonly string[]).includes(sc.perimeter)) {
+        errors.push(`Culture "${tag}": scaffolding.perimeter must be one of ${SCAFFOLDING_PERIMETERS.join(', ')}`);
+      }
+      if (sc.propScale !== undefined && (typeof sc.propScale !== 'number' || !Number.isFinite(sc.propScale) || sc.propScale <= 0)) {
+        errors.push(`Culture "${tag}": scaffolding.propScale must be a positive number`);
+      }
+      checkFile(sc.propModel, 'scaffolding.propModel');
+    }
+  }
   const sf = resolveStreetFurniture(culture.rules);
   checkFile(sf.lampModel, 'rules.streetFurniture.lampModel');
   checkFile(sf.benchModel, 'rules.streetFurniture.benchModel');

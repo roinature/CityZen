@@ -1,12 +1,14 @@
 import { gunPartOf, gunRigSpecOf, prepareGunParts, installVehicleGunRig, type GunPart, type GunRigSpec } from './VehicleGunRig.js';
 import * as THREE from 'three';
 import { UNITS_PER_METRE } from './CarScale.js';
+import { extraModelUrl } from './ExtraModels.js';
 
 /**
  * Unit-length, grounded GLBs prepared by scripts/import-tripo-vehicles.mjs and import-tripo-cars.mjs.
  * A `long` car would stick out of a parking bay, so it is only met on the road.
  * A `bus` runs from the bus depots (see ServiceVehicles.ts). It gives where the line signs go at each end, in
  * the model's own units: x, y, width, and the lean of the surface there (radians, negative leaning back).
+ * Most come with a pack: see ExtraModels.ts for which can be met now.
  * A `tank` is never in traffic: it stands in the yard of a modern town's barracks.
  */
 export const TRIPO_VEHICLES = [
@@ -67,7 +69,7 @@ export function loadTripoVehicle(id: TripoVehicleId): Promise<void> {
     import('three/addons/loaders/GLTFLoader.js'),
     import('three/addons/libs/meshopt_decoder.module.js'),
   ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/tripo-vehicles/${id}.glb`);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(extraModelUrl(id, 'models/tripo-vehicles'));
     gltf.scene.updateMatrixWorld(true);
     const loaded: Part[] = [];
     const gunParts: GunPart[] = [], gunSpec = gunRigSpecOf(gltf.scene);

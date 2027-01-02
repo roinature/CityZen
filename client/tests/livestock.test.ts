@@ -39,7 +39,7 @@ test('the historical packs name the animals of their era', async () => {
   for (const entry of await readdir(new URL('dlc/', ROOT), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const pack = JSON.parse(await readFile(new URL(`dlc/${entry.name}/pack.json`, ROOT), 'utf8'));
-    for (const culture of pack.cultures) {
+    for (const culture of pack.cultures ?? []) {
       assert.deepEqual(validateCultureConfig(culture).filter(error => error.includes('farmAnimals')), []);
       herds[entry.name] = culture.farmAnimals;
     }

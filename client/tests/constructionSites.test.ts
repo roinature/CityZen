@@ -1,8 +1,13 @@
 import { registerHooks } from 'node:module';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { BuildingType, DEFAULT_GRID_SIZE, type PlacedBuilding } from '@cityzen/shared';
+import {
+  BuildingType, DEFAULT_GRID_SIZE, resolveCultureScaffolding, validateCultureConfig,
+  type CultureConfig, type PlacedBuilding,
+} from '@cityzen/shared';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -13,6 +18,7 @@ registerHooks({
 });
 
 const { ConstructionSites } = await import('../src/world/ConstructionSites.ts');
+const { registerCulture, unregisterCulture } = await import('../src/cart/cultureRegistry.ts');
 
 const SIZE = DEFAULT_GRID_SIZE;
 
@@ -142,4 +148,85 @@ test('the work of towns that trade places moves with them', () => {
   assert.deepEqual([workAt(mask, 1, 3), workAt(mask, 1, 8)], [1, 0]);
   a.sites.clear();
   b.sites.clear();
+});
+
+test('every DLC pack defines a valid per-DLC scaffolding config and builds distinct geometry', () => {
+  const dlcRoot = join(process.cwd(), 'dlc');
+  const dirs = readdirSync(dlcRoot).sort();
+  const methodsSeen = new Set<string>();
+  const building: PlacedBuilding = {
+    id: 'house', type: BuildingType.ZONE_RESIDENTIAL, position: { x: 4, z: 4 },
+    placedBy: 'p', placedAt: 0, developmentLevel: 2, construction: { start: 0, end: 1000 },
+  };
+  let packCount = 0;
+
+  for (const dir of dirs) {
+    const file = join(dlcRoot, dir, 'pack.json');
+    if (!existsSync(file)) continue;
+    const pack = JSON.parse(readFileSync(file, 'utf8')) as { cultures?: CultureConfig[] };
+    for (const culture of pack.cultures ?? []) {
+      packCount++;
+      assert.ok(culture.scaffolding, `${culture.id} defines a scaffolding block in pack.json`);
+      const spec = resolveCultureScaffolding(culture);
+      assert.equal(spec.method, culture.scaffolding!.method);
+      assert.equal(spec.hoist, culture.scaffolding!.hoist);
+      assert.equal(spec.perimeter, culture.scaffolding!.perimeter);
+      methodsSeen.add(spec.method);
+
+      registerCulture(culture);
+      const sites = new ConstructionSites();
+      sites.setCulture(culture.id);
+      sites.start([building], () => ({ rect: { x: 4, z: 4, w: 1, d: 1 }, base: 0, height: 1.2 }));
+      assert.equal(sites.group.children.length, 1);
+      const prop = sites.group.children[0];
+      assert.equal(prop.userData.scaffoldingCulture, culture.id);
+      assert.equal(prop.userData.scaffoldingMethod, spec.method);
+      assert.equal(prop.userData.scaffoldingHoist, spec.hoist);
+      assert.equal(prop.userData.scaffoldingPerimeter, spec.perimeter);
+      let meshes = 0;
+      prop.traverse(o => { if (o instanceof THREE.Mesh) meshes++; });
+      assert.ok(meshes >= 10, `${culture.id} scaffolding should build geometry (got ${meshes} meshes)`);
+      sites.clear();
+      unregisterCulture(culture.id);
+    }
+  }
+
+  assert.ok(packCount >= 24, `expected at least 24 DLC cultures, checked ${packCount}`);
+  assert.ok(methodsSeen.size >= 10, `expected broad era diversity across scaffolding methods (got ${methodsSeen.size})`);
+});
+
+test('custom third-party DLC scaffolding config works without core branches and validation catches bad fields', () => {
+  const custom: CultureConfig = {
+    id: 'bronze-age-test',
+    name: 'Bronze Age Test',
+    scaffolding: {
+      method: 'rammed-earth',
+      hoist: 'sheerlegs',
+      perimeter: 'stone-blocks',
+      colors: { pole: '#654321', deck: '#c0a070', accent: '#992211', perimeter: '#d8ccb8', crane: '#543210' },
+    },
+  };
+  assert.deepEqual(validateCultureConfig(custom), []);
+  registerCulture(custom);
+  const sites = new ConstructionSites();
+  sites.setCulture(custom.id);
+  const b: PlacedBuilding = {
+    id: 'custom-b', type: BuildingType.ZONE_COMMERCIAL, position: { x: 2, z: 2 },
+    placedBy: 'p', placedAt: 0, construction: { start: 0, end: 500 },
+  };
+  sites.start([b], () => ({ rect: { x: 2, z: 2, w: 1, d: 1 }, base: 0, height: 1.0 }));
+  assert.equal(sites.group.children[0].userData.scaffoldingMethod, 'rammed-earth');
+  assert.equal(sites.group.children[0].userData.scaffoldingHoist, 'sheerlegs');
+  assert.equal(sites.group.children[0].userData.scaffoldingPerimeter, 'stone-blocks');
+  sites.clear();
+  unregisterCulture(custom.id);
+
+  const badErrors = validateCultureConfig({
+    id: 'bad-scaff',
+    name: 'Bad Scaffolding',
+    scaffolding: { method: 'not-a-method' as never, hoist: 'invalid-hoist' as never, propScale: -2 },
+  });
+  assert.ok(badErrors.some(e => e.includes('scaffolding.method')));
+  assert.ok(badErrors.some(e => e.includes('scaffolding.hoist')));
+  assert.ok(badErrors.some(e => e.includes('scaffolding.propScale')));
 });

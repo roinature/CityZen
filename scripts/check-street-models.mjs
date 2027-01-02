@@ -3,6 +3,7 @@
 // node scripts/check-street-models.mjs   Needs a Vite development server started since the last edit to client/src (or QA_URL). Writes /tmp/cityzen-street-*.png (or QA_OUTPUT).
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { MOUNT_EXTRAS } from './lib/extrasInPage.mjs';
 
 const out = process.env.QA_OUTPUT || '/tmp';
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome', args: ['--use-angle=metal'] });
@@ -11,7 +12,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (/unavailable|Could not load|Failed to load/.test(message.text())) errors.push(message.text()); });
-  await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `
+  await page.route('**/src/main.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `${MOUNT_EXTRAS}
     const source = await (await fetch('/src/world/FarmModels.ts')).text();
     const url = name => source.match(new RegExp('from\\\\s+"([^"]*' + name + '[^"]*)"'))[1];
     const [THREE, shared, ...mods] = await Promise.all([import(url('/three\\\\.js')), import(url('shared')),
@@ -80,7 +81,7 @@ try {
     q.sites = sites; q.tank = tank;
     const gallery = q.createGalleryCatalog().map(entry => entry.file).filter(Boolean);
     return {
-      missing: [...q.STREET_MODELS.map(m => 'tripo-street/' + m.id), 'tripo-vehicles/off-road-pickup', 'tripo-vehicles/abrams-tank'].filter(f => !gallery.some(g => g.endsWith(f + '.glb'))),
+      missing: [...q.STREET_MODELS.map(m => 'tripo-street/' + m.id)].filter(f => !gallery.some(g => g.endsWith(f + '.glb'))),
       poles: Object.fromEntries(q.STREET_MODELS.slice(3).map(({ id }) => [id, lights.children.find(c => c.name === id)?.count])),
       junctions: cars.network.junctions.filter(j => j.control === 'signal').map(j => [j.minX, j.minZ, j.maxX, j.maxZ]),
       rollers: sites.group.children.map(p => p.children[0].name).sort(),

@@ -1535,6 +1535,18 @@
             "mark": "🩹"
           }
         ]
+      },
+      "scaffolding": {
+        "method": "riveted-steel",
+        "hoist": "stiffleg-derrick",
+        "perimeter": "hoarding",
+        "colors": {
+          "pole": "#3a4148",
+          "deck": "#b89160",
+          "accent": "#9e442a",
+          "perimeter": "#575045",
+          "crane": "#2b3137"
+        }
       }
     }
   ]

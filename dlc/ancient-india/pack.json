@@ -1874,7 +1874,19 @@
             "india-trade"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "bamboo-lattice",
+        "hoist": "gin-pole",
+        "perimeter": "stone-blocks",
+        "colors": {
+          "pole": "#cbb468",
+          "deck": "#d4be80",
+          "accent": "#c96f2e",
+          "perimeter": "#b86d4c",
+          "crane": "#8d7438"
+        }
+      }
     }
   ]
 }

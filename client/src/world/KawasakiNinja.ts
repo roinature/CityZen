@@ -4,6 +4,7 @@ import { PlayerFigure } from './explore/PlayerFigure.js';
 import { bikePlant, sampleBikeEntry, BIKE_ENTRY_DURATION } from './explore/BikeEntryMotion.js';
 import { CAR_SCALE, UNITS_PER_METRE } from './CarScale.js';
 import type { TripoBikeId } from './TripoVehicles.js';
+import { extraModelUrl } from './ExtraModels.js';
 import type { BikeRig } from './explore/CharacterCarPose.js';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }
@@ -107,7 +108,7 @@ function loadBike(bike: BikeModel): Promise<void> {
     import('three/addons/loaders/GLTFLoader.js'),
     import('three/addons/libs/meshopt_decoder.module.js'),
   ]).then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}${bike.file}`);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(isTripoBike(bike.id) ? extraModelUrl(bike.id, 'models/tripo-vehicles') : `${import.meta.env.BASE_URL}${bike.file}`);
     const loaded: Part[] = [];
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(child => {

@@ -13,6 +13,7 @@ import { createFireTruck, loadFireTruck } from './FireTruck.js';
 import { createAmbulance, loadAmbulance } from './Ambulance.js';
 import { createGarbageTruck, loadGarbageTruck } from './GarbageTruck.js';
 import { createTaxiBody, loadTaxi } from './Taxi.js';
+import { hasExtraModel } from './ExtraModels.js';
 import { TRIPO_BUSES, createTripoBus, loadTripoVehicle, type TripoBusId } from './TripoVehicles.js';
 import { forgetExtents } from './VehicleExtents.js';
 import {
@@ -594,7 +595,8 @@ export function createServiceVehicleMesh(kind: ServiceKind, options: CreateServi
       else disposeBody();
       shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
     };
-    const busModel = TRIPO_BUSES.find(spec => spec.id === options.busModel) ?? TRIPO_BUSES[Math.floor(Math.random() * TRIPO_BUSES.length)];
+    const buses = TRIPO_BUSES.filter(spec => hasExtraModel(spec.id));
+    const busModel = buses.find(spec => spec.id === options.busModel) ?? buses[Math.floor(Math.random() * buses.length)];
     if (kind === 'bus') group.userData.busModel = busModel.id;
     const load = () => kind === 'police' ? loadPoliceCar().then(createPoliceCar)
       : kind === 'fire' ? loadFireTruck().then(createFireTruck)

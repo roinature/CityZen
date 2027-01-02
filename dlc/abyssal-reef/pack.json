@@ -1543,6 +1543,19 @@
             "draw": 1
           }
         ]
+      },
+      "scaffolding": {
+        "method": "reef-dome",
+        "hoist": "rov-arm",
+        "perimeter": "buoy-ring",
+        "emissive": true,
+        "colors": {
+          "pole": "#2a6d78",
+          "deck": "#3d8490",
+          "accent": "#54e6d0",
+          "perimeter": "#e8ba36",
+          "crane": "#e8ba36"
+        }
       }
     }
   ]

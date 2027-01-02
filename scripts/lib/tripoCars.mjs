@@ -4,6 +4,14 @@
  */
 const FROM_Z = Math.PI / 2, FROM_BACK = Math.PI;
 export const TRIPO_CARS = [
+  // From Downloads/icons-tripo.
+  { id: 'adventure-motorcycle', file: 'adventure motorcycle 3d model.glb', angle: 0 },
+  { id: 'ducati-motorcycle', file: 'ducati motorcycle 3d model.glb', angle: 0 },
+  { id: 'race-car', file: 'race car 3d model.glb', angle: FROM_Z },
+  { id: 'sports-car', file: 'sports car 3d model.glb', angle: FROM_Z },
+  { id: 'police-station-wagon', file: 'realistic police station wagon 3d model.glb', angle: FROM_Z },
+  { id: 'haunted-carriage', file: 'haunted carriage 3d model.glb', angle: FROM_BACK },
+  { id: 'steampunk-airship', file: 'steampunk airship 3d model.glb', angle: FROM_BACK },
   { id: 'fifties-coupe', file: 'Car (1).glb', angle: FROM_BACK },
   { id: 'drag-muscle-car', file: 'Car (2).glb', angle: FROM_Z },
   { id: 'tailfin-coupe', file: 'Car (3).glb', angle: FROM_BACK },

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTripoVehicle, loadTripoVehicle } from './TripoVehicles.js';
+import { hasExtraModel } from './ExtraModels.js';
 import { CELL_SIZE } from '@cityzen/shared';
 import { AIRPORT_LIFT, METRES_TO_TILES, type AircraftKind, createAircraft, createTruck, hasAirport, setAirportNight, showParkedAircraft, standCount } from './Airport.js';
 import { createContactShadow } from './CarManager.js';
@@ -289,7 +290,8 @@ export class AirTraffic {
 
   /** Fly from these airports. Flights under way carry on unless their airport was moved or removed. */
   sync(sites: readonly AirportSite[]): void {
-    if (sites.length && !this.airship && !this.airshipLoad) {
+    const hasAirship = sites.length > 0 && hasExtraModel('steampunk-airship');
+    if (hasAirship && !this.airship && !this.airshipLoad) {
       this.airshipLoad = loadTripoVehicle('steampunk-airship').then(() => {
         // The airport may have disappeared while the asset was loading.
         if (!this.airports.size) return;
@@ -298,7 +300,7 @@ export class AirTraffic {
       }).catch(error => console.warn('Could not load steampunk airship', error))
         .finally(() => { this.airshipLoad = null; });
     }
-    if (!sites.length && this.airship) {
+    if (!hasAirship && this.airship) {
       this.group.remove(this.airship);
       this.airship = null;
     }

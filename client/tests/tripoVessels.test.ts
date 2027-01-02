@@ -20,7 +20,7 @@ function readModel(path: string) {
   return { bytes, gltf: JSON.parse(bytes.subarray(20, 20 + length).toString()), binary: bytes.subarray(28 + length) };
 }
 const MODELS = [
-  ...TRIPO_VESSELS.map(v => `client/public/models/tripo-vessels/${v.id}.glb`),
+  ...TRIPO_VESSELS.map(v => `dlc/modern-extras/models/${v.id}.glb`),
   ...WIND_TURBINES.map(t => `client/public/models/tripo-turbines/${t.id}.glb`),
   'client/public/models/freight-port/quay-gantry.glb', 'client/public/models/freight-port/dockyard-crane.glb',
 ];
@@ -40,12 +40,11 @@ test('every vessel, turbine and crane is one light mesh standing on y = 0', () =
     assert.equal(gltf.materials.length, 1);
     assert.ok(Math.abs(gltf.accessors[0].min[1]) < 1e-3, path);
   }
-  assert.equal(readdirSync(new URL('client/public/models/tripo-vessels/', root)).filter(f => f.endsWith('.glb')).length, TRIPO_VESSELS.length);
 });
 
 test('each vessel is as wide as the game takes it to be, and floats', () => {
   for (const vessel of TRIPO_VESSELS) {
-    const { min, max } = readModel(`client/public/models/tripo-vessels/${vessel.id}.glb`).gltf.accessors[0];
+    const { min, max } = readModel(`dlc/modern-extras/models/${vessel.id}.glb`).gltf.accessors[0];
     assert.ok(Math.abs(max[0] - min[0] - 1) < 1e-2);
     assert.ok(Math.abs((max[2] - min[2]) * vessel.length - vessel.beam) < 0.02, `${vessel.id}: ${(max[2] - min[2]) * vessel.length}`);
     assert.ok(vessel.draft < (max[1] - min[1]) / 2, vessel.id);

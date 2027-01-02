@@ -36,7 +36,8 @@ import { layoutRowhouse, planRowhouse, rowhouseHeight, rowhouseMaterial, rowhous
 import { CITY_STYLES, type CityStyle, type CityStyleId } from './CityStyle.js';
 import { getBillboardUniforms, MAX_BILLBOARD_SLOTS } from './BillboardAds.js';
 import { planEraSites, type EraModel } from './eraSites.js';
-import { isModernSiteGrown, planModernSites } from './modernSites.js';
+import { hasExtraModel } from './ExtraModels.js';
+import { isModernSiteGrown, MODERN_MODELS, planModernSites } from './modernSites.js';
 import { SIDES, SIDEWALK, WALK_Y, createRoadSurfaceMaterial, indexRoads, isPaved, type RoadMap } from './RoadSurface.js';
 import { hasServiceModel } from './ServiceModels.js';
 import { isTransportType } from './transportView.js';
@@ -1729,7 +1730,7 @@ export class CityBuildings {
         taken: lot => taken.has(`${lot.position.x},${lot.position.z}`) || this.liveDesigns.has(lot.id),
         paved: (x, z) => isPaved(roads.get(`${x},${z}`)?.type),
         roll: hash,
-      })) {
+      }, MODERN_MODELS.filter(model => hasExtraModel(model.id)))) {
         if (!isModernSiteGrown(site)) continue;
         const { model: { id }, lot, tiles, x, z, w, d, facing } = site;
         // Only what a town has is fetched. Without its model the site is built up as any other.

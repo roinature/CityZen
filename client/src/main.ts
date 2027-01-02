@@ -141,6 +141,7 @@ import { getActiveDLCBoatSpecs, loadDLCBoatModel } from './world/DLCBoatModels.j
 import { getDLCTrains, loadDLCTrain } from './world/DLCTrainModels.js';
 import { loadAqueductKit } from './world/Aqueduct.js';
 import { loadWallKit } from './world/WallKit.js';
+import { loadScaffoldingProp } from './world/ScaffoldingProp.js';
 import type { FrameStyle } from './cart/frame.js';
 import type { TownCartLabel } from './cart/townCart.js';
 import { StreetAtelier } from './ui/StreetAtelier.js';
@@ -534,6 +535,7 @@ async function preloadActiveDlcAssets(cultureId?: string | null): Promise<void> 
     jobs.push(loadAqueductKit(culture.id));
   }
   if (culture.wallModelUrl) jobs.push(loadWallKit(culture.id));
+  if (culture.scaffoldingPropModelUrl) jobs.push(loadScaffoldingProp(culture.id));
   if (jobs.length) await Promise.allSettled(jobs);
 }
 

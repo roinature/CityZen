@@ -1115,7 +1115,19 @@
             "before-the-kings-fact-4"
           ]
         }
-      ]
+      ],
+      "scaffolding": {
+        "method": "ashlar-putlog",
+        "hoist": "sheerlegs",
+        "perimeter": "wattle",
+        "colors": {
+          "pole": "#7a5b3b",
+          "deck": "#bda076",
+          "accent": "#a89060",
+          "perimeter": "#8c724c",
+          "crane": "#63482d"
+        }
+      }
     }
   ]
 }
